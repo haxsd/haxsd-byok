@@ -3,7 +3,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    devin::{wire::FieldValue, DevinModelBinding, DEVIN_CALL_ID_PREFIX, DEVIN_EXECUTION_ID_PREFIX},
+    devin::{
+        wire::FieldValue, DevinModelBinding, DEVIN_CALL_ID_PREFIX, DEVIN_EXECUTION_ID_PREFIX,
+        RESPONSES_SIGNATURE_PREFIX, RESPONSES_SIGNATURE_TYPE,
+    },
     model::{
         ClientRequestOptions, ComputerUseToolConfig, ContentPart, ModelConfig, ModelRequest,
         ModelSpec, ProjectedContent, ProjectedMessage, PromptSpec, ProviderReplayState, Role,
@@ -410,20 +413,36 @@ fn parse_message(
                 .collect::<Result<Vec<_>>>()?;
             let thinking = string_field(&fields, 11)?;
             let signature = string_field(&fields, 12)?;
-            let replay_state = if thinking.is_empty() || signature.is_empty() {
-                None
-            } else {
-                Some(ProviderReplayState {
-                    provider_kind: "anthropic".into(),
-                    value: json!({
-                        "blocks": [{
-                            "type": "thinking",
-                            "thinking": thinking,
-                            "signature": signature,
-                        }]
-                    }),
-                })
-            };
+            let signature_type = string_field(&fields, 18)?;
+            let replay_state =
+                if let Some(encoded) = signature.strip_prefix(RESPONSES_SIGNATURE_PREFIX) {
+                    serde_json::from_str::<serde_json::Value>(encoded)
+                        .ok()
+                        .map(|value| ProviderReplayState {
+                            provider_kind: "openai_responses".into(),
+                            value,
+                        })
+                } else if signature_type == RESPONSES_SIGNATURE_TYPE && !signature.is_empty() {
+                    serde_json::from_str::<serde_json::Value>(&signature)
+                        .ok()
+                        .map(|value| ProviderReplayState {
+                            provider_kind: "openai_responses".into(),
+                            value,
+                        })
+                } else if thinking.is_empty() || signature.is_empty() {
+                    None
+                } else {
+                    Some(ProviderReplayState {
+                        provider_kind: "anthropic".into(),
+                        value: json!({
+                            "blocks": [{
+                                "type": "thinking",
+                                "thinking": thinking,
+                                "signature": signature,
+                            }]
+                        }),
+                    })
+                };
             Ok(Some(ProjectedMessage {
                 message_id,
                 role: Role::Assistant,
@@ -996,6 +1015,36 @@ mod tests {
             panic!("assistant message must stay an assistant message");
         };
         assert!(replay_state.is_none());
+    }
+
+    #[test]
+    fn responses_reasoning_state_is_restored_from_the_devin_signature() {
+        let value = json!({
+            "items": [{"type": "reasoning", "id": "reason-1", "encrypted_content": "opaque"}],
+            "owner": {"upstream": "https://api.deepseek.com", "model": "deepseek-flash"}
+        });
+        let signature = format!(
+            "{RESPONSES_SIGNATURE_PREFIX}{}",
+            serde_json::to_string(&value).unwrap()
+        );
+        let payload = serialize_fields(&[
+            Field::bytes(2, b"system instructions"),
+            message(vec![
+                Field::bytes(1, b"assistant-responses"),
+                Field::varint(2, 2),
+                Field::bytes(3, b"text"),
+                Field::bytes(12, signature.as_bytes()),
+            ]),
+            Field::bytes(21, b"deepseek-flash"),
+        ])
+        .unwrap();
+        let request = parse_chat_request(&payload).unwrap();
+        let ProjectedContent::Assistant { replay_state, .. } = &request.history[0].content else {
+            panic!("assistant message must stay an assistant message");
+        };
+        let replay = replay_state.as_ref().expect("Responses 状态必须恢复");
+        assert_eq!(replay.provider_kind, "openai_responses");
+        assert_eq!(replay.value, value);
     }
 
     #[test]

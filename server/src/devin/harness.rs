@@ -18,6 +18,10 @@ struct ModelProfile {
     harnesses: Vec<String>,
     prompt_templater: Option<Field>,
     tool_formatter: Option<Field>,
+    /// `ModelInfo.model_features` (field 6): thinking/tool capability bits.
+    /// The client uses these, not only the harness UID, to decide whether to
+    /// preserve reasoning across turns.
+    model_features: Option<Field>,
     compaction: Option<Field>,
     /// Context window the official model's compaction thresholds were sized for.
     /// Thresholds are absolute token counts, so they cannot be copied unchanged
@@ -51,11 +55,13 @@ impl HarnessCatalog {
             let harnesses = strings(&info, 20);
             let prompt_templater = wire::first_field(&info, 14).cloned();
             let tool_formatter = wire::first_field(&info, 15).cloned();
+            let model_features = wire::first_field(&info, 6).cloned();
             let compaction = wire::first_field(&info, 26).cloned();
             let context_window_tokens = varint(&info, 4).filter(|tokens| *tokens > 0);
             if harnesses.is_empty()
                 && prompt_templater.is_none()
                 && tool_formatter.is_none()
+                && model_features.is_none()
                 && compaction.is_none()
             {
                 continue;
@@ -67,6 +73,7 @@ impl HarnessCatalog {
                 harnesses,
                 prompt_templater,
                 tool_formatter,
+                model_features,
                 compaction,
                 context_window_tokens,
                 default,
@@ -118,7 +125,7 @@ impl HarnessCatalog {
         };
         // 本地目录以前可能带过自造的 harness UID；无论这次有没有官方 profile，
         // 都要先清掉这些字段，避免旧值继续冒充官方配置。
-        info.retain(|field| !matches!(field.number, 14 | 15 | 20 | 26));
+        info.retain(|field| !matches!(field.number, 6 | 14 | 15 | 20 | 26));
         if let Some(profile) = profile {
             apply_profile(&mut info, profile, local_context)?;
         }
@@ -159,6 +166,9 @@ fn apply_profile(
         info.push(field.clone());
     }
     if let Some(field) = &profile.tool_formatter {
+        info.push(field.clone());
+    }
+    if let Some(field) = &profile.model_features {
         info.push(field.clone());
     }
     for harness in &profile.harnesses {
@@ -349,6 +359,15 @@ mod tests {
                     serialize_fields(&[
                         Field::bytes(8, uid),
                         Field::varint(4, context),
+                        Field::bytes(
+                            6,
+                            serialize_fields(&[
+                                Field::varint(15, 1),
+                                Field::varint(25, 1),
+                                Field::varint(34, 1),
+                            ])
+                            .unwrap(),
+                        ),
                         Field::varint(14, prompt),
                         Field::varint(15, tool),
                         Field::bytes(20, harness),
@@ -437,6 +456,10 @@ mod tests {
             strings(&info, 20),
             vec!["new-harness".to_string()],
             "应该选择最新 SWE 系列的 harness"
+        );
+        assert!(
+            first_field(&info, 6).is_some(),
+            "模型能力位也要跟随 harness"
         );
         assert!(first_field(&info, 26).is_some(), "压缩阈值也要跟随 harness");
     }

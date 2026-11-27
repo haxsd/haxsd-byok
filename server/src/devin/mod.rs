@@ -10,6 +10,14 @@ pub const DEFAULT_DEVIN_API_PORT: u16 = 43_110;
 pub const DEFAULT_DEVIN_INFERENCE_PORT: u16 = 43_111;
 pub const DEFAULT_DEVIN_LOCAL_API_PORT: u16 = 43_112;
 
+/// OpenAI Responses 的推理项通过 Devin 消息签名透传时使用的标记。
+///
+/// Devin 的 `ChatMessage.signature` 原本是 Anthropic 的不透明字符串；对
+/// OpenAI Responses，本地桥把完整的 `ProviderReplayState.value` 放进这个字段，
+/// 下一轮再解出来交给 Responses provider。客户端只负责原样保存和回传。
+pub(crate) const RESPONSES_SIGNATURE_PREFIX: &str = "haxsd-openai-responses:";
+pub(crate) const RESPONSES_SIGNATURE_TYPE: &str = "haxsd-openai-responses";
+
 /// Everything the gateway does not serve locally is forwarded here, the same way
 /// the reference router forwards it. Sign-in, account state and telemetry keep
 /// reaching Devin's own service; only model traffic is answered locally.

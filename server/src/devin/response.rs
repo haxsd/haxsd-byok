@@ -8,7 +8,10 @@ use crate::{
     Result,
 };
 
-use super::wire::{self, Field};
+use super::{
+    wire::{self, Field},
+    RESPONSES_SIGNATURE_PREFIX, RESPONSES_SIGNATURE_TYPE,
+};
 
 #[derive(Clone, Debug)]
 pub struct ResponseState {
@@ -136,9 +139,9 @@ pub fn finish(state: ResponseState, model_uid: &str) -> Result<Vec<Vec<u8>>> {
     if state.finish_reason == FinishReason::ToolUse && !tools.is_empty() {
         frames.push(wire::frame(&tool_delta(&state.message_id, &tools)?, false)?);
     }
-    if let Some(signature) = replay_signature(state.replay_state.as_ref()) {
+    if let Some((signature, signature_type)) = replay_signature(state.replay_state.as_ref()) {
         frames.push(wire::frame(
-            &signature_delta(&state.message_id, &signature)?,
+            &signature_delta(&state.message_id, &signature, signature_type.as_deref())?,
             false,
         )?);
     }
@@ -176,9 +179,19 @@ fn thinking_delta(message_id: &str, text: &str) -> Result<Vec<u8>> {
     wire::serialize_fields(&fields)
 }
 
-fn signature_delta(message_id: &str, signature: &str) -> Result<Vec<u8>> {
+fn signature_delta(
+    message_id: &str,
+    signature: &str,
+    signature_type: Option<&str>,
+) -> Result<Vec<u8>> {
     let mut fields = base_fields(message_id)?;
     fields.push(Field::bytes(10, signature));
+    // 官方响应用 thinking_id 关联这一轮的思考；Devin 客户端会把它带回
+    // ChatMessage 的 field 16，后续轮次才能把 reasoning 与该消息对应起来。
+    fields.push(Field::bytes(16, message_id));
+    if let Some(signature_type) = signature_type {
+        fields.push(Field::bytes(21, signature_type));
+    }
     wire::serialize_fields(&fields)
 }
 
@@ -214,6 +227,10 @@ fn stop_chunk(
     let mut fields = base_fields(message_id)?;
     fields.push(Field::varint(5, finish_reason_code(reason)));
     fields.push(Field::fixed64(12, 0f64.to_le_bytes()));
+    // 官方 GetChatMessageResponse 的输出/请求标识。客户端用它们把一次
+    // assistant 消息和后续轮次关联；缺失时思考链容易断。
+    fields.push(Field::bytes(15, message_id));
+    fields.push(Field::bytes(17, message_id));
     if let Some(usage) = usage {
         fields.push(Field::bytes(
             7,
@@ -265,19 +282,30 @@ fn base_fields(message_id: &str) -> Result<Vec<Field>> {
     ])
 }
 
-fn replay_signature(state: Option<&ProviderReplayState>) -> Option<String> {
-    let Value::Object(root) = &state?.value else {
-        return None;
-    };
-    let Value::Array(blocks) = root.get("blocks")? else {
-        return None;
-    };
-    blocks.iter().find_map(|block| {
-        block
-            .get("signature")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    })
+fn replay_signature(state: Option<&ProviderReplayState>) -> Option<(String, Option<String>)> {
+    let state = state?;
+    if let Value::Object(root) = &state.value {
+        if let Some(Value::Array(blocks)) = root.get("blocks") {
+            let signature = blocks.iter().find_map(|block| {
+                block
+                    .get("signature")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })?;
+            return Some((signature, None));
+        }
+    }
+    // Devin 的 ChatMessage.signature 在官方 Anthropic 路径里是签名字符串；
+    // 对 OpenAI Responses 则把这个不透明字段当作 reasoning state 的载体。
+    // 客户端只保存/回传，不会解释 JSON，因此不会影响其它客户端协议。
+    if state.provider_kind == "openai_responses" {
+        let encoded = serde_json::to_string(&state.value).ok()?;
+        return Some((
+            format!("{RESPONSES_SIGNATURE_PREFIX}{encoded}"),
+            Some(RESPONSES_SIGNATURE_TYPE.to_owned()),
+        ));
+    }
+    None
 }
 
 fn finish_reason_code(reason: FinishReason) -> u64 {
@@ -496,6 +524,44 @@ mod tests {
         assert!(
             first_field(&signature, 12).is_none(),
             "12 是 ChatMessage 的签名字段，不是 delta 的"
+        );
+    }
+
+    #[test]
+    fn responses_reasoning_state_is_carried_through_the_devin_signature_field() {
+        let mut state = ResponseState::new("response-5", ProviderType::OpenAiResponses);
+        stream_event(
+            &mut state,
+            ModelEvent::ProviderReplayState(ProviderReplayState {
+                provider_kind: "openai_responses".into(),
+                value: serde_json::json!({
+                    "items": [{"type": "reasoning", "id": "reason-1", "encrypted_content": "opaque"}],
+                    "owner": {"upstream": "https://api.deepseek.com", "model": "deepseek-flash"}
+                }),
+            }),
+        )
+        .unwrap();
+        stream_event(&mut state, ModelEvent::Done(FinishReason::Stop)).unwrap();
+        let frames = finish(state, "deepseek-flash").unwrap();
+        let signature =
+            parse_fields(&unwrap_request(&frames[0], None, None).unwrap().payload).unwrap();
+        let raw = match &first_field(&signature, 10).unwrap().value {
+            FieldValue::Bytes(value) => String::from_utf8(value.clone()).unwrap(),
+            _ => panic!("signature must be bytes"),
+        };
+        assert!(raw.starts_with(RESPONSES_SIGNATURE_PREFIX));
+        assert_eq!(
+            first_field(&signature, 21).unwrap().value,
+            FieldValue::Bytes(RESPONSES_SIGNATURE_TYPE.as_bytes().to_vec())
+        );
+        let stop = parse_fields(&unwrap_request(&frames[1], None, None).unwrap().payload).unwrap();
+        assert_eq!(
+            first_field(&stop, 15).unwrap().value,
+            FieldValue::Bytes(b"response-5".to_vec())
+        );
+        assert_eq!(
+            first_field(&stop, 17).unwrap().value,
+            FieldValue::Bytes(b"response-5".to_vec())
         );
     }
 }
