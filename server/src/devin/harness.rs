@@ -184,44 +184,46 @@ fn apply_profile(
     Ok(())
 }
 
-/// Compaction thresholds are absolute token counts. Keep the official ratio,
-/// but apply it to the context window selected for the local model. Copying the
-/// official SWE values unchanged makes a 600K local model compact at the SWE
-/// model's much smaller token count. If the source context is unknown while the
-/// user has selected a context, omit the field instead of guessing.
+/// Cursor 的自动压缩大约发生在窗口的 84%；Devin 官方 SWE 档位保留的比例
+/// 只有 70%，在 512K/600K 下会明显提前。本地模型统一使用 82%，给输出和
+/// 工具结果留出余量，同时把“选多大窗口”真正用起来。
+const COMPACTION_TRIGGER_PERCENT: u64 = 82;
+
+/// Compaction thresholds are absolute token counts. The official SWE ratios
+/// are too conservative for the local model's selected context, so use a
+/// stable local percentage instead of copying the official 70% trigger.
 fn scaled_compaction(
     field: &Field,
     source_context: Option<u64>,
     local_context: Option<u64>,
 ) -> Result<Option<Field>> {
-    let (Some(source), Some(local)) = (source_context, local_context) else {
+    let (Some(_source), Some(local)) = (source_context, local_context) else {
         return Ok(local_context.is_none().then(|| field.clone()));
     };
-    if source == 0 || local == 0 || source == local {
+    if local == 0 {
         return Ok(Some(field.clone()));
     }
     let FieldValue::Bytes(bytes) = &field.value else {
         return Ok(Some(field.clone()));
     };
+    let trigger = local
+        .saturating_mul(COMPACTION_TRIGGER_PERCENT)
+        .saturating_div(100);
     let mut nested = wire::parse_fields(bytes)?;
     for nested_field in &mut nested {
-        if let FieldValue::Varint(value) = &mut nested_field.value {
-            *value = scale_tokens(*value, source, local);
-        }
+        let FieldValue::Varint(value) = &mut nested_field.value else {
+            continue;
+        };
+        *value = match nested_field.number {
+            1 | 2 => trigger,
+            3 => local,
+            _ => *value,
+        };
     }
     Ok(Some(Field::bytes(
         field.number,
         wire::serialize_fields(&nested)?,
     )))
-}
-
-fn scale_tokens(value: u64, source: u64, target: u64) -> u64 {
-    if value == 0 {
-        return 0;
-    }
-    let scaled =
-        (u128::from(value) * u128::from(target) + u128::from(source) / 2) / u128::from(source);
-    scaled.min(u128::from(target)) as u64
 }
 
 fn better_swe_profile(candidate: &ModelProfile, current: &ModelProfile) -> bool {
@@ -476,7 +478,24 @@ mod tests {
             .unwrap();
         assert_eq!(
             compaction_values(&info(&attached)),
-            vec![300_000, 450_000, 600_000]
+            vec![492_000, 492_000, 600_000],
+            "本地模型应在窗口的 82% 触发压缩，而不是照搬官方 70%"
+        );
+    }
+
+    #[test]
+    fn compaction_thresholds_follow_the_selected_512k_window() {
+        let official = official_model("swe-2-high", "SWE-2.1", "new-harness", 14, 15);
+        let payload = serialize_fields(&[official]).unwrap();
+        let fields = wire::parse_fields(&payload).unwrap();
+        let catalog = HarnessCatalog::from_fields(&fields).unwrap();
+
+        let attached = catalog
+            .attach(&local_model_with_context("deepseek-flash", 512_000))
+            .unwrap();
+        assert_eq!(
+            compaction_values(&info(&attached)),
+            vec![419_840, 419_840, 512_000]
         );
     }
 
