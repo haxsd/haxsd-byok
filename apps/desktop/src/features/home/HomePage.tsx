@@ -86,6 +86,7 @@ export function HomePage() {
   const calls = useAppStoreSelector((state) => state.calls);
   const busy = useAppStoreSelector((state) => state.busy);
   const models = useAppStoreSelector((state) => state.models);
+  const modelsLoaded = useAppStoreSelector((state) => state.modelsLoaded);
   const plugins = useAppStoreSelector((state) => state.plugins);
   const pricing = useAppStoreSelector((state) => state.pricing);
   const offline = useAppStoreSelector((state) => state.offline);
@@ -389,14 +390,18 @@ export function HomePage() {
             icon={flatColorAreaChartIcon}
             title={offline
               ? t("本机管理服务未连接")
-              : models.length === 0
-                ? t("还没有配置任何模型")
-                : t("这个范围内还没有用量")}
+              : !modelsLoaded
+                ? t("正在加载…")
+                : models.length === 0
+                  ? t("还没有配置任何模型")
+                  : t("这个范围内还没有用量")}
             description={offline
               ? t("请先启动网关服务，再刷新查看用量统计。")
-              : models.length === 0
-                ? t("先在模型库中添加一个可用模型，然后在客户端里发起对话。")
-                : t("换一个时间范围，或先在 Cursor / Devin / Codex / Claude 里发起一次对话。")}
+              : !modelsLoaded
+                ? undefined
+                : models.length === 0
+                  ? t("先在模型库中添加一个可用模型，然后在客户端里发起对话。")
+                  : t("换一个时间范围，或先在 Cursor / Devin / Codex / Claude 里发起一次对话。")}
           /></div>
           : <div className={styles.chartBlock}>
             <DailyTokenUsageChart
@@ -408,7 +413,7 @@ export function HomePage() {
       </TitledCard>,
     },
   ];
-  const showOnboarding = models.length === 0 && !offline && !onboardingDismissed;
+  const showOnboarding = modelsLoaded && models.length === 0 && !offline && !onboardingDismissed;
   const sections: VirtualPageSection[] = [
     ...(showOnboarding ? [{
       key: "onboarding",

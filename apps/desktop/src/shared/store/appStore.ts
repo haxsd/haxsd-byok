@@ -8,6 +8,8 @@ export const DEFAULT_TOKEN_PRICING: TokenPricingSettings = { models: {} };
 
 export type AppSnapshot = {
   models: Model[];
+  /** 第一次模型请求是否已经成功返回；区分“还没加载”与“确实没有模型”。 */
+  modelsLoaded: boolean;
   calls: LlmCall[];
   overview: Overview;
   detailed: boolean;
@@ -42,6 +44,7 @@ export type AppSnapshot = {
  */
 let snapshot: AppSnapshot = {
   models: [],
+  modelsLoaded: false,
   calls: [],
   overview: {
     metrics: {
@@ -218,7 +221,10 @@ export const appStore = {
     ];
     const [models, calls, overview, observability, ports, pricing, cursorHarness, devinStatus, pluginRuntime, plugins, desktop, codexStatus, claudeStatus, claudeTakeover] = results;
     const patch: Partial<AppSnapshot> = {};
-    if (models.status === "fulfilled") patch.models = models.value;
+    if (models.status === "fulfilled") {
+      patch.models = models.value;
+      patch.modelsLoaded = true;
+    }
     if (calls.status === "fulfilled") patch.calls = calls.value;
     if (overview.status === "fulfilled") patch.overview = overview.value;
     if (observability.status === "fulfilled" && !writtenSince("detailed")) patch.detailed = observability.value.detailed;

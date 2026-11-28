@@ -19,6 +19,20 @@ async function loadAppStore() {
   return module.appStore;
 }
 
+test("modelsLoaded distinguishes the first render from an actually empty model library", async () => {
+  const { backend } = installAppBackend();
+  backend.route("GET", `${API_ROOT}/models`, () => ({ body: [] }));
+  const appStore = await loadAppStore();
+  assert.equal(
+    appStore.getSnapshot().modelsLoaded,
+    false,
+    "启动首帧不能把空数组当成已加载的空模型库",
+  );
+  await appStore.refresh();
+  assert.equal(appStore.getSnapshot().modelsLoaded, true);
+  assert.deepEqual(appStore.getSnapshot().models, []);
+});
+
 test("Devin status reads its host and clears stale takeover evidence when inspection fails", async () => {
   const { backend } = installAppBackend({
     devinStatus: {
