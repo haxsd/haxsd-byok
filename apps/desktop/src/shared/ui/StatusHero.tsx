@@ -20,7 +20,8 @@ export type StatusStep = {
 export function StatusHero({ connected, title, description, stages, steps, action, aside, footnotes }: {
   connected: boolean;
   title: ReactNode;
-  description: ReactNode;
+  /** 结论下的补充说明；没有额外信息时可以省略。 */
+  description?: ReactNode;
   stages: PathStage[];
   steps: StatusStep[];
   /** 当前唯一主动作，放在结论右侧；不要在这里塞多个同级按钮。 */
@@ -34,7 +35,7 @@ export function StatusHero({ connected, title, description, stages, steps, actio
       <span className={styles.lamp} aria-hidden="true" />
       <div className={styles.text}>
         <strong>{title}</strong>
-        <small>{description}</small>
+        {description != null && <small>{description}</small>}
       </div>
       {action && <div className={styles.action}>{action}</div>}
       {aside && <div className={styles.aside}>{aside}</div>}
