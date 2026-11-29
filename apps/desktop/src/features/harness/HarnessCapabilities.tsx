@@ -30,12 +30,12 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
       t("本地 Agent、TUI、桌面线程和 exec"),
       t("Plan、工具、审批、沙箱和多会话"),
       t("本地 MCP、Skills、Plugins、Hooks 与代码审查"),
-      t("图片输入与模型库路由"),
+      t("图片输入（模型声明支持时）"),
     ];
     official = [
       t("ChatGPT Work、Codex Cloud 等云端任务"),
       t("Remote Control 的账号配对与中继"),
-      t("官方托管 Web 搜索、图像生成与语音"),
+      t("官方托管 Web 搜索"),
       t("云端浏览器与厂商托管工具"),
     ];
   } else if (client === "devin") {
@@ -46,7 +46,7 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
       t("本地预览和终端执行"),
     ];
     official = [
-      t("账号套餐限制的模型、登录与额度"),
+      t("官方模型、登录与账号额度"),
       t("Tab 补全、内联 Command 和 embedding"),
       t("Devin Cloud 会话与远程索引"),
       t("Slack、Linear、Jira、Teams、GitHub 集成"),
@@ -56,9 +56,10 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
       t("Claude Desktop 会话、Agent 和工具"),
       t("本机子代理、后台会话、MCP、Skills 与 Hooks"),
       t("Checkpoint、Rewind 与自动压缩"),
-      t("本机 IDE 集成与模型库路由"),
+      t("模型库路由"),
     ];
     official = [
+      t("Claude Code CLI / IDE（独立配置）"),
       t("Cloud session、Teleport 与 Ultrareview"),
       t("云端定时任务与 Remote Control 中继"),
       t("WebSearch / WebFetch（取决于供应商）"),
@@ -78,7 +79,7 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
           <ul className={styles.items}>{usable.map((item) => <li key={item}>{item}</li>)}</ul>
         </section>
         <section className={styles.group}>
-          <strong className={styles.groupTitle}>{t("需官方账号或云端")}</strong>
+          <strong className={styles.groupTitle}>{t("不随本机接管")}</strong>
           <ul className={styles.items}>{official.map((item) => <li key={item}>{item}</li>)}</ul>
         </section>
       </div>
