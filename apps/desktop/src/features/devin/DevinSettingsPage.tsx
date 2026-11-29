@@ -525,7 +525,7 @@ export function DevinSettingsPage() {
           return <div className={styles.binding} key={rowKey}>
             <div className={styles.bindingRow}>
               <FormField label={t("模型")} hint={t("来自共享模型库。")}>
-                <ModelSelect mode="single" label={t("实际使用")} value={binding.model_hash} options={modelOptions} onChange={(model_hash) => {
+                <ModelSelect mode="single" hideLabel label={t("实际使用")} value={binding.model_hash} options={modelOptions} onChange={(model_hash) => {
                   const model = models.find((item) => item.model_hash === model_hash);
                   updateBinding(index, { model_hash, display_name: model?.display_name ?? binding.display_name, context_window_tokens: model?.context_window_tokens ?? null });
                 }} />

@@ -17,6 +17,8 @@ export type ModelSelectOption = {
 
 type ModelSelectProps = {
   label: string;
+  /** 只保留当前值摘要，不重复显示左侧字段名。 */
+  hideLabel?: boolean;
   options: ModelSelectOption[];
   disabled?: boolean;
   /** 多选且为空时的摘要，单选为空时也作为占位文案。列表筛选传“全部”，设置表单传“未选择”。 */
@@ -77,7 +79,7 @@ function GroupCheckbox({ id, active, label, options, selected, onChange }: {
 }
 
 export function ModelSelect(props: ModelSelectProps) {
-  const { label, options, disabled, mode } = props;
+  const { label, options, disabled, mode, hideLabel = false } = props;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -242,7 +244,7 @@ export function ModelSelect(props: ModelSelectProps) {
         onClick={() => { if (open) close(); else openMenu(); }}
         onKeyDown={onTriggerKeyDown}
       >
-        <span>{label}</span>{distinctSummary && <span className={styles.summary} aria-hidden="true">{distinctSummary}</span>}<Icon icon={chevronDownIcon} size="1.1em" />
+        {!hideLabel && <span>{label}</span>}{distinctSummary && <span className={styles.summary} aria-hidden="true">{distinctSummary}</span>}<Icon icon={chevronDownIcon} size="1.1em" />
       </button>
       {mode === "multiple" && props.value.length > 0 && <button
         type="button"
