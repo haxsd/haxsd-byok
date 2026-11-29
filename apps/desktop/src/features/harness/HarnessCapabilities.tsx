@@ -69,7 +69,6 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
   return (
     <TitledCard
       title={t("能力与限制")}
-      description={t("本机可控制的模型请求走模型库；其余功能仍使用客户端官方服务。")}
       collapsible={collapsible}
       storageKey={collapsible ? `harness-capabilities:${client}` : undefined}
     >

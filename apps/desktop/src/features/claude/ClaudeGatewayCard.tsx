@@ -5,7 +5,6 @@ import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { Icon } from "../../shared/ui/Icon";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { portInputValue } from "../../shared/utils/portInput";
-import { StatusPill } from "../../shared/ui/StatusPill";
 import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
@@ -35,6 +34,7 @@ export function ClaudeGatewayCard({
   onRotate,
   rotating,
   rotateBlockedReason,
+  action,
   children,
 }: {
   /** 服务端已保存的设置：状态结论以它为准。 */
@@ -52,10 +52,11 @@ export function ClaudeGatewayCard({
   rotating: boolean;
   /** Desktop 接管生效时服务端拒绝轮换：按钮禁用，并在令牌旁说明先撤销接管。 */
   rotateBlockedReason: string | null;
+  /** 页面级动作放在卡片标题栏，避免再单独占一张状态卡。 */
+  action?: ReactNode;
   /** 合并进同一张卡的 Claude Desktop 内容。 */
   children?: ReactNode;
 }) {
-  const listening = status?.listening ?? false;
   const dirty = Boolean(draft && saved && JSON.stringify(draft) !== JSON.stringify(saved));
   const canEnable = Boolean(draft?.default_model_hash);
   const selectedHashes = draft
@@ -69,13 +70,8 @@ export function ClaudeGatewayCard({
 
   return <TitledCard
     title={t("接入配置")}
-    description={t("Claude 使用这个网关")}
     icon={providerIcon}
-    badge={status
-      ? <StatusPill tone={listening ? "ok" : status.enabled ? "warn" : "idle"}>
-        {listening ? t("已监听") : status.enabled ? t("未监听") : t("未启用")}
-      </StatusPill>
-      : undefined}
+    action={action}
   >
     <div className={styles.gateway}>
       {loadError != null && <div className={styles.errorRow} role="alert">
@@ -90,13 +86,11 @@ export function ClaudeGatewayCard({
         <div className={styles.settingRow}>
           <div>
             <strong>{t("启用 Claude 网关")}</strong>
-            <small>{busy
+            {(busy || !canEnable || dirty) && <small>{busy
               ? t("保存中…")
               : !canEnable
                 ? t("先选择默认模型")
-                : dirty
-                  ? t("有未保存的改动")
-                  : t("关闭时不监听端口")}</small>
+                : t("有未保存的改动")}</small>}
           </div>
           <Switch
             label={t("启用 Claude 网关")}
@@ -106,7 +100,7 @@ export function ClaudeGatewayCard({
           />
         </div>
 
-        <FormField className={styles.defaultModelField} label={t("默认模型")} hint={t("客户端发来未知模型时回落到它")}>
+        <FormField className={styles.defaultModelField} label={t("默认模型")}>
           <ModelSelect
             mode="single"
             label={t("选择 Claude 默认模型")}

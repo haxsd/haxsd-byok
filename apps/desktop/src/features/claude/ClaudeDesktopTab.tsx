@@ -1,5 +1,4 @@
 import type { ClaudeDesktopTakeover, ClaudeSettings, ClaudeStatus, Model, ClaudeTakeoverConflict } from "../../shared/api";
-import { FormField } from "../../shared/ui/FormControls";
 import { Icon } from "../../shared/ui/Icon";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { StatusPill } from "../../shared/ui/StatusPill";
@@ -67,6 +66,7 @@ export function ClaudeDesktopTab({
   });
 
   return <div className={styles.tab}>
+    <div className={styles.desktopLabel}>Claude Desktop</div>
     <dl className={styles.summaryFacts}>
       <div>
         <dt>{t("安装状态")}</dt>
@@ -151,25 +151,26 @@ export function ClaudeDesktopTab({
         </>}
       </section>
       : <section className={styles.section} aria-label={t("Desktop 模型列表")}>
-        <div className={styles.sectionHeading}>
-          <strong>{t("模型列表")}</strong>
-          <small>{t("第一项是默认模型；顺序会写进 Claude Desktop 的模型列表。")}</small>
+        <div className={styles.modelHead}>
+          <div className={styles.sectionHeading}>
+            <strong>{t("模型列表")}</strong>
+          </div>
+          <div className={styles.modelAdd}>
+            <ModelSelect
+              mode="single"
+              label={t("添加模型")}
+              options={[
+                { value: "", label: t("添加模型"), group: t("模型库") },
+                ...options.filter((option) => !desktopModels.includes(option.value)),
+              ]}
+              value=""
+              disabled={busy}
+              onChange={(hash) => {
+                if (hash && !desktopModels.includes(hash)) onDesktopModelsChange([...desktopModels, hash]);
+              }}
+            />
+          </div>
         </div>
-        <FormField label={t("添加模型")} hint={t("来自共享模型库")}>
-          <ModelSelect
-            mode="single"
-            label={t("选择要添加的 Claude Desktop 模型")}
-            options={[
-              { value: "", label: t("选择要添加的模型"), group: t("模型库") },
-              ...options.filter((option) => !desktopModels.includes(option.value)),
-            ]}
-            value=""
-            disabled={busy}
-            onChange={(hash) => {
-              if (hash && !desktopModels.includes(hash)) onDesktopModelsChange([...desktopModels, hash]);
-            }}
-          />
-        </FormField>
         {desktopModels.length === 0
           ? <p className={styles.note}>{t("还没有选择模型。至少选一个，第一项会作为默认模型。")}</p>
           : <ol className={styles.modelList}>

@@ -46,11 +46,9 @@ export function CodexSettingsForm({ draft, models, pluginModels, locked, lockRea
     <div className={styles.settingRow}>
       <div>
         <strong>{t("启用 Codex 网关")}</strong>
-        <small>{locked
+        {(locked || applied) && <small>{locked
           ? codexLockHint(lockReason)
-          : applied
-            ? t("接管期间可增减可用模型；当前默认模型不能移除，其它设置需撤销接管后修改")
-            : t("关闭时不监听端口")}</small>
+          : t("接管期间可增减可用模型；当前默认模型不能移除，其它设置需撤销接管后修改")}</small>}
       </div>
       <Switch label={t("启用 Codex 网关")} checked={draft.enabled} disabled={locked || applied} onChange={enabled => onChange({ ...draft, enabled })} />
     </div>

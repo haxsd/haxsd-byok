@@ -3,10 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api, type ClaudeDesktopTakeover, type ClaudeSettings, type ClaudeTakeoverConflict } from "../../shared/api";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { Button } from "../../shared/ui/Button";
-import { Card } from "../../shared/ui/Card";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { PageTitle } from "../../shared/ui/PageTitle";
-import { StatusHero } from "../../shared/ui/StatusHero";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { useMessage } from "../../shared/ui/message";
 import { PageContent } from "../../shell/layout/PageContent";
@@ -16,8 +14,6 @@ import { HarnessCapabilities } from "../harness/HarnessCapabilities";
 import {
   claudeActionGate,
   claudeConnectionView,
-  claudeTakeoverDescription,
-  claudeTakeoverStateLabel,
   claudeTokenRotationGate,
   claudeUndoKept,
 } from "./claudeConnectionView";
@@ -85,8 +81,6 @@ export function ClaudeSettingsPage() {
     dirty,
     desktopModels,
   });
-  const modelCount = claudeStatus?.models ?? 0;
-  const desktopState = claudeTakeover?.desktop.state ?? null;
 
   const run = async (next: Busy, operation: () => Promise<void>) => {
     setBusy(next);
@@ -176,48 +170,13 @@ export function ClaudeSettingsPage() {
       .catch((cause) => message.error(cause));
   };
 
+  const cardActions = (claudeTakeover?.desktop.state === "conflict" || gate.undo || primaryAction) && <div className={styles.cardActions}>
+    {claudeTakeover?.desktop.state === "conflict" && <Button size="small" disabled={busy !== null || claudeTakeover.desktop.running} onClick={() => setConfirmForce(true)}>{t("强制接管")}</Button>}
+    {gate.undo && <Button size="small" disabled={busy !== null} onClick={undoDesktop}>{t("撤销接管")}</Button>}
+    {primaryAction && <Button size="small" variant="primary" disabled={primaryAction.disabled} onClick={primaryAction.run}>{primaryAction.label}</Button>}
+  </div>;
+
   const content = <div className={styles.page}>
-    <Card as="section">
-      <StatusHero
-        connected={view.state === "taken-over"}
-        title={view.label}
-        description={!claudeStatus
-          ? t("正在读取网关状态…")
-          : !claudeStatus.enabled
-            ? t("先启用并保存 Claude 网关。")
-            : !claudeStatus.listening
-              ? t("网关还没有监听；检查端口后保存设置。")
-              : desktopState === "applied"
-                ? t("模型请求已走本机网关。")
-                : claudeTakeoverDescription(desktopState)}
-        stages={[
-          {
-            key: "claude",
-            label: "Claude Desktop",
-            detail: desktopState ? claudeTakeoverStateLabel(desktopState) : t("读取中…"),
-            state: desktopState === "applied" ? "up" : desktopState === "conflict" || desktopState === "stale" ? "down" : "unknown",
-          },
-          {
-            key: "gateway",
-            label: t("本机网关"),
-            detail: claudeStatus?.listening ? t("运行中") : claudeStatus?.enabled ? t("未监听") : t("未启用"),
-            state: claudeStatus?.listening ? "up" : "down",
-          },
-          {
-            key: "models",
-            label: t("模型库"),
-            detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("还没有模型"),
-            state: modelCount ? "up" : "unknown",
-          },
-        ]}
-        steps={[]}
-        action={<>
-          {claudeTakeover?.desktop.state === "conflict" && <Button size="small" disabled={busy !== null || claudeTakeover.desktop.running} onClick={() => setConfirmForce(true)}>{t("强制接管")}</Button>}
-          {gate.undo && <Button size="small" disabled={busy !== null} onClick={undoDesktop}>{t("撤销 Claude 接管")}</Button>}
-          <Button size="small" variant="primary" disabled={primaryAction.disabled} onClick={primaryAction.run}>{primaryAction.label}</Button>
-        </>}
-      />
-    </Card>
     <ClaudeGatewayCard
       saved={saved}
       draft={draft}
@@ -232,6 +191,7 @@ export function ClaudeSettingsPage() {
       onRotate={rotateToken}
       rotating={busy?.scope === "gateway" && busy.action === "rotate"}
       rotateBlockedReason={rotation.reason}
+      action={cardActions}
     >
       <div className={styles.desktopSection}>
         <div className={styles.settingsBody}>

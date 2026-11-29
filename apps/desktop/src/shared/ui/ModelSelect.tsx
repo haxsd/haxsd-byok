@@ -139,6 +139,7 @@ export function ModelSelect(props: ModelSelectProps) {
       : t("已选 {count} 项", { count: props.value.length })
     : options.find((option) => option.value === props.value)?.label
       ?? (props.value.trim() ? props.value : t("未选择"));
+  const distinctSummary = summary && summary !== label ? summary : null;
 
   const choose = (option: ModelSelectOption) => {
     if (mode === "single") {
@@ -241,7 +242,7 @@ export function ModelSelect(props: ModelSelectProps) {
         onClick={() => { if (open) close(); else openMenu(); }}
         onKeyDown={onTriggerKeyDown}
       >
-        <span>{label}</span><span className={styles.summary} aria-hidden="true">{summary}</span><Icon icon={chevronDownIcon} size="1.1em" />
+        <span>{label}</span>{distinctSummary && <span className={styles.summary} aria-hidden="true">{distinctSummary}</span>}<Icon icon={chevronDownIcon} size="1.1em" />
       </button>
       {mode === "multiple" && props.value.length > 0 && <button
         type="button"

@@ -168,7 +168,7 @@ test("the reason Codex settings are locked belongs to the gateway switch row", a
   // The reason used to be a paragraph floating above the form; it has to stay inside the
   // switch's own row, next to the control it explains.
   assert.match(render(true), /启用 Codex 网关<\/strong><small>撤销接管后才能修改<\/small>/);
-  assert.match(render(false), /启用 Codex 网关<\/strong><small>关闭时不监听端口<\/small>/);
+  assert.doesNotMatch(render(false), /关闭时不监听端口/, "the obvious idle explanation is gone");
 });
 
 test("an applied Codex gateway still allows changing the available model catalog", async () => {

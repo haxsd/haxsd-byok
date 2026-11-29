@@ -9,12 +9,20 @@
 .gatewayTop {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 0.78fr);
-  align-items: end;
+  align-items: start;
   gap: 16px;
   padding: 16px;
 }
 
 .defaultModelField { min-width: 0; }
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  gap: 8px;
+}
 
 .settingRow {
   display: flex;
@@ -136,6 +144,13 @@
 /* ---- tab 外壳与状态 ---- */
 .settingsBody { padding: 14px 16px 16px; }
 .tab { display: grid; gap: 14px; }
+
+.desktopLabel {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  font-weight: type.$font-weight-semibold;
+  letter-spacing: 0.02em;
+}
 
 .factList {
   display: grid;
@@ -294,9 +309,21 @@
 /* ---- 分组 ---- */
 .section { display: grid; gap: 10px; }
 
-.sectionHeading { display: grid; gap: 4px; }
+.sectionHeading { display: grid; gap: 4px; min-width: 0; }
 .sectionHeading strong { font-size: type.$font-size-xs; font-weight: type.$font-weight-semibold; }
 .sectionHeading small { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
+
+.modelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modelAdd {
+  flex: 0 0 280px;
+  min-width: 0;
+}
 
 /* ---- settings.json 预览 ---- */
 .preview {
@@ -455,6 +482,8 @@
   .gatewayTop { grid-template-columns: 1fr; }
   .gatewayTop { align-items: stretch; }
   .factList > div { grid-template-columns: 1fr; gap: 3px; }
+  .modelHead { flex-direction: column; align-items: stretch; }
+  .modelAdd { flex: 1 1 auto; }
   .modelRow { flex-wrap: wrap; }
   .modelActions { margin-left: auto; }
 }
