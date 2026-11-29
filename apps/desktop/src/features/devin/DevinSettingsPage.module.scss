@@ -11,9 +11,6 @@
   color: var(--oa-bad);
 }
 
-.settingRow { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px; }
-.settingRow > div { display: grid; gap: 5px; }
-.settingRow small, .note { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; }
 .bindings { display: grid; gap: 12px; }
 /* These borders used --vscode-panel-border, which the theme never defines, so every

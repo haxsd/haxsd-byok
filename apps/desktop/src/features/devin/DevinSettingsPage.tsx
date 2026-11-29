@@ -501,13 +501,13 @@ export function DevinSettingsPage() {
         </>}
       />
     </Card>
-    <Card as="section">
-      <div className={styles.settingRow}>
-        <div><strong>{t("对话模型")}</strong></div>
-        <div className={styles.addActions}>
-          <Button size="small" disabled={!canAddNativeBinding} onClick={addNativeBinding}>{t("添加模型")}</Button>
-        </div>
-      </div>
+    <TitledCard
+      title={t("对话模型")}
+      collapsible
+      storageKey="devin-models"
+      defaultExpanded
+      action={<Button size="small" disabled={!canAddNativeBinding} onClick={addNativeBinding}>{t("添加模型")}</Button>}
+    >
       {!models.length && <small className={styles.reason}>{t("模型库为空。请先在模型库添加一个模型。")}</small>}
       <div className={styles.bindings}>
         {!settings.bindings.length && <small className={styles.empty}>{t("还没有选择模型。点“添加模型”开始。")}</small>}
@@ -536,7 +536,7 @@ export function DevinSettingsPage() {
         })}
       </div>
       {defaultMissingReason && <small className={styles.reason}>{defaultMissingReason}</small>}
-    </Card>
+    </TitledCard>
     {showHostCard && <TitledCard
       title={t("连接到 Devin")}
       description={t("第一次使用时完成一次；之后打开 Devin 就能直接对话。")}
