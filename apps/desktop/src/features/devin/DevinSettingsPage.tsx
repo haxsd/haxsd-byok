@@ -22,7 +22,7 @@ import {
   keepActiveRouteId,
   nativeBindingForNextModel,
 } from "./devinBindingEdits";
-import { devinDefaultModelOptions, devinModelOptions } from "./devinModelOptions";
+import { devinModelOptions } from "./devinModelOptions";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
 import { getUiPreferences, saveUiPreferences, useUiPreferences } from "../../shared/store/uiPreferences";
 import { portInputValue } from "../../shared/utils/portInput";
@@ -283,12 +283,14 @@ export function DevinSettingsPage() {
   const removeBinding = (index: number) => {
     setSettings((current) => {
       const removed = current.bindings[index];
+      const remaining = current.bindings.filter((_, itemIndex) => itemIndex !== index);
+      const removedDefault = removed && current.default_model_uid?.trim() === removed.model_uid.trim();
       return {
         ...current,
-        default_model_uid: removed && current.default_model_uid?.trim() === removed.model_uid.trim()
-          ? null
+        default_model_uid: removedDefault
+          ? remaining.find((binding) => binding.enabled)?.model_uid ?? null
           : current.default_model_uid,
-        bindings: current.bindings.filter((_, itemIndex) => itemIndex !== index),
+        bindings: remaining,
       };
     });
   };
@@ -438,7 +440,6 @@ export function DevinSettingsPage() {
   });
 
   const modelOptions = devinModelOptions(models);
-  const defaultModelOptions = devinDefaultModelOptions(settings.bindings, models);
   const defaultBinding = settings.bindings.find((binding) => (
     binding.enabled
     && binding.model_uid.trim() === settings.default_model_uid?.trim()
@@ -569,6 +570,7 @@ export function DevinSettingsPage() {
           const name = bindingName(binding);
           const rowKey = binding.model_uid.trim() || `${binding.model_hash}:${index}`;
           const expanded = expandedBindings[rowKey] ?? false;
+          const isDefault = binding.enabled && binding.model_uid.trim() === settings.default_model_uid?.trim();
           return <div className={styles.binding} key={rowKey}>
             <div className={styles.bindingRow}>
               <FormField label={t("模型")} hint={t("来自共享模型库。")}>
@@ -579,6 +581,9 @@ export function DevinSettingsPage() {
               </FormField>
               <div className={styles.bindingRowActions}>
                 {!binding.enabled && <span className={styles.bindingPaused}>{t("已停用")}</span>}
+                {isDefault
+                  ? <StatusPill tone="ok">{t("默认")}</StatusPill>
+                  : binding.enabled && <button type="button" className={styles.more} disabled={saving} onClick={() => update("default_model_uid", binding.model_uid)}>{t("设为默认")}</button>}
                 <button type="button" className={styles.more} aria-expanded={expanded} aria-label={t("{model} 的更多设置", { model: name })} onClick={() => setExpandedBindings((current) => ({ ...current, [rowKey]: !expanded }))}>
                   {expanded ? t("收起") : t("高级")}
                 </button>
@@ -614,19 +619,6 @@ export function DevinSettingsPage() {
             </div>}
           </div>;
         })}
-      </div>
-      <div className={styles.settingRow}>
-        <div><strong>{t("默认模型")}</strong><small>{t("打开 Devin 时默认选中的模型。")}</small></div>
-        <div className={styles.defaultModelControl}>
-          <ModelSelect
-            mode="single"
-            label={t("选择 Devin 默认模型")}
-            value={defaultBinding ? defaultBinding.model_uid : ""}
-            options={defaultModelOptions}
-            disabled={defaultModelOptions.length === 0}
-            onChange={(uid) => update("default_model_uid", uid || null)}
-          />
-        </div>
       </div>
       {defaultMissingReason && <small className={styles.reason}>{defaultMissingReason}</small>}
     </TitledCard>

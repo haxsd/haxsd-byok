@@ -14,7 +14,6 @@
 .settingRow, .bindingFooter { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px; }
 .settingRow > div { display: grid; gap: 5px; }
 .settingRow small, .note { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
-.defaultModelControl { width: min(440px, 46%); min-width: 260px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; }
 .bindings { display: grid; gap: 12px; }
 /* These borders used --vscode-panel-border, which the theme never defines, so every
@@ -109,7 +108,3 @@
 .saveBar > span { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
 @media (max-width: 900px) { .bindingRow { grid-template-columns: 1fr; } .mappingArrow { display: none; } }
 @media (max-width: 700px) { .fields, .routeFields { grid-template-columns: 1fr; } }
-@media (max-width: 700px) {
-  .settingRow:has(.defaultModelControl) { flex-direction: column; align-items: stretch; }
-  .defaultModelControl { width: 100%; min-width: 0; }
-}
