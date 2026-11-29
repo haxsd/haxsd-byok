@@ -100,16 +100,16 @@ export function ClaudeGatewayCard({
           />
         </div>
 
-        <FormField className={styles.defaultModelField} label={t("默认模型")}>
+        <div className={styles.defaultModelField}>
           <ModelSelect
             mode="single"
-            label={t("选择 Claude 默认模型")}
+            label={t("默认模型")}
             options={modelOptions}
             value={draft?.default_model_hash ?? ""}
             disabled={!draft || busy}
             onChange={(hash) => { if (draft) onChange({ ...draft, default_model_hash: hash || null }); }}
           />
-        </FormField>
+        </div>
       </div>
 
       <DeveloperSettings

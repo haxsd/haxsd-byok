@@ -19,7 +19,7 @@ type ModelSelectProps = {
   label: string;
   options: ModelSelectOption[];
   disabled?: boolean;
-  /** 多选且为空时的摘要。列表筛选传“全部”，设置表单传“未选择”。 */
+  /** 多选且为空时的摘要，单选为空时也作为占位文案。列表筛选传“全部”，设置表单传“未选择”。 */
   emptySummary?: string;
 } & (
   | { mode: "single"; value: string; onChange: (value: string) => void }
@@ -138,7 +138,7 @@ export function ModelSelect(props: ModelSelectProps) {
       ? props.emptySummary ?? t("全部")
       : t("已选 {count} 项", { count: props.value.length })
     : options.find((option) => option.value === props.value)?.label
-      ?? (props.value.trim() ? props.value : t("未选择"));
+      ?? (props.value.trim() ? props.value : props.emptySummary ?? t("未选择"));
   const distinctSummary = summary && summary !== label ? summary : null;
 
   const choose = (option: ModelSelectOption) => {

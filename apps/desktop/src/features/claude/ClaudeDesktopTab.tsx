@@ -159,10 +159,8 @@ export function ClaudeDesktopTab({
             <ModelSelect
               mode="single"
               label={t("添加模型")}
-              options={[
-                { value: "", label: t("添加模型"), group: t("模型库") },
-                ...options.filter((option) => !desktopModels.includes(option.value)),
-              ]}
+              emptySummary={t("添加模型")}
+              options={options.filter((option) => !desktopModels.includes(option.value))}
               value=""
               disabled={busy}
               onChange={(hash) => {
