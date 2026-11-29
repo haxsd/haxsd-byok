@@ -68,7 +68,7 @@ export function ClaudeGatewayCard({
   ];
 
   return <TitledCard
-    title={t("本机网关")}
+    title={t("接入配置")}
     description={t("Claude 使用这个网关")}
     icon={providerIcon}
     badge={status

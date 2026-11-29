@@ -18,7 +18,6 @@ import {
   claudeConnectionView,
   claudeTakeoverDescription,
   claudeTakeoverStateLabel,
-  claudeTakeoverStateTone,
   claudeTokenRotationGate,
   claudeUndoKept,
 } from "./claudeConnectionView";
@@ -235,19 +234,6 @@ export function ClaudeSettingsPage() {
       rotateBlockedReason={rotation.reason}
     >
       <div className={styles.desktopSection}>
-        <div className={styles.desktopHeading}>
-          <div>
-            <strong>Claude Desktop</strong>
-            <small>{claudeTakeover?.desktop.guided ? t("手工配置引导") : t("Desktop 模型列表")}</small>
-          </div>
-          {busy?.scope === "desktop"
-            ? <StatusPill tone="warn">{t("应用中…")}</StatusPill>
-            : desktopModelsDirty
-              ? <StatusPill tone="warn">{t("待重新应用")}</StatusPill>
-              : desktopState
-                ? <StatusPill tone={claudeTakeoverStateTone(desktopState)}>{claudeTakeoverStateLabel(desktopState)}</StatusPill>
-                : undefined}
-        </div>
         <div className={styles.settingsBody}>
           <ClaudeDesktopTab
             draft={draft}
