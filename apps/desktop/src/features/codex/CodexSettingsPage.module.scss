@@ -5,16 +5,14 @@
 
 .form { display: grid; }
 
-.settingRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 16px;
+.lockNote {
+  margin: 0;
+  padding: 14px 16px 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
 }
 
-.settingRow > div { display: grid; gap: 5px; }
-.settingRow small, .note { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
+.note { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
 
 /* The four settings are one group of fields, so they read as labels with controls
    rather than as four stacked section headings. */

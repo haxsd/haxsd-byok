@@ -165,9 +165,10 @@ test("the reason Codex settings are locked belongs to the gateway switch row", a
     draft: { enabled: true, port: 43120, home: "", model_hashes: ["hash"], default_model_hash: "hash" },
     models: [], pluginModels: [], locked, onChange: () => {},
   })));
-  // The reason used to be a paragraph floating above the form; it has to stay inside the
-  // switch's own row, next to the control it explains.
-  assert.match(render(true), /启用 Codex 网关<\/strong><small>撤销接管后才能修改<\/small>/);
+  // The reason is still shown when the form is locked, but the gateway is no longer
+  // a user-facing switch: applying the takeover owns that lifecycle.
+  assert.match(render(true), /撤销接管后才能修改/);
+  assert.doesNotMatch(render(false), /启用 Codex 网关/);
   assert.doesNotMatch(render(false), /关闭时不监听端口/, "the obvious idle explanation is gone");
 });
 
@@ -191,7 +192,7 @@ test("an applied Codex gateway still allows changing the available model catalog
   );
   assert.doesNotMatch(markup, /aria-label="Codex 配置目录"/, "normal mode does not expose the config path");
   assert.doesNotMatch(markup, /aria-label="Codex 网关端口"/, "normal mode does not expose the gateway port");
-  assert.match(markup, /当前默认模型不能移除/);
+  assert.doesNotMatch(markup, /启用 Codex 网关/, "the gateway switch is not a user-facing control");
 });
 
 const libraryModel = (hash, name) => ({

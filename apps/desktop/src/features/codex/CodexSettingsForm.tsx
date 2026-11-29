@@ -3,7 +3,6 @@ import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { Segmented } from "../../shared/ui/Segmented";
 import { portInputValue } from "../../shared/utils/portInput";
-import { Switch } from "../../shared/ui/Switch";
 import { DeveloperSettings } from "../harness/SettingsLayers";
 import { codexModelAvailability } from "./codexModelOptions";
 import styles from "./CodexSettingsPage.module.scss";
@@ -43,15 +42,7 @@ export function CodexSettingsForm({ draft, models, pluginModels, locked, lockRea
     .map(model => model.display_name || model.model_id);
   const availableBlockedContextCount = availability.blockedContextModels.length - blockedContextNames.length;
   return <div className={styles.form}>
-    <div className={styles.settingRow}>
-      <div>
-        <strong>{t("启用 Codex 网关")}</strong>
-        {(locked || applied) && <small>{locked
-          ? codexLockHint(lockReason)
-          : t("接管期间可增减可用模型；当前默认模型不能移除，其它设置需撤销接管后修改")}</small>}
-      </div>
-      <Switch label={t("启用 Codex 网关")} checked={draft.enabled} disabled={locked || applied} onChange={enabled => onChange({ ...draft, enabled })} />
-    </div>
+    {locked && <p className={styles.lockNote}>{codexLockHint(lockReason)}</p>}
     <div className={styles.fields}>
       <FormField label={t("接入模式")} hint={t("混合模式同时发布官方模型和自有模型")}>
         <Segmented<CodexMode>

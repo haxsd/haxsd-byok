@@ -123,11 +123,18 @@ export function CodexSettingsPage() {
   const save = () => {
     if (!draft || modelSelectionBlocked) return;
     return action(async () => {
-      const settings = await api.setCodexSettings(draft);
+      const settings = await api.setCodexSettings({ ...draft, enabled: true });
       setSaved(settings); setDraft(settings); message(t("Codex 设置已保存"));
     });
   };
-  const apply = () => action(async () => { await api.applyCodex(); message(t("Codex 配置已应用。请完全退出 Codex 后重开，让客户端读取新的模型配置。")); });
+  const apply = () => action(async () => {
+    if (draft && (dirty || !saved?.enabled)) {
+      const settings = await api.setCodexSettings({ ...draft, enabled: true });
+      setSaved(settings); setDraft(settings);
+    }
+    await api.applyCodex();
+    message(t("Codex 配置已应用。请完全退出 Codex 后重开，让客户端读取新的模型配置。"));
+  });
   const requestApply = () => {
     if (codexApplyNeedsSignInConfirm(codexStatus)) {
       setConfirmApply(true);
@@ -147,14 +154,14 @@ export function CodexSettingsPage() {
   });
   const primary = (() => {
     if (!draft || !saved) return { label: t("读取中…"), disabled: true, run: () => undefined };
-    if (dirty) {
-      return { label: t("保存"), disabled: busy || locked || modelSelectionBlocked, run: () => void save() };
-    }
     if (!draft.model_hashes.length) {
       return { label: t("管理模型"), disabled: false, run: () => void navigate("/models") };
     }
     if (!applied) {
-      return { label: t("应用到 Codex"), disabled: busy || !gate.apply, run: requestApply };
+      return { label: t("应用到 Codex"), disabled: busy || locked || modelSelectionBlocked, run: requestApply };
+    }
+    if (dirty) {
+      return { label: t("保存"), disabled: busy || locked || modelSelectionBlocked, run: () => void save() };
     }
     return { label: t("查看调用记录"), disabled: false, run: () => void navigate("/calls") };
   })();
