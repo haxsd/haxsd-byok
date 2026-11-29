@@ -554,7 +554,7 @@ export function DevinSettingsPage() {
       badge={<StatusPill tone="idle">{t("{count} 个模型", { count: settings.bindings.length })}</StatusPill>}
     >
       <div className={styles.settingRow}>
-        <div><strong>{t("对话模型")}</strong><small>{t("直接选择模型库里的模型；它会以原名出现在 Devin 的模型选择器里。")}</small></div>
+        <div><strong>{t("对话模型")}</strong></div>
         <div className={styles.addActions}>
           <Button size="small" disabled={!canAddNativeBinding} onClick={addNativeBinding}>{t("添加模型")}</Button>
         </div>
