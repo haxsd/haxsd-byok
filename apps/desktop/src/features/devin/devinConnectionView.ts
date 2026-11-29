@@ -257,12 +257,12 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
     hero: {
       connected,
       title: connected
-        ? t("可以使用了")
+        ? t("已接管")
         : outstanding.length
           ? t("还差 {count} 步", { count: outstanding.length })
           : t("正在检查连接…"),
       description: connected
-        ? t("在 Devin 里直接对话，会由 {model} 回答。", { model: activeModel?.display_name ?? "" })
+        ? t("模型请求已走本机网关。")
         : outstanding[0]?.label ?? t("检查中…"),
       stages,
       steps: outstanding.map(({ key, label, hint }) => ({ key, label, hint })),

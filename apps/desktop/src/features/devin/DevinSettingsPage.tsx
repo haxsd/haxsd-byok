@@ -498,6 +498,7 @@ export function DevinSettingsPage() {
       <StatusHero
         connected={view.hero.connected}
         title={view.hero.title}
+        description={view.hero.description}
         stages={view.hero.stages}
         steps={[]}
         action={<>

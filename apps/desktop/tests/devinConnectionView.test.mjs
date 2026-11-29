@@ -535,8 +535,9 @@ test("the explicit default selects the second mapping instead of the first", asy
 
   assert.deepEqual(view.hero.steps, []);
   assert.equal(view.hero.connected, true);
+  assert.equal(view.hero.title, "已接管");
   assert.equal(view.hero.stages.find((stage) => stage.key === "model").detail, "Second");
-  assert.match(view.hero.description, /Second/);
+  assert.equal(view.hero.description, "模型请求已走本机网关。");
 });
 
 const expectedPorts = { api_port: 43_110, inference_port: 43_111 };
