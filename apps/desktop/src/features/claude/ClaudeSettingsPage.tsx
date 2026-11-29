@@ -18,6 +18,7 @@ import {
   claudeConnectionView,
   claudeTakeoverDescription,
   claudeTakeoverStateLabel,
+  claudeTakeoverStateTone,
   claudeTokenRotationGate,
   claudeUndoKept,
 } from "./claudeConnectionView";
@@ -241,7 +242,11 @@ export function ClaudeSettingsPage() {
           </div>
           {busy?.scope === "desktop"
             ? <StatusPill tone="warn">{t("应用中…")}</StatusPill>
-            : desktopModelsDirty ? <StatusPill tone="warn">{t("待重新应用")}</StatusPill> : undefined}
+            : desktopModelsDirty
+              ? <StatusPill tone="warn">{t("待重新应用")}</StatusPill>
+              : desktopState
+                ? <StatusPill tone={claudeTakeoverStateTone(desktopState)}>{claudeTakeoverStateLabel(desktopState)}</StatusPill>
+                : undefined}
         </div>
         <div className={styles.settingsBody}>
           <ClaudeDesktopTab

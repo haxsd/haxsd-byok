@@ -120,7 +120,6 @@ export function ClaudeGatewayCard({
 
       <div className={styles.gatewayMeta}>
         <span>{t("可发现 {count} 个模型", { count: status?.models ?? 0 })}</span>
-        <span>{t("已记录 {count} 次调用", { count: status?.calls ?? 0 })}</span>
       </div>
 
       <DeveloperSettings

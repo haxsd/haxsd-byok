@@ -182,26 +182,7 @@
 
 /* ---- tab 外壳与状态 ---- */
 .settingsBody { padding: 0 16px 16px; }
-.tab { display: grid; gap: 18px; }
-
-.tabHeader {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-}
-
-.tabHeader > div { min-width: 0; display: grid; gap: 4px; }
-.tabHeader strong { font-size: type.$font-size-base; }
-.tabHeader small { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
-
-.headerBadges {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
+.tab { display: grid; gap: 14px; }
 
 .factList {
   display: grid;
@@ -521,7 +502,6 @@
   .gatewayTop { grid-template-columns: 1fr; }
   .gatewayTop { align-items: stretch; }
   .factList > div { grid-template-columns: 1fr; gap: 3px; }
-  .tabHeader { flex-direction: column; align-items: flex-start; }
   .modelRow { flex-wrap: wrap; }
   .modelActions { margin-left: auto; }
 }
