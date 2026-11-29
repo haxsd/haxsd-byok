@@ -6,12 +6,22 @@
 /* ---- 共用网关卡 ---- */
 .gateway { display: grid; }
 
+.gatewayTop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.78fr);
+  align-items: end;
+  gap: 16px;
+  padding: 16px;
+}
+
+.defaultModelField { min-width: 0; }
+
 .settingRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 16px;
+  min-width: 0;
 }
 
 .settingRow > div { min-width: 0; display: grid; gap: 5px; }
@@ -96,30 +106,39 @@
   &:disabled { opacity: .45; }
 }
 
-.gatewayFooter {
+.gatewayMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 0 16px 16px;
+  gap: 8px;
+  padding: 0 16px 14px;
   color: var(--vscode-descriptionForeground);
   font-size: type.$font-size-xs;
-}
 
-.gatewayFooter > button { margin-left: auto; }
+  > span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 9px;
+    border: 1px solid var(--oa-border);
+    border-radius: 999px;
+    background: var(--vscode-list-hoverBackground);
+  }
+}
 
 /* ---- 合并的 Claude Desktop 区域 ---- */
 .desktopSection {
   display: grid;
   border-top: 1px solid var(--oa-border);
+  background: color-mix(in srgb, var(--vscode-list-hoverBackground) 42%, transparent);
 }
 
 .desktopHeading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px;
+  padding: 18px 16px 12px;
 }
 
 .desktopHeading > div {
@@ -130,8 +149,9 @@
 
 .desktopHeading strong {
   color: var(--vscode-foreground);
-  font-size: type.$font-size-xs;
+  font-size: type.$font-size-base;
   font-weight: type.$font-weight-semibold;
+  letter-spacing: -0.01em;
 }
 
 .desktopHeading small {
@@ -167,14 +187,13 @@
 .tabHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
 }
 
 .tabHeader > div { min-width: 0; display: grid; gap: 4px; }
 .tabHeader strong { font-size: type.$font-size-base; }
 .tabHeader small { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
-.tabLead { min-width: 0; }
 
 .headerBadges {
   display: flex;
@@ -498,9 +517,10 @@
 
 @media (max-width: 700px) {
   .fields,
-  .facts { grid-template-columns: 1fr; }
+  .facts,
+  .gatewayTop { grid-template-columns: 1fr; }
+  .gatewayTop { align-items: stretch; }
   .factList > div { grid-template-columns: 1fr; gap: 3px; }
-  .gatewayFooter > button { margin-left: 0; }
   .tabHeader { flex-direction: column; align-items: flex-start; }
   .modelRow { flex-wrap: wrap; }
   .modelActions { margin-left: auto; }

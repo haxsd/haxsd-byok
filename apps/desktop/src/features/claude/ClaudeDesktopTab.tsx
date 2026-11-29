@@ -11,7 +11,6 @@ import { ClaudeConflictList } from "./ClaudeConflictList";
 import {
   claudeConfigSourceLabel,
   claudeDesktopGuided,
-  claudeTakeoverDescription,
   claudeTakeoverStateLabel,
   claudeTakeoverStateTone,
   type ClaudeActionGate,
@@ -71,7 +70,6 @@ export function ClaudeDesktopTab({
 
   return <div className={styles.tab}>
     <div className={styles.tabHeader}>
-      <small className={styles.tabLead}>{claudeTakeoverDescription(takeover?.state ?? null)}</small>
       {takeover && <span className={styles.headerBadges}>
         <StatusPill tone={claudeTakeoverStateTone(takeover.state)}>{claudeTakeoverStateLabel(takeover.state)}</StatusPill>
         {running && <StatusPill tone="warn">{t("正在运行")}</StatusPill>}

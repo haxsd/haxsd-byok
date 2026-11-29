@@ -86,27 +86,27 @@ export function ClaudeGatewayCard({
         <span>{writeFailureText(writeError)}</span>
       </div>}
 
-      <div className={styles.settingRow}>
-        <div>
-          <strong>{t("启用 Claude 网关")}</strong>
-          <small>{busy
-            ? t("保存中…")
-            : !canEnable
-              ? t("先选择默认模型")
-              : dirty
-                ? t("有未保存的改动")
-                : t("关闭时不监听端口")}</small>
+      <div className={styles.gatewayTop}>
+        <div className={styles.settingRow}>
+          <div>
+            <strong>{t("启用 Claude 网关")}</strong>
+            <small>{busy
+              ? t("保存中…")
+              : !canEnable
+                ? t("先选择默认模型")
+                : dirty
+                  ? t("有未保存的改动")
+                  : t("关闭时不监听端口")}</small>
+          </div>
+          <Switch
+            label={t("启用 Claude 网关")}
+            checked={draft?.enabled ?? false}
+            disabled={!draft || busy || (!draft.enabled && !canEnable)}
+            onChange={(enabled) => { if (draft) onChange({ ...draft, enabled }); }}
+          />
         </div>
-        <Switch
-          label={t("启用 Claude 网关")}
-          checked={draft?.enabled ?? false}
-          disabled={!draft || busy || (!draft.enabled && !canEnable)}
-          onChange={(enabled) => { if (draft) onChange({ ...draft, enabled }); }}
-        />
-      </div>
 
-      <div className={styles.fields}>
-        <FormField label={t("默认模型")} hint={t("客户端发来未知模型时回落到它")}>
+        <FormField className={styles.defaultModelField} label={t("默认模型")} hint={t("客户端发来未知模型时回落到它")}>
           <ModelSelect
             mode="single"
             label={t("选择 Claude 默认模型")}
@@ -116,6 +116,11 @@ export function ClaudeGatewayCard({
             onChange={(hash) => { if (draft) onChange({ ...draft, default_model_hash: hash || null }); }}
           />
         </FormField>
+      </div>
+
+      <div className={styles.gatewayMeta}>
+        <span>{t("可发现 {count} 个模型", { count: status?.models ?? 0 })}</span>
+        <span>{t("已记录 {count} 次调用", { count: status?.calls ?? 0 })}</span>
       </div>
 
       <DeveloperSettings
@@ -217,11 +222,6 @@ export function ClaudeGatewayCard({
           </div>
         </SettingsGroup>
       </DeveloperSettings>
-
-      <div className={styles.gatewayFooter}>
-        <span>{t("可发现 {count} 个模型", { count: status?.models ?? 0 })}</span>
-        <span>{t("已记录 {count} 次调用", { count: status?.calls ?? 0 })}</span>
-      </div>
 
       {status?.last_error && <p className={styles.error} role="alert">
         {t("网关最近的错误：{error}", { error: clientErrorText(status.last_error) })}
