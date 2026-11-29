@@ -352,7 +352,6 @@ export function CursorSettingsPage() {
 
     <TitledCard
       title={t("接入配置")}
-      description={t("模型来源、证书和模型库；其余说明放在高级区。")}
       badge={draftDiffers ? <StatusPill tone="warn">{t("未应用")}</StatusPill> : undefined}
     >
       <div className={styles.configBody}>
