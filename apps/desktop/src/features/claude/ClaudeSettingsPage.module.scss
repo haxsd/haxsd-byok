@@ -6,31 +6,6 @@
 /* ---- 共用网关卡 ---- */
 .gateway { display: grid; }
 
-.gatewayTop {
-  display: grid;
-  gap: 16px;
-  padding: 16px;
-}
-
-.cardActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.settingRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-width: 0;
-}
-
-.settingRow > div { min-width: 0; display: grid; gap: 5px; }
-
-.settingRow small,
 .note,
 .factList dt,
 .guideBody small {
@@ -474,9 +449,7 @@
 
 @media (max-width: 700px) {
   .fields,
-  .facts,
-  .gatewayTop { grid-template-columns: 1fr; }
-  .gatewayTop { align-items: stretch; }
+  .facts { grid-template-columns: 1fr; }
   .factList > div { grid-template-columns: 1fr; gap: 3px; }
   .modelHead { flex-direction: column; align-items: stretch; }
   .modelAdd { flex: 1 1 auto; }

@@ -3,8 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { api, type ClaudeDesktopTakeover, type ClaudeSettings, type ClaudeTakeoverConflict } from "../../shared/api";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { Button } from "../../shared/ui/Button";
+import { Card } from "../../shared/ui/Card";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { PageTitle } from "../../shared/ui/PageTitle";
+import { StatusHero } from "../../shared/ui/StatusHero";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { useMessage } from "../../shared/ui/message";
 import { PageContent } from "../../shell/layout/PageContent";
@@ -14,6 +16,8 @@ import { HarnessCapabilities } from "../harness/HarnessCapabilities";
 import {
   claudeActionGate,
   claudeConnectionView,
+  claudeTakeoverDescription,
+  claudeTakeoverStateLabel,
   claudeTokenRotationGate,
   claudeUndoKept,
 } from "./claudeConnectionView";
@@ -72,6 +76,8 @@ export function ClaudeSettingsPage() {
 
   const dirty = Boolean(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft));
   const desktopModelsDirty = JSON.stringify(desktopModels) !== JSON.stringify(appliedDesktopModels);
+  const modelCount = claudeStatus?.models ?? 0;
+  const desktopState = claudeTakeover?.desktop.state ?? null;
 
   // Desktop 模型列表的第一项就是默认模型；选定后同步网关的 fallback，保证
   // 客户端的默认模型与网关未知模型回落使用同一个模型。
@@ -106,10 +112,16 @@ export function ClaudeSettingsPage() {
     }
   };
 
+  const gatewayReady = (settings: ClaudeSettings): ClaudeSettings => ({
+    ...settings,
+    enabled: true,
+    default_model_hash: desktopModels[0] ?? settings.default_model_hash,
+  });
+
   const save = () => {
     if (!draft) return;
     void run({ scope: "gateway", action: "save" }, async () => {
-      const next = await api.setClaudeSettings(draft);
+      const next = await api.setClaudeSettings(gatewayReady(draft));
       setSaved(next);
       setDraft(next);
       message(t("Claude 设置已保存"));
@@ -125,6 +137,14 @@ export function ClaudeSettingsPage() {
 
   const applyDesktop = () => {
     void run({ scope: "desktop", action: "apply" }, async () => {
+      if (draft) {
+        const ready = gatewayReady(draft);
+        if (!saved || !saved.enabled || ready.default_model_hash !== saved.default_model_hash || dirty) {
+          const stored = await api.setClaudeSettings(ready);
+          setSaved(stored);
+          setDraft(stored);
+        }
+      }
       await api.applyClaudeDesktop(desktopModels.map((model_hash) => ({ model_hash })));
       setAppliedDesktopModels(desktopModels);
       setDesktopKept([]);
@@ -155,17 +175,24 @@ export function ClaudeSettingsPage() {
 
   const primaryAction = (() => {
     if (!draft || !saved) return { label: t("读取中…"), disabled: true, run: () => undefined };
-    if (dirty) return { label: t("保存"), disabled: busy !== null, run: save };
     if (models.length === 0) {
       return { label: t("管理模型"), disabled: false, run: () => void navigate("/models") };
     }
+    if (desktopModels.length > 0 && desktopModelsDirty) {
+      return {
+        label: view.state === "taken-over" ? t("重新应用") : t("应用到 Claude"),
+        disabled: busy !== null,
+        run: applyDesktop,
+      };
+    }
+    if (dirty) return { label: t("保存"), disabled: busy !== null, run: save };
     if (!saved.enabled || !saved.default_model_hash) {
-      return { label: t("保存"), disabled: true, run: () => undefined };
+      return { label: t("保存"), disabled: busy !== null, run: save };
+    }
+    if (claudeStatus && !claudeStatus.listening) {
+      return { label: t("保存"), disabled: busy !== null, run: save };
     }
     if (view.state === "taken-over") {
-      if (desktopModelsDirty && gate.apply) {
-        return { label: t("重新应用"), disabled: busy !== null, run: applyDesktop };
-      }
       return { label: t("查看调用记录"), disabled: false, run: () => void navigate("/calls") };
     }
     if (gate.apply) {
@@ -181,15 +208,51 @@ export function ClaudeSettingsPage() {
       .catch((cause) => message.error(cause));
   };
 
-  const cardActions = (claudeTakeover?.desktop.state === "conflict" || gate.undo || primaryAction) && <div className={styles.cardActions}>
+  const pageActions = <>
     {claudeTakeover?.desktop.state === "conflict" && <Button size="small" disabled={busy !== null || claudeTakeover.desktop.running} onClick={() => setConfirmForce(true)}>{t("强制接管")}</Button>}
     {gate.undo && <Button size="small" disabled={busy !== null} onClick={undoDesktop}>{t("撤销接管")}</Button>}
-    {primaryAction && <Button size="small" variant="primary" disabled={primaryAction.disabled} onClick={primaryAction.run}>{primaryAction.label}</Button>}
-  </div>;
+    <Button size="small" variant="primary" disabled={primaryAction.disabled} onClick={primaryAction.run}>{primaryAction.label}</Button>
+  </>;
 
   const content = <div className={styles.page}>
+    <Card as="section">
+      <StatusHero
+        connected={view.state === "taken-over"}
+        title={view.label}
+        description={!claudeStatus
+          ? t("正在读取网关状态…")
+          : !claudeStatus.enabled
+            ? t("网关未启用")
+            : !claudeStatus.listening
+              ? t("网关还没有监听；检查端口后保存设置。")
+              : desktopState === "applied"
+                ? t("模型请求已走本机网关。")
+                : claudeTakeoverDescription(desktopState)}
+        stages={[
+          {
+            key: "claude",
+            label: "Claude Desktop",
+            detail: desktopState ? claudeTakeoverStateLabel(desktopState) : t("读取中…"),
+            state: desktopState === "applied" ? "up" : desktopState === "conflict" || desktopState === "stale" ? "down" : "unknown",
+          },
+          {
+            key: "gateway",
+            label: t("本机网关"),
+            detail: claudeStatus?.listening ? t("运行中") : claudeStatus?.enabled ? t("未监听") : t("未启用"),
+            state: claudeStatus?.listening ? "up" : "down",
+          },
+          {
+            key: "models",
+            label: t("模型库"),
+            detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("还没有模型"),
+            state: modelCount ? "up" : "unknown",
+          },
+        ]}
+        steps={[]}
+        action={pageActions}
+      />
+    </Card>
     <ClaudeGatewayCard
-      saved={saved}
       draft={draft}
       status={claudeStatus}
       models={models}
@@ -202,7 +265,6 @@ export function ClaudeSettingsPage() {
       onRotate={rotateToken}
       rotating={busy?.scope === "gateway" && busy.action === "rotate"}
       rotateBlockedReason={rotation.reason}
-      action={cardActions}
     >
       <div className={styles.desktopSection}>
         <div className={styles.settingsBody}>

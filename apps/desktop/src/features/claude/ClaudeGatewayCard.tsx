@@ -5,7 +5,6 @@ import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { Icon } from "../../shared/ui/Icon";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { portInputValue } from "../../shared/utils/portInput";
-import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { copyIcon, keyIcon, providerIcon, terminalIcon } from "../../shared/ui/icons";
@@ -21,7 +20,6 @@ import styles from "./ClaudeSettingsPage.module.scss";
  * 地址与令牌放在这里，Desktop 接管只负责自己的 profile。
  */
 export function ClaudeGatewayCard({
-  saved,
   draft,
   status,
   models,
@@ -34,11 +32,9 @@ export function ClaudeGatewayCard({
   onRotate,
   rotating,
   rotateBlockedReason,
-  action,
   children,
 }: {
-  /** 服务端已保存的设置：状态结论以它为准。 */
-  saved: ClaudeSettings | null;
+  /** 当前编辑中的设置。 */
   draft: ClaudeSettings | null;
   status: ClaudeStatus | null;
   models: Model[];
@@ -52,13 +48,9 @@ export function ClaudeGatewayCard({
   rotating: boolean;
   /** Desktop 接管生效时服务端拒绝轮换：按钮禁用，并在令牌旁说明先撤销接管。 */
   rotateBlockedReason: string | null;
-  /** 页面级动作放在卡片标题栏，避免再单独占一张状态卡。 */
-  action?: ReactNode;
   /** 合并进同一张卡的 Claude Desktop 内容。 */
   children?: ReactNode;
 }) {
-  const dirty = Boolean(draft && saved && JSON.stringify(draft) !== JSON.stringify(saved));
-  const canEnable = Boolean(draft?.default_model_hash);
   const selectedHashes = draft
     ? [draft.default_model_hash, draft.sonnet_model_hash, draft.opus_model_hash, draft.haiku_model_hash]
         .filter((hash): hash is string => Boolean(hash))
@@ -67,7 +59,6 @@ export function ClaudeGatewayCard({
   return <TitledCard
     title={t("接入配置")}
     icon={providerIcon}
-    action={action}
   >
     <div className={styles.gateway}>
       {loadError != null && <div className={styles.errorRow} role="alert">
@@ -77,25 +68,6 @@ export function ClaudeGatewayCard({
       {writeError != null && <div className={styles.errorRow} role="alert">
         <span>{writeFailureText(writeError)}</span>
       </div>}
-
-      <div className={styles.gatewayTop}>
-        <div className={styles.settingRow}>
-          <div>
-            <strong>{t("启用 Claude 网关")}</strong>
-            {(busy || !canEnable || dirty) && <small>{busy
-              ? t("保存中…")
-              : !canEnable
-                ? t("先选择默认模型")
-                : t("有未保存的改动")}</small>}
-          </div>
-          <Switch
-            label={t("启用 Claude 网关")}
-            checked={draft?.enabled ?? false}
-            disabled={!draft || busy || (!draft.enabled && !canEnable)}
-            onChange={(enabled) => { if (draft) onChange({ ...draft, enabled }); }}
-          />
-        </div>
-      </div>
 
       <DeveloperSettings
         title={t("高级配置")}
