@@ -59,6 +59,9 @@ export function ClaudeGatewayCard({
   return <TitledCard
     title={t("接入配置")}
     icon={providerIcon}
+    collapsible
+    storageKey="claude-gateway"
+    defaultExpanded
   >
     <div className={styles.gateway}>
       {loadError != null && <div className={styles.errorRow} role="alert">

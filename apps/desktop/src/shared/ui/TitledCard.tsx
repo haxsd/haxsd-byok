@@ -18,7 +18,7 @@ import styles from "./TitledCard.module.scss";
  * card titles were the only thing on a page, so a reader had to open every card to
  * find out which one was worth opening.
  */
-export function TitledCard({ title, description, icon, badge, action, collapsible = false, storageKey, expanded, onToggle, actionWhenCollapsed = true, children }: {
+export function TitledCard({ title, description, icon, badge, action, collapsible = false, storageKey, defaultExpanded = false, expanded, onToggle, actionWhenCollapsed = true, children }: {
   title: ReactNode;
   description?: ReactNode;
   icon?: IconifyIcon;
@@ -26,6 +26,8 @@ export function TitledCard({ title, description, icon, badge, action, collapsibl
   action?: ReactNode;
   collapsible?: boolean;
   storageKey?: string;
+  /** 没有记住的折叠状态时是否默认展开；大多数可折叠卡片默认收起。 */
+  defaultExpanded?: boolean;
   /** 受控展开状态；不传时沿用卡片自己记住的状态。 */
   expanded?: boolean;
   onToggle?: () => void;
@@ -36,8 +38,8 @@ export function TitledCard({ title, description, icon, badge, action, collapsibl
   const remembered = useUiPreferences().disclosure?.[storageKey ?? ""];
   const [internalOpen, setInternalOpen] = useState(() => {
     if (!collapsible) return true;
-    // A remembered choice wins; otherwise a collapsible card starts folded.
-    return typeof remembered === "boolean" ? remembered : false;
+    // A remembered choice wins; otherwise use the card's default.
+    return typeof remembered === "boolean" ? remembered : defaultExpanded;
   });
   const open = expanded ?? internalOpen;
 
