@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, type DevinHostStatus, type DevinModelBinding, type DevinRoute, type DevinSettings } from "../../shared/api";
+import { api, type DevinHostStatus, type DevinModelBinding, type DevinSettings } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -17,9 +17,7 @@ import { clientErrorText, writeFailureText } from "../harness/harnessErrorText";
 import { devinConnectionView, devinHostRepairable, devinPointsAtGateway } from "./devinConnectionView";
 import { applyDevinHostConfiguration, canRestoreDevinHost } from "./devinHostApply";
 import {
-  appendRouteForBinding,
   isNativeModelUid,
-  keepActiveRouteId,
   nativeBindingForNextModel,
 } from "./devinBindingEdits";
 import { devinModelOptions } from "./devinModelOptions";
@@ -40,8 +38,6 @@ const emptySettings: DevinSettings = {
   bindings: [],
   default_model_uid: null,
 };
-/** 旧设置只有主模型哈希，界面把它显示成一条合成的主路由，直到用户真正编辑绑定。 */
-const legacyRouteId = "primary";
 
 /** Devin 设置文件路径必须记住：状态面板、检查、写入全靠它，刷新即丢会让人以为功能坏了。 */
 /** 存在服务端（原来在 localStorage：端口一变路径就没了），见 shared/store/uiPreferences.ts。 */
@@ -63,22 +59,6 @@ function writeHostInstallRoot(root: string) {
   void saveUiPreferences({ devinInstallRoot: root.trim() || null });
 }
 
-function routesForDisplay(binding: DevinModelBinding): DevinRoute[] {
-  if (binding.routes.length) return binding.routes;
-  return [{ route_id: legacyRouteId, model_hash: binding.model_hash, label: binding.display_name, enabled: true }];
-}
-
-function activeRouteIdForDisplay(binding: DevinModelBinding): string | null {
-  return binding.routes.length ? binding.active_route_id : legacyRouteId;
-}
-
-function nextRouteId(routes: DevinRoute[]): string {
-  const used = new Set(routes.map((route) => route.route_id));
-  let index = routes.length + 1;
-  while (used.has(`route-${index}`)) index += 1;
-  return `route-${index}`;
-}
-
 /**
  * 一行映射在无障碍名称里的身份：Devin 侧的模型标识最能说明"这一行是哪一条"，
  * 没填标识时退回显示名称或哈希。同一页上「更多」「移除」这类按钮会重复出现多次，
@@ -90,11 +70,6 @@ function bindingName(binding: DevinModelBinding): string {
     || binding.display_name
     || binding.model_hash
     || "";
-}
-
-/** 一条候选路由的身份：路由名优先，其次路由本身。 */
-function routeName(route: DevinRoute): string {
-  return String(route.label ?? "").trim() || route.route_id;
 }
 
 export function DevinSettingsPage() {
@@ -125,9 +100,6 @@ export function DevinSettingsPage() {
   const [confirmForceHost, setConfirmForceHost] = useState(false);
   const hostPathSaveTimer = useRef<number | null>(null);
   const hostInstallRootSaveTimer = useRef<number | null>(null);
-  // Which mapping rows are showing their optional fields. Collapsed by default: the
-  // page should read as two decisions per mapping, not as a form of five fields.
-  const [expandedBindings, setExpandedBindings] = useState<Record<string, boolean>>({});
   const devinStatus = useAppStoreSelector((state) => state.devinStatus);
   // 普通模式不展开内部路径；只有排障信息存在时，才把同一份开发者诊断显示出来，
   // 避免页面提示“查看高级配置”却没有任何可看的内容。
@@ -294,24 +266,6 @@ export function DevinSettingsPage() {
       };
     });
   };
-  const commitRoutes = (index: number, routes: DevinRoute[], activeRouteId: string | null) => {
-    updateBinding(index, { routes, active_route_id: keepActiveRouteId(routes, activeRouteId) });
-  };
-  const updateRoute = (index: number, binding: DevinModelBinding, routes: DevinRoute[], routeIndex: number, patch: Partial<DevinRoute>) => {
-    commitRoutes(index, routes.map((route, itemIndex) => itemIndex === routeIndex ? { ...route, ...patch } : route), activeRouteIdForDisplay(binding));
-  };
-  const appendRoute = (index: number, binding: DevinModelBinding, routes: DevinRoute[]) => {
-    const model = models[0];
-    updateBinding(index, appendRouteForBinding(binding, {
-      route_id: nextRouteId(routes),
-      model_hash: model?.model_hash ?? binding.model_hash,
-      label: model?.display_name ?? "",
-      enabled: true,
-    }));
-  };
-  const removeRoute = (index: number, binding: DevinModelBinding, routes: DevinRoute[], routeIndex: number) => {
-    commitRoutes(index, routes.filter((_, itemIndex) => itemIndex !== routeIndex), activeRouteIdForDisplay(binding));
-  };
   const inspectHost = async () => {
     try {
       setHostBusy(true);
@@ -413,7 +367,14 @@ export function DevinSettingsPage() {
   const persistSettings = async (notify: boolean) => {
     try {
       setSaving(true);
-      const next = await api.setDevinSettings({ ...settings, enabled: true });
+      // 备用路由已从界面移除；保存时清掉旧配置里可能残留的隐藏路由，
+      // 避免页面看不到的状态继续改变实际使用的模型。
+      const bindings = settings.bindings.map((binding) => ({
+        ...binding,
+        routes: [],
+        active_route_id: null,
+      }));
+      const next = await api.setDevinSettings({ ...settings, bindings, enabled: true });
       setSettings(next);
       setSaved(next);
       await appStore.refreshDevinStatus();
@@ -558,12 +519,8 @@ export function DevinSettingsPage() {
       <div className={styles.bindings}>
         {!settings.bindings.length && <small className={styles.empty}>{t("还没有选择模型。点“添加模型”开始。")}</small>}
         {settings.bindings.map((binding, index) => {
-          const routes = routesForDisplay(binding);
-          const activeRouteId = activeRouteIdForDisplay(binding);
-          const hasRoutes = binding.routes.length > 0;
           const name = bindingName(binding);
           const rowKey = binding.model_uid.trim() || `${binding.model_hash}:${index}`;
-          const expanded = expandedBindings[rowKey] ?? false;
           const isDefault = binding.enabled && binding.model_uid.trim() === settings.default_model_uid?.trim();
           return <div className={styles.binding} key={rowKey}>
             <div className={styles.bindingRow}>
@@ -578,39 +535,10 @@ export function DevinSettingsPage() {
                 {isDefault
                   ? <StatusPill tone="ok">{t("默认")}</StatusPill>
                   : binding.enabled && <button type="button" className={styles.more} disabled={saving} onClick={() => update("default_model_uid", binding.model_uid)}>{t("设为默认")}</button>}
-                <button type="button" className={styles.more} aria-expanded={expanded} aria-label={t("{model} 的更多设置", { model: name })} onClick={() => setExpandedBindings((current) => ({ ...current, [rowKey]: !expanded }))}>
-                  {expanded ? t("收起") : t("高级")}
-                </button>
+                <Switch checked={binding.enabled} label={t("启用模型映射：{model}", { model: name })} onChange={(enabled) => updateBinding(index, { enabled })} />
                 <button type="button" className={styles.remove} aria-label={t("移除映射：{model}", { model: name })} onClick={() => removeBinding(index)}>{t("移除")}</button>
               </div>
             </div>
-            {expanded && <div className={styles.bindingExtra}>
-              <div className={styles.routes}>
-                <div className={styles.routesHeader}>
-                  <span>{t("备用模型")}</span>
-                  <Button size="small" disabled={!models.length} onClick={() => appendRoute(index, binding, routes)}>{t("添加备用模型")}</Button>
-                </div>
-                {!hasRoutes && <small className={styles.routeHint}>{t("未设置备用模型。当前直接使用上面的模型。")}</small>}
-                {hasRoutes && !activeRouteId && <small className={styles.routeHint}>{t("尚未选择备用路由；当前仍使用上面的模型。")}</small>}
-                {routes.map((route, routeIndex) => <div className={styles.route} key={route.route_id}>
-                  <div className={styles.routeFields}>
-                    <FormField label={t("路由模型")}><ModelSelect mode="single" label={t("路由模型")} value={route.model_hash} options={modelOptions} onChange={(model_hash) => updateRoute(index, binding, routes, routeIndex, { model_hash })} /></FormField>
-                    <FormField label={t("路由名称")}><TextInput value={route.label} onChange={(event) => updateRoute(index, binding, routes, routeIndex, { label: event.target.value })} /></FormField>
-                  </div>
-                  <div className={styles.routeFooter}>
-                    <Switch checked={route.enabled} label={t("启用路由：{route}", { route: routeName(route) })} onChange={(enabled) => updateRoute(index, binding, routes, routeIndex, { enabled })} />
-                    <div className={styles.routeActions}>
-                      <Button size="small" variant={route.route_id === activeRouteId ? "primary" : "secondary"} aria-label={route.route_id === activeRouteId ? t("{route} 是当前路由", { route: routeName(route) }) : t("把 {route} 设为当前路由", { route: routeName(route) })} disabled={!route.enabled || route.route_id === activeRouteId} onClick={() => commitRoutes(index, routes, route.route_id)}>{route.route_id === activeRouteId ? t("当前路由") : t("设为当前路由")}</Button>
-                      <button type="button" className={styles.remove} aria-label={t("移除路由：{route}", { route: routeName(route) })} disabled={!hasRoutes} onClick={() => removeRoute(index, binding, routes, routeIndex)}>{t("移除")}</button>
-                    </div>
-                  </div>
-                </div>)}
-              </div>
-              <div className={styles.bindingFooter}>
-                <Switch checked={binding.enabled} label={t("启用模型映射：{model}", { model: name })} onChange={(enabled) => updateBinding(index, { enabled })} />
-                <span />
-              </div>
-            </div>}
           </div>;
         })}
       </div>
