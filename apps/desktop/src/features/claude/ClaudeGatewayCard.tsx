@@ -118,10 +118,6 @@ export function ClaudeGatewayCard({
         </FormField>
       </div>
 
-      <div className={styles.gatewayMeta}>
-        <span>{t("可发现 {count} 个模型", { count: status?.models ?? 0 })}</span>
-      </div>
-
       <DeveloperSettings
         title={t("高级配置")}
         description={t("端口、连接信息与模型别名")}

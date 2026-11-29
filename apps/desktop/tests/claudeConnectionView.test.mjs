@@ -414,7 +414,7 @@ test("a running Claude Desktop is called out and cannot be applied or undone", a
 
   assert.match(markup, /先完全退出 Claude Desktop/);
   assert.match(markup, /Claude Desktop 正在运行，请先完全退出。/);
-  assert.match(markup, /已接管/, "the configuration state stays visible while running");
+  assert.match(markup, /安装状态/, "the Desktop summary remains visible while running");
   assert.match(markup, /正在运行/, "running is shown as its own condition");
   assert.doesNotMatch(markup, /冲突与阻断/, "running is not a configuration conflict");
   assert.equal(gate.apply, false);

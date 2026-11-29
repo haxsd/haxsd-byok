@@ -11,8 +11,6 @@ import { ClaudeConflictList } from "./ClaudeConflictList";
 import {
   claudeConfigSourceLabel,
   claudeDesktopGuided,
-  claudeTakeoverStateLabel,
-  claudeTakeoverStateTone,
   type ClaudeActionGate,
 } from "./claudeConnectionView";
 import {
@@ -69,12 +67,6 @@ export function ClaudeDesktopTab({
   });
 
   return <div className={styles.tab}>
-    <div className={styles.desktopStateRow}>
-      <strong>Claude Desktop</strong>
-      {takeover && <StatusPill tone={claudeTakeoverStateTone(takeover.state)}>{claudeTakeoverStateLabel(takeover.state)}</StatusPill>}
-      {running && <StatusPill tone="warn">{t("正在运行")}</StatusPill>}
-    </div>
-
     <dl className={styles.summaryFacts}>
       <div>
         <dt>{t("安装状态")}</dt>

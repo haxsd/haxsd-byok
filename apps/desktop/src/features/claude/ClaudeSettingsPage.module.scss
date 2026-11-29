@@ -106,46 +106,10 @@
   &:disabled { opacity: .45; }
 }
 
-.gatewayMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px 14px;
-  color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-xs;
-
-  > span {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 2px 9px;
-    border: 1px solid var(--oa-border);
-    border-radius: 999px;
-    background: var(--vscode-list-hoverBackground);
-  }
-}
-
 /* ---- 合并的 Claude Desktop 区域 ---- */
 .desktopSection {
   display: grid;
   border-top: 1px solid var(--oa-border);
-  background: color-mix(in srgb, var(--vscode-list-hoverBackground) 42%, transparent);
-}
-
-.desktopStateRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 14px;
-}
-
-.desktopStateRow strong {
-  color: var(--vscode-foreground);
-  font-size: type.$font-size-base;
-  font-weight: type.$font-weight-semibold;
-  letter-spacing: -0.01em;
 }
 
 /* ---- 错误 ---- */
@@ -170,7 +134,7 @@
 }
 
 /* ---- tab 外壳与状态 ---- */
-.settingsBody { padding: 0 16px 16px; }
+.settingsBody { padding: 14px 16px 16px; }
 .tab { display: grid; gap: 14px; }
 
 .factList {
