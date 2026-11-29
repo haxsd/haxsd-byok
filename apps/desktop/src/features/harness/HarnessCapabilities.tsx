@@ -30,6 +30,7 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
       t("本地 Agent、TUI、桌面线程和 exec"),
       t("Plan、工具、审批、沙箱和多会话"),
       t("本地 MCP、Skills、Plugins、Hooks 与代码审查"),
+      t("模型库路由"),
       t("图片输入（模型声明支持时）"),
     ];
     official = [

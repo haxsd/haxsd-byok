@@ -112,11 +112,14 @@ export function ClaudeSettingsPage() {
     }
   };
 
-  const gatewayReady = (settings: ClaudeSettings): ClaudeSettings => ({
-    ...settings,
-    enabled: true,
-    default_model_hash: desktopModels[0] ?? settings.default_model_hash,
-  });
+  const gatewayReady = (settings: ClaudeSettings): ClaudeSettings => {
+    const defaultModelHash = desktopModels[0] ?? settings.default_model_hash;
+    return {
+      ...settings,
+      enabled: Boolean(defaultModelHash),
+      default_model_hash: defaultModelHash,
+    };
+  };
 
   const save = () => {
     if (!draft) return;
