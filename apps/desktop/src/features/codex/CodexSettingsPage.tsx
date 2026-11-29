@@ -124,7 +124,7 @@ export function CodexSettingsPage() {
     if (!draft || modelSelectionBlocked) return;
     return action(async () => {
       const canEnable = draft.model_hashes.length > 0 && Boolean(draft.default_model_hash);
-      const settings = await api.setCodexSettings({ ...draft, enabled: canEnable });
+      const settings = await api.setCodexSettings({ ...draft, enabled: applied || canEnable });
       setSaved(settings); setDraft(settings); message(t("Codex 设置已保存"));
     });
   };
