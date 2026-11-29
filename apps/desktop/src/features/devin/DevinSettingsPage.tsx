@@ -547,13 +547,7 @@ export function DevinSettingsPage() {
         </>}
       />
     </Card>
-    <TitledCard
-      title={t("使用哪个模型")}
-      description={t("Devin 的对话会由你选择的模型回答。")}
-      collapsible
-      storageKey="devin-models"
-      badge={<StatusPill tone="idle">{t("{count} 个模型", { count: settings.bindings.length })}</StatusPill>}
-    >
+    <Card as="section">
       <div className={styles.settingRow}>
         <div><strong>{t("对话模型")}</strong></div>
         <div className={styles.addActions}>
@@ -621,7 +615,7 @@ export function DevinSettingsPage() {
         })}
       </div>
       {defaultMissingReason && <small className={styles.reason}>{defaultMissingReason}</small>}
-    </TitledCard>
+    </Card>
     {showHostCard && <TitledCard
       title={t("连接到 Devin")}
       description={t("第一次使用时完成一次；之后打开 Devin 就能直接对话。")}
