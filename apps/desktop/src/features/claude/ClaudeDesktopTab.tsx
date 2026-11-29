@@ -180,6 +180,14 @@ export function ClaudeDesktopTab({
               </div>
               {index === 0 && <StatusPill tone="ok">{t("默认")}</StatusPill>}
               <div className={styles.modelActions}>
+                {index > 0 && <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDesktopModelsChange([
+                    hash,
+                    ...desktopModels.filter((candidate) => candidate !== hash),
+                  ])}
+                >{t("设为默认")}</button>}
                 <button
                   type="button"
                   aria-label={t("上移 {model}", { model: claudeModelLabel(models, hash) })}

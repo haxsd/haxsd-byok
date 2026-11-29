@@ -72,6 +72,17 @@ export function ClaudeSettingsPage() {
 
   const dirty = Boolean(saved && draft && JSON.stringify(saved) !== JSON.stringify(draft));
   const desktopModelsDirty = JSON.stringify(desktopModels) !== JSON.stringify(appliedDesktopModels);
+
+  // Desktop 模型列表的第一项就是默认模型；选定后同步网关的 fallback，保证
+  // 客户端的默认模型与网关未知模型回落使用同一个模型。
+  const updateDesktopModels = (next: string[]) => {
+    setDesktopModels(next);
+    if (!draft) return;
+    const defaultModelHash = next[0] ?? null;
+    if (draft.default_model_hash !== defaultModelHash) {
+      setDraft({ ...draft, default_model_hash: defaultModelHash });
+    }
+  };
   const view = claudeConnectionView(claudeStatus, claudeTakeover);
   const rotation = claudeTokenRotationGate(claudeTakeover);
   const gate = claudeActionGate({
@@ -205,7 +216,7 @@ export function ClaudeSettingsPage() {
             busy={busy !== null}
             error={error?.scope === "desktop" ? error.cause : null}
             keptAfterUndo={desktopKept}
-            onDesktopModelsChange={setDesktopModels}
+            onDesktopModelsChange={updateDesktopModels}
             onCopy={copy}
             developerMode={developerMode}
           />

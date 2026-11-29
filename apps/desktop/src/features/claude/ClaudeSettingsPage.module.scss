@@ -8,13 +8,9 @@
 
 .gatewayTop {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.78fr);
-  align-items: start;
   gap: 16px;
   padding: 16px;
 }
-
-.defaultModelField { min-width: 0; }
 
 .cardActions {
   display: flex;

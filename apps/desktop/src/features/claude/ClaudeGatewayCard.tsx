@@ -63,10 +63,6 @@ export function ClaudeGatewayCard({
     ? [draft.default_model_hash, draft.sonnet_model_hash, draft.opus_model_hash, draft.haiku_model_hash]
         .filter((hash): hash is string => Boolean(hash))
     : [];
-  const modelOptions = [
-    { value: "", label: t("未选择"), group: t("默认") },
-    ...claudeAliasOptions(models, selectedHashes).filter((option) => option.value !== ""),
-  ];
 
   return <TitledCard
     title={t("接入配置")}
@@ -97,17 +93,6 @@ export function ClaudeGatewayCard({
             checked={draft?.enabled ?? false}
             disabled={!draft || busy || (!draft.enabled && !canEnable)}
             onChange={(enabled) => { if (draft) onChange({ ...draft, enabled }); }}
-          />
-        </div>
-
-        <div className={styles.defaultModelField}>
-          <ModelSelect
-            mode="single"
-            label={t("默认模型")}
-            options={modelOptions}
-            value={draft?.default_model_hash ?? ""}
-            disabled={!draft || busy}
-            onChange={(hash) => { if (draft) onChange({ ...draft, default_model_hash: hash || null }); }}
           />
         </div>
       </div>
