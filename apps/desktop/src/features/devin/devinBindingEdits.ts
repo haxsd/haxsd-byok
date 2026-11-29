@@ -1,24 +1,10 @@
-import type { DevinModelBinding, DevinModelChoice, DevinRoute, Model } from "../../shared/api";
+import type { DevinModelBinding, DevinModelChoice, Model } from "../../shared/api";
 
 const fallbackModelUid = "swe-1-6-slow";
 const nativeModelUidPrefix = "haxsd-byok:";
 
-export function keepActiveRouteId(
-  routes: DevinRoute[],
-  preferred: string | null,
-): string | null {
-  if (!preferred) return null;
-  return routes.some((route) => route.route_id === preferred && route.enabled)
-    ? preferred
-    : null;
-}
-
 export function effectiveBindingModelHash(binding: DevinModelBinding): string {
-  if (!binding.active_route_id) return binding.model_hash;
-  const route = binding.routes.find(
-    (candidate) => candidate.route_id === binding.active_route_id && candidate.enabled,
-  );
-  return route?.model_hash ?? binding.model_hash;
+  return binding.model_hash;
 }
 
 export function nextModelUid(
@@ -73,19 +59,5 @@ export function nativeBindingForNextModel(
     display_name: model.display_name,
     context_window_tokens: model.context_window_tokens,
     enabled: true,
-    routes: [],
-    active_route_id: null,
-  };
-}
-
-/** Adding a fallback must not silently replace the primary model. */
-export function appendRouteForBinding(
-  binding: DevinModelBinding,
-  route: DevinRoute,
-): Pick<DevinModelBinding, "routes" | "active_route_id"> {
-  const routes = [...binding.routes, route];
-  return {
-    routes,
-    active_route_id: keepActiveRouteId(routes, binding.active_route_id),
   };
 }

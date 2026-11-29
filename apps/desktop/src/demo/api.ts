@@ -170,8 +170,6 @@ let devinSettings: DevinSettings = {
     display_name: models[0].display_name,
     context_window_tokens: models[0].context_window_tokens,
     enabled: true,
-    routes: [],
-    active_route_id: null,
   }],
   default_model_uid: "demo-model",
 };

@@ -127,7 +127,7 @@ pub fn to_invocation(
     mut request: DevinChatRequest,
     binding: &DevinModelBinding,
     model: &ModelConfig,
-    // 压缩轮会继承会话开始时的模型选择，而绑定可能已经换了 active route：
+    // 压缩轮会继承会话开始时的模型选择，而绑定可能已经换过模型：
     // 这时 model 是按会话选择查出来的，不能再用绑定当前的 hash 去校验。
     allow_binding_drift: bool,
 ) -> Result<crate::model::ModelInvocation> {
@@ -627,10 +627,7 @@ impl EmptyStringExt for String {
 mod tests {
     use super::*;
     use crate::{
-        devin::{
-            wire::{serialize_fields, Field},
-            DevinRoute,
-        },
+        devin::wire::{serialize_fields, Field},
         model::{ModelConfig, ModelType, ProjectedContent, Role, OPENAI_CHAT_ENDPOINT},
     };
 
@@ -890,7 +887,6 @@ mod tests {
             display_name: "Devin Sonnet".into(),
             context_window_tokens: Some(200_000),
             enabled: true,
-            ..DevinModelBinding::new("", "")
         };
         let model = model_config("0123abcd");
 
@@ -1048,65 +1044,37 @@ mod tests {
     }
 
     #[test]
-    fn routes_invocation_to_the_enabled_active_route_hash() {
+    fn invocation_uses_the_primary_binding_hash() {
         let request = parse_chat_request(&fixture()).unwrap();
-        let binding = DevinModelBinding {
-            model_uid: "MODEL_CLAUDE_4_SONNET_BYOK".into(),
-            model_hash: "legacy-hash".into(),
-            enabled: true,
-            routes: vec![
-                DevinRoute {
-                    route_id: "disabled".into(),
-                    model_hash: "disabled-hash".into(),
-                    label: "Disabled".into(),
-                    enabled: false,
-                },
-                DevinRoute {
-                    route_id: "active".into(),
-                    model_hash: "active-hash".into(),
-                    label: "Active".into(),
-                    enabled: true,
-                },
-            ],
-            active_route_id: Some("active".into()),
-            ..DevinModelBinding::new("", "")
-        };
+        let binding = DevinModelBinding::new("MODEL_CLAUDE_4_SONNET_BYOK", "primary-hash");
 
         let invocation = to_invocation(
             request.clone(),
             &binding,
-            &model_config("active-hash"),
+            &model_config("primary-hash"),
             false,
         )
         .unwrap();
-        assert_eq!(invocation.request.model.model_id, "active-hash");
-        assert_eq!(binding.model_uid, "MODEL_CLAUDE_4_SONNET_BYOK");
-        assert_eq!(binding.model_hash, "legacy-hash");
+        assert_eq!(invocation.request.model.model_id, "primary-hash");
         assert!(to_invocation(
             request.clone(),
             &binding,
-            &model_config("legacy-hash"),
+            &model_config("other-hash"),
             false
         )
         .is_err());
 
-        let legacy = DevinModelBinding::new("MODEL_CLAUDE_4_SONNET_BYOK", "legacy-hash");
-        let legacy_invocation =
-            to_invocation(request, &legacy, &model_config("legacy-hash"), false).unwrap();
-        assert_eq!(legacy_invocation.request.model.model_id, "legacy-hash");
-
-        // B-03：压缩轮继承会话模型时，绑定 active route 可能已经换掉；只要模型是按会话
-        // 选择取出来的，就允许绑定 hash 漂移（调用方随后会用会话模型覆盖 request.model）。
+        // 压缩轮会继承会话模型；绑定 hash 可能已经变化，只要调用方随后覆盖模型即可。
         let inherited_request = parse_chat_request(&fixture()).unwrap();
         assert!(
             to_invocation(
                 inherited_request,
-                &legacy,
-                &model_config("legacy-hash"),
+                &binding,
+                &model_config("other-hash"),
                 true
             )
             .is_ok(),
-            "inherited compaction must tolerate a changed binding route"
+            "inherited compaction must tolerate a changed binding hash"
         );
     }
 

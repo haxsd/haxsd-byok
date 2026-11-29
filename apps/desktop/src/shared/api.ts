@@ -156,21 +156,12 @@ export interface AppInfo {
 }
 
 
-export interface DevinRoute {
-  route_id: string;
-  model_hash: string;
-  label: string;
-  enabled: boolean;
-}
-
 export interface DevinModelBinding {
   model_uid: string;
   model_hash: string;
   display_name: string;
   context_window_tokens: number | null;
   enabled: boolean;
-  routes: DevinRoute[];
-  active_route_id: string | null;
 }
 
 export interface DevinSettings {
@@ -1334,20 +1325,13 @@ function usableClaudeDesktopTakeover(payload: unknown): ClaudeDesktopTakeover {
   return desktopTakeover(payload as Record<string, unknown>);
 }
 
-/** Devin 设置的可用部分：坏绑定与坏路由丢掉，缺字段交给界面按"读不到就当空"处理。 */
+/** Devin 设置的可用部分：坏绑定丢掉，缺字段交给界面按"读不到就当空"处理。 */
 function usableDevinSettings(payload: unknown, write: boolean): DevinSettings {
   const settings = usableSettings<DevinSettings>(payload, ["bindings"], "Devin 设置", write);
   const bindings = settings.bindings
-    .filter((binding): binding is DevinModelBinding => {
-      if (typeof binding !== "object" || binding === null) return false;
-      return Array.isArray((binding as DevinModelBinding).routes);
-    })
-    .map((binding) => ({
-      ...binding,
-      routes: binding.routes.filter((route): route is DevinRoute => (
-        typeof route === "object" && route !== null && typeof route.route_id === "string"
-      )),
-    }));
+    .filter((binding): binding is DevinModelBinding => (
+      typeof binding === "object" && binding !== null
+    ));
   if (bindings.length !== settings.bindings.length) {
     console.warn(`[api] Devin 设置：丢弃了 ${settings.bindings.length - bindings.length} 条结构不完整的映射`);
   }

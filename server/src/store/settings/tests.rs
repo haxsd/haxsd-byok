@@ -1098,16 +1098,13 @@ async fn legacy_devin_row_keeps_its_primary_hash_across_load_and_save() {
     assert_eq!(binding.model_uid, "deven-model");
     assert_eq!(binding.model_hash, "0123abcd");
     assert!(binding.enabled);
-    assert!(binding.routes.is_empty());
-    assert_eq!(binding.active_route_id, None);
     assert_eq!(binding.effective_model_hash(), "0123abcd");
 
     // Saving through the store must not silently migrate the binding away
-    // from its legacy primary hash.
+    // from its primary hash.
     store.set_devin_settings(loaded.clone()).await.unwrap();
     let reloaded = store.devin_settings().await.unwrap();
     assert_eq!(reloaded.bindings[0].model_hash, "0123abcd");
-    assert!(reloaded.bindings[0].routes.is_empty());
     assert_eq!(reloaded.bindings[0].effective_model_hash(), "0123abcd");
 }
 

@@ -55,14 +55,11 @@ const knownReasons: KnownReason[] = [
   // ---- Devin 设置 ----
   { match: "Devin model UID must not be empty", text: () => t("模型映射要填 Devin 的模型标识。") },
   { match: "duplicate Devin model UID", text: () => t("同一个 Devin 模型标识只能有一条映射。") },
-  { match: "duplicate Devin route ID", text: () => t("同一条映射里的候选路由不能重名。") },
-  { match: "Devin context compression binding", text: () => t("上下文压缩映射不能带候选路由。") },
-  { match: "Devin active route", text: () => t("当前路由必须存在且处于启用状态。") },
   { match: "Devin default model must be selected", text: () => t("先选择一个默认模型，再保存并启用 Devin 网关。") },
   { match: "Devin default model UID not found", text: () => t("默认模型映射已不存在，请重新选择。") },
   { match: "Devin default model must be enabled", text: () => t("默认模型映射已停用，请重新选择。") },
   { match: "Devin default model must be a standard binding", text: () => t("默认模型只能选标准映射，不能选上下文压缩。") },
-  { match: "must include a cursor-byok model hash", text: () => t("每条映射和每条路由都要选择一个模型库里的模型。") },
+  { match: "must include a cursor-byok model hash", text: () => t("每条映射都要选择一个模型库里的模型。") },
   { match: "Devin ports must be distinct", text: () => t("三个端口不能重复。") },
   { match: "port must be non-zero", text: () => t("端口不能为 0。") },
   // 保存 Devin 端口时的准入检查（server/src/control/ports.rs）：白话说明占用者是谁。

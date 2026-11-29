@@ -44,8 +44,6 @@ function binding(overrides = {}) {
     display_name: "Devin E2E Stub",
     context_window_tokens: 128_000,
     enabled: true,
-    routes: [],
-    active_route_id: null,
     ...overrides,
   };
 }

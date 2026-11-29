@@ -367,14 +367,7 @@ export function DevinSettingsPage() {
   const persistSettings = async (notify: boolean) => {
     try {
       setSaving(true);
-      // 备用路由已从界面移除；保存时清掉旧配置里可能残留的隐藏路由，
-      // 避免页面看不到的状态继续改变实际使用的模型。
-      const bindings = settings.bindings.map((binding) => ({
-        ...binding,
-        routes: [],
-        active_route_id: null,
-      }));
-      const next = await api.setDevinSettings({ ...settings, bindings, enabled: true });
+      const next = await api.setDevinSettings({ ...settings, enabled: true });
       setSettings(next);
       setSaved(next);
       await appStore.refreshDevinStatus();

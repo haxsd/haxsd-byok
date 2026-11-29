@@ -408,7 +408,6 @@ fn parameter_dimension(name: &str, order: u64, value: &str, control: u64) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devin::DevinRoute;
     use crate::model::{ModelType, OPENAI_CHAT_ENDPOINT};
 
     fn varint_field(fields: &[wire::Field], number: u32) -> Option<u64> {
@@ -465,7 +464,6 @@ mod tests {
                     display_name: "Model A".into(),
                     context_window_tokens: Some(128_000),
                     enabled: true,
-                    ..super::super::DevinModelBinding::new("", "")
                 },
                 super::super::DevinModelBinding {
                     model_uid: "model-disabled".into(),
@@ -473,7 +471,6 @@ mod tests {
                     display_name: "Disabled".into(),
                     context_window_tokens: None,
                     enabled: false,
-                    ..super::super::DevinModelBinding::new("", "")
                 },
             ],
             default_model_uid: Some("model-a".into()),
@@ -616,41 +613,15 @@ mod tests {
     }
 
     #[test]
-    fn catalog_generation_does_not_mutate_binding_route_state() {
-        let mut settings = settings();
-        settings.bindings[0].routes = vec![
-            DevinRoute {
-                route_id: "secondary".into(),
-                model_hash: "hash-secondary".into(),
-                label: "Secondary".into(),
-                enabled: false,
-            },
-            DevinRoute {
-                route_id: "primary".into(),
-                model_hash: "hash-primary".into(),
-                label: "Primary".into(),
-                enabled: true,
-            },
-        ];
-        settings.bindings[0].active_route_id = Some("primary".into());
+    fn catalog_generation_does_not_mutate_binding_state() {
+        let settings = settings();
 
         let before = serde_json::to_value(&settings).unwrap();
-        // 生成目录只读设置：它不该改动绑定里的路由状态。
         model_configs_payload(&settings, &[], "http://127.0.0.1:43112").unwrap();
         let after = serde_json::to_value(&settings).unwrap();
 
         assert_eq!(before, after);
-        let binding = &settings.bindings[0];
-        assert_eq!(binding.active_route_id.as_deref(), Some("primary"));
-        assert_eq!(
-            binding
-                .routes
-                .iter()
-                .map(|route| (route.route_id.as_str(), route.enabled))
-                .collect::<Vec<_>>(),
-            vec![("secondary", false), ("primary", true)]
-        );
-        assert_eq!(binding.routes[0].label, "Secondary");
+        assert_eq!(settings.bindings[0].model_hash, "hash-a");
         assert!(!settings.bindings[1].enabled);
     }
 

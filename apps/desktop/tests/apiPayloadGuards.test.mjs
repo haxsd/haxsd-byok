@@ -157,7 +157,7 @@ test("devin settings without a bindings list fail readably instead of breaking t
   });
 });
 
-test("devin settings drop bindings whose routes are not a list", async () => {
+test("devin settings drop bindings that are not objects", async () => {
   const { backend } = installAppBackend();
   const binding = {
     model_uid: "byok-1",
@@ -165,11 +165,9 @@ test("devin settings drop bindings whose routes are not a list", async () => {
     display_name: "Example",
     context_window_tokens: null,
     enabled: true,
-    routes: [{ route_id: "route-1", model_hash: "hash-1", label: "Route", enabled: true }],
-    active_route_id: "route-1",
   };
   backend.route("GET", `${API_ROOT}/devin/settings`, () => ({
-    body: { enabled: true, auth_token: "", default_model_uid: "byok-1", bindings: [{ model_uid: "byok-2", routes: null }, binding] },
+    body: { enabled: true, auth_token: "", default_model_uid: "byok-1", bindings: [null, binding] },
   }));
 
   const api = await loadApi();

@@ -45,8 +45,6 @@ function binding(overrides = {}) {
     display_name: "Example",
     context_window_tokens: 128_000,
     enabled: true,
-    routes: [],
-    active_route_id: null,
     ...overrides,
   };
 }

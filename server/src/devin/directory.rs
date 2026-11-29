@@ -124,7 +124,7 @@ pub fn native_entries(
 mod tests {
     use super::*;
     use crate::{
-        devin::{DevinModelBinding, DevinRoute},
+        devin::DevinModelBinding,
         model::{ModelConfig, ModelType, OPENAI_CHAT_ENDPOINT},
     };
 
@@ -134,15 +134,6 @@ mod tests {
             model_hash: hash.into(),
             display_name: display_name.into(),
             ..DevinModelBinding::new("", "")
-        }
-    }
-
-    fn route(route_id: &str, hash: &str) -> DevinRoute {
-        DevinRoute {
-            route_id: route_id.into(),
-            model_hash: hash.into(),
-            label: route_id.into(),
-            enabled: true,
         }
     }
 
@@ -228,21 +219,16 @@ mod tests {
     }
 
     #[test]
-    fn active_route_supplies_the_effective_hash_and_metadata() {
-        let mut active = binding("devin-a", "legacy-hash", "Binding A");
-        active.routes = vec![route("route-a", "route-hash")];
-        active.active_route_id = Some("route-a".into());
-        let models = vec![
-            model("legacy-hash", "Legacy", Some(32_000)),
-            model("route-hash", "Active route", Some(200_000)),
-        ];
+    fn binding_hash_supplies_the_effective_hash_and_metadata() {
+        let active = binding("devin-a", "binding-hash", "Binding A");
+        let models = vec![model("binding-hash", "Binding model", Some(200_000))];
 
         assert_eq!(
             local_entries(&settings(vec![active], None), &models).unwrap(),
             vec![LocalModelEntry {
                 uid: "devin-a".into(),
-                display_name: "Active route".into(),
-                model_hash: "route-hash".into(),
+                display_name: "Binding model".into(),
+                model_hash: "binding-hash".into(),
                 context_window_tokens: Some(200_000),
                 default: false,
                 parameters: None,

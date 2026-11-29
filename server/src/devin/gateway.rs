@@ -840,9 +840,8 @@ async fn handle_request(
     streaming_response(stream, cancellation)
 }
 
-/// The Cursor BYOK model record that serves a Devin binding: the enabled active
-/// route's hash when one is selected, otherwise the legacy primary hash. The
-/// Devin model UID stays the request identity.
+/// The Cursor BYOK model record that serves a Devin binding: its primary hash.
+/// The Devin model UID stays the request identity.
 fn model_lookup_hash(binding: &DevinModelBinding) -> &str {
     binding.effective_model_hash()
 }
@@ -1274,7 +1273,7 @@ fn stream_failure(error: &Error, reference: &str) -> Bytes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::devin::{DevinModelBinding, DevinRoute};
+    use crate::devin::DevinModelBinding;
 
     #[test]
     fn error_frame_is_bounded_by_the_same_wire_limit() {
@@ -1315,26 +1314,10 @@ mod tests {
     }
 
     #[test]
-    fn selected_route_hash_drives_the_cursor_byok_model_lookup() {
-        let routed = DevinModelBinding {
-            model_uid: "devin-sonnet".into(),
-            model_hash: "legacy-hash".into(),
-            enabled: true,
-            routes: vec![DevinRoute {
-                route_id: "active".into(),
-                model_hash: "active-hash".into(),
-                label: "Active".into(),
-                enabled: true,
-            }],
-            active_route_id: Some("active".into()),
-            ..DevinModelBinding::new("", "")
-        };
-        assert_eq!(model_lookup_hash(&routed), "active-hash");
-        assert_eq!(routed.model_uid, "devin-sonnet");
-
-        let legacy = DevinModelBinding::new("devin-legacy", "legacy-hash");
-        assert_eq!(model_lookup_hash(&legacy), "legacy-hash");
-        assert_eq!(legacy.model_uid, "devin-legacy");
+    fn binding_hash_drives_the_cursor_byok_model_lookup() {
+        let binding = DevinModelBinding::new("devin-sonnet", "active-hash");
+        assert_eq!(model_lookup_hash(&binding), "active-hash");
+        assert_eq!(binding.model_uid, "devin-sonnet");
     }
 
     /// Neither the forwarded-method test nor the router wiring needs a provider
@@ -1943,7 +1926,7 @@ mod tests {
                 Some("low")
             );
         }
-        // B-03：绑定 active route 变更后，既有会话的压缩轮仍要成功——压缩继承的是会话
+        // B-03：绑定换过模型后，既有会话的压缩轮仍要成功——压缩继承的是会话
         // 开始时的模型选择，不是绑定当前的 hash；旧实现会按绑定 hash 校验并整轮 400。
         let mut settings = restored.store.devin_settings().await.unwrap();
         let terra_hash = settings
@@ -1961,13 +1944,13 @@ mod tests {
         restored.store.set_devin_settings(settings).await.unwrap();
         let response = router
             .clone()
-            .oneshot(native_request("compactor", "session-sol", "changed-route"))
+            .oneshot(native_request("compactor", "session-sol", "changed-model"))
             .await
             .unwrap();
         assert_eq!(
             response.status(),
             StatusCode::OK,
-            "changing the binding route must not fail an existing session's compaction"
+            "changing the binding model must not fail an existing session's compaction"
         );
         assert_eq!(captured.lock().len(), 7);
 
