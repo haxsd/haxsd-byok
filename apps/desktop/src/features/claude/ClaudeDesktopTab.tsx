@@ -158,7 +158,7 @@ export function ClaudeDesktopTab({
           <div className={styles.modelAdd}>
             <ModelSelect
               mode="single"
-              label={t("添加模型")}
+              label={t("选择要添加的模型")}
               emptySummary={t("添加模型")}
               options={options.filter((option) => !desktopModels.includes(option.value))}
               value=""

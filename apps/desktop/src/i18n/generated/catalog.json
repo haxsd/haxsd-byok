@@ -1841,11 +1841,6 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 161,
-          "column": 22
-        },
-        {
-          "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 162,
           "column": 29
         },
@@ -7244,6 +7239,18 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 217,
           "column": 28
+        }
+      ]
+    },
+    "516a6a6359f718ed": {
+      "source": "选择要添加的模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/claude/ClaudeDesktopTab.tsx",
+          "line": 161,
+          "column": 22
         }
       ]
     },

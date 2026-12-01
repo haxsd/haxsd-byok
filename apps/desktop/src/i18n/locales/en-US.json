@@ -494,6 +494,7 @@
   "50b4da5efdc0722a": "{name} must be between 1 and 50",
   "51242f0b2c6df093": "Last success: {time}; when a fetch fails the vendor models drop out of the list and the reason shows up here.",
   "515f73dca92470dc": "Claude Desktop was not detected.",
+  "516a6a6359f718ed": "Choose a model to add",
   "51ad88bf152183fc": "Plugins bring third-party accounts into the model library; the runtime hosts them",
   "51d04bc3d286f018": "Last calendar day",
   "51d1c5ef351216de": "Available through local takeover",
