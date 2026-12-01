@@ -42,7 +42,7 @@ export const harnessClients: HarnessClient[] = [
   {
     id: "cursor",
     path: "/harness/cursor",
-    label: "Cursor",
+    label: "Grok Build",
     icon: cursorIconUrl,
     entry: ({ cursorHarness }) => {
       const status = cursorEntryStatus(cursorHarness);

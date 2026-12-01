@@ -42,7 +42,7 @@ export function callStatusLabel(status: string): string {
  */
 export function callClientLabel(source: string): string {
   switch (source) {
-    case "cursor": return "Cursor";
+    case "cursor": return "Grok Build";
     case "devin": return "Devin";
     case "codex": return "Codex";
     case "claude": return "Claude";

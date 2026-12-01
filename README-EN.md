@@ -2,7 +2,7 @@
 
 # haxsd byok
 
-**Make Cursor, Devin, Codex and Claude Desktop use your own model API. Install it on Windows, keep your usual tools, and see every call and its estimated cost at a glance.**
+**Make Grok Build (formerly Cursor), Devin, Codex and Claude Desktop use your own model API. Install it on Windows, keep your usual tools, and see every call and its estimated cost at a glance.**
 
 [![Release](https://img.shields.io/github/v/release/haxsd/haxsd-byok)](https://github.com/haxsd/haxsd-byok/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)](https://github.com/haxsd/haxsd-byok/releases/latest)
@@ -17,17 +17,17 @@ The linked guides are currently Chinese-only.
 ![haxsd byok main window](./images/en-home-1.png)
 ## Why use it
 
-- **Keep your workflow**: stay in Cursor, Devin, Codex and Claude Desktop; only model inference is replaced with the providers you configure (bring your own).
-- **Own your models**: the model library supports OpenAI Chat / Responses and Anthropic protocols, with multi-select after discovery and a built-in connection test; in Cursor, official models and your own models can coexist.
+- **Keep your workflow**: stay in Grok Build, Devin, Codex and Claude Desktop; only model inference is replaced with the providers you configure (bring your own).
+- **Own your models**: the model library supports OpenAI Chat / Responses and Anthropic protocols, with multi-select after discovery and a built-in connection test; in Grok Build, official models and your own models can coexist.
 - **See the cost**: every call's status, latency, token usage and an estimate from reference prices.
 - **Desktop app**: Chinese, English and Russian, multiple themes, tray, in-app tutorial and signed updates.
-- **Speed, images and an external API**: in Cursor, your models can use Fast / Ultrafast speed tiers; if a chat model cannot read images, Image recognition can describe them with a vision model first; External API exposes a local OpenAI / Anthropic-compatible endpoint (localhost only, off by default, requires a key) so scripts and other clients can reuse the same model library.
+- **Speed, images and an external API**: in Grok Build, your models can use Fast / Ultrafast speed tiers; if a chat model cannot read images, Image recognition can describe them with a vision model first; External API exposes a local OpenAI / Anthropic-compatible endpoint (localhost only, off by default, requires a key) so scripts and other clients can reuse the same model library.
 
 ## Supported clients
 
 | Client | How it is taken over | Notes |
 |---|---|---|
-| Cursor | Official / local / mixed model sources + local proxy and local CA | Use local to route everything to your models, mixed to keep official models available too; local mode refuses models not in your library instead of silently going official. In local/mixed mode, long-session context compression (automatic and manual summaries) is done by this app's gateway; official mode is still compressed by Cursor |
+| Grok Build | Official / local / mixed model sources + local proxy and local CA | Use local to route everything to your models, mixed to keep official models available too; local mode refuses models not in your library instead of silently going official. In local/mixed mode, long-session context compression (automatic and manual summaries) is done by this app's gateway; official mode is still compressed by Grok Build |
 | Devin | Optional local gateway + custom models in the native picker | Custom models appear in Devin’s native picker alongside its official catalog; structure-detected endpoint-settings patch with backup/restore and custom installation directories |
 | Codex (ChatGPT client) | Local / mixed mode + local gateway + "Apply to Codex" | Keeps tools, terminal, approvals, sandbox and task loop; only inference is replaced; mixed mode needs a ChatGPT sign-in and lists official and your own models together; over Responses / Chat Completions / Anthropic; rewrites only managed fields in `config.toml` and restores them on undo |
 | Claude Desktop | Local Anthropic gateway + a profile under `%LOCALAPPDATA%\Claude-3p\configLibrary` | Read-only with manual guidance when managed by an organisation policy |
@@ -38,7 +38,7 @@ All gateways are off by default and listen on `127.0.0.1` only. Managed settings
 
 | Client | Available through local takeover | Still requires the official account or cloud |
 | --- | --- | --- |
-| Cursor | Agent / Chat / Plan, local subagents and tools, Rules / Skills / MCP, Checkpoint | Cloud Agents, Projects, Bugbot, Automations, Tab completion, CLI / IDE integrations, Remote Control |
+| Grok Build | Agent / Chat / Plan, local subagents and tools, Rules / Skills / MCP, Checkpoint | Cloud Agents, Projects, Bugbot, Automations, Tab completion, CLI / IDE integrations, Remote Control, xAI SSO, Grok Bot / Connectors / Plugins, xAI prepaid balance and billing |
 | Codex | Local Agent / TUI / exec, Plan, tools, approvals, sandbox, multiple sessions, MCP / Skills / Plugins / Hooks, image input | ChatGPT Work, Codex Cloud, Remote Control, hosted web search / image generation / voice |
 | Devin | Cascade, Devin Local, local tools, Rules / Memories / MCP, Checkpoint | Account plans and quota, Tab / Command / embedding, Devin Cloud, remote indexing, Slack / Linear / Jira / Teams / GitHub integrations |
 | Claude | Claude Desktop sessions, local tools, MCP / Skills / Hooks, Checkpoint, model-library routing | Cloud session, Teleport, Ultrareview, cloud schedules, Remote Control, provider-side WebSearch / WebFetch, cloud-account features |
@@ -51,7 +51,7 @@ Takeover changes only model requests that can be controlled locally. Sign-in, pl
 
 1. Download the installer whose name contains `x64-setup.exe` from [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) and install it.
 2. On the **Models** page, add the base URL, API key and model ID, pick the protocol, and use **Test** to confirm it works.
-3. **For Cursor**: on the **Cursor** page, install the local certificate when prompted, then pick the model source. **Entering or leaving official mode stops a running Cursor: save your work and reopen it manually**; switching between local and mixed does not require a restart.
+3. **For Grok Build**: on the **Grok Build** page, install the local certificate when prompted, then pick the model source. **Entering or leaving official mode stops a running Grok Build: save your work and reopen it manually**; switching between local and mixed does not require a restart.
 4. **For Devin**: add models from your library (they appear under their own names in Devin’s native picker), then select a default, enable the gateway and save; set a custom installation directory under Advanced if needed. Restart the app, then follow [Devin setup](./docs/devin-go-live.md), click **Apply to Devin**, and verify a request.
 5. **For Codex**: pick models on the **Codex** page, enable the gateway and save, click **Apply to Codex**, then reopen the client or start a new session; see [Codex setup](./docs/codex-go-live.md).
 6. **For Claude**: on the **Claude** page pick the default model, enable the gateway and save, then apply the Claude Desktop takeover; **quit Claude Desktop completely (including the tray) before applying, then start it again**.
@@ -62,18 +62,18 @@ Full steps for URLs, upgrades, backup and restore are in the [user guide](./docs
 
 ## Data, privacy and security
 
-- API keys, settings and call records are stored in the local database at `%USERPROFILE%\.haxsd-byok-devin-v3`; custom-model requests go to your configured providers, while official-model and account requests still go to the corresponding official services. Cursor official mode writes no Cursor takeover configuration and records no official Cursor model calls.
-- The local CA private key stays on this machine and is used for the Cursor local proxy. Treat backups as sensitive; never share API keys, the CA private key or the full database, or upload them to an issue.
+- API keys, settings and call records are stored in the local database at `%USERPROFILE%\.haxsd-byok-devin-v3`; custom-model requests go to your configured providers, while official-model and account requests still go to the corresponding official services. Grok Build official mode writes no Grok Build takeover configuration and records no official Grok Build model calls.
+- The local CA private key stays on this machine and is used for the Grok Build local proxy. Treat backups as sensitive; never share API keys, the CA private key or the full database, or upload them to an issue.
 
 ## Compliance
 
 - Claude subscription accounts ([notes](./docs/claude-account.md)) use subscription OAuth as a model source. That may violate Anthropic's terms and lead to rate limits or a ban, so prefer an Anthropic API key. The app does not impersonate any client and cannot guarantee the platform will not penalise you.
-- This project is not affiliated with Cursor, Devin, OpenAI or Anthropic. Takeover modifies the client's local configuration, so please confirm and follow the terms of the target client and model provider.
+- This project is not affiliated with Grok Build, Devin, OpenAI or Anthropic. Takeover modifies the client's local configuration, so please confirm and follow the terms of the target client and model provider.
 
 ## FAQ
 
 - **Windows says "unknown publisher" or SmartScreen blocks the installer?** Updates are signed with this product's own Tauri update signature, which is not a Windows code signature. Choose **More info → Run anyway**; use the Releases page as the only distribution source.
-- **How do I roll back?** Switch back to official mode and Cursor stops going through the local gateway; for Codex, undo "Apply to Codex" to restore the previous configuration; for Claude, undo the Claude Desktop takeover to remove the profile written by this app. Details are in the [user guide](./docs/user-guide.md).
+- **How do I roll back?** Switch back to official mode and Grok Build stops going through the local gateway; for Codex, undo "Apply to Codex" to restore the previous configuration; for Claude, undo the Claude Desktop takeover to remove the profile written by this app. Details are in the [user guide](./docs/user-guide.md).
 - **How does this relate to cursor-byok?** This project is based on upstream [leookun/cursor-byok](https://github.com/leookun/cursor-byok); the author's personal repository `haxsd/cursor-byok` has been deleted.
 
 ## Build, support and license

@@ -114,11 +114,11 @@
 - 退出应用后网关停止，未撤销的 Desktop 接管会连接失败；让应用保持运行，或下次启动后重新应用。
 - 想手工还原客户端文件，点「撤销接管」；不要手工删除 Desktop 的 profile。
 
-## Cursor 报 `Failed to establish a socket connection to proxies: PROXY 127.0.0.1:<BYOK 代理端口>`
+## Grok Build 报 `Failed to establish a socket connection to proxies: PROXY 127.0.0.1:<BYOK 代理端口>`
 
 ### 现象
 
-提交聊天后 Cursor 报错：
+提交聊天后 Grok Build 报错：
 
 ```
 [internal] Failed to establish a socket connection to proxies: PROXY 127.0.0.1:<端口>
@@ -128,24 +128,24 @@
 
 ### 成因
 
-底层是 Windows 回环地址偶发 SYN 丢失或延迟。Node 的 libuv 在 Windows 上对回环地址显式关闭 SYN 重传（`src/win/tcp.c` 中 `MaxSynRetransmissions = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS`），第一发 SYN 未被及时处理即失败，耗时约等于 `MinRto`（约 300ms）。Cursor 基于 Node/Electron，因此把一次底层抖动放大成大面积硬错误；而 `curl`（schannel）与 .NET 会重传 SYN，同样的抖动下它们表现正常，容易误判为「端口没问题」。
+底层是 Windows 回环地址偶发 SYN 丢失或延迟。Node 的 libuv 在 Windows 上对回环地址显式关闭 SYN 重传（`src/win/tcp.c` 中 `MaxSynRetransmissions = TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS`），第一发 SYN 未被及时处理即失败，耗时约等于 `MinRto`（约 300ms）。Grok Build 基于 Node/Electron，因此把一次底层抖动放大成大面积硬错误；而 `curl`（schannel）与 .NET 会重传 SYN，同样的抖动下它们表现正常，容易误判为「端口没问题」。
 
 ### 处理
 
-1. 在 BYOK 设置页把代理端口换成另一个未被占用的端口并重启 BYOK，Cursor 的 `http.proxy` 会自动跟随。
+1. 在 BYOK 设置页把代理端口换成另一个未被占用的端口并重启 BYOK，Grok Build 的 `http.proxy` 会自动跟随。
 2. 若复发，检查 Npcap 驱动状态（`Get-Service npcap`）；重载驱动（管理员执行 `sc stop npcap` / `sc start npcap`）可清掉卡住的运行时状态。
 3. 自检必须用 Node 并发探测回环端口；`curl` 和 .NET 会重传 SYN，暴露不出该问题。
 
 ### 状态与注意
 
 - 可恢复，但根因尚未最终确认（主要嫌疑是较老版本的 Npcap 与当前 Windows 版本的组合）；换端口和重载驱动属于规避手段，不是已验证的根因修复。
-- 不要把 Cursor 的 `http.proxy` 指向 Clash 等外部代理来绕开该错误，那会使 BYOK 的本地接管失效。
+- 不要把 Grok Build 的 `http.proxy` 指向 Clash 等外部代理来绕开该错误，那会使 BYOK 的本地接管失效。
 
-## Cursor 里看不到官方模型，或账号显示成「本地账号」
+## Grok Build 里看不到官方模型，或账号显示成「本地账号」
 
 ### 现象
 
-模型列表里只有模型库里的模型，看不到官方模型；Cursor 的账号菜单显示 `cursor@ai.com` / “Cursor Local”。
+模型列表里只有模型库里的模型，看不到官方模型；Grok Build 的账号菜单显示 `cursor@ai.com` / “Grok Build Local”。
 
 ### 成因
 
@@ -155,9 +155,9 @@
 
 ### 处理
 
-1. 打开「Cursor」页，切到「混合」。这一步会清除本应用注入的本地账号，并结束正在运行的 Cursor。
-2. 重新打开 Cursor，退出登录后用自己的账号登录。
-3. 回到「Cursor」页确认这两行：「Cursor 账号：你的账号（…）」和「官方模型目录：正常」。之后模型列表里会同时出现官方模型和你的模型。
+1. 打开「Grok Build」页，切到「混合」。这一步会清除本应用注入的本地账号，并结束正在运行的 Grok Build。
+2. 重新打开 Grok Build，退出登录后用自己的账号登录。
+3. 回到「Grok Build」页确认这两行：「Grok Build 账号：你的账号（…）」和「官方模型目录：正常」。之后模型列表里会同时出现官方模型和你的模型。
 
 「官方模型目录」显示失败时，页面会给出原因：401 通常是账号未登录或登录已过期；网络类原因重复出现时先检查本机到官方服务的连通性。
 
@@ -165,7 +165,7 @@
 
 ### 现象
 
-- 官方模型（或整条 Cursor 请求）报错、超时、连接失败；同一时间本机模型一切正常。
+- 官方模型（或整条 Grok Build 请求）报错、超时、连接失败；同一时间本机模型一切正常。
 - 出网方式在设置页里是「直连」。
 
 ### 成因

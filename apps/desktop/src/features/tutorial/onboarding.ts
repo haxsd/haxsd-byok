@@ -101,16 +101,16 @@ function cursorStep(cursor: CursorOnboardingInput | null): OnboardingStep {
     : !caReady
       ? t("本地 CA 还没就绪")
       : !settingsApplied
-        ? t("还差在 Cursor 页开启接管")
+        ? t("还差在 Grok Build 页开启接管")
         : t("已接管");
   return {
     key: "cursor",
-    title: t("让 Cursor 用上它"),
-    detail: t("三件事：初始化本地 CA 并把证书装进系统信任库（用来读取 Cursor 的 HTTPS 请求）、在 Cursor 页选择模型来源（本地只用自己的模型，混合还能同时用官方模型）、再重启一次 Cursor。"),
+    title: t("让 Grok Build 用上它"),
+    detail: t("三件事：初始化本地 CA 并把证书装进系统信任库（用来读取 Grok Build 的 HTTPS 请求）、在 Grok Build 页选择模型来源（本地只用自己的模型，混合还能同时用官方模型）、再重启一次 Grok Build。"),
     done: takesOver && caReady && settingsApplied,
     status,
     path: "/harness/cursor",
-    action: t("去 Cursor 页"),
+    action: t("去 Grok Build 页"),
   };
 }
 

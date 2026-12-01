@@ -73,7 +73,7 @@ export function TabSettingsCard({
         <div className={styles.row}>
           <div className={styles.description}>
             <strong>{t("TAB 选择")}</strong>
-            <small>{t("控制 Cursor TAB 相关接口的连接方式。")}</small>
+            <small>{t("控制 Grok Build TAB 相关接口的连接方式。")}</small>
           </div>
           <div className={styles.control}><Select
             value={draft.mode}

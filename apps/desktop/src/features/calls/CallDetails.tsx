@@ -88,12 +88,12 @@ export function CallDetails({ detail }: { detail: CallDetail }) {
     { value: "response", label: t("响应流"), content: <ResponseTabContent chunks={chunks} showAll={showAllResponse} onShowAll={() => setShowAllResponse(true)} /> },
   ];
 
-  if (cursorTrace) tabs.push({ value: "cursor-trace", label: t("Cursor 追踪"), content: <section className={styles.section}>
+  if (cursorTrace) tabs.push({ value: "cursor-trace", label: t("Grok Build 追踪"), content: <section className={styles.section}>
       <div className={styles.meta}>
         Request ID：{cursorTrace.trace.request_id} · {t("工件数")}：{cursorTrace.artifacts.length}
       </div>
       <LazyJsonEditor
-        ariaLabel={t("Cursor 追踪")}
+        ariaLabel={t("Grok Build 追踪")}
         source={{ trace: cursorTrace.trace, artifacts: cursorTrace.artifacts }}
         detail
       />

@@ -126,7 +126,7 @@ test("the page-level switch renders one entry per declared client with its own s
     ),
   ));
 
-  for (const [path, label] of [["/harness/cursor", "Cursor"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"]]) {
+  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"]]) {
     assert.match(markup, new RegExp(`href="${path}"`), `${path} is reachable from the switch`);
     assert.match(markup, new RegExp(`>${label}<`), `${label} keeps its own label`);
   }

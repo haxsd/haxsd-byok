@@ -186,7 +186,7 @@ pub async fn get_me(
             auth_id: LOCAL_AUTH_ID.into(),
             user_id: 1,
             email: Some(LOCAL_EMAIL.into()),
-            first_name: Some("Cursor".into()),
+            first_name: Some("Grok Build".into()),
             last_name: Some("Local".into()),
             created_at: Some(chrono::Utc::now().to_rfc3339()),
             is_enterprise_user: Some(false),

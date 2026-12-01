@@ -216,7 +216,7 @@ export const appStore = {
     if (refreshController === controller) refreshController = null;
     const labels = [
       t("模型库"), t("调用记录"), t("概览统计"), t("调用观测"), t("端口设置"),
-      t("Token 定价"), t("Cursor 接管状态"), t("Devin 网关状态"), t("插件运行时"),
+      t("Token 定价"), t("Grok Build 接管状态"), t("Devin 网关状态"), t("插件运行时"),
       t("插件列表"), t("应用设置"), t("Codex 接管状态"), t("Claude 网关状态"), t("Claude 接管状态"),
     ];
     const [models, calls, overview, observability, ports, pricing, cursorHarness, devinStatus, pluginRuntime, plugins, desktop, codexStatus, claudeStatus, claudeTakeover] = results;

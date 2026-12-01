@@ -33,10 +33,10 @@ export function PortSettingsCard() {
     <div className={styles.portSettings}>
       <div className={styles.portFields}>
         {editing ? <>
-          <FormField label={t("Cursor 代理端口")}><TextInput type="number" min={0} max={65535} value={draft.proxy_port} onChange={event => setDraft({ ...draft, proxy_port: event.target.value })} /></FormField>
+          <FormField label={t("Grok Build 代理端口")}><TextInput type="number" min={0} max={65535} value={draft.proxy_port} onChange={event => setDraft({ ...draft, proxy_port: event.target.value })} /></FormField>
           <FormField label={t("管理服务端口")}><TextInput type="number" min={0} max={65535} value={draft.service_port} onChange={event => setDraft({ ...draft, service_port: event.target.value })} /></FormField>
         </> : <>
-          <div className={styles.portValue}><strong>{t("Cursor 代理端口")}</strong><span>{ports.proxy_port}</span></div>
+          <div className={styles.portValue}><strong>{t("Grok Build 代理端口")}</strong><span>{ports.proxy_port}</span></div>
           <div className={styles.portValue}><strong>{t("管理服务端口")}</strong><span>{ports.service_port}</span></div>
         </>}
       </div>

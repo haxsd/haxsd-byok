@@ -64,7 +64,7 @@ const knownReasons: KnownReason[] = [
   { match: "port must be non-zero", text: () => t("端口不能为 0。") },
   // 保存 Devin 端口时的准入检查（server/src/control/ports.rs）：白话说明占用者是谁。
   { match: "is already used by haxsd byok as the management service port", text: () => t("这个端口是本应用的管理服务端口。给网关换一个端口，或先改服务端口。") },
-  { match: "is already used by haxsd byok as the Cursor proxy port", text: () => t("这个端口是本应用的 Cursor 代理端口。给网关换一个端口，或先改代理端口。") },
+  { match: "is already used by haxsd byok as the Cursor proxy port", text: () => t("这个端口是本应用的 Grok Build 代理端口。给网关换一个端口，或先改代理端口。") },
   { match: "is already used by haxsd byok as the Codex gateway port", text: () => t("这个端口是本应用的 Codex 网关端口。给网关换一个端口，或先改 Codex 端口。") },
   { match: "is already in use by another program on this machine", text: () => t("这个端口已被本机其它程序占用。关掉它，或给网关换一个端口。") },
   { match: "cannot be listened on by this app", text: () => t("这个端口本应用绑不上（通常是权限或系统保留端口）。给网关换一个端口。") },

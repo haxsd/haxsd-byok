@@ -2,7 +2,7 @@
 
 # haxsd byok
 
-**让 Cursor、Devin、Codex 和 Claude Desktop 改用你自己的模型 API。装在 Windows 电脑上，不用换工具，调用记录和估算花费一眼能看到。**
+**让 Grok Build（原 Cursor）、Devin、Codex 和 Claude Desktop 改用你自己的模型 API。装在 Windows 电脑上，不用换工具，调用记录和估算花费一眼能看到。**
 
 [![Release](https://img.shields.io/github/v/release/haxsd/haxsd-byok)](https://github.com/haxsd/haxsd-byok/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-blue)](https://github.com/haxsd/haxsd-byok/releases/latest)
@@ -15,17 +15,17 @@
 ![haxsd byok 主界面](./images/en-home-1.png)
 ## 为什么用它
 
-- **不换工作流**：继续用 Cursor、Devin、Codex 与 Claude Desktop 的界面和习惯，只把模型推理换成你配置的服务（需自备）。
-- **模型自己管**：模型库支持 OpenAI Chat / Responses 与 Anthropic 协议，发现后多选添加、带连接测试；Cursor 可让官方模型和自配模型同时可用。
+- **不换工作流**：继续用 Grok Build、Devin、Codex 与 Claude Desktop 的界面和习惯，只把模型推理换成你配置的服务（需自备）。
+- **模型自己管**：模型库支持 OpenAI Chat / Responses 与 Anthropic 协议，发现后多选添加、带连接测试；Grok Build 可让官方模型和自配模型同时可用。
 - **成本看得见**：每次调用的成败、耗时、Token 用量，以及按参考单价估算的金额。
 - **桌面管理**：中英俄三语、多主题、托盘、应用内教程与签名更新。
-- **速度、图片与外部接口**：Cursor 里可为自配模型选择 Fast / Ultrafast 速度档；对话模型读不了图片时，可在「图片识别」用视觉模型先写成文字；「外部 API」可在本机提供 OpenAI / Anthropic 兼容接口（只监听本机、默认关闭、需密钥），让脚本或其他工具共用同一套模型库。
+- **速度、图片与外部接口**：Grok Build 里可为自配模型选择 Fast / Ultrafast 速度档；对话模型读不了图片时，可在「图片识别」用视觉模型先写成文字；「外部 API」可在本机提供 OpenAI / Anthropic 兼容接口（只监听本机、默认关闭、需密钥），让脚本或其他工具共用同一套模型库。
 
 ## 支持的客户端
 
 | 客户端 | 接管方式 | 说明 |
 |---|---|---|
-| Cursor | 官方 / 本地 / 混合模型来源 + 本机代理与本地 CA | 只用自配模型选本地，官方模型同时可用选混合；本地模式不在模型库的模型会被明确拒绝，不会静默走官方。本地/混合模式下长会话的上下文压缩（自动与手动摘要）由本应用网关执行，官方模式仍由 Cursor 自己压缩 |
+| Grok Build | 官方 / 本地 / 混合模型来源 + 本机代理与本地 CA | 只用自配模型选本地，官方模型同时可用选混合；本地模式不在模型库的模型会被明确拒绝，不会静默走官方。本地/混合模式下长会话的上下文压缩（自动与手动摘要）由本应用网关执行，官方模式仍由 Grok Build 自己压缩 |
 | Devin | 可选本机网关 + 模型库模型进入原生选择器 | 添加的模型以原名直接出现在 Devin 原生选择器；保留官方目录；按端点设置结构识别的补丁，带备份恢复与自定义安装目录 |
 | Codex（ChatGPT 客户端） | 本地 / 混合模式 + 本机网关 + “应用到 Codex” | 保留工具、终端、审批、沙箱与任务循环，只替换推理；混合模式需登录 ChatGPT，官方模型与自配模型同时可选；支持 Responses / Chat Completions / Anthropic；只改 `config.toml` 受管字段，撤销即恢复 |
 | Claude Desktop | 本机 Anthropic 网关 + `%LOCALAPPDATA%\Claude-3p\configLibrary` 下的 profile | 组织策略托管时只读，只给手工配置引导 |
@@ -36,7 +36,7 @@
 
 | 客户端 | 本机接管可用 | 仍需官方账号或云端 |
 | --- | --- | --- |
-| Cursor | Agent / Chat / Plan、本机子代理与工具、Rules / Skills / MCP、Checkpoint | Cloud Agents、Projects、Bugbot、Automations、Tab 补全、CLI / IDE 插件、Remote Control |
+| Grok Build | Agent / Chat / Plan、本机子代理与工具、Rules / Skills / MCP、Checkpoint | Cloud Agents、Projects、Bugbot、Automations、Tab 补全、CLI / IDE 插件、Remote Control、xAI SSO、Grok Bot / Connectors / Plugins、xAI 预付余额与计费 |
 | Codex | 本地 Agent / TUI / exec、Plan、工具、审批、沙箱、多会话、MCP / Skills / Plugins / Hooks、图片输入 | ChatGPT Work、Codex Cloud、Remote Control、官方托管搜索 / 图像 / 语音 |
 | Devin | Cascade、Devin Local、本机工具、Rules / Memories / MCP、Checkpoint | 账号套餐与额度、Tab / Command / embedding、Devin Cloud、远程索引、Slack / Linear / Jira / Teams / GitHub 集成 |
 | Claude | Claude Desktop 会话、本机工具、MCP / Skills / Hooks、Checkpoint、模型库路由 | Cloud session、Teleport、Ultrareview、云端定时任务、Remote Control、供应商侧 WebSearch / WebFetch、云账号能力 |
@@ -49,7 +49,7 @@
 
 1. 从 [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) 下载名称含 `x64-setup.exe` 的安装包并安装。
 2. 在「模型」页添加地址、API Key 与模型 ID，选择协议，用「测试」确认可用。
-3. **用 Cursor**：在「Cursor」页按提示安装本地证书，再选择模型来源。**进出官方模式会结束正在运行的 Cursor，先保存工作并手动重新打开**；本地与混合模式之间切换不需要重启。
+3. **用 Grok Build**：在「Grok Build」页按提示安装本地证书，再选择模型来源。**进出官方模式会结束正在运行的 Grok Build，先保存工作并手动重新打开**；本地与混合模式之间切换不需要重启。
 4. **用 Devin**：添加模型库里的模型（以原名直接出现在 Devin 原生选择器），再选默认模型、启用网关并保存；自定义安装目录在「高级」填写。重启应用后按 [Devin 接入](./docs/devin-go-live.md) 点「应用到 Devin」并验证。
 5. **用 Codex**：在「Codex」页选择模型、启用网关并保存，点「应用到 Codex」，然后重新打开客户端或新建会话；详见 [Codex 接入](./docs/codex-go-live.md)。
 6. **用 Claude**：在「Claude」页选择默认模型、启用网关并保存，再应用 Claude Desktop 接管；**Desktop 需先完全退出（含托盘），应用后再启动**。
@@ -60,18 +60,18 @@
 
 ## 数据、隐私与安全
 
-- API Key、设置与调用记录保存在本机数据库 `%USERPROFILE%\.haxsd-byok-devin-v3`；自配模型请求发往你配置的服务商，官方模型与账号相关请求仍发往对应官方服务。Cursor 官方模式不写 Cursor 接管配置，也不记录其官方模型调用。
-- 本地 CA 私钥只在本机，用于 Cursor 本地代理。备份按敏感文件保管，不要把 API Key、CA 私钥或整个数据库发给别人或上传到 Issue。
+- API Key、设置与调用记录保存在本机数据库 `%USERPROFILE%\.haxsd-byok-devin-v3`；自配模型请求发往你配置的服务商，官方模型与账号相关请求仍发往对应官方服务。Grok Build 官方模式不写 Grok Build 接管配置，也不记录其官方模型调用。
+- 本地 CA 私钥只在本机，用于 Grok Build 本地代理。备份按敏感文件保管，不要把 API Key、CA 私钥或整个数据库发给别人或上传到 Issue。
 
 ## 合规
 
 - Claude 订阅账号接入（[说明](./docs/claude-account.md)）用订阅 OAuth 作为模型来源，可能违反 Anthropic 的条款并导致限流或封号；优先使用 Anthropic API Key。本应用不伪装客户端，也无法保证平台不处罚。
-- 本项目与 Cursor、Devin、OpenAI、Anthropic 等厂商无隶属关系。接入会改写客户端本地配置，请自行确认并遵守目标客户端与模型服务商的条款。
+- 本项目与 Grok Build、Devin、OpenAI、Anthropic 等厂商无隶属关系。接入会改写客户端本地配置，请自行确认并遵守目标客户端与模型服务商的条款。
 
 ## 常见问题
 
 - **Windows 提示“未知发布者”或 SmartScreen 拦截？** 更新包使用本产品自己的 Tauri 更新签名，不等同于 Windows 代码签名。选择「更多信息 → 仍要运行」即可；正式分发版本以 Releases 页为准。
-- **怎么回滚？** 切回官方模式后 Cursor 不再经过本地网关；Codex 侧撤销“应用到 Codex”恢复原配置；Claude 侧撤销 Desktop 接管，移除本应用写入的 profile。详见 [用户指南](./docs/user-guide.md)。
+- **怎么回滚？** 切回官方模式后 Grok Build 不再经过本地网关；Codex 侧撤销“应用到 Codex”恢复原配置；Claude 侧撤销 Desktop 接管，移除本应用写入的 profile。详见 [用户指南](./docs/user-guide.md)。
 - **和 cursor-byok 是什么关系？** 本项目基于上游 [leookun/cursor-byok](https://github.com/leookun/cursor-byok)；作者个人仓 `haxsd/cursor-byok` 已删除。
 
 ## 构建、反馈与许可

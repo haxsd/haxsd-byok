@@ -91,6 +91,18 @@
         }
       ]
     },
+    "0141d5e665567889": {
+      "source": "重新打开 Grok Build",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 263,
+          "column": 16
+        }
+      ]
+    },
     "0164f80178a2f12a": {
       "source": "全部模型",
       "kind": "text",
@@ -335,15 +347,15 @@
         }
       ]
     },
-    "04eb6b2c801ca569": {
-      "source": "本机生成的一份证书，用于读取 Cursor 的 HTTPS 请求。它需要安装到系统信任库（Windows 受信任的根证书颁发机构、macOS 钥匙串或 Linux 系统证书目录）才能让 Cursor 信任它；安装会请你确认。",
+    "0507e6ee79e2dcfd": {
+      "source": "把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 139,
-          "column": 18
+          "line": 138,
+          "column": 15
         }
       ]
     },
@@ -870,18 +882,6 @@
         }
       ]
     },
-    "0a8588c0af5c2a17": {
-      "source": "重新打开 Cursor",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 263,
-          "column": 16
-        }
-      ]
-    },
     "0a89afeaf53bed46": {
       "source": "缓存读取价格（缓存命中，{unit}/1M）",
       "kind": "template",
@@ -1026,6 +1026,18 @@
         }
       ]
     },
+    "0be310e6bef2d5cf": {
+      "source": "开启本地或混合模式会强制结束所有正在运行的 Grok Build 进程，未保存的编辑内容会丢失。配置写入后需要你手动重新打开 Grok Build。是否继续？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 189,
+          "column": 11
+        }
+      ]
+    },
     "0beef2611f402d29": {
       "source": "术语表",
       "kind": "text",
@@ -1086,7 +1098,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 73,
+          "line": 76,
           "column": 14
         }
       ]
@@ -1132,6 +1144,18 @@
           "file": "features/home/charts/DailyTokenUsageChart.tsx",
           "line": 237,
           "column": 90
+        }
+      ]
+    },
+    "0d896f6dddbeac80": {
+      "source": "Grok Build 接管状态",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "shared/store/appStore.ts",
+          "line": 219,
+          "column": 22
         }
       ]
     },
@@ -1308,7 +1332,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 82,
+          "line": 85,
           "column": 26
         }
       ]
@@ -1392,7 +1416,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 46,
+          "line": 49,
           "column": 7
         }
       ]
@@ -1780,7 +1804,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 136,
+          "line": 139,
           "column": 55
         }
       ]
@@ -1798,6 +1822,20 @@
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 78,
           "column": 21
+        }
+      ]
+    },
+    "1670fe7563d18330": {
+      "source": "代理配置已写入；重启 Grok Build 之后，请求会由模型库里的 {count} 个模型回答。",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 319,
+          "column": 19
         }
       ]
     },
@@ -1823,8 +1861,8 @@
         },
         {
           "file": "features/devin/DevinSettingsPage.tsx",
-          "line": 508,
-          "column": 92
+          "line": 509,
+          "column": 96
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
@@ -2105,6 +2143,18 @@
         }
       ]
     },
+    "1a8f38445409f419": {
+      "source": "检测到正在运行的 Grok Build 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Grok Build。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 364,
+          "column": 50
+        }
+      ]
+    },
     "1aa65c55c6cc6163": {
       "source": "设备验证码",
       "kind": "text",
@@ -2206,6 +2256,18 @@
         }
       ]
     },
+    "1b7723c4eeea31cf": {
+      "source": "停用的模型会从模型列表里消失，指向它的请求也会被拒绝；Grok Build 要重启一次才会看到新列表。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginResourcePanels.tsx",
+          "line": 377,
+          "column": 38
+        }
+      ]
+    },
     "1b7d5b1a9315fc64": {
       "source": "计算中…",
       "kind": "text",
@@ -2244,18 +2306,6 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 70,
           "column": 61
-        }
-      ]
-    },
-    "1bddd15d3e1f50b7": {
-      "source": "Cursor 的代理配置现在由另一个同类软件管着；切换模式会强制结束 Cursor 并覆盖对方那份配置。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 265,
-          "column": 13
         }
       ]
     },
@@ -2357,7 +2407,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 74,
+          "line": 77,
           "column": 22
         }
       ]
@@ -2417,7 +2467,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 32,
+          "line": 35,
           "column": 7
         }
       ]
@@ -2783,7 +2833,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 37,
+          "line": 40,
           "column": 7
         }
       ]
@@ -2797,6 +2847,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 530,
           "column": 13
+        }
+      ]
+    },
+    "22a5600cf60fa7e7": {
+      "source": "Grok Bot、Connectors 与 Plugins",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harness/HarnessCapabilities.tsx",
+          "line": 28,
+          "column": 7
         }
       ]
     },
@@ -2848,6 +2910,18 @@
         }
       ]
     },
+    "230db99afe789042": {
+      "source": "退出时会撤掉 Grok Build 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留，在恢复设置之前它的请求会失败。不再使用时，建议先在对应接入页撤销接管。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 120,
+          "column": 15
+        }
+      ]
+    },
     "234332c6380762c5": {
       "source": "客户端仍指向旧的网关配置。",
       "kind": "text",
@@ -2881,6 +2955,18 @@
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 154,
           "column": 50
+        }
+      ]
+    },
+    "23e5cb654af55a6f": {
+      "source": "还差在 Grok Build 页开启接管",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/onboarding.ts",
+          "line": 104,
+          "column": 11
         }
       ]
     },
@@ -3082,7 +3168,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 83,
+          "line": 86,
           "column": 50
         }
       ]
@@ -3241,6 +3327,18 @@
         }
       ]
     },
+    "28567d749bc34e3f": {
+      "source": "去 Grok Build 页",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/onboarding.ts",
+          "line": 113,
+          "column": 13
+        }
+      ]
+    },
     "2874151bd36be9a3": {
       "source": "搜索设置",
       "kind": "text",
@@ -3332,7 +3430,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 57,
+          "line": 60,
           "column": 7
         }
       ]
@@ -3407,18 +3505,6 @@
         }
       ]
     },
-    "2b5aa664ffb977b7": {
-      "source": "Cursor 可留空；Codex 网关必须填写模型文档中的真实上限。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorModelEditor.tsx",
-          "line": 180,
-          "column": 53
-        }
-      ]
-    },
     "2b742eb9bfb96b9c": {
       "source": "Tab 补全、内联 Command 和 embedding",
       "kind": "text",
@@ -3426,7 +3512,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 51,
+          "line": 54,
           "column": 7
         }
       ]
@@ -3622,18 +3708,6 @@
         }
       ]
     },
-    "2cf179c4fec43707": {
-      "source": "这个端口是本应用的 Cursor 代理端口。给网关换一个端口，或先改代理端口。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/harnessErrorText.ts",
-          "line": 67,
-          "column": 82
-        }
-      ]
-    },
     "2d30c2a98ebb5278": {
       "source": "当前：{rate}",
       "kind": "template",
@@ -3660,7 +3734,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 44,
+          "line": 47,
           "column": 7
         }
       ]
@@ -3703,18 +3777,6 @@
           "file": "features/harness/harnessClients.ts",
           "line": 108,
           "column": 38
-        }
-      ]
-    },
-    "2ee8ad7a0f94799c": {
-      "source": "直连时 Cursor 官方与控制面也会直连；如果当前网络访问不了官方服务，请改用默认或自定义。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/ProxySettingsCard.tsx",
-          "line": 118,
-          "column": 19
         }
       ]
     },
@@ -3820,7 +3882,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 136,
+          "line": 139,
           "column": 31
         }
       ]
@@ -3980,6 +4042,18 @@
         }
       ]
     },
+    "31018c6e8f304bef": {
+      "source": "接管开关打开后需要手动重启 Grok Build：配置在 Grok Build 启动时读取。另外确认模型库里有模型，并且 Grok Build 页的证书状态是「已就绪」。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 104,
+          "column": 15
+        }
+      ]
+    },
     "311bb313fdeca6aa": {
       "source": "账号",
       "kind": "text",
@@ -4023,7 +4097,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 115,
+          "line": 118,
           "column": 32
         }
       ]
@@ -4067,7 +4141,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 115,
+          "line": 118,
           "column": 44
         }
       ]
@@ -4168,7 +4242,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 66,
+          "line": 69,
           "column": 7
         }
       ]
@@ -4240,6 +4314,18 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 153,
           "column": 57
+        }
+      ]
+    },
+    "33053c0cdf87ae4c": {
+      "source": "Grok Build 会从这里选择模型回答请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 436,
+          "column": 17
         }
       ]
     },
@@ -4315,6 +4401,18 @@
         }
       ]
     },
+    "343b5aeca6095665": {
+      "source": "Grok Build 的请求需要一个本地模型来回答。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 259,
+          "column": 69
+        }
+      ]
+    },
     "3461412f6a91919d": {
       "source": "{count} 个模型因缺少上下文窗口不可选",
       "kind": "template",
@@ -4383,12 +4481,12 @@
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 84,
+          "line": 87,
           "column": 46
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 101,
+          "line": 104,
           "column": 43
         },
         {
@@ -4659,7 +4757,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 73,
+          "line": 76,
           "column": 16
         },
         {
@@ -4724,7 +4822,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 30,
+          "line": 33,
           "column": 7
         }
       ]
@@ -4926,6 +5024,18 @@
         }
       ]
     },
+    "395d68b3fb24b1fb": {
+      "source": "三件事：初始化本地 CA 并把证书装进系统信任库（用来读取 Grok Build 的 HTTPS 请求）、在 Grok Build 页选择模型来源（本地只用自己的模型，混合还能同时用官方模型）、再重启一次 Grok Build。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/onboarding.ts",
+          "line": 109,
+          "column": 13
+        }
+      ]
+    },
     "397cd28e623eaa35": {
       "source": "Devin 更新后补丁没有保留；关闭 Devin，然后在 Devin 页点“修复接管”。",
       "kind": "text",
@@ -4934,6 +5044,18 @@
         {
           "file": "shell/DevinTakeoverBanner.tsx",
           "line": 69,
+          "column": 11
+        }
+      ]
+    },
+    "397df4effa159b36": {
+      "source": "检测到其它工具留下的代理配置。强制接管会覆盖它，并在撤销时恢复原配置；同时会结束正在运行的 Grok Build，未保存的编辑会丢失。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 521,
           "column": 11
         }
       ]
@@ -5056,7 +5178,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 50,
+          "line": 53,
           "column": 7
         }
       ]
@@ -5172,12 +5294,12 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 122,
+          "line": 125,
           "column": 31
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 124,
+          "line": 127,
           "column": 29
         }
       ]
@@ -5203,18 +5325,6 @@
           "file": "features/settings/PortSettingsCard.tsx",
           "line": 43,
           "column": 15
-        }
-      ]
-    },
-    "3c20690231074c01": {
-      "source": "CLI、JetBrains/Zed/Neovim 集成",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 25,
-          "column": 7
         }
       ]
     },
@@ -5278,6 +5388,18 @@
         }
       ]
     },
+    "3cc3cedf18bf4ed6": {
+      "source": "CA 只保存在本机，用于安全解析 Grok Build 的 HTTPS 请求。生成过程不会改动系统设置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorGates.tsx",
+          "line": 44,
+          "column": 11
+        }
+      ]
+    },
     "3cfae5728b92b334": {
       "source": "Token 用量：{tokens}",
       "kind": "template",
@@ -5294,18 +5416,6 @@
           "file": "features/home/charts/ContributionCalendarChart.tsx",
           "line": 143,
           "column": 14
-        }
-      ]
-    },
-    "3d0ff47b08afe225": {
-      "source": "清掉筛选条件再试，或先在 Cursor / Devin / Codex / Claude 里发起一次对话。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/CallTable.tsx",
-          "line": 36,
-          "column": 20
         }
       ]
     },
@@ -5388,6 +5498,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 580,
           "column": 188
+        }
+      ]
+    },
+    "3f35a6fd43b36a2c": {
+      "source": "控制 Grok Build TAB 相关接口的连接方式。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/cursor/TabSettingsCard.tsx",
+          "line": 76,
+          "column": 21
         }
       ]
     },
@@ -5520,18 +5642,6 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 298,
           "column": 13
-        }
-      ]
-    },
-    "4052eb0246a8e56a": {
-      "source": "检测到其它工具留下的代理配置。强制接管会覆盖它，并在撤销时恢复原配置；同时会结束正在运行的 Cursor，未保存的编辑会丢失。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 521,
-          "column": 11
         }
       ]
     },
@@ -5850,7 +5960,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 148,
+          "line": 151,
           "column": 31
         }
       ]
@@ -6020,6 +6130,18 @@
           "file": "features/codex/CodexSettingsPage.tsx",
           "line": 226,
           "column": 11
+        }
+      ]
+    },
+    "459fea6c360064be": {
+      "source": "写入本地代理配置后，需要手动重启 Grok Build。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 266,
+          "column": 13
         }
       ]
     },
@@ -6231,6 +6353,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 409,
           "column": 49
+        }
+      ]
+    },
+    "48a098c42c5911a9": {
+      "source": "xAI 预付余额与计费",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harness/HarnessCapabilities.tsx",
+          "line": 29,
+          "column": 7
         }
       ]
     },
@@ -6950,8 +7084,8 @@
         }
       ]
     },
-    "4f054cb57fb6bf83": {
-      "source": "在 Cursor、Devin、Codex 或 Claude 中选择本机网关。",
+    "4f1977fca3a7129f": {
+      "source": "在 Grok Build、Devin、Codex 或 Claude 中选择本机网关。",
       "kind": "text",
       "placeholders": [],
       "refs": [
@@ -7118,18 +7252,6 @@
         }
       ]
     },
-    "5185de3c3963fad9": {
-      "source": "Cursor 接管状态",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "shared/store/appStore.ts",
-          "line": 219,
-          "column": 22
-        }
-      ]
-    },
     "51ad88bf152183fc": {
       "source": "插件把第三方账号接入模型库；运行时负责承载它们",
       "kind": "text",
@@ -7161,7 +7283,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 79,
+          "line": 82,
           "column": 50
         }
       ]
@@ -7547,18 +7669,6 @@
         }
       ]
     },
-    "568b0cd8bca9ecef": {
-      "source": "混合模式要求 Cursor 登录你自己的账号，本应用会先清除自己注入的本地账号。切换后请在 Cursor 里登录。是否继续？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 190,
-          "column": 11
-        }
-      ]
-    },
     "5696af066112cee8": {
       "source": "代理 {proxy} / 服务 {service}",
       "kind": "template",
@@ -7607,18 +7717,6 @@
           "file": "features/codex/CodexUiCacheNote.tsx",
           "line": 42,
           "column": 31
-        }
-      ]
-    },
-    "58ed625d4c290f97": {
-      "source": "端口、数据目录与安装目录都是独立的，卸载也只清理自己写过的配置条目。改写的是客户端自己的配置文件（Cursor 的 settings.json、Codex 的 config.toml、Devin 的设置文件与 extension.js）：如果是别的软件写入的，本应用不会覆盖，只在对应接入页说明冲突；要由本应用接管，请先关闭对方的接管。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 128,
-          "column": 15
         }
       ]
     },
@@ -7689,7 +7787,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 47,
+          "line": 50,
           "column": 7
         }
       ]
@@ -8088,18 +8186,6 @@
         }
       ]
     },
-    "5fe8c2a3394f5515": {
-      "source": "把客户端的模型请求指向本机网关。Cursor 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 138,
-          "column": 15
-        }
-      ]
-    },
     "6003d3246f0fca2b": {
       "source": "模型管理",
       "kind": "text",
@@ -8228,6 +8314,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 114,
           "column": 56
+        }
+      ]
+    },
+    "60aae4cbbbe0e9b8": {
+      "source": "请在 Grok Build 里登录你自己的账号，官方模型才会出现在模型列表里",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 410,
+          "column": 20
         }
       ]
     },
@@ -8399,6 +8497,18 @@
         }
       ]
     },
+    "62c1f916ba306ff7": {
+      "source": "选择模型来源，让 Grok Build 用你自己的模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 492,
+          "column": 15
+        }
+      ]
+    },
     "62cdc8713bcf7667": {
       "source": "未运行",
       "kind": "text",
@@ -8432,23 +8542,6 @@
           "file": "features/home/charts/ContributionCalendarChart.tsx",
           "line": 214,
           "column": 14
-        }
-      ]
-    },
-    "63041086551b1cbc": {
-      "source": "Cursor 代理端口",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/PortSettingsCard.tsx",
-          "line": 36,
-          "column": 29
-        },
-        {
-          "file": "features/settings/PortSettingsCard.tsx",
-          "line": 39,
-          "column": 54
         }
       ]
     },
@@ -8532,18 +8625,6 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 120,
           "column": 42
-        }
-      ]
-    },
-    "63a690ae396dcfcb": {
-      "source": "去 Cursor 页",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 113,
-          "column": 13
         }
       ]
     },
@@ -8634,18 +8715,6 @@
         }
       ]
     },
-    "643e671f44c25eb6": {
-      "source": "三件事：初始化本地 CA 并把证书装进系统信任库（用来读取 Cursor 的 HTTPS 请求）、在 Cursor 页选择模型来源（本地只用自己的模型，混合还能同时用官方模型）、再重启一次 Cursor。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 109,
-          "column": 13
-        }
-      ]
-    },
     "6449a43900b609a4": {
       "source": "{name} 模型管理",
       "kind": "template",
@@ -8668,7 +8737,7 @@
         {
           "file": "features/models/CursorModelEditor.tsx",
           "line": 170,
-          "column": 151
+          "column": 155
         }
       ]
     },
@@ -8853,6 +8922,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 354,
           "column": 14
+        }
+      ]
+    },
+    "664b88ee513fc424": {
+      "source": "已经选择回到官方模式；点击右侧按钮会撤销接管并结束 Grok Build。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 313,
+          "column": 13
         }
       ]
     },
@@ -9234,7 +9315,7 @@
         {
           "file": "shared/store/appStore.ts",
           "line": 219,
-          "column": 40
+          "column": 44
         }
       ]
     },
@@ -9384,6 +9465,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 81,
           "column": 67
+        }
+      ]
+    },
+    "6c8b6782e2a3fddf": {
+      "source": "Grok Build 的代理配置现在由另一个同类软件管着；切换模式会强制结束 Grok Build 并覆盖对方那份配置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 265,
+          "column": 13
         }
       ]
     },
@@ -9544,6 +9637,18 @@
         }
       ]
     },
+    "6e704134069890fa": {
+      "source": "Grok Build 的代理配置由另一个同类软件写入，本应用没有覆盖它。要接管请先关闭对方，或用「强制接管」覆盖。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 321,
+          "column": 21
+        }
+      ]
+    },
     "6e77e0f493d478cd": {
       "source": "这些条目不阻止接管：它们只影响从本应用之外启动的客户端。",
       "kind": "text",
@@ -9647,7 +9752,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 99,
+          "line": 102,
           "column": 26
         }
       ]
@@ -9863,6 +9968,18 @@
         }
       ]
     },
+    "74bfcc219385b602": {
+      "source": "添加一个模型后，Grok Build、Devin、Codex 和 Claude 都能用它；也可以从本机旧版配置里导入。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelLibraryPage.tsx",
+          "line": 440,
+          "column": 24
+        }
+      ]
+    },
     "759e02d367faeb9f": {
       "source": "Codex 接入模式",
       "kind": "text",
@@ -9942,7 +10059,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 158,
+          "line": 161,
           "column": 31
         }
       ]
@@ -9967,18 +10084,6 @@
         {
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 317,
-          "column": 17
-        }
-      ]
-    },
-    "773549bccf08edd6": {
-      "source": "Cursor 会从这里选择模型回答请求。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 436,
           "column": 17
         }
       ]
@@ -10327,7 +10432,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 65,
+          "line": 68,
           "column": 7
         }
       ]
@@ -10353,6 +10458,18 @@
           "file": "features/codex/CodexConflictCard.tsx",
           "line": 41,
           "column": 9
+        }
+      ]
+    },
+    "7d8c7dcae0ab3faa": {
+      "source": "在 Grok Build 里登录你自己的账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 270,
+          "column": 16
         }
       ]
     },
@@ -10532,18 +10649,6 @@
         }
       ]
     },
-    "7f88a4e3d80c22e4": {
-      "source": "退出软件后 Cursor、Devin、Codex 和 Claude 还能用吗？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 119,
-          "column": 17
-        }
-      ]
-    },
     "7f994a83ada99ed8": {
       "source": "保存并测试连通性",
       "kind": "text",
@@ -10580,18 +10685,6 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 466,
           "column": 13
-        }
-      ]
-    },
-    "8041efca62904b8f": {
-      "source": "换一个时间范围，或先在 Cursor / Devin / Codex / Claude 里发起一次对话。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/HomePage.tsx",
-          "line": 404,
-          "column": 21
         }
       ]
     },
@@ -10669,18 +10762,6 @@
         }
       ]
     },
-    "80d73cc69fa573eb": {
-      "source": "模型库为空，Cursor 还没有可回答请求的模型。先添加一个，再继续接管。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 307,
-          "column": 7
-        }
-      ]
-    },
     "811a3b22a5a7f2d5": {
       "source": "无法连接本地管理服务",
       "kind": "text",
@@ -10695,18 +10776,6 @@
           "file": "shell/OfflineBanner.tsx",
           "line": 80,
           "column": 16
-        }
-      ]
-    },
-    "81555ea3c83ea647": {
-      "source": "停用的模型会从模型列表里消失，指向它的请求也会被拒绝；Cursor 要重启一次才会看到新列表。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 377,
-          "column": 38
         }
       ]
     },
@@ -10768,7 +10837,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 77,
+          "line": 80,
           "column": 31
         }
       ]
@@ -10780,8 +10849,20 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 34,
+          "line": 37,
           "column": 7
+        }
+      ]
+    },
+    "8280f4a3c182a666": {
+      "source": "把 Grok Build（原 Cursor）、Devin、Codex 与 Claude 接到你自己的模型上",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 149,
+          "column": 14
         }
       ]
     },
@@ -10857,7 +10938,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 107,
+          "line": 110,
           "column": 66
         }
       ]
@@ -11231,7 +11312,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 122,
+          "line": 125,
           "column": 48
         }
       ]
@@ -11345,6 +11426,30 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 294,
           "column": 11
+        }
+      ]
+    },
+    "886cb92725252cb3": {
+      "source": "让 Grok Build 用上它",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/onboarding.ts",
+          "line": 108,
+          "column": 12
+        }
+      ]
+    },
+    "886da54293da7225": {
+      "source": "xAI SSO 登录身份",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harness/HarnessCapabilities.tsx",
+          "line": 27,
+          "column": 7
         }
       ]
     },
@@ -11562,7 +11667,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 141,
+          "line": 144,
           "column": 24
         }
       ]
@@ -11699,15 +11804,15 @@
         }
       ]
     },
-    "8df7949cd0b74534": {
-      "source": "添加一个模型后，Cursor、Devin、Codex 和 Claude 都能用它；也可以从本机旧版配置里导入。",
+    "8e0580141886f975": {
+      "source": "清掉筛选条件再试，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/ModelLibraryPage.tsx",
-          "line": 440,
-          "column": 24
+          "file": "features/calls/CallTable.tsx",
+          "line": 36,
+          "column": 20
         }
       ]
     },
@@ -11788,18 +11893,6 @@
         }
       ]
     },
-    "8f86b3dd2f5291ec": {
-      "source": "解析 Cursor 的 HTTPS 请求靠的就是它；更换证书需要重新启动 Cursor。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 454,
-          "column": 23
-        }
-      ]
-    },
     "8f9051f439f13f0e": {
       "source": "安装命令已复制。点下面的按钮打开终端，系统会弹出 UAC 授权窗口，选「是」即可；证书装好后本页会自动刷新。",
       "kind": "text",
@@ -11809,18 +11902,6 @@
           "file": "features/models/CursorGates.tsx",
           "line": 40,
           "column": 11
-        }
-      ]
-    },
-    "8f9b0d6cc477d334": {
-      "source": "控制 Cursor TAB 相关接口的连接方式。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/cursor/TabSettingsCard.tsx",
-          "line": 76,
-          "column": 21
         }
       ]
     },
@@ -12054,7 +12135,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 63,
+          "line": 66,
           "column": 7
         }
       ]
@@ -12090,12 +12171,12 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 33,
+          "line": 36,
           "column": 7
         },
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 60,
+          "line": 63,
           "column": 7
         }
       ]
@@ -12219,18 +12300,6 @@
         }
       ]
     },
-    "9463fb07e975e853": {
-      "source": "显示在 Cursor 模型说明中，也会用于 Devin 的模型选择器；留空默认使用显示名称。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorModelEditor.tsx",
-          "line": 170,
-          "column": 73
-        }
-      ]
-    },
     "946b3ffc02f026c0": {
       "source": "确定删除这个模型吗？",
       "kind": "text",
@@ -12252,18 +12321,6 @@
           "file": "features/home/charts/ContributionCalendarChart.tsx",
           "line": 218,
           "column": 82
-        }
-      ]
-    },
-    "94899743d1c718e9": {
-      "source": "开启本地或混合模式会强制结束所有正在运行的 Cursor 进程，未保存的编辑内容会丢失。配置写入后需要你手动重新打开 Cursor。是否继续？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 189,
-          "column": 11
         }
       ]
     },
@@ -12310,12 +12367,12 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 102,
+          "line": 105,
           "column": 42
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 105,
+          "line": 108,
           "column": 35
         }
       ]
@@ -12583,6 +12640,23 @@
         }
       ]
     },
+    "98cf0fb72d54b178": {
+      "source": "Grok Build 代理端口",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/PortSettingsCard.tsx",
+          "line": 36,
+          "column": 29
+        },
+        {
+          "file": "features/settings/PortSettingsCard.tsx",
+          "line": 39,
+          "column": 54
+        }
+      ]
+    },
     "98ee7e7457d808cd": {
       "source": "推理 Token",
       "kind": "text",
@@ -12595,15 +12669,15 @@
         }
       ]
     },
-    "98f602e7442de7de": {
-      "source": "把 Cursor、Devin、Codex 与 Claude 接到你自己的模型上",
+    "9921c9468ef34b77": {
+      "source": "混合模式要求 Grok Build 登录你自己的账号，本应用会先清除自己注入的本地账号。切换后请在 Grok Build 里登录。是否继续？",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 149,
-          "column": 14
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 190,
+          "column": 11
         }
       ]
     },
@@ -12745,6 +12819,18 @@
         }
       ]
     },
+    "9af90ed9ac7b3baf": {
+      "source": "端口、数据目录与安装目录都是独立的，卸载也只清理自己写过的配置条目。改写的是客户端自己的配置文件（Grok Build 的 settings.json、Codex 的 config.toml、Devin 的设置文件与 extension.js）：如果是别的软件写入的，本应用不会覆盖，只在对应接入页说明冲突；要由本应用接管，请先关闭对方的接管。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 128,
+          "column": 15
+        }
+      ]
+    },
     "9b34f3b6a48bb1a6": {
       "source": "本地 API 端口",
       "kind": "text",
@@ -12850,6 +12936,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 568,
           "column": 51
+        }
+      ]
+    },
+    "9c285c40f6d25be7": {
+      "source": "CLI（grok-build）、JetBrains/Zed/Neovim 集成",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harness/HarnessCapabilities.tsx",
+          "line": 25,
+          "column": 7
         }
       ]
     },
@@ -13114,6 +13212,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 359,
           "column": 15
+        }
+      ]
+    },
+    "9e2603135b68f290": {
+      "source": "直连时 Grok Build 官方与控制面也会直连；如果当前网络访问不了官方服务，请改用默认或自定义。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/ProxySettingsCard.tsx",
+          "line": 118,
+          "column": 19
         }
       ]
     },
@@ -13659,7 +13769,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 53,
+          "line": 56,
           "column": 7
         }
       ]
@@ -13685,18 +13795,6 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 174,
           "column": 15
-        }
-      ]
-    },
-    "a49b4d2738573d4f": {
-      "source": "让 Cursor 用上它",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 108,
-          "column": 12
         }
       ]
     },
@@ -14025,6 +14123,18 @@
         }
       ]
     },
+    "a7cf2de6c0747428": {
+      "source": "没有证书就无法解析 Grok Build 的 HTTPS 请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 260,
+          "column": 63
+        }
+      ]
+    },
     "a8036485f9227f2c": {
       "source": "拖动排序",
       "kind": "text",
@@ -14237,18 +14347,6 @@
         }
       ]
     },
-    "aa727874bc0395fb": {
-      "source": "退出时会撤掉 Cursor 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留，在恢复设置之前它的请求会失败。不再使用时，建议先在对应接入页撤销接管。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 120,
-          "column": 15
-        }
-      ]
-    },
     "aab0fe17fae0dfbb": {
       "source": "数据存在哪？怎么清理？",
       "kind": "text",
@@ -14258,18 +14356,6 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 131,
           "column": 17
-        }
-      ]
-    },
-    "aab73e2ccdf8efe2": {
-      "source": "Cursor 的请求需要一个本地模型来回答。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 259,
-          "column": 69
         }
       ]
     },
@@ -14313,18 +14399,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 100,
           "column": 9
-        }
-      ]
-    },
-    "ab426b884fb5a962": {
-      "source": "已经选择回到官方模式；点击右侧按钮会撤销接管并结束 Cursor。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 313,
-          "column": 13
         }
       ]
     },
@@ -14414,18 +14488,6 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 321,
           "column": 58
-        }
-      ]
-    },
-    "ac2a3ede28370e0e": {
-      "source": "写入本地代理配置后，需要手动重启 Cursor。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 266,
-          "column": 13
         }
       ]
     },
@@ -14559,6 +14621,20 @@
         }
       ]
     },
+    "ad973683760733f4": {
+      "source": "Grok Build 账号：{account}",
+      "kind": "template",
+      "placeholders": [
+        "account"
+      ],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 388,
+          "column": 28
+        }
+      ]
+    },
     "adbae141c8dd7d7a": {
       "source": "不受支持",
       "kind": "text",
@@ -14631,18 +14707,6 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 79,
           "column": 83
-        }
-      ]
-    },
-    "ae62a72fbc8dad0b": {
-      "source": "本应用的上游请求均直连，包括 Cursor 官方与控制面。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/ProxySettingsCard.tsx",
-          "line": 50,
-          "column": 35
         }
       ]
     },
@@ -14740,6 +14804,18 @@
         }
       ]
     },
+    "af3d1c801f66e737": {
+      "source": "证书已就绪，用于安全解析 Grok Build 的 HTTPS 请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 425,
+          "column": 15
+        }
+      ]
+    },
     "af64c0e8fb60a3ea": {
       "source": "配置由系统策略托管，本应用不会改写它。",
       "kind": "text",
@@ -14771,7 +14847,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 59,
+          "line": 62,
           "column": 7
         }
       ]
@@ -14821,7 +14897,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 90,
+          "line": 93,
           "column": 69
         }
       ]
@@ -15260,7 +15336,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 38,
+          "line": 41,
           "column": 7
         }
       ]
@@ -15298,18 +15374,6 @@
           "file": "features/home/HomePage.tsx",
           "line": 477,
           "column": 24
-        }
-      ]
-    },
-    "b45b2196f60b1ea4": {
-      "source": "还差在 Cursor 页开启接管",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 104,
-          "column": 11
         }
       ]
     },
@@ -15391,6 +15455,18 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 433,
           "column": 22
+        }
+      ]
+    },
+    "b5e323504e18b0b6": {
+      "source": "解析 Grok Build 的 HTTPS 请求靠的就是它；更换证书需要重新启动 Grok Build。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 454,
+          "column": 23
         }
       ]
     },
@@ -15536,6 +15612,18 @@
         }
       ]
     },
+    "b87120d8654995b2": {
+      "source": "完全交给 Grok Build：不写代理配置、不注入账号，本应用看不到它的请求，也没有调用记录，不会压缩上下文。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 208,
+          "column": 15
+        }
+      ]
+    },
     "b8784c8dd5636ff2": {
       "source": "重试",
       "kind": "text",
@@ -15548,7 +15636,7 @@
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 66,
+          "line": 69,
           "column": 65
         },
         {
@@ -15839,35 +15927,6 @@
         }
       ]
     },
-    "bb2b7736433ae867": {
-      "source": "Cursor 追踪",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 91,
-          "column": 62
-        },
-        {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 96,
-          "column": 20
-        }
-      ]
-    },
-    "bb316a6b7a42aeca": {
-      "source": "官方模式下账号完全由 Cursor 自己管理。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 393,
-          "column": 25
-        }
-      ]
-    },
     "bb31c781faec9232": {
       "source": "点「发现模型」拉取模型 ID",
       "kind": "text",
@@ -15906,18 +15965,6 @@
           "file": "features/claude/ClaudeConflictList.tsx",
           "line": 38,
           "column": 15
-        }
-      ]
-    },
-    "bc038868f6ce53e2": {
-      "source": "Cursor 只在启动时读取这份配置：如果它是在切换模式之前打开的，请完全退出并重新打开。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 337,
-          "column": 13
         }
       ]
     },
@@ -15994,20 +16041,6 @@
           "file": "shared/api.ts",
           "line": 1610,
           "column": 43
-        }
-      ]
-    },
-    "bcbfc26c0dff0602": {
-      "source": "Cursor 账号：{account}",
-      "kind": "template",
-      "placeholders": [
-        "account"
-      ],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 388,
-          "column": 28
         }
       ]
     },
@@ -16167,18 +16200,6 @@
         }
       ]
     },
-    "be0f4272536ff89f": {
-      "source": "安装一次证书，Cursor 的请求才能安全经过本机代理。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 426,
-          "column": 15
-        }
-      ]
-    },
     "be37d84119d6b71f": {
       "source": "动作",
       "kind": "text",
@@ -16255,18 +16276,6 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 554,
           "column": 44
-        }
-      ]
-    },
-    "becee58ec38fbb92": {
-      "source": "请在 Cursor 里登录你自己的账号，官方模型才会出现在模型列表里",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 410,
-          "column": 20
         }
       ]
     },
@@ -16462,6 +16471,23 @@
         }
       ]
     },
+    "c0e44fc65bf5b18b": {
+      "source": "Grok Build 追踪",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 91,
+          "column": 62
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 96,
+          "column": 20
+        }
+      ]
+    },
     "c11330b85234f9c0": {
       "source": "选择",
       "kind": "text",
@@ -16483,18 +16509,6 @@
           "file": "features/home/HomePage.tsx",
           "line": 448,
           "column": 76
-        }
-      ]
-    },
-    "c126aee83a2cf354": {
-      "source": "Cursor 的代理配置由另一个同类软件写入，本应用没有覆盖它。要接管请先关闭对方，或用「强制接管」覆盖。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 321,
-          "column": 21
         }
       ]
     },
@@ -16755,12 +16769,12 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 85,
+          "line": 88,
           "column": 42
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 88,
+          "line": 91,
           "column": 35
         }
       ]
@@ -16866,18 +16880,6 @@
         }
       ]
     },
-    "c626beb898f45807": {
-      "source": "模型库还是空的。Cursor 需要一个模型才能回答请求。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 437,
-          "column": 17
-        }
-      ]
-    },
     "c6563c1e4be8c9d3": {
       "source": "选择 Opus 别名模型",
       "kind": "text",
@@ -16885,7 +16887,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 151,
+          "line": 154,
           "column": 24
         }
       ]
@@ -17103,7 +17105,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 58,
+          "line": 61,
           "column": 7
         }
       ]
@@ -17217,15 +17219,15 @@
         }
       ]
     },
-    "ca99b8969c3f26e5": {
-      "source": "完全交给 Cursor：不写代理配置、不注入账号，本应用看不到它的请求，也没有调用记录，不会压缩上下文。",
+    "ca9c18ca31a96a20": {
+      "source": "本机生成的一份证书，用于读取 Grok Build 的 HTTPS 请求。它需要安装到系统信任库（Windows 受信任的根证书颁发机构、macOS 钥匙串或 Linux 系统证书目录）才能让 Grok Build 信任它；安装会请你确认。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 208,
-          "column": 15
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 139,
+          "column": 18
         }
       ]
     },
@@ -17386,7 +17388,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 40,
+          "line": 43,
           "column": 7
         }
       ]
@@ -17436,18 +17438,6 @@
           "file": "features/models/modelTestOutcome.ts",
           "line": 42,
           "column": 7
-        }
-      ]
-    },
-    "cce303627ef3cc5b": {
-      "source": "选择模型来源，让 Cursor 用你自己的模型",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 492,
-          "column": 15
         }
       ]
     },
@@ -17627,7 +17617,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 39,
+          "line": 42,
           "column": 7
         }
       ]
@@ -17689,6 +17679,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 142,
           "column": 6
+        }
+      ]
+    },
+    "cfbcd66940e02eaa": {
+      "source": "这个端口是本应用的 Grok Build 代理端口。给网关换一个端口，或先改代理端口。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harness/harnessErrorText.ts",
+          "line": 67,
+          "column": 82
         }
       ]
     },
@@ -17790,7 +17792,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 173,
+          "line": 176,
           "column": 10
         }
       ]
@@ -17802,7 +17804,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 45,
+          "line": 48,
           "column": 7
         }
       ]
@@ -17876,6 +17878,18 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 121,
           "column": 36
+        }
+      ]
+    },
+    "d29f1503ea4b9425": {
+      "source": "Grok Build 里看不到我的模型？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 103,
+          "column": 17
         }
       ]
     },
@@ -18063,6 +18077,18 @@
         }
       ]
     },
+    "d4d1208c314b09fd": {
+      "source": "安装一次证书，Grok Build 的请求才能安全经过本机代理。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 426,
+          "column": 15
+        }
+      ]
+    },
     "d4efc568752a3453": {
       "source": "Claude Desktop 的云账号与厂商托管能力",
       "kind": "text",
@@ -18070,7 +18096,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 67,
+          "line": 70,
           "column": 7
         }
       ]
@@ -18165,7 +18191,7 @@
         {
           "file": "features/models/CursorModelEditor.tsx",
           "line": 180,
-          "column": 150
+          "column": 154
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
@@ -18176,18 +18202,6 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 185,
           "column": 126
-        }
-      ]
-    },
-    "d61b33b48713d884": {
-      "source": "没有证书就无法解析 Cursor 的 HTTPS 请求。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 260,
-          "column": 63
         }
       ]
     },
@@ -18313,6 +18327,18 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 548,
           "column": 29
+        }
+      ]
+    },
+    "d85507816cff0be7": {
+      "source": "模型库还是空的。Grok Build 需要一个模型才能回答请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 437,
+          "column": 17
         }
       ]
     },
@@ -18521,18 +18547,6 @@
         }
       ]
     },
-    "da73ca7ea97d336c": {
-      "source": "CA 只保存在本机，用于安全解析 Cursor 的 HTTPS 请求。生成过程不会改动系统设置。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorGates.tsx",
-          "line": 44,
-          "column": 11
-        }
-      ]
-    },
     "da7ae985487c38e6": {
       "source": "近1小时",
       "kind": "text",
@@ -18636,6 +18650,18 @@
         }
       ]
     },
+    "db5b6a073a7a2901": {
+      "source": "切换到官方模式会结束所有正在运行的 Grok Build 进程（未保存的编辑会丢失），并清除本应用注入的本地账号，之后 Grok Build 直连官方。请先保存工作。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 185,
+          "column": 7
+        }
+      ]
+    },
     "db8876015983da43": {
       "source": "这段时间内还没有模型调用。",
       "kind": "text",
@@ -18708,7 +18734,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 138,
+          "line": 141,
           "column": 31
         }
       ]
@@ -18826,30 +18852,6 @@
         }
       ]
     },
-    "ddfd9cac977eee49": {
-      "source": "接管开关打开后需要手动重启 Cursor：配置在 Cursor 启动时读取。另外确认模型库里有模型，并且 Cursor 页的证书状态是「已就绪」。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 104,
-          "column": 15
-        }
-      ]
-    },
-    "de331c98cd9580f6": {
-      "source": "Cursor 里看不到我的模型？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 103,
-          "column": 17
-        }
-      ]
-    },
     "de8184da1ef88d03": {
       "source": "已配置",
       "kind": "text",
@@ -18960,6 +18962,18 @@
           "file": "features/models/LegacyModelImport.tsx",
           "line": 70,
           "column": 61
+        }
+      ]
+    },
+    "df1d04f4dd57c5c4": {
+      "source": "Grok Build 只在启动时读取这份配置：如果它是在切换模式之前打开的，请完全退出并重新打开。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 337,
+          "column": 13
         }
       ]
     },
@@ -19077,18 +19091,6 @@
         }
       ]
     },
-    "e00d09a14266ee23": {
-      "source": "检测到正在运行的 Cursor 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Cursor。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 364,
-          "column": 50
-        }
-      ]
-    },
     "e025f1ff71996425": {
       "source": "已设置",
       "kind": "text",
@@ -19163,7 +19165,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 31,
+          "line": 34,
           "column": 7
         }
       ]
@@ -19225,20 +19227,8 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 161,
+          "line": 164,
           "column": 24
-        }
-      ]
-    },
-    "e170b14c8aea57ed": {
-      "source": "在 Cursor 里登录你自己的账号",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 270,
-          "column": 16
         }
       ]
     },
@@ -19393,6 +19383,18 @@
         }
       ]
     },
+    "e34c6efe5f7ce252": {
+      "source": "显示在 Grok Build 模型说明中，也会用于 Devin 的模型选择器；留空默认使用显示名称。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorModelEditor.tsx",
+          "line": 170,
+          "column": 73
+        }
+      ]
+    },
     "e35a6de7a206f72c": {
       "source": "预留比例",
       "kind": "text",
@@ -19448,7 +19450,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 77,
+          "line": 80,
           "column": 55
         }
       ]
@@ -19561,7 +19563,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 52,
+          "line": 55,
           "column": 7
         }
       ]
@@ -19941,6 +19943,18 @@
         }
       ]
     },
+    "e994bef633481a05": {
+      "source": "Grok Build 可留空；Codex 网关必须填写模型文档中的真实上限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorModelEditor.tsx",
+          "line": 180,
+          "column": 53
+        }
+      ]
+    },
     "e9989a43ab4ce437": {
       "source": "这会覆盖被改动的 Claude 接管 profile，并保留原配置备份；撤销接管时恢复。请先完全退出 Claude。",
       "kind": "text",
@@ -19996,7 +20010,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 64,
+          "line": 67,
           "column": 7
         }
       ]
@@ -20109,8 +20123,8 @@
       "refs": [
         {
           "file": "features/devin/DevinSettingsPage.tsx",
-          "line": 506,
-          "column": 23
+          "line": 505,
+          "column": 14
         }
       ]
     },
@@ -20161,18 +20175,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 390,
           "column": 51
-        }
-      ]
-    },
-    "ebb1f1f9bcc050aa": {
-      "source": "证书已就绪，用于安全解析 Cursor 的 HTTPS 请求。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 425,
-          "column": 15
         }
       ]
     },
@@ -20348,17 +20350,15 @@
         }
       ]
     },
-    "ee0987bf779514ab": {
-      "source": "代理配置已写入；重启 Cursor 之后，请求会由模型库里的 {count} 个模型回答。",
-      "kind": "template",
-      "placeholders": [
-        "count"
-      ],
+    "ee865a65727acf14": {
+      "source": "模型已就绪。安装一次本地证书，Grok Build 的请求才能安全经过本机代理。",
+      "kind": "text",
+      "placeholders": [],
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 319,
-          "column": 19
+          "line": 309,
+          "column": 9
         }
       ]
     },
@@ -20424,18 +20424,6 @@
         }
       ]
     },
-    "efa2a40cae8ee8bb": {
-      "source": "切换到官方模式会结束所有正在运行的 Cursor 进程（未保存的编辑会丢失），并清除本应用注入的本地账号，之后 Cursor 直连官方。请先保存工作。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 185,
-          "column": 7
-        }
-      ]
-    },
     "f0195ca2da37aa78": {
       "source": "先在网关里选择默认模型。",
       "kind": "text",
@@ -20445,6 +20433,18 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 131,
           "column": 58
+        }
+      ]
+    },
+    "f037eb94a92aea1e": {
+      "source": "换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/HomePage.tsx",
+          "line": 404,
+          "column": 21
         }
       ]
     },
@@ -20653,7 +20653,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
-          "line": 65,
+          "line": 68,
           "column": 16
         }
       ]
@@ -20731,7 +20731,7 @@
         {
           "file": "shared/store/appStore.ts",
           "line": 219,
-          "column": 57
+          "column": 61
         }
       ]
     },
@@ -20911,6 +20911,18 @@
         }
       ]
     },
+    "f82381b0ff0d0f48": {
+      "source": "本应用的上游请求均直连，包括 Grok Build 官方与控制面。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/ProxySettingsCard.tsx",
+          "line": 50,
+          "column": 35
+        }
+      ]
+    },
     "f85537d1fd2ef6f6": {
       "source": "自定义概览筛选",
       "kind": "text",
@@ -20932,6 +20944,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 143,
           "column": 43
+        }
+      ]
+    },
+    "f8f631695e453cd8": {
+      "source": "官方模式下账号完全由 Grok Build 自己管理。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 393,
+          "column": 25
         }
       ]
     },
@@ -21048,6 +21072,18 @@
         }
       ]
     },
+    "f9dffc74119ed425": {
+      "source": "模型库为空，Grok Build 还没有可回答请求的模型。先添加一个，再继续接管。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 307,
+          "column": 7
+        }
+      ]
+    },
     "fa1876770899f29b": {
       "source": "已接入",
       "kind": "text",
@@ -21103,18 +21139,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 444,
           "column": 76
-        }
-      ]
-    },
-    "faf598066be9a853": {
-      "source": "模型已就绪。安装一次本地证书，Cursor 的请求才能安全经过本机代理。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 309,
-          "column": 9
         }
       ]
     },
@@ -21311,6 +21335,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 513,
           "column": 72
+        }
+      ]
+    },
+    "fcf5d30855d4d1f3": {
+      "source": "退出软件后 Grok Build、Devin、Codex 和 Claude 还能用吗？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 119,
+          "column": 17
         }
       ]
     },

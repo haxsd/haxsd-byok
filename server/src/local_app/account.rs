@@ -38,7 +38,7 @@ const INJECTED_KEYS: [&str; 7] = [
 ];
 
 /// 客户端从我们 mock 的账号接口里缓存下来的展示资料。它不是我们写的，但它是本地
-/// 账号的产物：清账号时必须一起走，否则账号菜单还会显示 "Cursor Local"。
+/// 账号的产物：清账号时必须一起走，否则账号菜单还会显示 "Grok Build Local"。
 const DERIVED_ACCOUNT_KEY: &str = "cursorAuth/cachedScopedProfile";
 
 /// 客户端当前用哪种账号在跟我们说话。

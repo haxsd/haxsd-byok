@@ -401,7 +401,7 @@ export function HomePage() {
                 ? undefined
                 : models.length === 0
                   ? t("先在模型库中添加一个可用模型，然后在客户端里发起对话。")
-                  : t("换一个时间范围，或先在 Cursor / Devin / Codex / Claude 里发起一次对话。")}
+                  : t("换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。")}
           /></div>
           : <div className={styles.chartBlock}>
             <DailyTokenUsageChart
@@ -436,7 +436,7 @@ export function HomePage() {
           </li>
           <li>
             <strong>{t("2. 接管客户端")}</strong>
-            <span>{t("在 Cursor、Devin、Codex 或 Claude 中选择本机网关。")}</span>
+            <span>{t("在 Grok Build、Devin、Codex 或 Claude 中选择本机网关。")}</span>
           </li>
           <li>
             <strong>{t("3. 发起对话")}</strong>

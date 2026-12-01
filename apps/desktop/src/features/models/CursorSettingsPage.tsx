@@ -182,12 +182,12 @@ export function CursorSettingsPage() {
     setPendingMode(selectedMode);
   };
   const switchWarning = pendingMode === "official"
-    ? t("切换到官方模式会结束所有正在运行的 Cursor 进程（未保存的编辑会丢失），并清除本应用注入的本地账号，之后 Cursor 直连官方。请先保存工作。")
+    ? t("切换到官方模式会结束所有正在运行的 Grok Build 进程（未保存的编辑会丢失），并清除本应用注入的本地账号，之后 Grok Build 直连官方。请先保存工作。")
     : pendingMode == null
       ? ""
       : mode === "official"
-        ? t("开启本地或混合模式会强制结束所有正在运行的 Cursor 进程，未保存的编辑内容会丢失。配置写入后需要你手动重新打开 Cursor。是否继续？")
-        : t("混合模式要求 Cursor 登录你自己的账号，本应用会先清除自己注入的本地账号。切换后请在 Cursor 里登录。是否继续？");
+        ? t("开启本地或混合模式会强制结束所有正在运行的 Grok Build 进程，未保存的编辑内容会丢失。配置写入后需要你手动重新打开 Grok Build。是否继续？")
+        : t("混合模式要求 Grok Build 登录你自己的账号，本应用会先清除自己注入的本地账号。切换后请在 Grok Build 里登录。是否继续？");
 
   const caLabel = !cursorHarness
     ? t("读取中…")
@@ -205,7 +205,7 @@ export function CursorSettingsPage() {
     mixed: t("混合"),
   };
   const modeDetail: Record<CursorMode, string> = {
-    official: t("完全交给 Cursor：不写代理配置、不注入账号，本应用看不到它的请求，也没有调用记录，不会压缩上下文。"),
+    official: t("完全交给 Grok Build：不写代理配置、不注入账号，本应用看不到它的请求，也没有调用记录，不会压缩上下文。"),
     local: t("只用模型库里的模型：官方模型不进列表，不在库里的模型会被明确拒绝；没有账号时本应用补一个本地账号。"),
     mixed: t("官方模型和本机模型同时可用，按模型分流；上下文压缩只作用于由本机模型回答的请求。"),
   };
@@ -231,7 +231,7 @@ export function CursorSettingsPage() {
   const stages: PathStage[] = [
     {
       key: "cursor",
-      label: "Cursor",
+      label: "Grok Build",
       detail: !takesOver
         ? t("官方模式：直连")
         : cursorTakenOver
@@ -256,18 +256,18 @@ export function CursorSettingsPage() {
   const outstanding = (!takesOver
     ? [{ key: "mode", label: t("选择本地或混合模式"), hint: t("官方模式下本应用不介入；要用自己的模型就选这两个模式之一。") }]
     : [
-      !modelCount && { key: "models", label: t("往模型库里加一个模型"), hint: t("Cursor 的请求需要一个本地模型来回答。") },
-      !caReady && { key: "ca", label: t("初始化并信任本地 CA"), hint: t("没有证书就无法解析 Cursor 的 HTTPS 请求。") },
+      !modelCount && { key: "models", label: t("往模型库里加一个模型"), hint: t("Grok Build 的请求需要一个本地模型来回答。") },
+      !caReady && { key: "ca", label: t("初始化并信任本地 CA"), hint: t("没有证书就无法解析 Grok Build 的 HTTPS 请求。") },
       caReady && !cursorTakenOver && {
         key: "takeover",
-        label: t("重新打开 Cursor"),
+        label: t("重新打开 Grok Build"),
         hint: foreignConfiguration
-          ? t("Cursor 的代理配置现在由另一个同类软件管着；切换模式会强制结束 Cursor 并覆盖对方那份配置。")
-          : t("写入本地代理配置后，需要手动重启 Cursor。"),
+          ? t("Grok Build 的代理配置现在由另一个同类软件管着；切换模式会强制结束 Grok Build 并覆盖对方那份配置。")
+          : t("写入本地代理配置后，需要手动重启 Grok Build。"),
       },
       mode === "mixed" && account?.state !== "official" && {
         key: "account",
-        label: t("在 Cursor 里登录你自己的账号"),
+        label: t("在 Grok Build 里登录你自己的账号"),
         hint: t("混合模式的官方模型来自你的账号；未登录时列表里只有本机模型。"),
       },
     ]).filter(Boolean) as Array<{ key: string; label: string; hint: string }>;
@@ -304,21 +304,21 @@ export function CursorSettingsPage() {
     return { label: t("查看调用记录"), run: () => void navigate("/calls") };
   })();
   const statusDescription = modelCount === 0
-    ? t("模型库为空，Cursor 还没有可回答请求的模型。先添加一个，再继续接管。")
+    ? t("模型库为空，Grok Build 还没有可回答请求的模型。先添加一个，再继续接管。")
     : !caReady && !takesOver
-      ? t("模型已就绪。安装一次本地证书，Cursor 的请求才能安全经过本机代理。")
+      ? t("模型已就绪。安装一次本地证书，Grok Build 的请求才能安全经过本机代理。")
       : !caReady
         ? t("本地证书未就绪。重新安装后，接管才能继续生效。")
         : draftMode === "official" && mode !== "official"
-          ? t("已经选择回到官方模式；点击右侧按钮会撤销接管并结束 Cursor。")
+          ? t("已经选择回到官方模式；点击右侧按钮会撤销接管并结束 Grok Build。")
           : draftDiffers
             ? t("已经选择{mode}模式，点击右侧按钮应用；切换模式不会自动改系统。", { mode: modeLabel[draftMode] })
             : !takesOver
               ? t("当前直连官方。点击右侧按钮会开启本地接管，由模型库回答请求。")
               : connected
-                ? t("代理配置已写入；重启 Cursor 之后，请求会由模型库里的 {count} 个模型回答。", { count: modelCount })
+                ? t("代理配置已写入；重启 Grok Build 之后，请求会由模型库里的 {count} 个模型回答。", { count: modelCount })
                 : foreignConfiguration
-                  ? t("Cursor 的代理配置由另一个同类软件写入，本应用没有覆盖它。要接管请先关闭对方，或用「强制接管」覆盖。")
+                  ? t("Grok Build 的代理配置由另一个同类软件写入，本应用没有覆盖它。要接管请先关闭对方，或用「强制接管」覆盖。")
                   : !cursorTakenOver
                     ? t("本地代理配置尚未写入；点击右侧按钮开启接管。")
                     : outstanding[0]?.label ?? t("读取中…");
@@ -334,7 +334,7 @@ export function CursorSettingsPage() {
         stages={stages}
         steps={[]}
         footnotes={connected
-          ? t("Cursor 只在启动时读取这份配置：如果它是在切换模式之前打开的，请完全退出并重新打开。")
+          ? t("Grok Build 只在启动时读取这份配置：如果它是在切换模式之前打开的，请完全退出并重新打开。")
           : draftDiffers
             ? t("选择模式不会立即改系统；点上方主按钮才会写入配置。")
             : undefined}
@@ -361,7 +361,7 @@ export function CursorSettingsPage() {
             <StatusPill tone={mode === "official" ? "idle" : mode === "local" || officialModelsUsable ? "ok" : "warn"}>{modeLabel[mode]}</StatusPill>
           </div>
           {cursorHarness?.runtime_mismatch && (
-            <small className={styles.draftNote}>{t("检测到正在运行的 Cursor 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Cursor。")}</small>
+            <small className={styles.draftNote}>{t("检测到正在运行的 Grok Build 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Grok Build。")}</small>
           )}
           <div className={styles.modeRow}>
             <Segmented<CursorMode>
@@ -385,12 +385,12 @@ export function CursorSettingsPage() {
               <div className={styles.caFact}>
                 <Icon icon={keyIcon} size="1.1em" />
                 <div>
-                  <strong>{t("Cursor 账号：{account}", { account: accountLabel })}</strong>
+                  <strong>{t("Grok Build 账号：{account}", { account: accountLabel })}</strong>
                   <small>{mode === "mixed"
                     ? t("混合模式要求登录你自己的账号；本应用不会注入本地账号。")
                     : mode === "local"
                       ? t("本地模式不要求官方账号；库里没有的模型会被明确拒绝，不会静默走官方。")
-                      : t("官方模式下账号完全由 Cursor 自己管理。")}</small>
+                      : t("官方模式下账号完全由 Grok Build 自己管理。")}</small>
                 </div>
               </div>
               <div className={styles.caFact}>
@@ -407,7 +407,7 @@ export function CursorSettingsPage() {
             </div>
             {mode === "mixed" && account?.state !== "official" && <ul className={styles.modeList}>
               <li>{account?.state === "local" ? t("已清除本应用注入的本地账号") : t("尚未登录官方账号")}</li>
-              <li>{t("请在 Cursor 里登录你自己的账号，官方模型才会出现在模型列表里")}</li>
+              <li>{t("请在 Grok Build 里登录你自己的账号，官方模型才会出现在模型列表里")}</li>
             </ul>}
             {catalogDegraded && mode !== "local" && <ul className={styles.modeList}>
               <li>{t("官方模型列表上一次抓取失败，模型列表可能只有本机的模型")}</li>
@@ -422,8 +422,8 @@ export function CursorSettingsPage() {
             <StatusPill tone={caTone}>{caLabel}</StatusPill>
           </div>
           <small className={styles.modeNote}>{caReady
-            ? t("证书已就绪，用于安全解析 Cursor 的 HTTPS 请求。")
-            : t("安装一次证书，Cursor 的请求才能安全经过本机代理。")}</small>
+            ? t("证书已就绪，用于安全解析 Grok Build 的 HTTPS 请求。")
+            : t("安装一次证书，Grok Build 的请求才能安全经过本机代理。")}</small>
         </section>
 
         <section className={styles.configBlock}>
@@ -433,8 +433,8 @@ export function CursorSettingsPage() {
           </div>
           <div className={styles.configLine}>
             <span>{modelCount > 0
-              ? t("Cursor 会从这里选择模型回答请求。")
-              : t("模型库还是空的。Cursor 需要一个模型才能回答请求。")}</span>
+              ? t("Grok Build 会从这里选择模型回答请求。")
+              : t("模型库还是空的。Grok Build 需要一个模型才能回答请求。")}</span>
             <Button size="small" onClick={() => void navigate("/models")}>{t("管理模型")}</Button>
           </div>
         </section>
@@ -451,7 +451,7 @@ export function CursorSettingsPage() {
             <Icon icon={keyIcon} size="1.1em" />
             <div>
               <strong>{t("证书已就绪")}</strong>
-              <small>{t("解析 Cursor 的 HTTPS 请求靠的就是它；更换证书需要重新启动 Cursor。")}</small>
+              <small>{t("解析 Grok Build 的 HTTPS 请求靠的就是它；更换证书需要重新启动 Grok Build。")}</small>
             </div>
           </div>
           {cursorHarness?.ca_install_command && <div className={styles.caCommand}>
@@ -487,9 +487,9 @@ export function CursorSettingsPage() {
 
   return <>    <PageContent
       title={<PageTitle
-        title="Cursor"
+        title="Grok Build"
         status={<StatusPill tone={!takesOver ? "idle" : connected ? "ok" : "warn"}>{modeLabel[mode]}</StatusPill>}
-        meta={t("选择模型来源，让 Cursor 用你自己的模型")}
+        meta={t("选择模型来源，让 Grok Build 用你自己的模型")}
       />}
       sections={[{ key: "cursor-settings", estimatedHeight: 1340, content }]}
     />
@@ -518,7 +518,7 @@ export function CursorSettingsPage() {
       }}
     >
       <p>{pendingForce
-        ? t("检测到其它工具留下的代理配置。强制接管会覆盖它，并在撤销时恢复原配置；同时会结束正在运行的 Cursor，未保存的编辑会丢失。")
+        ? t("检测到其它工具留下的代理配置。强制接管会覆盖它，并在撤销时恢复原配置；同时会结束正在运行的 Grok Build，未保存的编辑会丢失。")
         : switchWarning}</p>
     </ConfirmDialog>
     <ConfirmDialog open={caCommand !== null} title={t("安装本地 CA")} cancelLabel={t("关闭")} confirmLabel={t("打开终端")} onCancel={() => setCaCommand(null)} onConfirm={openCaTerminal}>

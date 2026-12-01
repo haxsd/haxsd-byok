@@ -41,7 +41,7 @@ export function CursorCaGate({ busy, waitingForRefresh, onInitialize, onRefresh,
         : t("安装命令已复制。点下面的按钮打开终端，按提示输入系统密码；证书装好后本页会自动刷新。")
       : invalid
         ? t("证书文件无法使用，重新初始化会生成一份新的。")
-        : t("CA 只保存在本机，用于安全解析 Cursor 的 HTTPS 请求。生成过程不会改动系统设置。")}
+        : t("CA 只保存在本机，用于安全解析 Grok Build 的 HTTPS 请求。生成过程不会改动系统设置。")}
     steps={[
       { title: t("生成证书"), detail: t("只需一次，证书保存在本机数据目录。") },
       {

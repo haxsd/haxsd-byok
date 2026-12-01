@@ -374,7 +374,7 @@ function ModelManagementModal({ provider, busy, error, onClose, onSubmit }: {
     {/* 保存失败的明细必须写在弹窗里：面板底部那条提示被这个 portal 盖住，用户看不到。 */}
     {error && <span className={styles.error} role="alert">{error}</span>}
     {/* 开关的作用范围要说清：本应用的列表与调用立刻跟着变，客户端那边的模型列表要它自己重新读一次。 */}
-    <p className={styles.modelNote}>{t("停用的模型会从模型列表里消失，指向它的请求也会被拒绝；Cursor 要重启一次才会看到新列表。")}</p>
+    <p className={styles.modelNote}>{t("停用的模型会从模型列表里消失，指向它的请求也会被拒绝；Grok Build 要重启一次才会看到新列表。")}</p>
     <div className={styles.modelTableWrap}>
       <table className={styles.modelTable}>
         <thead><tr><th scope="col">{t("模型名称")}</th><th scope="col">{t("启用")}</th></tr></thead>

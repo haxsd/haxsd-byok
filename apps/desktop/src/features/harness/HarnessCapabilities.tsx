@@ -22,8 +22,11 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
     official = [
       t("Cloud Agents、Projects、Bugbot 与 Automations"),
       t("Tab 补全的独立模型通道"),
-      t("CLI、JetBrains/Zed/Neovim 集成"),
+      t("CLI（grok-build）、JetBrains/Zed/Neovim 集成"),
       t("Remote Control 的账号配对与云端中继"),
+      t("xAI SSO 登录身份"),
+      t("Grok Bot、Connectors 与 Plugins"),
+      t("xAI 预付余额与计费"),
     ];
   } else if (client === "codex") {
     usable = [

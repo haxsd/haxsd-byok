@@ -167,7 +167,7 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
 
       <FormField label={t("模型名称 *")} hint={t("可以直接输入模型标识，也可以读取接口返回的模型列表。")}><Combobox ref={modelCombobox} value={draft.model.model_id} options={combinedOptions} placeholder="gpt-5" append={<Button className={styles.discoverButton} disabled={discovering || !canDiscover} onClick={() => void discoverModels()}>{discovering ? t("获取中…") : t("获取模型")}</Button>} onChange={(model_id) => setModel({ model_id, display_name: draft.model.display_name || model_id })} /></FormField>
       <FormField label={t("显示名称 *")} hint={t("仅用于界面展示，不会改变发送给模型服务的模型名称。")}> <TextInput placeholder={t("例如：主力模型")} value={draft.model.display_name} onChange={(event) => setModel({ display_name: event.target.value })} /></FormField>
-      <FormField className={styles.fullWidth} label={t("备注（选填）")} hint={t("显示在 Cursor 模型说明中，也会用于 Devin 的模型选择器；留空默认使用显示名称。")}> <TextInput placeholder={t("留空默认使用显示名称")} value={draft.model.tooltip_data} onChange={(event) => setModel({ tooltip_data: event.target.value })} /></FormField>
+      <FormField className={styles.fullWidth} label={t("备注（选填）")} hint={t("显示在 Grok Build 模型说明中，也会用于 Devin 的模型选择器；留空默认使用显示名称。")}> <TextInput placeholder={t("留空默认使用显示名称")} value={draft.model.tooltip_data} onChange={(event) => setModel({ tooltip_data: event.target.value })} /></FormField>
 
       <div className={`${styles.fullWidth} ${styles.advanced}`}>
         <button type="button" className={styles.advancedToggle} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((current) => !current)}>
@@ -177,7 +177,7 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
         </button>
         {advancedOpen && <div className={styles.grid}>
           <Checkbox checked={draft.model.supports_images !== false} label={t("支持图片输入")} onChange={(supports_images) => setModel({ supports_images })} />
-          <FormField label={t("上下文窗口 Token")} hint={t("Cursor 可留空；Codex 网关必须填写模型文档中的真实上限。")}> <TextInput type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.context_window_tokens ?? ""} onChange={(event) => setModel({ context_window_tokens: numberValue(event.target.value) })} /></FormField>
+          <FormField label={t("上下文窗口 Token")} hint={t("Grok Build 可留空；Codex 网关必须填写模型文档中的真实上限。")}> <TextInput type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.context_window_tokens ?? ""} onChange={(event) => setModel({ context_window_tokens: numberValue(event.target.value) })} /></FormField>
           {draft.model.type === "openai" ? <>
             <FormField label={t("最大输出 Token")} hint={t("留空时使用默认值。")}> <TextInput type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.max_completion_tokens ?? ""} onChange={(event) => setModel({ max_completion_tokens: numberValue(event.target.value) })} /></FormField>
             <FormField label={t("推理强度")}> <Select ariaLabel={t("推理强度")} value={draft.model.reasoning_effort ?? ""} options={effortOptions(true)} onChange={(value) => setModel({ reasoning_effort: value || null })} /></FormField>
