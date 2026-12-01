@@ -479,6 +479,21 @@ mod tests {
         store::Store,
     };
 
+    #[test]
+    fn request_context_dedupes_identical_content_and_reappends_after_reversion() {
+        let a =
+            CanonicalMessage::text("request-context:a", Role::User, Origin::Prompt, "context-a");
+        let b =
+            CanonicalMessage::text("request-context:b", Role::User, Origin::Prompt, "context-b");
+
+        assert!(!should_project_request_context(
+            std::slice::from_ref(&a),
+            &a
+        ));
+        assert!(should_project_request_context(std::slice::from_ref(&a), &b));
+        assert!(should_project_request_context(&[a.clone(), b], &a));
+    }
+
     #[tokio::test]
     async fn runtime_user_context_preserves_paragraph_separators() {
         let directory = tempfile::tempdir().unwrap();
