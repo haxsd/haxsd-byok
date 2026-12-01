@@ -687,7 +687,7 @@
   "7699b001e071107c": "Click a bar to zoom into that period",
   "76e66853823a2559": "Haiku alias",
   "771d5cf5f1d75c52": "Turn this on so Claude Desktop can execute code.",
-  "773504b48e059996": "Cursor is currently using the official service directly. Use the button on the right to enable local takeover, where the model library answers requests.",
+  "773504b48e059996": "Grok Build is currently using the official service directly. Use the button on the right to enable local takeover, where the model library answers requests.",
   "778686cc7b7b00f0": "Context compaction settings saved",
   "77c30e62fbac3631": "Retry now",
   "77c9e582e85583af": "Test failed",

@@ -505,11 +505,6 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 185,
           "column": 19
-        },
-        {
-          "file": "features/devin/devinModelOptions.ts",
-          "line": 46,
-          "column": 53
         }
       ]
     },
@@ -13124,11 +13119,6 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 225,
           "column": 14
-        },
-        {
-          "file": "features/devin/devinModelOptions.ts",
-          "line": 47,
-          "column": 49
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",

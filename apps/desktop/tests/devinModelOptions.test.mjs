@@ -37,17 +37,6 @@ function model(overrides = {}) {
   };
 }
 
-function binding(overrides = {}) {
-  return {
-    model_uid: "swe-1-6-slow",
-    model_hash: "f2581e6225494a89",
-    display_name: "Devin E2E Stub",
-    context_window_tokens: 128_000,
-    enabled: true,
-    ...overrides,
-  };
-}
-
 test("configured model labels use remark and display name, never the internal hash", async () => {
   const { devinModelOptions } = await loader.load("/src/features/devin/devinModelOptions.ts");
 
@@ -74,36 +63,4 @@ test("an identical remark and display name are not repeated", async () => {
 
   assert.equal(devinModelOptionLabel(model({ display_name: "本地模型", tooltip_data: "本地模型" })), "本地模型");
   assert.equal(devinModelOptionLabel(model({ display_name: "DeepSeek flash", tooltip_data: "DeepSeek" })), "DeepSeek flash");
-});
-
-test("default model options show the answering model directly", async () => {
-  const { devinDefaultModelOptions } = await loader.load("/src/features/devin/devinModelOptions.ts");
-
-  const options = devinDefaultModelOptions(
-    [
-      binding(),
-      binding({ model_uid: "disabled-uid", enabled: false }),
-      binding({ model_uid: "missing-uid", model_hash: "gone" }),
-    ],
-    [model()],
-  );
-
-  assert.deepEqual(options.map((option) => option.value), ["swe-1-6-slow", "missing-uid"]);
-  assert.equal(options[0].label, "Local SSE · Devin E2E Stub");
-  assert.equal(options[0].group, "E2E");
-  assert.equal(options[1].label, "模型已删除或不可用");
-  assert.equal(options[1].group, "模型库");
-});
-
-test("native model defaults use the model library name without exposing the synthetic UID", async () => {
-  const { devinDefaultModelOptions } = await loader.load("/src/features/devin/devinModelOptions.ts");
-  const options = devinDefaultModelOptions(
-    [binding({ model_uid: "haxsd-byok:f2581e6225494a89" })],
-    [model()],
-    [],
-  );
-
-  assert.equal(options[0].value, "haxsd-byok:f2581e6225494a89");
-  assert.equal(options[0].label, "Local SSE · Devin E2E Stub");
-  assert.ok(!options[0].label.includes("haxsd-byok:"));
 });
