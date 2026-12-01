@@ -404,6 +404,7 @@ test("a running Claude Desktop is called out and cannot be applied or undone", a
     takeover: running,
     models: [libraryModel("aaaa1111", "Sonnet")],
     desktopModels: ["aaaa1111"],
+    desktopModelsDirty: true,
     gate,
     busy: false,
     error: null,
@@ -420,6 +421,35 @@ test("a running Claude Desktop is called out and cannot be applied or undone", a
   assert.equal(gate.apply, false);
   assert.equal(gate.undo, false, "the server refuses undo while the client is running");
   assert.doesNotMatch(markup, /应用接管<\/button>/, "takeover commands belong to the page header");
+});
+
+test("an already applied running Claude Desktop does not block a clean refresh", async () => {
+  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
+  const { claudeActionGate } = await loadClaude();
+  const running = {
+    ...takeover.desktop,
+    state: "applied",
+    restorable: true,
+    running: true,
+  };
+  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
+    draft: settings,
+    status,
+    takeover: running,
+    models: [libraryModel("aaaa1111", "Sonnet")],
+    desktopModels: ["aaaa1111"],
+    desktopModelsDirty: false,
+    gate: claudeActionGate(gateInput({ takeover: { desktop: running } })),
+    busy: false,
+    error: null,
+    keptAfterUndo: [],
+    onDesktopModelsChange: () => {},
+    onCopy: () => {},
+  }));
+
+  assert.match(markup, /正在运行/, "the Desktop summary still reports the live process");
+  assert.doesNotMatch(markup, /先完全退出 Claude Desktop/);
+  assert.doesNotMatch(markup, /Claude Desktop 正在运行，请先完全退出。/);
 });
 
 test("the real server takeover JSON parses without dropping Desktop conflicts or receipts", async () => {

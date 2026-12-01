@@ -277,6 +277,7 @@ export function ClaudeSettingsPage() {
             takeover={claudeTakeover?.desktop ?? null}
             models={models}
             desktopModels={desktopModels}
+            desktopModelsDirty={desktopModelsDirty}
             gate={gate}
             busy={busy !== null}
             error={error?.scope === "desktop" ? error.cause : null}

@@ -32,6 +32,7 @@ export function ClaudeDesktopTab({
   takeover,
   models,
   desktopModels,
+  desktopModelsDirty = false,
   gate,
   busy,
   error,
@@ -45,6 +46,8 @@ export function ClaudeDesktopTab({
   takeover: ClaudeDesktopTakeover | null;
   models: Model[];
   desktopModels: string[];
+  /** 模型草稿与最近一次应用不一致：此时必须完全退出 Claude 才能重新应用。 */
+  desktopModelsDirty?: boolean;
   gate: ClaudeActionGate;
   busy: boolean;
   error: unknown;
@@ -57,6 +60,10 @@ export function ClaudeDesktopTab({
 }) {
   const guided = claudeDesktopGuided(takeover);
   const running = takeover?.running === true;
+  // 已经 applied 且模型草稿没有变化时，刷新页面只是在读取状态；Claude 正在运行
+  // 是正常使用状态，不应弹“先完全退出”的阻断提示。只有确实需要重新写入 profile
+  // 或接管尚未完成时，运行中的客户端才会阻止操作。
+  const needsExit = running && (desktopModelsDirty || takeover?.state !== "applied");
   const options = claudeModelOptions(models, desktopModels);
   const guideItems = claudeDesktopGuideItems({
     baseUrl: status?.base_url ?? "",
@@ -111,7 +118,7 @@ export function ClaudeDesktopTab({
       <small>{t("这些内容在接管之后被改过，撤销没有覆盖它们。")}</small>
     </section>}
 
-    {running && <section className={styles.blocker} role="alert">
+    {needsExit && <section className={styles.blocker} role="alert">
       <strong>{t("先完全退出 Claude Desktop")}</strong>
       <small>{t("Claude Desktop 正在运行，请先完全退出。")} {t("它正在运行，配置文件可能被占用。请从托盘或任务管理器完全退出（不是只关窗口），再回到这里应用。")}</small>
     </section>}
