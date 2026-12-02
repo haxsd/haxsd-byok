@@ -64,6 +64,13 @@ export interface ClientHealthSummary {
   issueCounts: Record<HarnessIssueCode, number>;
 }
 
+export type HarnessTimeWindow = "6h" | "24h" | "all";
+
+export interface AnalyzeHarnessHealthOptions {
+  window?: HarnessTimeWindow;
+  nowMs?: number;
+}
+
 export interface HarnessHealthReport {
   analyzedCalls: number;
   clients: ClientHealthSummary[];
@@ -87,8 +94,16 @@ const REASONING_REPLAY_GROWTH_TOLERANCE = 500;
 const REASONING_REPLAY_DROP_RATIO = 0.85;
 const IDLE_CANCEL_MIN_MS = 290_000;
 const IDLE_CANCEL_MAX_MS = 370_000;
-const HIGH_TOOL_THRESHOLD = 80;
+const WINDOW_DURATION_MS: Record<Exclude<HarnessTimeWindow, "all">, number> = {
+  "6h": 6 * 60 * 60 * 1_000,
+  "24h": 24 * 60 * 60 * 1_000,
+};
 const NETWORK_ERROR_PATTERN = /10054|11001|11002|connection reset|dns error|timed out|broken pipe/i;
+
+/** Claude 3P 网关有意关闭服务端 tool_search，首轮 ~116 个工具属预期范围；其余端超过 80 即告警。 */
+function highToolThreshold(client: HarnessClient): number {
+  return client === "claude" ? 180 : 80;
+}
 
 const ISSUE_CODES: readonly HarnessIssueCode[] = [
   "prefix_cache_drop",
@@ -258,7 +273,7 @@ function analyzeSession(
   const firstChat = chatCalls[0] ?? calls[0];
   const firstTurnTools = firstChat?.tool_count ?? 0;
   const firstTurnInputTokens = firstChat?.input_tokens ?? null;
-  if (chatCalls.length > 0 && chatCalls[0].tool_count >= HIGH_TOOL_THRESHOLD) {
+  if (chatCalls.length > 0 && chatCalls[0].tool_count >= highToolThreshold(client)) {
     addIssue("high_tool_count", "warn", chatCalls[0].call_id, `${chatCalls[0].tool_count} tools`);
   }
 
@@ -341,8 +356,19 @@ function analyzeSession(
   };
 }
 
-export function analyzeHarnessHealth(calls: readonly LlmCall[]): HarnessHealthReport {
-  const scoped = calls.filter((call) => isHarnessClient(call.client_source) && call.route === "local_byok");
+export function analyzeHarnessHealth(
+  calls: readonly LlmCall[],
+  options: AnalyzeHarnessHealthOptions = {},
+): HarnessHealthReport {
+  const window = options.window ?? "all";
+  const nowMs = options.nowMs ?? Date.now();
+  const minTimestampMs = window === "all" ? null : nowMs - WINDOW_DURATION_MS[window];
+  const scoped = calls.filter(
+    (call) =>
+      isHarnessClient(call.client_source)
+      && call.route === "local_byok"
+      && (minTimestampMs === null || call.created_at_ms >= minTimestampMs),
+  );
   const groups = new Map<string, { client: HarnessClient; conversationId: string; calls: LlmCall[] }>();
 
   for (const call of scoped) {
@@ -380,8 +406,8 @@ export function analyzeHarnessHealth(calls: readonly LlmCall[]): HarnessHealthRe
 
   const clients: ClientHealthSummary[] = HARNESS_CLIENTS.map((client) => {
     const agg = clientAggregates.get(client)!;
+    agg.sessions.sort((a, b) => b.latestAtMs - a.latestAtMs);
     const issueCounts = emptyIssueCounts();
-    let totalCalls = 0;
     let auxiliaryCalls = 0;
     let okCalls = 0;
     let errorCalls = 0;
@@ -389,12 +415,8 @@ export function analyzeHarnessHealth(calls: readonly LlmCall[]): HarnessHealthRe
     let truncatedCalls = 0;
     let peakCacheHit: number | null = null;
     let latestAtMs: number | null = null;
-    let tone: StatusTone = "idle";
 
     for (const session of agg.sessions) {
-      const sessionCallCount = session.okCount + session.errorCount + session.cancelledCount;
-      // Fallback to turnCount if any calls are still running / non-terminal status.
-      totalCalls += Math.max(sessionCallCount, session.turnCount);
       auxiliaryCalls += session.auxiliaryCount;
       okCalls += session.okCount;
       errorCalls += session.errorCount;
@@ -409,11 +431,11 @@ export function analyzeHarnessHealth(calls: readonly LlmCall[]): HarnessHealthRe
       for (const issue of session.issues) {
         issueCounts[issue.code] += issue.count;
       }
-      tone = tone === "idle" ? session.tone : worseTone(tone, session.tone);
     }
 
-    if (errorCalls > 0) tone = "bad";
-    else if (cancelledCalls > 0 && tone !== "bad") tone = worseTone(tone, "warn");
+    // 卡片总状态反映当前健康度（最新会话已恢复健康则转绿），历史失败仍在计数和标签里保留可见。
+    const tone: StatusTone = agg.sessions.length > 0 ? agg.sessions[0].tone : "idle";
+    const totalCalls = scoped.filter((call) => call.client_source === client).length;
 
     const avgFollowupCacheHit = agg.followupHits.length > 0
       ? agg.followupHits.reduce((sum, hit) => sum + hit, 0) / agg.followupHits.length
@@ -437,12 +459,6 @@ export function analyzeHarnessHealth(calls: readonly LlmCall[]): HarnessHealthRe
       issueCounts,
     };
   });
-
-  // Ensure exact raw call count per client (including still-running calls).
-  for (const summary of clients) {
-    summary.totalCalls = scoped.filter((call) => call.client_source === summary.client).length;
-    summary.successRate = summary.totalCalls > 0 ? summary.okCalls / summary.totalCalls : null;
-  }
 
   analyzedSessions.sort((a, b) => b.latestAtMs - a.latestAtMs);
   const sessions = analyzedSessions.slice(0, MAX_RECENT_SESSIONS);

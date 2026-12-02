@@ -19,6 +19,7 @@ import {
   HARNESS_CLIENTS,
   type HarnessClient,
   type HarnessIssueCode,
+  type HarnessTimeWindow,
 } from "./harnessHealth";
 import { loadHarnessHealthCalls } from "./settingsLoaders";
 import styles from "./HarnessHealthCard.module.scss";
@@ -72,6 +73,8 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<ClientFilter>("all");
+  const [windowRange, setWindowRange] = useState<HarnessTimeWindow>("24h");
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const manualControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -83,7 +86,10 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     }
     void loadWhenVisible(visible, () => loadHarnessHealthCalls(controller.signal))
       .then((rows) => {
-        if (!cancelled && rows) setCalls(rows);
+        if (!cancelled && rows) {
+          setCalls(rows);
+          setNowMs(Date.now());
+        }
       })
       .catch((cause) => {
         if (!cancelled && !controller.signal.aborted) {
@@ -108,7 +114,10 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     setError(null);
     try {
       const rows = await loadHarnessHealthCalls(controller.signal);
-      if (!controller.signal.aborted) setCalls(rows);
+      if (!controller.signal.aborted) {
+        setCalls(rows);
+        setNowMs(Date.now());
+      }
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -118,7 +127,10 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     }
   }, []);
 
-  const report = useMemo(() => analyzeHarnessHealth(calls), [calls]);
+  const report = useMemo(
+    () => analyzeHarnessHealth(calls, { window: windowRange, nowMs }),
+    [calls, windowRange, nowMs],
+  );
   const filteredSessions = useMemo(
     () => (filter === "all" ? report.sessions : report.sessions.filter((session) => session.client === filter)),
     [filter, report.sessions],
@@ -128,6 +140,15 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     () => [
       { value: "all" as const, label: t("全部") },
       ...HARNESS_CLIENTS.map((client) => ({ value: client, label: callClientLabel(client) })),
+    ],
+    [],
+  );
+
+  const windowOptions = useMemo(
+    () => [
+      { value: "6h" as const, label: t("最近 6 小时") },
+      { value: "24h" as const, label: t("最近 24 小时") },
+      { value: "all" as const, label: t("最近 200 条") },
     ],
     [],
   );
@@ -176,12 +197,23 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
   >
     <div className={styles.body}>
       <div className={styles.toolbar}>
-        <Segmented
-          value={filter}
-          options={clientOptions}
-          ariaLabel={t("按客户端筛选")}
-          onChange={setFilter}
-        />
+        <div className={styles.filters}>
+          <Segmented
+            value={filter}
+            options={clientOptions}
+            ariaLabel={t("按客户端筛选")}
+            onChange={setFilter}
+          />
+          <Segmented
+            value={windowRange}
+            options={windowOptions}
+            ariaLabel={t("按时间范围筛选")}
+            onChange={(value) => {
+              setWindowRange(value);
+              setNowMs(Date.now());
+            }}
+          />
+        </div>
         <div className={styles.actions}>
           <Button size="small" disabled={loading} onClick={() => void refresh()}>
             <Icon icon={refreshIcon} size="1em" />

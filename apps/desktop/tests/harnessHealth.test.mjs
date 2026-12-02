@@ -203,7 +203,7 @@ test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat
       input_tokens: 12_000,
       output_tokens: 4_096,
       finish_reason: "length",
-      tool_count: 95,
+      tool_count: 195,
     }),
     makeCall({
       client_source: "claude",
@@ -215,7 +215,7 @@ test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat
       input_tokens: 14_000,
       output_tokens: 0,
       cache_read_tokens: 13_500,
-      tool_count: 95,
+      tool_count: 195,
     }),
     makeCall({
       client_source: "cursor",
@@ -236,7 +236,7 @@ test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat
   assert.equal(claudeSession.tone, "bad");
   assert.equal(claudeSession.auxiliaryCount, 1);
   assert.equal(claudeSession.turnCount, 2);
-  assert.equal(claudeSession.firstTurnTools, 95);
+  assert.equal(claudeSession.firstTurnTools, 195);
   assert.deepEqual(
     claudeSession.issues.map((i) => i.code).sort(),
     ["high_tool_count", "idle_timeout_cancel", "output_truncated"],
@@ -251,4 +251,74 @@ test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat
   assert.match(md, /Grok Build/);
   assert.match(md, /call `m-2`/);
   assert.match(md, /call `n-1`/);
+});
+
+test("uses latest session tone for client card, filters by time window, and raises Claude tool threshold to 180", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const nowMs = 1_800_000_000_000;
+  const hourMs = 60 * 60 * 1_000;
+
+  const reportAll = analyzeHarnessHealth([
+    // 15 小时前的历史失败会话（Claude 116 个工具不应在任意窗口触发 high_tool_count）
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-old-fail",
+      call_id: "old-1",
+      created_at_ms: nowMs - 15 * hourMs,
+      status: "failed",
+      error_kind: "BYOK-NETWORK",
+      tool_count: 116,
+    }),
+    // 2 小时前的健康会话（同样 116 个工具）
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-recent-ok",
+      call_id: "new-1",
+      created_at_ms: nowMs - 2 * hourMs,
+      status: "completed",
+      tool_count: 116,
+    }),
+    // 1 小时前超过 180 个工具的 Claude 会话（应触发 high_tool_count）
+    makeCall({
+      client_source: "codex",
+      conversation_id: "codex-bloat",
+      call_id: "codex-1",
+      created_at_ms: nowMs - 1 * hourMs,
+      status: "completed",
+      tool_count: 85,
+    }),
+  ], { window: "all", nowMs });
+
+  const claudeAll = reportAll.clients.find((c) => c.client === "claude");
+  assert.equal(claudeAll.tone, "ok", "最新会话恢复健康时，客户端卡片应随最新会话转绿");
+  assert.equal(claudeAll.errorCalls, 1, "窗口内历史失败计数仍然保留");
+  assert.equal(claudeAll.issueCounts.high_tool_count, 0, "Claude 首轮 116 个工具不应触发告警");
+
+  const codexAll = reportAll.clients.find((c) => c.client === "codex");
+  assert.equal(codexAll.issueCounts.high_tool_count, 1, "非 Claude 客户端 >=80 工具仍告警");
+
+  const report6h = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-old-fail",
+      call_id: "old-1",
+      created_at_ms: nowMs - 15 * hourMs,
+      status: "failed",
+      error_kind: "BYOK-NETWORK",
+      tool_count: 116,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-recent-ok",
+      call_id: "new-1",
+      created_at_ms: nowMs - 2 * hourMs,
+      status: "completed",
+      tool_count: 185,
+    }),
+  ], { window: "6h", nowMs });
+
+  assert.equal(report6h.analyzedCalls, 1, "6h 窗口应过滤掉 15 小时前的历史调用");
+  const claude6h = report6h.clients.find((c) => c.client === "claude");
+  assert.equal(claude6h.errorCalls, 0);
+  assert.equal(claude6h.issueCounts.high_tool_count, 1, "Claude >=180 工具时应正常告警");
 });
