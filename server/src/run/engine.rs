@@ -2827,6 +2827,7 @@ mod tests {
             display_name: "Summary".into(),
             group_name: None,
             model_type: crate::model::ModelType::OpenAi,
+            model_family: Default::default(),
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
             api_key: "key".into(),

@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use crate::Result;
+use crate::{model::ModelFamily as ConfiguredModelFamily, Result};
 
 use super::{
     catalog::client_model_uid,
@@ -22,7 +22,7 @@ const FEATURE_THINKING: u32 = 15;
 const FEATURE_INTERLEAVE_THINKING: u32 = 24;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ModelFamily {
+enum HarnessFamily {
     DeepSeek,
     Codex,
     Gemini,
@@ -30,7 +30,22 @@ enum ModelFamily {
     Generic,
 }
 
-impl ModelFamily {
+impl HarnessFamily {
+    fn resolve(configured: ConfiguredModelFamily, model_id: &str) -> Self {
+        match configured {
+            ConfiguredModelFamily::DeepSeek => Self::DeepSeek,
+            ConfiguredModelFamily::OpenAi => Self::Codex,
+            ConfiguredModelFamily::Gemini => Self::Gemini,
+            ConfiguredModelFamily::Claude
+            | ConfiguredModelFamily::Grok
+            | ConfiguredModelFamily::Kimi
+            | ConfiguredModelFamily::Glm
+            | ConfiguredModelFamily::Qwen
+            | ConfiguredModelFamily::MiniMax => Self::Generic,
+            ConfiguredModelFamily::Default => Self::from_model_id(model_id),
+        }
+    }
+
     fn from_model_id(model_id: &str) -> Self {
         let lower = model_id.trim().to_ascii_lowercase();
         if lower.contains("deepseek") {
@@ -197,7 +212,7 @@ impl HarnessCatalog {
         Ok(catalog)
     }
 
-    pub fn attach(&self, field: &Field) -> Result<Field> {
+    pub fn attach(&self, field: &Field, configured_family: ConfiguredModelFamily) -> Result<Field> {
         if !client_model_uid(field).is_some_and(|uid| is_native_model_uid(&uid)) {
             return Ok(field.clone());
         }
@@ -215,32 +230,32 @@ impl HarnessCatalog {
         let model_id = strings(&info, 8).into_iter().next().unwrap_or_default();
         let key = normalize(&model_id);
         let local_context = varint(&info, 4).filter(|tokens| *tokens > 0);
-        let family = ModelFamily::from_model_id(&model_id);
+        let family = HarnessFamily::resolve(configured_family, &model_id);
         let exact_match = self.models.contains_key(&key);
         let profile = if exact_match {
             self.resolve(&key)
         } else {
             match family {
-                ModelFamily::DeepSeek => self
+                HarnessFamily::DeepSeek => self
                     .deepseek_default
                     .as_ref()
                     .or(self.generic_fallback.as_ref())
                     .or(self.swe_fallback.as_ref()),
-                ModelFamily::Codex => self
+                HarnessFamily::Codex => self
                     .codex_fallback
                     .as_ref()
                     .or(self.generic_fallback.as_ref())
                     .or(self.swe_fallback.as_ref()),
-                ModelFamily::Gemini => self
+                HarnessFamily::Gemini => self
                     .gemini_fallback
                     .as_ref()
                     .or(self.generic_fallback.as_ref())
                     .or(self.swe_fallback.as_ref()),
-                ModelFamily::Swe => self
+                HarnessFamily::Swe => self
                     .swe_fallback
                     .as_ref()
                     .or(self.generic_fallback.as_ref()),
-                ModelFamily::Generic => self
+                HarnessFamily::Generic => self
                     .generic_fallback
                     .as_ref()
                     .or(self.swe_fallback.as_ref()),
@@ -291,7 +306,7 @@ fn apply_profile(
     info: &mut Vec<Field>,
     profile: &ModelProfile,
     local_context: Option<u64>,
-    family: ModelFamily,
+    family: HarnessFamily,
     exact_match: bool,
     supports_images: bool,
 ) -> Result<()> {
@@ -335,11 +350,11 @@ fn apply_profile(
 
 fn filtered_model_features(
     source: Option<&Field>,
-    family: ModelFamily,
+    family: HarnessFamily,
     exact_match: bool,
     supports_images: bool,
 ) -> Result<Option<Field>> {
-    if family == ModelFamily::Swe || exact_match {
+    if family == HarnessFamily::Swe || exact_match {
         return Ok(source.cloned());
     }
     let mut enabled_bits = std::collections::BTreeSet::new();
@@ -656,7 +671,12 @@ mod tests {
         let fields = wire::parse_fields(&payload).unwrap();
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
-        let attached = catalog.attach(&local_model("deepseek-flash")).unwrap();
+        let attached = catalog
+            .attach(
+                &local_model("deepseek-flash"),
+                ConfiguredModelFamily::Default,
+            )
+            .unwrap();
         let info = info(&attached);
         assert_eq!(version(&info, 14), Some(14));
         assert_eq!(version(&info, 15), Some(15));
@@ -680,7 +700,10 @@ mod tests {
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
         let attached = catalog
-            .attach(&local_model_with_context("deepseek-flash", 600_000))
+            .attach(
+                &local_model_with_context("deepseek-flash", 600_000),
+                ConfiguredModelFamily::Default,
+            )
             .unwrap();
         assert_eq!(
             compaction_values(&info(&attached)),
@@ -697,7 +720,10 @@ mod tests {
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
         let attached = catalog
-            .attach(&local_model_with_context("deepseek-flash", 512_000))
+            .attach(
+                &local_model_with_context("deepseek-flash", 512_000),
+                ConfiguredModelFamily::Default,
+            )
             .unwrap();
         assert_eq!(
             compaction_values(&info(&attached)),
@@ -712,7 +738,12 @@ mod tests {
         let fields = wire::parse_fields(&payload).unwrap();
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
-        let attached = catalog.attach(&local_model("deepseek-flash")).unwrap();
+        let attached = catalog
+            .attach(
+                &local_model("deepseek-flash"),
+                ConfiguredModelFamily::Default,
+            )
+            .unwrap();
         assert_eq!(
             compaction_values(&info(&attached)),
             vec![100_000, 150_000, 200_000]
@@ -728,7 +759,10 @@ mod tests {
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
         let attached = catalog
-            .attach(&local_model_with_context("deepseek-flash", 600_000))
+            .attach(
+                &local_model_with_context("deepseek-flash", 600_000),
+                ConfiguredModelFamily::Default,
+            )
             .unwrap();
         assert!(first_field(&info(&attached), 26).is_none());
     }
@@ -741,7 +775,12 @@ mod tests {
         let fields = wire::parse_fields(&payload).unwrap();
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
-        let attached = catalog.attach(&local_model("deepseek-flash")).unwrap();
+        let attached = catalog
+            .attach(
+                &local_model("deepseek-flash"),
+                ConfiguredModelFamily::Default,
+            )
+            .unwrap();
         let info = info(&attached);
         assert_eq!(strings(&info, 20), vec!["exact-harness".to_string()]);
         assert_eq!(version(&info, 14), Some(7));
@@ -786,7 +825,10 @@ mod tests {
         let catalog = HarnessCatalog::from_fields(&fields).unwrap();
 
         let ds_attached = catalog
-            .attach(&local_model_with_context("deepseek-flash", 600_000))
+            .attach(
+                &local_model_with_context("deepseek-flash", 600_000),
+                ConfiguredModelFamily::Default,
+            )
             .unwrap();
         let ds_info = info(&ds_attached);
         assert_eq!(
@@ -810,28 +852,77 @@ mod tests {
         assert!(first_field(&ds_features, 15).is_some());
         assert!(first_field(&ds_features, 24).is_some());
 
-        let unknown_attached = catalog.attach(&local_model("my-custom-model")).unwrap();
+        let unknown_attached = catalog
+            .attach(
+                &local_model("my-custom-model"),
+                ConfiguredModelFamily::Default,
+            )
+            .unwrap();
         assert_eq!(
             strings(&info(&unknown_attached), 20),
             vec!["strawberry-pancake".to_string()]
         );
 
-        let gpt_attached = catalog.attach(&local_model("gpt-6-custom")).unwrap();
+        let gpt_attached = catalog
+            .attach(&local_model("gpt-6-custom"), ConfiguredModelFamily::Default)
+            .unwrap();
         assert_eq!(
             strings(&info(&gpt_attached), 20),
             vec!["gpt-5p6-codex".to_string()]
         );
 
-        let gem_attached = catalog.attach(&local_model("gemini-3.5-pro")).unwrap();
+        let gem_attached = catalog
+            .attach(
+                &local_model("gemini-3.5-pro"),
+                ConfiguredModelFamily::Default,
+            )
+            .unwrap();
         assert_eq!(
             strings(&info(&gem_attached), 20),
             vec!["gemini-3-pro".to_string()]
         );
 
-        let swe_attached = catalog.attach(&local_model("swe-2-custom")).unwrap();
+        let swe_attached = catalog
+            .attach(&local_model("swe-2-custom"), ConfiguredModelFamily::Default)
+            .unwrap();
         assert_eq!(
             strings(&info(&swe_attached), 20),
             vec!["swe-1p6-exec".to_string()]
         );
+
+        // 中转站匿名模型 ID 配合显式模型系列应精准命中对应家族的官方 harness。
+        let relay_openai = catalog
+            .attach(
+                &local_model("relay-alias-01"),
+                ConfiguredModelFamily::OpenAi,
+            )
+            .unwrap();
+        assert_eq!(
+            strings(&info(&relay_openai), 20),
+            vec!["gpt-5p6-codex".to_string()]
+        );
+
+        let relay_gemini = catalog
+            .attach(
+                &local_model("relay-alias-02"),
+                ConfiguredModelFamily::Gemini,
+            )
+            .unwrap();
+        assert_eq!(
+            strings(&info(&relay_gemini), 20),
+            vec!["gemini-3-pro".to_string()]
+        );
+
+        let relay_deepseek = catalog
+            .attach(
+                &local_model("relay-alias-03"),
+                ConfiguredModelFamily::DeepSeek,
+            )
+            .unwrap();
+        assert_eq!(
+            strings(&info(&relay_deepseek), 20),
+            vec!["strawberry-pancake".to_string()]
+        );
+        assert_eq!(version(&info(&relay_deepseek), 13), Some(384_000));
     }
 }

@@ -153,11 +153,13 @@ fn model_input(model: LegacyModel) -> Result<ModelConfigInput> {
     };
     let (base_url, openai_endpoint, use_full_url) =
         legacy_request_configuration(model_type, &model.base_url, &model.openai_endpoint)?;
+    let model_family = crate::model::ModelFamily::infer_from_hints(&model.model_id, &base_url);
     Ok(ModelConfigInput {
         sort_order: model.sort,
         display_name: model.display_name.clone(),
         group_name: None,
         model_type,
+        model_family,
         base_url,
         use_full_url,
         api_key: model.api_key,

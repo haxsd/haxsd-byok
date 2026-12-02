@@ -830,6 +830,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
             display_name: "Repeated compaction".into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: Default::default(),
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
             api_key: "test-key".into(),

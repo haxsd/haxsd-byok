@@ -16,6 +16,7 @@ function model(overrides = {}) {
     display_name: "Existing",
     group_name: null,
     type: "openai",
+    model_family: "default",
     base_url: "https://api.example.com/",
     use_full_url: false,
     api_key_configured: true,
@@ -83,16 +84,20 @@ test("existing models are matched by protocol, normalized endpoint, and exact mo
   assert.deepEqual([...existingDiscoveryIds(library, input())], ["existing"]);
 });
 
-test("bulk inputs share provider settings and assign deterministic identity and order", async () => {
+test("bulk inputs share provider settings and infer model_family per model when base is default", async () => {
   const { bulkModelInputs } = await bulk();
   const base = input();
-  const rows = bulkModelInputs(base, ["a", "b"], 7, "Example");
-  assert.deepEqual(rows.map((row) => row.model_id), ["a", "b"]);
+  const rows = bulkModelInputs(base, ["deepseek-chat", "gpt-5"], 7, "Example");
+  assert.deepEqual(rows.map((row) => row.model_id), ["deepseek-chat", "gpt-5"]);
+  assert.deepEqual(rows.map((row) => row.model_family), ["deepseek", "openai"]);
   assert.deepEqual(rows.map((row) => row.sort_order), [7, 8]);
-  assert.deepEqual(rows.map((row) => row.display_name), ["a", "b"]);
-  assert.deepEqual(rows.map((row) => row.tooltip_data), ["Example · a", "Example · b"]);
+  assert.deepEqual(rows.map((row) => row.display_name), ["deepseek-chat", "gpt-5"]);
+  assert.deepEqual(rows.map((row) => row.tooltip_data), ["Example · deepseek-chat", "Example · gpt-5"]);
   assert.equal(rows[0].api_key, "sk-test");
   assert.equal(rows[0].base_url, base.base_url);
+
+  const lockedRows = bulkModelInputs({ ...base, model_family: "claude" }, ["alias-a", "alias-b"], 1, "Relay");
+  assert.deepEqual(lockedRows.map((row) => row.model_family), ["claude", "claude"]);
 });
 
 test("the discovery picker never offers a select-all shortcut", () => {

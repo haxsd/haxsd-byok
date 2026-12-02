@@ -5,7 +5,10 @@
 
 use std::collections::HashSet;
 
-use crate::{model::ModelConfig, Error, Result};
+use crate::{
+    model::{ModelConfig, ModelFamily},
+    Error, Result,
+};
 
 use super::variants::{model_variants, NativeModelVariant};
 use super::DevinSettings;
@@ -15,6 +18,7 @@ pub struct LocalModelEntry {
     pub uid: String,
     pub display_name: String,
     pub model_hash: String,
+    pub model_family: ModelFamily,
     pub context_window_tokens: Option<u64>,
     pub max_output_tokens: Option<u64>,
     pub default: bool,
@@ -62,6 +66,7 @@ pub fn local_entries(
             uid: uid.to_owned(),
             display_name: display_name.to_owned(),
             model_hash: model_hash.to_owned(),
+            model_family: model.map_or(ModelFamily::Default, |model| model.model_family),
             context_window_tokens: model
                 .and_then(|model| model.context_window_tokens)
                 .or(binding.context_window_tokens)
@@ -148,6 +153,7 @@ mod tests {
             display_name: display_name.into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: ModelFamily::Default,
             base_url: "http://127.0.0.1:9000".into(),
             use_full_url: false,
             api_key: String::new(),
@@ -204,6 +210,7 @@ mod tests {
                     uid: "devin-a".into(),
                     display_name: "Library A".into(),
                     model_hash: "hash-a".into(),
+                    model_family: ModelFamily::Default,
                     context_window_tokens: Some(128_000),
                     max_output_tokens: None,
                     default: false,
@@ -214,6 +221,7 @@ mod tests {
                     uid: "devin-b".into(),
                     display_name: "Library B".into(),
                     model_hash: "hash-b".into(),
+                    model_family: ModelFamily::Default,
                     context_window_tokens: Some(256_000),
                     max_output_tokens: None,
                     default: true,
@@ -235,6 +243,7 @@ mod tests {
                 uid: "devin-a".into(),
                 display_name: "Binding model".into(),
                 model_hash: "binding-hash".into(),
+                model_family: ModelFamily::Default,
                 context_window_tokens: Some(200_000),
                 max_output_tokens: None,
                 default: false,

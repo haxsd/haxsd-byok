@@ -1306,6 +1306,7 @@ async fn injected_user_context_interrupts_automatic_compaction() {
             display_name: "Test Model".into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: Default::default(),
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
             api_key: "test-key".into(),

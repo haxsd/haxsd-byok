@@ -5,7 +5,9 @@
 //! gains reserved local model entries; official model entries and account
 //! fields stay byte-for-byte at their protobuf level.
 
-use crate::{Error, Result};
+use std::collections::HashMap;
+
+use crate::{model::ModelFamily, Error, Result};
 
 use super::{
     catalog,
@@ -18,6 +20,7 @@ const CASCADE_MODEL_CONFIG_DATA_FIELD: u32 = 33;
 pub fn with_local_models(
     payload: &[u8],
     local_models: &[Field],
+    local_families: &HashMap<String, ModelFamily>,
     local_default_uid: Option<&str>,
 ) -> Result<Vec<u8>> {
     if local_models.is_empty() && local_default_uid.is_none() {
@@ -51,7 +54,13 @@ pub fn with_local_models(
             },
             None => &[],
         };
-        let updated = catalog::with_local_models(catalog, local_models, local_default_uid, true)?;
+        let updated = catalog::with_local_models(
+            catalog,
+            local_models,
+            local_families,
+            local_default_uid,
+            true,
+        )?;
         if updated == catalog {
             continue;
         }
@@ -74,6 +83,7 @@ pub fn with_local_models(
     Ok(output)
 }
 
+#[cfg(test)]
 pub fn response_body(
     body: &[u8],
     content_type: &str,
@@ -82,7 +92,7 @@ pub fn response_body(
     local_default_uid: Option<&str>,
 ) -> Result<Vec<u8>> {
     wire::rewrite_response_body(body, content_type, content_encoding, |payload| {
-        with_local_models(payload, local_models, local_default_uid)
+        with_local_models(payload, local_models, &HashMap::new(), local_default_uid)
     })
 }
 
@@ -196,7 +206,8 @@ mod tests {
     #[test]
     fn official_fields_survive_and_local_models_join_the_default_group() {
         let payload = payload_with_sorted_catalog();
-        let output = with_local_models(&payload, &local_models(), Some(LOCAL_A)).unwrap();
+        let output =
+            with_local_models(&payload, &local_models(), &HashMap::new(), Some(LOCAL_A)).unwrap();
 
         let before = wire::parse_fields(&payload).unwrap();
         let after = wire::parse_fields(&output).unwrap();
@@ -244,13 +255,15 @@ mod tests {
     #[test]
     fn local_sort_injection_is_idempotent_and_can_create_an_all_group() {
         let payload = payload_with_sorted_catalog();
-        let once = with_local_models(&payload, &local_models(), Some(LOCAL_A)).unwrap();
-        let twice = with_local_models(&once, &local_models(), Some(LOCAL_A)).unwrap();
+        let once =
+            with_local_models(&payload, &local_models(), &HashMap::new(), Some(LOCAL_A)).unwrap();
+        let twice =
+            with_local_models(&once, &local_models(), &HashMap::new(), Some(LOCAL_A)).unwrap();
         assert_eq!(twice, once);
 
         let account = wire::serialize_fields(&[Field::varint(1, 0)]).unwrap();
         let unsorted = wire::serialize_fields(&[Field::bytes(1, account)]).unwrap();
-        let output = with_local_models(&unsorted, &local_models(), None).unwrap();
+        let output = with_local_models(&unsorted, &local_models(), &HashMap::new(), None).unwrap();
         assert_eq!(model_uids(&catalog_fields(&output)), vec![LOCAL_A, LOCAL_B]);
         assert_eq!(
             sort_labels(&catalog_fields(&output)),
@@ -262,14 +275,20 @@ mod tests {
     fn conflicting_labels_skip_only_the_conflicting_local_model() {
         let payload = payload_with_sorted_catalog();
         // 展示名撞了官方模型：跳过这一个，官方目录和其余本地模型照常可用。
-        let official =
-            with_local_models(&payload, &[model_field(LOCAL_A, "Official model")], None).unwrap();
+        let official = with_local_models(
+            &payload,
+            &[model_field(LOCAL_A, "Official model")],
+            &HashMap::new(),
+            None,
+        )
+        .unwrap();
         assert_eq!(model_uids(&catalog_fields(&official)), vec![OFFICIAL_UID]);
 
         // 两个本地模型同名：保留第一个，跳过第二个，不能整份目录失败。
         let duplicate = with_local_models(
             &payload,
             &[model_field(LOCAL_A, "Same"), model_field(LOCAL_B, "Same")],
+            &HashMap::new(),
             None,
         )
         .unwrap();
@@ -287,7 +306,7 @@ mod tests {
             wire::serialize_fields(&[Field::bytes(1, [])]).unwrap(),
         ] {
             assert_eq!(
-                with_local_models(&payload, &local_models(), None).unwrap(),
+                with_local_models(&payload, &local_models(), &HashMap::new(), None).unwrap(),
                 payload
             );
         }

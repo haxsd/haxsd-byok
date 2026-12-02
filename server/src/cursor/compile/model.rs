@@ -21,6 +21,7 @@ pub fn requested_model(request: &pb::AgentRunRequest) -> Result<ModelSpec> {
             display_name: details
                 .map(|model| model.display_name.clone())
                 .filter(|name| !name.is_empty()),
+            family: Default::default(),
             reasoning: ReasoningSpec {
                 // 只有 Cursor 明确点名要思考时才表态：两者都没有是"没指定"，
                 // 交给模型配置兜底（Anthropic 的默认强度就在那里）。
@@ -91,6 +92,7 @@ fn from_requested(
         display_name: details
             .map(|model| model.display_name.clone())
             .filter(|name| !name.is_empty()),
+        family: Default::default(),
         reasoning: ReasoningSpec {
             // `max_mode` / `thinking_details` 都没有时是"没指定"，不是"不要思考"。
             enabled: (model.max_mode

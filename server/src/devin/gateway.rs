@@ -927,6 +927,10 @@ async fn forward_native_model_config(
         .iter()
         .find(|entry| entry.default)
         .map(|entry| entry.uid.as_str());
+    let local_families = entries
+        .iter()
+        .map(|entry| (entry.uid.clone(), entry.model_family))
+        .collect::<std::collections::HashMap<_, _>>();
 
     let (mut response_parts, response_body) = response.into_parts();
     let bytes = match to_bytes(response_body, MAX_BODY_SIZE).await {
@@ -958,11 +962,17 @@ async fn forward_native_model_config(
                 catalog::with_local_models(
                     payload,
                     &local_models,
+                    &local_families,
                     default_uid.filter(|_| catalog_has_default_override(method)),
                     matches!(method, "GetCascadeModelConfigs"),
                 )?
             } else {
-                user_status::with_local_models(payload, &local_models, default_uid)?
+                user_status::with_local_models(
+                    payload,
+                    &local_models,
+                    &local_families,
+                    default_uid,
+                )?
             };
             let harnesses = if matches!(
                 method,
@@ -2234,6 +2244,7 @@ mod tests {
                 display_name: "Devin stream test model".into(),
                 group_name: None,
                 model_type: crate::model::ModelType::OpenAi,
+                model_family: Default::default(),
                 base_url: "http://127.0.0.1:1".into(),
                 use_full_url: true,
                 api_key: "test-key".into(),

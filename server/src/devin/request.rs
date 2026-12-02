@@ -689,6 +689,7 @@ mod tests {
             display_name: "Cursor Sonnet".into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: Default::default(),
             base_url: "http://127.0.0.1:9000".into(),
             use_full_url: false,
             api_key: "secret-must-stay-in-store".into(),

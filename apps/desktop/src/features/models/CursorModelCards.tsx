@@ -2,6 +2,7 @@ import type { IconifyIcon } from "@iconify/react/offline";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Sortable from "sortablejs";
 import type { Model, PluginModelDescriptor } from "../../shared/api";
+import { modelFamilyLabel } from "../../shared/utils/modelFamily";
 import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
 import { ActionMenu, type ActionMenuItem } from "../../shared/ui/ActionMenu";
@@ -340,6 +341,7 @@ function ModelChips({ model }: { model: Model }) {
   if (maxOutput !== null) parts.push(t("输出上限 {tokens}", { tokens: formatTokens(maxOutput) }));
   if (model.custom_headers_enabled) parts.push(t("自定义 Headers"));
   return <>
+    {model.model_family && model.model_family !== "default" && <span className={styles.chip}>{modelFamilyLabel(model.model_family)}</span>}
     {parts.length > 0 && <span className={styles.chip}>{parts.join(" · ")}</span>}
     {model.reasoning_effort && <span className={styles.chip} data-tone="accent">{t("思考 {effort}", { effort: model.reasoning_effort })}</span>}
     {model.anthropic_thinking_effort && <span className={styles.chip} data-tone="accent">{t("思考 {effort}", { effort: model.anthropic_thinking_effort })}</span>}

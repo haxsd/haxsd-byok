@@ -5,9 +5,9 @@
 //! local catalog from cursor-byok bindings so no upstream account or license
 //! behavior is copied into this project.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use crate::{devin::wire, Error, Result};
+use crate::{devin::wire, model::ModelFamily, Error, Result};
 
 use super::directory::LocalModelEntry;
 
@@ -99,6 +99,7 @@ pub(super) fn client_model_fields(
 pub(super) fn with_local_models(
     payload: &[u8],
     local_models: &[wire::Field],
+    local_families: &HashMap<String, ModelFamily>,
     local_default_uid: Option<&str>,
     include_sorts: bool,
 ) -> Result<Vec<u8>> {
@@ -117,7 +118,10 @@ pub(super) fn with_local_models(
     let mut local_labels = HashSet::new();
     let mut additions = Vec::new();
     for local in local_models {
-        let local = match harnesses.attach(local) {
+        let configured_family = client_model_uid(local)
+            .and_then(|uid| local_families.get(&uid).copied())
+            .unwrap_or(ModelFamily::Default);
+        let local = match harnesses.attach(local, configured_family) {
             Ok(local) => local,
             Err(error) => {
                 tracing::warn!(
@@ -339,6 +343,7 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
         .unwrap_or_else(|| entry.display_name.clone());
     let context = entry.context_window_tokens.unwrap_or_default();
     let tokenizer = tokenizer_for_model(
+        entry.model_family,
         entry
             .parameters
             .as_ref()
@@ -407,7 +412,19 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
     wire::serialize_fields(&fields)
 }
 
-fn tokenizer_for_model(model_id: &str) -> &'static str {
+fn tokenizer_for_model(family: ModelFamily, model_id: &str) -> &'static str {
+    match family {
+        ModelFamily::OpenAi => return "CL100K_WITH_SPECIAL",
+        ModelFamily::Claude
+        | ModelFamily::DeepSeek
+        | ModelFamily::Gemini
+        | ModelFamily::Grok
+        | ModelFamily::Kimi
+        | ModelFamily::Glm
+        | ModelFamily::Qwen
+        | ModelFamily::MiniMax => return "LLAMA_WITH_SPECIAL",
+        ModelFamily::Default => {}
+    }
     let lower = model_id.to_ascii_lowercase();
     if lower.contains("gpt")
         || lower.contains("codex")
@@ -536,6 +553,7 @@ mod tests {
             display_name: display_name.into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: ModelFamily::Default,
             base_url: "http://127.0.0.1:9000".into(),
             use_full_url: false,
             api_key: String::new(),
@@ -781,7 +799,8 @@ mod tests {
                 ])
                 .unwrap(),
             );
-            let output = with_local_models(&payload, &[local], None, false).unwrap();
+            let output =
+                with_local_models(&payload, &[local], &HashMap::new(), None, false).unwrap();
             let output = wire::parse_fields(&output).unwrap();
             assert_eq!(output[0], official);
             let wire::FieldValue::Bytes(local) = &output[1].value else {

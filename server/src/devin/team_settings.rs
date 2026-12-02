@@ -67,6 +67,7 @@ mod tests {
                 uid: uid.into(),
                 display_name: uid.into(),
                 model_hash: uid.into(),
+                model_family: Default::default(),
                 context_window_tokens: None,
                 max_output_tokens: None,
                 default: false,

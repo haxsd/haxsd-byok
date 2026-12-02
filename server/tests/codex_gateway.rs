@@ -172,6 +172,7 @@ async fn configured_gateway_with_requirements(
             } else {
                 ModelType::OpenAi
             },
+            model_family: Default::default(),
             base_url: upstream_url,
             use_full_url: true,
             api_key: "vendor-secret".into(),
@@ -1567,6 +1568,7 @@ async fn two_model_gateway(
                 display_name: "Codex test model".into(),
                 group_name: None,
                 model_type: ModelType::OpenAi,
+                model_family: Default::default(),
                 base_url: upstream_url.clone(),
                 use_full_url: true,
                 api_key: "vendor-secret".into(),

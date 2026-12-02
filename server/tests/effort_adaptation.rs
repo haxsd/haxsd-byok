@@ -64,6 +64,7 @@ fn model(protocol: &str, url: &str) -> ModelConfigInput {
         } else {
             ModelType::OpenAi
         },
+        model_family: Default::default(),
         base_url: url.into(),
         use_full_url: true,
         api_key: "vendor-secret".into(),

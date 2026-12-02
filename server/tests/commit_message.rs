@@ -48,6 +48,7 @@ fn model_input(model_id: &str) -> ModelConfigInput {
         display_name: "Qwen Flash".into(),
         group_name: None,
         model_type: ModelType::OpenAi,
+        model_family: Default::default(),
         base_url: "https://example.com/v1".into(),
         use_full_url: false,
         api_key: "test-key".into(),

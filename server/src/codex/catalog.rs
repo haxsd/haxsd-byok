@@ -254,6 +254,7 @@ mod tests {
             display_name: "test model".into(),
             group_name: None,
             model_type: kind,
+            model_family: Default::default(),
             base_url: "http://127.0.0.1:1".into(),
             use_full_url: true,
             api_key: "secret".into(),

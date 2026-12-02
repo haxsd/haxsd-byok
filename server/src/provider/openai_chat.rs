@@ -115,7 +115,7 @@ impl Provider for OpenAiChatProvider {
                 // 这是上游协议要求，不是本地的思考开关：DeepSeek 默认开启思考模式，
                 // 模型配置里没写 reasoning_effort 时 `is_enabled()` 为 false，但上游
                 // 依然要求带 tools 的请求回传每一轮 assistant 的 reasoning_content。
-                is_deepseek_chat(&request.model.model_id, &config.request_url),
+                is_deepseek_chat(&request.model, &config.request_url),
             )?;
             let mut body = json!({
                 "model": request.model.model_id,
@@ -433,10 +433,14 @@ fn openai_chat_messages(
     Ok(output)
 }
 
-fn is_deepseek_chat(model_id: &str, request_url: &str) -> bool {
-    [model_id, request_url]
-        .iter()
-        .any(|value| value.to_ascii_lowercase().contains("deepseek"))
+fn is_deepseek_chat(model: &crate::model::ModelSpec, request_url: &str) -> bool {
+    match model.family {
+        crate::model::ModelFamily::DeepSeek => true,
+        crate::model::ModelFamily::Default => [model.model_id.as_str(), request_url]
+            .iter()
+            .any(|value| value.to_ascii_lowercase().contains("deepseek")),
+        _ => false,
+    }
 }
 
 fn chat_content(_role: &Role, parts: &[ContentPart]) -> Result<Value> {
@@ -941,15 +945,15 @@ mod tests {
     #[test]
     fn deepseek_is_recognized_by_model_or_endpoint() {
         assert!(is_deepseek_chat(
-            "deepseek-flash",
+            &crate::model::ModelSpec::new("deepseek-flash"),
             "https://api.example.com/v1/chat/completions"
         ));
         assert!(is_deepseek_chat(
-            "vendor-alias",
+            &crate::model::ModelSpec::new("vendor-alias"),
             "https://api.deepseek.com/v1/chat/completions"
         ));
         assert!(!is_deepseek_chat(
-            "gpt-4.1-mini",
+            &crate::model::ModelSpec::new("gpt-4.1-mini"),
             "https://api.example.com/v1/chat/completions"
         ));
     }
@@ -1118,5 +1122,28 @@ mod tests {
         let mut body = json!({});
         apply_model(&mut body, &model, None).unwrap();
         assert!(body.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn explicit_model_family_controls_deepseek_reasoning_mode() {
+        let mut relay_ds = crate::model::ModelSpec::new("custom-relay-v4");
+        relay_ds.family = crate::model::ModelFamily::DeepSeek;
+        assert!(is_deepseek_chat(
+            &relay_ds,
+            "https://relay.example.com/v1/chat/completions"
+        ));
+
+        let mut relay_claude = crate::model::ModelSpec::new("deepseek-named-claude");
+        relay_claude.family = crate::model::ModelFamily::Claude;
+        assert!(!is_deepseek_chat(
+            &relay_claude,
+            "https://relay.example.com/v1/chat/completions"
+        ));
+
+        let fallback = crate::model::ModelSpec::new("deepseek-chat");
+        assert!(is_deepseek_chat(
+            &fallback,
+            "https://relay.example.com/v1/chat/completions"
+        ));
     }
 }

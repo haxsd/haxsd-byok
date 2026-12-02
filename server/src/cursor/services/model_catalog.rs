@@ -975,6 +975,7 @@ mod tests {
             display_name: "Local Model".into(),
             group_name: None,
             model_type: ModelType::OpenAi,
+            model_family: Default::default(),
             base_url: "https://provider.example/v1/chat/completions".into(),
             use_full_url: true,
             api_key: "provider-secret".into(),

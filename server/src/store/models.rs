@@ -4,7 +4,10 @@ use std::{collections::HashSet, str::FromStr};
 use sqlx::{Row, Sqlite, Transaction};
 
 use crate::{
-    model::{model_fingerprint, normalize_model_input, ModelConfig, ModelConfigInput, ModelType},
+    model::{
+        model_fingerprint, normalize_model_input, ModelConfig, ModelConfigInput, ModelFamily,
+        ModelType,
+    },
     Error, Result,
 };
 
@@ -25,7 +28,7 @@ fn missing_model(hash: &str) -> Error {
 }
 
 const MODEL_COLUMNS: &str = r#"
-    model_hash, sort_order, display_name, group_name, model_type, base_url, use_full_url, api_key, tooltip_data,
+    model_hash, sort_order, display_name, group_name, model_type, model_family, base_url, use_full_url, api_key, tooltip_data,
     model_id, reasoning_effort, openai_endpoint, openai_extra_params_enabled,
     openai_extra_params_json, custom_headers_enabled, custom_headers_json,
     anthropic_extra_params_enabled, anthropic_extra_params_json, context_window_tokens,
@@ -207,7 +210,7 @@ impl Store {
         let mut transaction = self.pool.begin().await?;
         let result = sqlx::query(
             r#"UPDATE model_configs SET
-                sort_order = ?, display_name = ?, group_name = ?, model_type = ?, base_url = ?,
+                sort_order = ?, display_name = ?, group_name = ?, model_type = ?, model_family = ?, base_url = ?,
                 use_full_url = ?, api_key = ?, tooltip_data = ?, model_id = ?, reasoning_effort = ?,
                 openai_endpoint = ?, openai_extra_params_enabled = ?, openai_extra_params_json = ?,
                 custom_headers_enabled = ?, custom_headers_json = ?,
@@ -220,6 +223,7 @@ impl Store {
         .bind(&input.display_name)
         .bind(&input.group_name)
         .bind(input.model_type.as_str())
+        .bind(input.model_family.as_str())
         .bind(&input.base_url)
         .bind(input.use_full_url)
         .bind(&input.api_key)
@@ -374,19 +378,20 @@ async fn insert_model(
 ) -> Result<()> {
     sqlx::query(
         r#"INSERT INTO model_configs(
-            model_hash, sort_order, display_name, group_name, model_type, base_url, use_full_url, api_key, tooltip_data,
+            model_hash, sort_order, display_name, group_name, model_type, model_family, base_url, use_full_url, api_key, tooltip_data,
             model_id, reasoning_effort, openai_endpoint, openai_extra_params_enabled,
             openai_extra_params_json, custom_headers_enabled, custom_headers_json,
             anthropic_extra_params_enabled, anthropic_extra_params_json, context_window_tokens,
             max_completion_tokens, anthropic_max_tokens, anthropic_thinking_effort,
             thinking_budget_tokens, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(hash)
     .bind(input.sort_order)
     .bind(&input.display_name)
     .bind(&input.group_name)
     .bind(input.model_type.as_str())
+    .bind(input.model_family.as_str())
     .bind(&input.base_url)
     .bind(input.use_full_url)
     .bind(&input.api_key)
@@ -419,6 +424,7 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
         display_name: row.try_get("display_name")?,
         group_name: row.try_get("group_name")?,
         model_type: ModelType::from_str(row.try_get("model_type")?)?,
+        model_family: ModelFamily::from_str(row.try_get("model_family")?)?,
         base_url: row.try_get("base_url")?,
         use_full_url: row.try_get("use_full_url")?,
         api_key: row.try_get("api_key")?,
@@ -532,6 +538,7 @@ mod tests {
             display_name: "Test Model".into(),
             group_name: group_name.map(String::from),
             model_type: ModelType::OpenAi,
+            model_family: ModelFamily::Default,
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
             api_key: "test-key".into(),
@@ -897,5 +904,109 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("no-such-model"), "{message}");
         assert!(message.contains("reload the model list"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn model_family_persists_across_create_update_duplicate_and_check_constraint() {
+        let (_directory, store) = test_store().await;
+        let created = store
+            .create_model(&ModelConfigInput {
+                model_family: ModelFamily::DeepSeek,
+                ..model_input(None)
+            })
+            .await
+            .unwrap();
+        assert_eq!(created.model_family, ModelFamily::DeepSeek);
+        assert_eq!(
+            store
+                .model(&created.model_hash)
+                .await
+                .unwrap()
+                .unwrap()
+                .model_family,
+            ModelFamily::DeepSeek
+        );
+
+        let updated = store
+            .update_model(
+                &created.model_hash,
+                &ModelConfigInput {
+                    model_family: ModelFamily::Grok,
+                    ..model_input(None)
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.model_family, ModelFamily::Grok);
+
+        let duplicated = store
+            .duplicate_model(&created.model_hash, "Test Model Grok Copy")
+            .await
+            .unwrap();
+        assert_eq!(duplicated.model_family, ModelFamily::Grok);
+
+        let invalid = sqlx::query("UPDATE model_configs SET model_family = 'invalid-family'")
+            .execute(store.pool())
+            .await;
+        assert!(
+            invalid.is_err(),
+            "CHECK constraint must reject invalid model_family"
+        );
+    }
+
+    #[tokio::test]
+    async fn migration_0029_backfills_legacy_rows_by_model_id_and_official_host() {
+        let (_directory, store) = test_store().await;
+        // 直接测 0029 UPDATE 规则与老行回填一致性
+        let relay_deepseek = store
+            .create_model(&ModelConfigInput {
+                display_name: "Relay DS".into(),
+                base_url: "https://relay.example.com/anthropic".into(),
+                model_id: "DeepSeek-V4-Pro".into(),
+                ..model_input(None)
+            })
+            .await
+            .unwrap();
+        let official_claude = store
+            .create_model(&ModelConfigInput {
+                display_name: "Official Claude Alias".into(),
+                base_url: "https://api.anthropic.com".into(),
+                model_id: "my-sonnet-alias".into(),
+                ..model_input(None)
+            })
+            .await
+            .unwrap();
+        assert_eq!(relay_deepseek.model_family, ModelFamily::Default);
+        assert_eq!(official_claude.model_family, ModelFamily::Default);
+
+        // 重放 0029 的 UPDATE 回填片段，验证真实 SQLite 数据行为。
+        let migration_sql = include_str!("../../migrations/0029_add_model_family.sql");
+        let backfill_sql = migration_sql
+            .split_once("UPDATE model_configs")
+            .map(|(_, rest)| format!("UPDATE model_configs{rest}"))
+            .unwrap();
+        sqlx::query(&backfill_sql)
+            .execute(store.pool())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            store
+                .model(&relay_deepseek.model_hash)
+                .await
+                .unwrap()
+                .unwrap()
+                .model_family,
+            ModelFamily::DeepSeek
+        );
+        assert_eq!(
+            store
+                .model(&official_claude.model_hash)
+                .await
+                .unwrap()
+                .unwrap()
+                .model_family,
+            ModelFamily::Claude
+        );
     }
 }

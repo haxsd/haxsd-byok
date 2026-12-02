@@ -27,6 +27,7 @@ import type {
   StatisticsStorage,
   TabSettings,
 } from "../shared/api";
+import { inferModelFamily } from "../shared/utils/modelFamily";
 
 const API_ROOT = "/__byok-api__/api";
 const FIXED_NOW = Date.UTC(2026, 7, 27, 8, 0, 0);
@@ -624,6 +625,7 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
     display_name: name,
     group_name: null,
     type,
+    model_family: inferModelFamily(modelId, url),
     base_url: url,
     use_full_url: false,
     api_key_configured: true,

@@ -216,6 +216,7 @@ mod tests {
                 display_name: name.into(),
                 group_name: None,
                 model_type: ModelType::Anthropic,
+                model_family: Default::default(),
                 base_url: "https://api.anthropic.com".into(),
                 use_full_url: false,
                 api_key: "key".into(),

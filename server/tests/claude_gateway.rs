@@ -63,6 +63,7 @@ async fn claude_model(store: &Store, base_url: String, full_url: bool) -> String
             display_name: "Claude Test".into(),
             group_name: None,
             model_type: ModelType::Anthropic,
+            model_family: Default::default(),
             base_url,
             use_full_url: full_url,
             api_key: "vendor-secret".into(),

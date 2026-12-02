@@ -10,6 +10,7 @@ import { LegacyModelImport } from "./LegacyModelImport";
 import { modelLibraryFacts } from "./modelLibraryFacts";
 import { ModelDiscoveryPicker } from "./ModelDiscoveryPicker";
 import { bulkModelInputs, discoveryCandidates, existingDiscoveryIds } from "./modelBulkAdd";
+import { inferModelFamily, modelFamilyLabel } from "../../shared/utils/modelFamily";
 import { modelPresets, presetEndpoint, trimTrailingSlash } from "../../shared/utils/modelPresets";
 import styles from "./CursorSettings.module.scss";
 import { PageContent } from "../../shell/layout/PageContent";
@@ -92,7 +93,7 @@ export function ModelLibraryPage() {
   /** 搜索只作用于展示；拖拽排序依然按完整列表提交，所以筛选时关掉拖拽。 */
   const query = search.trim().toLowerCase();
   const visibleModels = useMemo(() => query
-    ? models.filter((model) => [model.display_name, model.model_id, model.base_url, model.group_name ?? ""]
+    ? models.filter((model) => [model.display_name, model.model_id, model.base_url, model.group_name ?? "", model.model_family, modelFamilyLabel(model.model_family)]
       .some((field) => String(field ?? "").toLowerCase().includes(query)))
     : models, [models, query]);
   const visiblePluginModels = useMemo(() => query
@@ -164,6 +165,9 @@ export function ModelLibraryPage() {
           model: {
             ...current.model,
             model_id: onlyId,
+            model_family: (!current.model.model_family || current.model.model_family === "default")
+              ? inferModelFamily(onlyId, current.model.base_url)
+              : current.model.model_family,
             display_name: current.model.display_name.trim() || onlyId,
           },
         } : current);
@@ -198,6 +202,9 @@ export function ModelLibraryPage() {
         model: {
           ...current.model,
           model_id: picked,
+          model_family: (!current.model.model_family || current.model.model_family === "default")
+            ? inferModelFamily(picked, current.model.base_url)
+            : current.model.model_family,
           display_name: current.model.display_name.trim() || picked,
         },
       } : current);

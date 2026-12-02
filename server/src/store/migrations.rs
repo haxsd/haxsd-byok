@@ -585,12 +585,22 @@ mod tests {
             .await
             .unwrap();
 
+            let model_family_column_exists: i64 = sqlx::query_scalar(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pragma_table_info('model_configs')
+                    WHERE name = 'model_family'
+                 )",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
             assert_eq!(checksum_after, checksum_before);
             assert_eq!(
                 versions,
                 vec![
                     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-                    23, 24, 25, 26, 27, 28
+                    23, 24, 25, 26, 27, 28, 29
                 ]
             );
             assert_eq!(checkpoint_table_exists, 1);
@@ -605,6 +615,7 @@ mod tests {
             assert_eq!(runs_parent_indexes_exist, 2);
             assert_eq!(checkpoint_messages_message_index_exists, 1);
             assert_eq!(image_descriptions_table_exists, 1);
+            assert_eq!(model_family_column_exists, 1);
         }
     }
 

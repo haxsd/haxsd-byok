@@ -3,12 +3,25 @@ import { clipConsoleBody, errorBodyMessage, errorBodyNeedsConsole } from "./util
 
 export type ModelType = "openai" | "anthropic";
 
+export type ModelFamily =
+  | "default"
+  | "openai"
+  | "claude"
+  | "deepseek"
+  | "gemini"
+  | "grok"
+  | "kimi"
+  | "glm"
+  | "qwen"
+  | "minimax";
+
 export interface Model {
   model_hash: string;
   sort_order: number;
   display_name: string;
   group_name: string | null;
   type: ModelType;
+  model_family: ModelFamily;
   base_url: string;
   use_full_url: boolean;
   /** 凭据只留在服务端：这里只说明"已配置"，明文永远不回传。 */
@@ -39,6 +52,7 @@ export interface ModelInput {
   display_name: string;
   group_name: string | null;
   type: ModelType;
+  model_family?: ModelFamily;
   base_url: string;
   use_full_url: boolean;
   /** 新建时必填；编辑时留空表示沿用已保存的凭据。 */

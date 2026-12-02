@@ -596,6 +596,7 @@ mod tests {
             display_name: "Purpose Model".into(),
             group_name: None,
             model_type: ModelType::Anthropic,
+            model_family: Default::default(),
             base_url,
             use_full_url: true,
             api_key: "key".into(),

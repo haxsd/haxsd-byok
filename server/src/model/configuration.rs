@@ -82,6 +82,202 @@ impl FromStr for ModelType {
     }
 }
 
+/// 模型的显式家族归类：用于在中转站改名/别名场景下仍准确匹配推理协议与客户端 harness。
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelFamily {
+    #[default]
+    Default,
+    OpenAi,
+    Claude,
+    DeepSeek,
+    Gemini,
+    Grok,
+    Kimi,
+    Glm,
+    Qwen,
+    MiniMax,
+}
+
+impl ModelFamily {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::OpenAi => "openai",
+            Self::Claude => "claude",
+            Self::DeepSeek => "deepseek",
+            Self::Gemini => "gemini",
+            Self::Grok => "grok",
+            Self::Kimi => "kimi",
+            Self::Glm => "glm",
+            Self::Qwen => "qwen",
+            Self::MiniMax => "minimax",
+        }
+    }
+
+    /// 先按 `model_id` 识别家族，避免中转站 `/anthropic` 或 `/openai` 路径误判；
+    /// 仅当 `model_id` 未命中时，再按官方 `base_url` 主机名识别。
+    pub fn infer_from_hints(model_id: &str, base_url: &str) -> Self {
+        if let Some(family) = Self::infer_from_model_id(model_id) {
+            return family;
+        }
+        Self::infer_from_base_url(base_url).unwrap_or(Self::Default)
+    }
+
+    fn infer_from_model_id(model_id: &str) -> Option<Self> {
+        let lower = model_id.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            return None;
+        }
+        if lower.contains("deepseek") {
+            return Some(Self::DeepSeek);
+        }
+        if lower.contains("claude") {
+            return Some(Self::Claude);
+        }
+        if lower.contains("gemini") {
+            return Some(Self::Gemini);
+        }
+        if lower.contains("grok") {
+            return Some(Self::Grok);
+        }
+        if lower.contains("kimi")
+            || lower.contains("moonshot")
+            || matches!(lower.as_str(), "k2" | "k3")
+            || lower.starts_with("k2.")
+            || lower.starts_with("k2-")
+            || lower.starts_with("k3.")
+            || lower.starts_with("k3-")
+        {
+            return Some(Self::Kimi);
+        }
+        if lower.contains("glm") {
+            return Some(Self::Glm);
+        }
+        if lower.contains("qwen") || lower.contains("qwq") {
+            return Some(Self::Qwen);
+        }
+        if lower.contains("minimax") {
+            return Some(Self::MiniMax);
+        }
+        if lower.contains("gpt") || lower.contains("codex") || contains_openai_o_series(&lower) {
+            return Some(Self::OpenAi);
+        }
+        None
+    }
+
+    fn infer_from_base_url(base_url: &str) -> Option<Self> {
+        let lower = base_url.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            return None;
+        }
+        let host = Url::parse(&lower)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or(lower);
+        if host == "deepseek.com" || host.ends_with(".deepseek.com") {
+            return Some(Self::DeepSeek);
+        }
+        if host == "api.anthropic.com" {
+            return Some(Self::Claude);
+        }
+        if host == "generativelanguage.googleapis.com" {
+            return Some(Self::Gemini);
+        }
+        if host == "x.ai" || host == "api.x.ai" || host.ends_with(".x.ai") {
+            return Some(Self::Grok);
+        }
+        if host == "kimi.com"
+            || host == "api.kimi.com"
+            || host.ends_with(".kimi.com")
+            || host == "moonshot.cn"
+            || host.ends_with(".moonshot.cn")
+            || host == "moonshot.ai"
+            || host.ends_with(".moonshot.ai")
+        {
+            return Some(Self::Kimi);
+        }
+        if host == "open.bigmodel.cn"
+            || host == "bigmodel.cn"
+            || host.ends_with(".bigmodel.cn")
+            || host.contains("zhipuai")
+        {
+            return Some(Self::Glm);
+        }
+        if host == "dashscope.aliyuncs.com" || host == "dashscope-intl.aliyuncs.com" {
+            return Some(Self::Qwen);
+        }
+        if host == "api.minimaxi.com"
+            || host == "api.minimax.chat"
+            || host == "minimaxi.com"
+            || host.ends_with(".minimaxi.com")
+        {
+            return Some(Self::MiniMax);
+        }
+        if host == "api.openai.com" {
+            return Some(Self::OpenAi);
+        }
+        None
+    }
+}
+
+fn contains_openai_o_series(lower: &str) -> bool {
+    const PREFIXES: [&str; 3] = ["o1", "o3", "o4"];
+    for prefix in PREFIXES {
+        if let Some(rest) = lower.strip_prefix(prefix) {
+            if is_o_series_boundary(rest) {
+                return true;
+            }
+        }
+        for sep in ['-', '/'] {
+            let needle = format!("{sep}{prefix}");
+            let mut search = lower;
+            while let Some(pos) = search.find(&needle) {
+                let after = &search[pos + needle.len()..];
+                if is_o_series_boundary(after) {
+                    return true;
+                }
+                search = &search[pos + 1..];
+            }
+        }
+    }
+    false
+}
+
+fn is_o_series_boundary(rest: &str) -> bool {
+    rest.is_empty()
+        || rest
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| matches!(byte, b'-' | b'.') || byte.is_ascii_digit())
+}
+
+impl fmt::Display for ModelFamily {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl FromStr for ModelFamily {
+    type Err = Error;
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "default" => Ok(Self::Default),
+            "openai" => Ok(Self::OpenAi),
+            "claude" => Ok(Self::Claude),
+            "deepseek" => Ok(Self::DeepSeek),
+            "gemini" => Ok(Self::Gemini),
+            "grok" => Ok(Self::Grok),
+            "kimi" => Ok(Self::Kimi),
+            "glm" => Ok(Self::Glm),
+            "qwen" => Ok(Self::Qwen),
+            "minimax" => Ok(Self::MiniMax),
+            _ => Err(Error::Config(format!("unsupported model family: {value}"))),
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct ModelConfigInput {
     #[serde(default)]
@@ -92,6 +288,8 @@ pub struct ModelConfigInput {
     pub group_name: Option<String>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
+    #[serde(default)]
+    pub model_family: ModelFamily,
     pub base_url: String,
     #[serde(default)]
     pub use_full_url: bool,
@@ -143,6 +341,7 @@ impl std::fmt::Debug for ModelConfigInput {
             .debug_struct("ModelConfigInput")
             .field("display_name", &self.display_name)
             .field("model_type", &self.model_type)
+            .field("model_family", &self.model_family)
             .field("base_url", &self.base_url)
             .field("model_id", &self.model_id)
             .field("api_key", &masked_api_key(&self.api_key))
@@ -159,6 +358,7 @@ pub struct ModelConfig {
     pub group_name: Option<String>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
+    pub model_family: ModelFamily,
     pub base_url: String,
     pub use_full_url: bool,
     /// 凭据只留在服务端：任何序列化（含管理接口）都不会带出明文，接口用
@@ -198,6 +398,7 @@ impl std::fmt::Debug for ModelConfig {
             .field("model_hash", &self.model_hash)
             .field("display_name", &self.display_name)
             .field("model_type", &self.model_type)
+            .field("model_family", &self.model_family)
             .field("base_url", &self.base_url)
             .field("model_id", &self.model_id)
             .field("api_key", &masked_api_key(&self.api_key))
@@ -218,6 +419,7 @@ impl ModelConfig {
             display_name,
             group_name: self.group_name.clone(),
             model_type: self.model_type,
+            model_family: self.model_family,
             base_url: self.base_url.clone(),
             use_full_url: self.use_full_url,
             api_key: self.api_key.clone(),
@@ -295,6 +497,7 @@ impl ModelConfig {
 
     pub fn configure(&self, model: &mut super::ModelSpec) {
         model.display_name = Some(self.display_name.clone());
+        model.family = self.model_family;
         if model.latency == ModelLatency::Standard && self.uses_ultrafast_by_default() {
             model.latency = ModelLatency::Ultrafast;
         }
@@ -388,6 +591,7 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         display_name,
         group_name,
         model_type: input.model_type,
+        model_family: input.model_family,
         base_url,
         use_full_url: input.use_full_url,
         api_key,
@@ -637,6 +841,8 @@ impl ModelLatency {
 pub struct ModelSpec {
     pub model_id: String,
     pub display_name: Option<String>,
+    #[serde(default)]
+    pub family: ModelFamily,
     pub reasoning: ReasoningSpec,
     pub latency: ModelLatency,
     pub max_output_tokens: Option<u64>,
@@ -695,6 +901,7 @@ impl ModelSpec {
         Self {
             model_id: model_id.into(),
             display_name: None,
+            family: ModelFamily::Default,
             reasoning: ReasoningSpec::default(),
             latency: ModelLatency::Standard,
             max_output_tokens: None,
@@ -719,6 +926,7 @@ mod tests {
             display_name: "Claude".into(),
             group_name: None,
             model_type: ModelType::Anthropic,
+            model_family: ModelFamily::Claude,
             base_url: "https://api.anthropic.com".into(),
             use_full_url: false,
             api_key: "key".into(),
@@ -907,5 +1115,102 @@ mod tests {
         let mut empty = anthropic_config(None, None);
         empty.api_key = String::new();
         assert!(format!("{empty:?}").contains("api_key_configured: false"));
+    }
+
+    #[test]
+    fn model_family_round_trips_all_variants_and_defaults_safely() {
+        let all = [
+            (ModelFamily::Default, "default"),
+            (ModelFamily::OpenAi, "openai"),
+            (ModelFamily::Claude, "claude"),
+            (ModelFamily::DeepSeek, "deepseek"),
+            (ModelFamily::Gemini, "gemini"),
+            (ModelFamily::Grok, "grok"),
+            (ModelFamily::Kimi, "kimi"),
+            (ModelFamily::Glm, "glm"),
+            (ModelFamily::Qwen, "qwen"),
+            (ModelFamily::MiniMax, "minimax"),
+        ];
+        for (family, expected) in all {
+            assert_eq!(family.as_str(), expected);
+            assert_eq!(ModelFamily::from_str(expected).unwrap(), family);
+            assert_eq!(
+                serde_json::to_string(&family).unwrap(),
+                format!("\"{expected}\"")
+            );
+            let parsed: ModelFamily = serde_json::from_str(&format!("\"{expected}\"")).unwrap();
+            assert_eq!(parsed, family);
+        }
+        assert!(ModelFamily::from_str("unknown").is_err());
+
+        let input: ModelConfigInput = serde_json::from_value(serde_json::json!({
+            "display_name": "Compat",
+            "type": "openai",
+            "base_url": "https://example.com/v1",
+            "api_key": "sk-compat",
+            "tooltip_data": "Compat",
+            "model_id": "compat-model",
+        }))
+        .unwrap();
+        assert_eq!(input.model_family, ModelFamily::Default);
+
+        let mut config = anthropic_config(None, None);
+        config.model_family = ModelFamily::DeepSeek;
+        let mut spec = ModelSpec::new("relay-alias");
+        config.configure(&mut spec);
+        assert_eq!(spec.family, ModelFamily::DeepSeek);
+    }
+
+    #[test]
+    fn model_family_inference_prioritizes_model_id_over_relay_path() {
+        assert_eq!(
+            ModelFamily::infer_from_hints("deepseek-v4-pro", "https://relay.example.com/anthropic"),
+            ModelFamily::DeepSeek
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("glm-5.3", "https://open.bigmodel.cn/api/anthropic"),
+            ModelFamily::Glm
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("k3", "https://api.kimi.com/coding"),
+            ModelFamily::Kimi
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("kimi-k2.7-code", "https://relay.example.com/openai"),
+            ModelFamily::Kimi
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("gpt-5.3-codex", "https://relay.example.com/v1"),
+            ModelFamily::OpenAi
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("o3-mini", "https://relay.example.com/v1"),
+            ModelFamily::OpenAi
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("openai/o4-mini", "https://relay.example.com/v1"),
+            ModelFamily::OpenAi
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("qwen3.8-max", "https://relay.example.com/v1"),
+            ModelFamily::Qwen
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("MiniMax-M3", "https://api.minimaxi.com/anthropic"),
+            ModelFamily::MiniMax
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("custom-alias", "https://api.deepseek.com/v1"),
+            ModelFamily::DeepSeek
+        );
+        assert_eq!(
+            ModelFamily::infer_from_hints("custom-alias", "https://relay.example.com/anthropic"),
+            ModelFamily::Default
+        );
+        // 避免 foo3 / goro 等误命中 o3/o1/o4
+        assert_eq!(
+            ModelFamily::infer_from_hints("foo3-model", "https://relay.example.com/v1"),
+            ModelFamily::Default
+        );
     }
 }
