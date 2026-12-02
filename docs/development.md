@@ -11,8 +11,8 @@ apps/desktop/
 ├─ src/                 # React 界面、API 调用、状态与教程
 └─ src-tauri/           # 桌面启动、托盘、更新、服务生命周期
 server/
-├─ src/local_app/       # Cursor 代理、CA、配置与退出清理
-├─ src/cursor/          # Cursor 协议、会话、工具与传输
+├─ src/local_app/       # Cursor（Grok Build）代理、CA、配置与退出清理
+├─ src/cursor/          # Cursor（Grok Build）协议、会话、工具与传输
 ├─ src/devin/           # Devin 网关、模型绑定、设置写入与按端点设置结构识别的扩展补丁
 ├─ src/codex/           # Codex 网关、模型目录与 config.toml 接管
 ├─ src/anthropic/       # 入站 Anthropic Messages 网关，把客户端请求投影成共享模型调用
@@ -31,7 +31,7 @@ crates/semble-core/     # 代码索引与搜索
 
 | 链路 | 入口 | 边界 |
 | --- | --- | --- |
-| Cursor | `local_app` + `cursor` | 本机代理、CA 与账号接管；Cursor 协议、会话、工具与传输 |
+| Cursor（Grok Build） | `local_app` + `cursor` | 本机代理、CA 与账号接管；Cursor 协议、会话、工具与传输 |
 | Devin | `devin` | 三个回环端口上的 Devin 网关、模型绑定、设置写入与按端点设置结构识别的扩展补丁 |
 | Codex | `codex` | 本机网关与 `config.toml` 模型路由；任务循环留在原版客户端 |
 | Claude | `anthropic` + `claude_client` | 入站 Anthropic Messages 网关；Claude Desktop profile 接管 |
