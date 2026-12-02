@@ -1099,6 +1099,11 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
         ModelEvent::ThinkingDelta("deep reasoning step".into()),
         ModelEvent::ThinkingEnd,
         ModelEvent::ProviderReplayState(replay.clone()),
+        ModelEvent::Usage(cursor_server::model::Usage {
+            input_tokens: Some(85_000),
+            context_input_tokens: Some(85_000),
+            ..Default::default()
+        }),
         ModelEvent::Done(FinishReason::Length),
     ]);
     let assets = PromptAssets::load(
@@ -1137,6 +1142,10 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
                 run_id: Some("pure-reasoning-1".into()),
                 requested_model: Some(pb::RequestedModel {
                     model_id: "test-model".into(),
+                    parameters: vec![pb::requested_model::ModelParameterValue {
+                        id: "context".into(),
+                        value: "100k".into(),
+                    }],
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -1353,4 +1362,347 @@ async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
 
     assert!(saw_heartbeat, "长静默模型调用期间必须下发 idle heartbeat");
     assert!(terminal.get("error").is_none(), "{terminal}");
+}
+
+#[tokio::test]
+async fn pure_reasoning_length_stop_auto_continues_and_completes_same_run() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    let replay = cursor_server::model::ProviderReplayState {
+        provider_kind: "openai_responses".into(),
+        value: serde_json::json!({"items": [{"id": "rs_turn1", "type": "reasoning"}]}),
+    };
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "auto-cont-1".into(),
+        },
+        ModelEvent::ThinkingStart,
+        ModelEvent::ThinkingDelta("long reasoning phase 1".into()),
+        ModelEvent::ThinkingEnd,
+        ModelEvent::ProviderReplayState(replay.clone()),
+        ModelEvent::Usage(cursor_server::model::Usage {
+            input_tokens: Some(1_000),
+            context_input_tokens: Some(1_000),
+            ..Default::default()
+        }),
+        ModelEvent::Done(FinishReason::Length),
+    ]);
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "auto-cont-2".into(),
+        },
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("42".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+    let terminal = run_to_terminal(
+        &registry,
+        "auto-cont-run",
+        None,
+        pb::AgentClientMessage {
+            message: Some(pb::agent_client_message::Message::RunRequest(
+                pb::AgentRunRequest {
+                    action: Some(pb::ConversationAction {
+                        action: Some(pb::conversation_action::Action::UserMessageAction(
+                            pb::UserMessageAction {
+                                user_message: Some(pb::UserMessage {
+                                    text: "solve hard math".into(),
+                                    message_id: "ac-u1".into(),
+                                    mode: pb::AgentMode::Agent as i32,
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        )),
+                        ..Default::default()
+                    }),
+                    conversation_id: Some("auto-cont-conv".into()),
+                    run_id: Some("auto-cont-run".into()),
+                    requested_model: Some(pb::RequestedModel {
+                        model_id: "test-model".into(),
+                        parameters: vec![pb::requested_model::ModelParameterValue {
+                            id: "context".into(),
+                            value: "100k".into(),
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    assert!(terminal.get("error").is_none(), "{terminal}");
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2, "同轮应自动发起第 2 次续写调用");
+    assert_eq!(
+        requests[0].history,
+        requests[1].history[..requests[0].history.len()],
+        "自动续写必须严格保持 append-only 前缀稳定"
+    );
+    assert!(requests[1].history.iter().any(|message| matches!(
+        &message.content,
+        cursor_server::model::ProjectedContent::Assistant {
+            thinking,
+            replay_state,
+            ..
+        } if thinking == "long reasoning phase 1" && replay_state.as_ref() == Some(&replay)
+    )));
+    assert!(requests[1].history.iter().any(|message| matches!(
+        &message.content,
+        cursor_server::model::ProjectedContent::Parts(parts)
+            if parts.iter().any(|part| matches!(
+                part,
+                cursor_server::model::ContentPart::Text { text }
+                    if text.contains("Continue directly from your prior reasoning")
+            ))
+    )));
+}
+
+#[tokio::test]
+async fn pure_reasoning_auto_continue_caps_at_two_and_publishes_settled_checkpoint() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for idx in 1..=3_u32 {
+        let replay = cursor_server::model::ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: serde_json::json!({"items": [{"id": format!("rs_{idx}"), "type": "reasoning"}]}),
+        };
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: format!("cap-call-{idx}"),
+            },
+            ModelEvent::ThinkingStart,
+            ModelEvent::ThinkingDelta(format!("thinking round {idx}")),
+            ModelEvent::ThinkingEnd,
+            ModelEvent::ProviderReplayState(replay),
+            ModelEvent::Done(FinishReason::Length),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store.clone(),
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+    let handle = registry.get_or_create("cap-run-1").await.unwrap();
+    let mut output = handle.subscribe();
+    let conversation = "cap-conv";
+    let request = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: "too hard".into(),
+                                message_id: "cap-u1".into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                conversation_id: Some(conversation.into()),
+                run_id: Some("cap-run-1".into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    handle
+        .command(TransportCommand::Append {
+            seqno: 0,
+            message: Box::new(request),
+        })
+        .await
+        .unwrap();
+
+    let mut append_seqno = 1;
+    let mut checkpoints = Vec::new();
+    let error_json = loop {
+        let frame = tokio::time::timeout(TERMINAL_FRAME_TIMEOUT, output.recv())
+            .await
+            .unwrap()
+            .expect("RunSSE closed before EndStream");
+        let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+        if flags & connect::END_STREAM_FLAG != 0 {
+            break serde_json::from_slice::<serde_json::Value>(&payload).unwrap();
+        }
+        let server = pb::AgentServerMessage::decode(payload).unwrap();
+        match server.message {
+            Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(kv_ack(kv.id)),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+            }
+            Some(pb::agent_server_message::Message::ConversationCheckpointUpdate(state)) => {
+                checkpoints.push(state);
+            }
+            _ => {}
+        }
+    };
+    assert_eq!(error_json["error"]["code"], "unavailable");
+    assert_eq!(
+        provider.requests().len(),
+        3,
+        "1 次初始 + 最多 2 次自动续写 = 3 次总调用"
+    );
+    assert!(
+        checkpoints.len() >= 2,
+        "超过上限后仍必须下发 settled checkpoint"
+    );
+    wait_until_idle(store.pool(), conversation).await;
+
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "cap-call-4".into(),
+        },
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("done".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let settled = checkpoints.pop().unwrap();
+    let terminal2 = run_to_terminal(
+        &registry,
+        "cap-run-2",
+        None,
+        pb::AgentClientMessage {
+            message: Some(pb::agent_client_message::Message::RunRequest(
+                pb::AgentRunRequest {
+                    conversation_state: Some(settled),
+                    action: Some(pb::ConversationAction {
+                        action: Some(pb::conversation_action::Action::UserMessageAction(
+                            pb::UserMessageAction {
+                                user_message: Some(pb::UserMessage {
+                                    text: "continue".into(),
+                                    message_id: "cap-u2".into(),
+                                    mode: pb::AgentMode::Agent as i32,
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        )),
+                        ..Default::default()
+                    }),
+                    conversation_id: Some(conversation.into()),
+                    run_id: Some("cap-run-2".into()),
+                    requested_model: Some(pb::RequestedModel {
+                        model_id: "test-model".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    assert!(terminal2.get("error").is_none(), "{terminal2}");
+    let requests = provider.requests();
+    let final_history = &requests.last().unwrap().history;
+    assert!(final_history.iter().any(|message| matches!(
+        &message.content,
+        cursor_server::model::ProjectedContent::Assistant {
+            thinking,
+            replay_state: Some(state),
+            ..
+        } if thinking == "thinking round 3"
+            && state.value == serde_json::json!({"items": [{"id": "rs_3", "type": "reasoning"}]})
+    )));
+}
+
+#[tokio::test]
+async fn pure_reasoning_length_stop_does_not_auto_continue_for_openai_chat() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    let replay = cursor_server::model::ProviderReplayState {
+        provider_kind: "openai_chat".into(),
+        value: serde_json::json!({"reasoning_content": "deepseek chat thinking"}),
+    };
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "chat-no-ac".into(),
+        },
+        ModelEvent::ThinkingStart,
+        ModelEvent::ThinkingDelta("deepseek chat thinking".into()),
+        ModelEvent::ThinkingEnd,
+        ModelEvent::ProviderReplayState(replay),
+        ModelEvent::Done(FinishReason::Length),
+    ]);
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+    let terminal = run_to_terminal(
+        &registry,
+        "chat-no-ac-run",
+        None,
+        pb::AgentClientMessage {
+            message: Some(pb::agent_client_message::Message::RunRequest(
+                pb::AgentRunRequest {
+                    action: Some(pb::ConversationAction {
+                        action: Some(pb::conversation_action::Action::UserMessageAction(
+                            pb::UserMessageAction {
+                                user_message: Some(pb::UserMessage {
+                                    text: "hello".into(),
+                                    message_id: "cn-u1".into(),
+                                    mode: pb::AgentMode::Agent as i32,
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        )),
+                        ..Default::default()
+                    }),
+                    conversation_id: Some("chat-no-ac-conv".into()),
+                    run_id: Some("chat-no-ac-run".into()),
+                    requested_model: Some(pb::RequestedModel {
+                        model_id: "test-model".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    assert_eq!(terminal["error"]["code"], "unavailable");
+    assert_eq!(provider.requests().len(), 1, "openai_chat 不得触发自动续写");
 }

@@ -21,6 +21,10 @@ use super::{
     ModelCycleResult, RunCommand, RunEvent, RunFailure, RunOutcome, RunPort,
 };
 
+const MAX_AUTO_CONTINUES: u32 = 2;
+const AUTO_CONTINUE_MAX_CONTEXT_PERCENT: u64 = 80;
+const AUTO_CONTINUE_PROMPT: &str = "Your previous response stopped at the output token limit while reasoning. Continue directly from your prior reasoning and provide your response or next tool call.";
+
 pub struct RunEngine {
     store: Store,
     provider: Arc<dyn Provider>,
@@ -522,6 +526,7 @@ impl RunEngine {
         let mut overflow = OverflowEpisode::default();
         let mut manual_summary_detail_retry = false;
         let mut manual_short_summary: Option<String> = None;
+        let mut auto_continues = 0_u32;
         'model: loop {
             if cancellation.is_cancelled() {
                 return (RunOutcome::Cancelled, usage);
@@ -1049,6 +1054,38 @@ impl RunEngine {
                                     finish_reason: FinishReason::Stop,
                                 };
                             }
+                            if Self::can_auto_continue_pure_reasoning(
+                                &prepared.action,
+                                auto_continues,
+                                &cycle_failure,
+                                overflow_refusal,
+                                compaction_run.model.context_window_tokens,
+                            ) {
+                                auto_continues += 1;
+                                tracing::info!(
+                                    run_id = %prepared.run_id,
+                                    provider_call_index,
+                                    auto_continues,
+                                    max_auto_continues = MAX_AUTO_CONTINUES,
+                                    "pure-reasoning response stopped at length limit; persisting partial reasoning and auto-continuing"
+                                );
+                                checkpoint = match self
+                                    .persist_auto_continue_turn(
+                                        prepared,
+                                        checkpoint,
+                                        client,
+                                        cancellation,
+                                        &cycle_failure,
+                                        provider_call_index,
+                                        std::mem::take(&mut pending_insertions),
+                                    )
+                                    .await
+                                {
+                                    Ok(next) => next,
+                                    Err(outcome) => return (outcome, usage),
+                                };
+                                continue 'model;
+                            }
                             let message = failure_message(&cycle_failure.failure);
                             tracing::error!(
                                 provider_call_index,
@@ -1187,6 +1224,7 @@ impl RunEngine {
                     }
                 }
             };
+            auto_continues = 0;
             if let Some(cycle_usage) = cycle.usage {
                 update_context_usage_anchor(
                     &mut context_usage_anchor,
@@ -1546,6 +1584,115 @@ impl RunEngine {
         !failure.partial_text.trim().is_empty()
             || !failure.partial_reasoning.trim().is_empty()
             || failure.replay_state.is_some()
+    }
+
+    fn can_auto_continue_pure_reasoning(
+        action: &RunAction,
+        auto_continues: u32,
+        cycle_failure: &ModelCycleFailure,
+        overflow_refusal: bool,
+        context_window_tokens: Option<u64>,
+    ) -> bool {
+        if matches!(action, RunAction::Compact)
+            || auto_continues >= MAX_AUTO_CONTINUES
+            || overflow_refusal
+            || !matches!(cycle_failure.failure, RunFailure::Truncated(_))
+            || !cycle_failure.partial_text.trim().is_empty()
+        {
+            return false;
+        }
+        let Some(replay_state) = cycle_failure.replay_state.as_ref() else {
+            return false;
+        };
+        if replay_state.provider_kind == "openai_chat" {
+            return false;
+        }
+        if let (Some(window), Some(tokens)) = (
+            context_window_tokens.filter(|window| *window > 0),
+            cycle_failure
+                .usage
+                .as_ref()
+                .and_then(|usage| usage.context_input_tokens.or(usage.input_tokens)),
+        ) {
+            if tokens.saturating_mul(100)
+                >= window.saturating_mul(AUTO_CONTINUE_MAX_CONTEXT_PERCENT)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn persist_auto_continue_turn(
+        &self,
+        prepared: &PreparedRun,
+        checkpoint: crate::model::CheckpointId,
+        client: &mut RunPort,
+        cancellation: &CancellationToken,
+        cycle_failure: &ModelCycleFailure,
+        provider_call_index: u64,
+        pending_insertions: Vec<MessageBatch>,
+    ) -> Result<crate::model::CheckpointId, RunOutcome> {
+        let assistant = CanonicalMessage {
+            message_id: format!("{}:assistant:{provider_call_index}", prepared.run_id),
+            role: Role::Assistant,
+            origin: Origin::Assistant,
+            content: MessageContent::Assistant {
+                text: cycle_failure.partial_text.clone(),
+                thinking: cycle_failure.partial_reasoning.clone(),
+                tool_round_id: None,
+                replay_state: cycle_failure.replay_state.clone(),
+                tool_calls: Vec::new(),
+            },
+            runtime_event_id: None,
+        };
+        let event_id = format!("auto-continue:{}:{provider_call_index}", prepared.run_id);
+        let mut prompt = CanonicalMessage::text(
+            format!("runtime:{event_id}"),
+            Role::User,
+            Origin::Runtime,
+            AUTO_CONTINUE_PROMPT,
+        );
+        prompt.runtime_event_id = Some(event_id);
+        let mut checkpoint = self
+            .store
+            .append_checkpoint(
+                &prepared.conversation_id,
+                &prepared.run_id,
+                checkpoint,
+                &[assistant, prompt],
+            )
+            .await
+            .map_err(|error| RunOutcome::Failed(error.into()))?;
+        let (barrier, ready) = CommitBarrier::before_continue();
+        emit(
+            client,
+            RunEvent::MessagesCommitted(MessagesCommitted {
+                checkpoint_id: checkpoint,
+                tool_round_version: 0,
+                cause: CommitCause::RuntimeEvent {
+                    event_id: format!("auto-continue:{provider_call_index}"),
+                },
+                barrier,
+            }),
+        )
+        .await
+        .map_err(|_| client_failure())?;
+        wait_for_state_ready(ready, cancellation).await?;
+        if !pending_insertions.is_empty() {
+            checkpoint = super::messages::append_batches(
+                &self.store,
+                prepared,
+                client,
+                cancellation,
+                checkpoint,
+                pending_insertions,
+            )
+            .await?
+            .0;
+        }
+        Ok(checkpoint)
     }
 
     /// 把被 `max_tokens` 截断的半段回答落成 assistant 消息，并推一次终态。
@@ -2957,5 +3104,97 @@ mod tests {
             8_192,
             "the default requested cap is OUTPUT_TOKENS"
         );
+    }
+
+    #[test]
+    fn pure_reasoning_auto_continue_enforces_all_safety_guards() {
+        let base_replay = crate::model::ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: serde_json::json!({"items": [{"id": "rs_1"}]}),
+        };
+        let make_failure = |provider_kind: Option<&str>, text: &str, input_tokens: Option<u64>| {
+            ModelCycleFailure {
+                failure: RunFailure::Truncated("length".into()),
+                partial_text: text.into(),
+                partial_reasoning: "thinking...".into(),
+                replay_state: provider_kind.map(|kind| crate::model::ProviderReplayState {
+                    provider_kind: kind.into(),
+                    value: base_replay.value.clone(),
+                }),
+                usage: input_tokens.map(|tokens| Usage {
+                    input_tokens: Some(tokens),
+                    context_input_tokens: Some(tokens),
+                    ..Default::default()
+                }),
+                retryable: false,
+            }
+        };
+
+        assert!(RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("openai_responses"), "", Some(79_999)),
+            false,
+            Some(100_000),
+        ));
+        assert!(RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            1,
+            &make_failure(Some("anthropic"), "", None),
+            false,
+            None,
+        ));
+        // 第 3 次（已经 auto_continues == 2）拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            2,
+            &make_failure(Some("openai_responses"), "", Some(10_000)),
+            false,
+            Some(100_000),
+        ));
+        // >= 80% 上下文窗口拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("openai_responses"), "", Some(80_000)),
+            false,
+            Some(100_000),
+        ));
+        // openai_chat / 缺失 replay_state / 有正文 / Compact / overflow 均拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("openai_chat"), "", Some(10_000)),
+            false,
+            Some(100_000),
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(None, "", Some(10_000)),
+            false,
+            Some(100_000),
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("openai_responses"), "half answer", Some(10_000)),
+            false,
+            Some(100_000),
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Compact,
+            0,
+            &make_failure(Some("openai_responses"), "", Some(10_000)),
+            false,
+            Some(100_000),
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("openai_responses"), "", Some(10_000)),
+            true,
+            Some(100_000),
+        ));
     }
 }
