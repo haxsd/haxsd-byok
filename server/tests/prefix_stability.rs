@@ -638,3 +638,79 @@ fn assistant_tool_pair(
         runtime_event_id: None,
     }
 }
+
+#[test]
+fn local_cursor_prompts_have_tool_discipline_without_cloud_dead_instructions() {
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let compiler = PromptCompiler::new(assets);
+    let model = ModelSpec::new("test-model");
+    for mode in [
+        Mode::Agent,
+        Mode::Ask,
+        Mode::Debug,
+        Mode::Plan,
+        Mode::Multitask,
+        Mode::Subagent,
+    ] {
+        let prompt = compiler.prompt_spec(mode, &model, &[], false).unwrap();
+        assert!(
+            prompt.instructions.starts_with(
+                "You are an AI coding assistant, powered by test-model. You operate in Cursor."
+            ),
+            "{mode:?} prompt header drifted"
+        );
+        assert!(
+            prompt.instructions.contains("<tool_discipline>"),
+            "{mode:?} missing <tool_discipline>"
+        );
+        for removed in ["<terminal_files_information>", "bc-id#changes", "Try Live"] {
+            assert!(
+                !prompt.instructions.contains(removed),
+                "{mode:?} still contains dead instruction: {removed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn runtime_templates_omit_contradictory_mode_exit_reminders() {
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let compiler = PromptCompiler::new(assets);
+    let values = BTreeMap::from([
+        ("OPEN_FILES", String::new()),
+        ("SELECTED_CONTEXT", String::new()),
+        ("ACTION_CONTEXT", String::new()),
+        ("TIMESTAMP", "Sunday, Aug 16, 2026, 11:31 PM (UTC+8)".into()),
+        ("USER_QUERY", "question".into()),
+        ("DEBUG_SERVER_ENDPOINT", "http://debug".into()),
+        ("DEBUG_LOG_PATH", "/tmp/debug.log".into()),
+        ("DEBUG_SESSION_ID", "session".into()),
+    ]);
+    for mode in [
+        Mode::Agent,
+        Mode::Ask,
+        Mode::Debug,
+        Mode::Plan,
+        Mode::Multitask,
+    ] {
+        let rendered = compiler.runtime_message(mode, &values).unwrap();
+        assert!(
+            !rendered.contains("You have EXITED your previous mode"),
+            "{mode:?} still contains contradictory exit reminder"
+        );
+        assert!(
+            !rendered.contains("exited Multitask Mode"),
+            "{mode:?} still contains stale exited Multitask Mode block"
+        );
+    }
+}

@@ -1,15 +1,4 @@
 {{OPEN_FILES}}{{SELECTED_CONTEXT}}{{ACTION_CONTEXT}}<system_reminder>
-You are now in Plan mode. You have EXITED your previous mode. Continue with the task in the new mode.
-</system_reminder>
-
-<system_reminder>
-The user has now exited Multitask Mode.
-
-Proceed with your work as per usual. You may use synchronous or asynchronous subagents if helpful and according to your other instructions, but do not continue with the aggressive multitasking strategy.
-</system_reminder>
-
-
-<system_reminder>
 Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supersedes any other instructions you have received (for example, to make edits). Instead, you should:
 
 1. Answer the user's query comprehensively by searching to gather information
