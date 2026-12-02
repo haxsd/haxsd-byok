@@ -16,6 +16,7 @@ import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
 import { CompactionSettingsCard } from "./CompactionSettingsCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
+import { HarnessHealthCard } from "./HarnessHealthCard";
 import { NetworkSettingsCard } from "./NetworkSettingsCard";
 import { PortSettingsCard } from "./PortSettingsCard";
 import { PricingSettingsCard } from "./PricingSettingsCard";
@@ -85,6 +86,7 @@ export function SettingsPage() {
       </div>
       {status && <div className={styles.inlineStatus} role="status">{status}</div>}
     </TitledCard>,
+    "harness-health": <HarnessHealthCard visible={visibleItems.has("harness-health")} />,
     ports: <PortSettingsCard />,
     diagnostics: <DiagnosticsCard visible={visibleItems.has("diagnostics")} />,
     update: <UpdateCard />,

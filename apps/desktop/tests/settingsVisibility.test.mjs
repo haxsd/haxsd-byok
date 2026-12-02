@@ -31,8 +31,8 @@ test("only the selected section's settings are treated as visible, search widens
   );
   assert.deepEqual(
     [...visibleSettingsItems(settingsSections(true), "advanced", "")].sort(),
-    ["developer", "diagnostics", "ports"],
-    "开发者模式打开后端口设置才进集合",
+    ["developer", "diagnostics", "harness-health", "ports"],
+    "开发者模式打开后端口设置与 Harness 诊断才进集合",
   );
 });
 
@@ -42,32 +42,38 @@ test("the fetch gate keeps invisible cards from issuing any request", async () =
   backend.route("GET", `${API_ROOT}/settings/outbound`, () => ({ body: { mode: "direct", proxy: null, checked_at_ms: 0 } }));
   backend.route("GET", `${API_ROOT}/settings/storage/statistics`, () => ({ body: storageFixture() }));
   backend.route("GET", `${API_ROOT}/app-info`, () => ({ body: { version: "0.0.0", executable_path: "x", data_dir: "C:\\data" } }));
+  backend.route("GET", `${API_ROOT}/llm-calls`, () => ({ body: [{ call_id: "c-1", client_source: "claude" }] }));
 
   loader.invalidateAll();
   const { loadWhenVisible } = await loader.load("/src/shared/utils/visibleLoad.ts");
-  const { loadNetworkSettings, loadStatisticsStorage, loadAppInfo } = await loader.load("/src/features/settings/settingsLoaders.ts");
+  const { loadNetworkSettings, loadStatisticsStorage, loadAppInfo, loadHarnessHealthCalls } = await loader.load("/src/features/settings/settingsLoaders.ts");
 
   const hidden = await Promise.all([
     loadWhenVisible(false, loadNetworkSettings),
     loadWhenVisible(false, loadStatisticsStorage),
     loadWhenVisible(false, loadAppInfo),
+    loadWhenVisible(false, loadHarnessHealthCalls),
   ]);
-  assert.deepEqual(hidden, [null, null, null], "不可见时门后什么都不做");
+  assert.deepEqual(hidden, [null, null, null, null], "不可见时门后什么都不做");
   assert.deepEqual(backend.requests, [], "不可见时一条请求都不该发出去");
 
-  const [network, storage, info] = await Promise.all([
+  const [network, storage, info, harnessCalls] = await Promise.all([
     loadWhenVisible(true, loadNetworkSettings),
     loadWhenVisible(true, loadStatisticsStorage),
     loadWhenVisible(true, loadAppInfo),
+    loadWhenVisible(true, loadHarnessHealthCalls),
   ]);
   assert.equal(network.settings.address, "127.0.0.1:7890", "可见时代理设置要真的读回来");
   assert.equal(network.outbound.mode, "direct");
   assert.equal(storage.call_count, 3);
   assert.equal(info.version, "0.0.0");
+  assert.equal(harnessCalls.length, 1);
+  assert.equal(harnessCalls[0].call_id, "c-1");
   assert.deepEqual(
     backend.requests.map((request) => request.path).sort(),
     [
       `${API_ROOT}/app-info`,
+      `${API_ROOT}/llm-calls`,
       `${API_ROOT}/settings/outbound`,
       `${API_ROOT}/settings/proxy`,
       `${API_ROOT}/settings/storage/statistics`,

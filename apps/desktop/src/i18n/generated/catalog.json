@@ -347,6 +347,18 @@
         }
       ]
     },
+    "04eafb017496368c": {
+      "source": "首轮工具过多",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 54,
+          "column": 36
+        }
+      ]
+    },
     "0507e6ee79e2dcfd": {
       "source": "把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置。",
       "kind": "text",
@@ -1069,7 +1081,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 42,
+          "line": 45,
           "column": 14
         }
       ]
@@ -1546,7 +1558,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 32,
+          "line": 35,
           "column": 27
         }
       ]
@@ -1690,7 +1702,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 297,
+          "line": 298,
           "column": 14
         }
       ]
@@ -1748,7 +1760,7 @@
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 93,
+          "line": 100,
           "column": 80
         }
       ]
@@ -1841,7 +1853,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 162,
+          "line": 169,
           "column": 29
         },
         {
@@ -2190,7 +2202,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 205,
+          "line": 212,
           "column": 31
         }
       ]
@@ -2543,7 +2555,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 92,
+          "line": 99,
           "column": 16
         }
       ]
@@ -2652,7 +2664,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 84,
+          "line": 91,
           "column": 14
         }
       ]
@@ -2722,6 +2734,18 @@
         }
       ]
     },
+    "20c5a8b3352a5c0b": {
+      "source": "当前筛选客户端暂无会话样本。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 262,
+          "column": 44
+        }
+      ]
+    },
     "20e14248fd4fb981": {
       "source": "{label} 必须是大于 0 的整数",
       "kind": "template",
@@ -2782,7 +2806,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 57,
+          "line": 58,
           "column": 37
         }
       ]
@@ -3053,6 +3077,18 @@
         }
       ]
     },
+    "24f34bf6de874ce5": {
+      "source": "失败 / 取消",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 220,
+          "column": 24
+        }
+      ]
+    },
     "24f44fdb33c2820f": {
       "source": "推理端口",
       "kind": "text",
@@ -3184,6 +3220,21 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 374,
           "column": 27
+        }
+      ]
+    },
+    "2752390ea255d87a": {
+      "source": "已分析 {calls} 条本地调用，展示 {sessions} 个会话",
+      "kind": "template",
+      "placeholders": [
+        "calls",
+        "sessions"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 246,
+          "column": 17
         }
       ]
     },
@@ -3329,6 +3380,20 @@
         }
       ]
     },
+    "285b93d1a4d11076": {
+      "source": "最大输入：{tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 294,
+          "column": 22
+        }
+      ]
+    },
     "2874151bd36be9a3": {
       "source": "搜索设置",
       "kind": "text",
@@ -3336,7 +3401,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 111,
+          "line": 113,
           "column": 82
         }
       ]
@@ -3446,6 +3511,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 186,
           "column": 10
+        }
+      ]
+    },
+    "2ada60d5026f1938": {
+      "source": "基于最近 200 条调用汇总缓存命中、推理回放与断流风险",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 170,
+          "column": 18
         }
       ]
     },
@@ -3571,7 +3648,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 298,
+          "line": 299,
           "column": 20
         },
         {
@@ -3940,6 +4017,18 @@
         }
       ]
     },
+    "3018218d63c9ba78": {
+      "source": "按客户端筛选",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 182,
+          "column": 22
+        }
+      ]
+    },
     "301c9461c1d0d5dd": {
       "source": "标识",
       "kind": "text",
@@ -4177,7 +4266,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 111,
+          "line": 118,
           "column": 15
         }
       ]
@@ -4302,7 +4391,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 153,
+          "line": 160,
           "column": 57
         }
       ]
@@ -4446,27 +4535,27 @@
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 75,
+          "line": 82,
           "column": 13
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 81,
+          "line": 88,
           "column": 13
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 85,
+          "line": 92,
           "column": 75
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 132,
+          "line": 139,
           "column": 72
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 216,
+          "line": 223,
           "column": 55
         },
         {
@@ -4633,7 +4722,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 190,
+          "line": 197,
           "column": 19
         },
         {
@@ -5416,12 +5505,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 55,
+          "line": 56,
           "column": 18
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 56,
+          "line": 57,
           "column": 87
         }
       ]
@@ -5512,7 +5601,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 199,
+          "line": 206,
           "column": 31
         }
       ]
@@ -5580,7 +5669,7 @@
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 116,
+          "line": 123,
           "column": 15
         }
       ]
@@ -5732,7 +5821,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 30,
+          "line": 33,
           "column": 35
         }
       ]
@@ -5744,7 +5833,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 64,
+          "line": 65,
           "column": 116
         },
         {
@@ -5834,6 +5923,18 @@
           "file": "features/settings/ExternalApiSettingsCard.tsx",
           "line": 132,
           "column": 20
+        }
+      ]
+    },
+    "428fb8bfeecf7f91": {
+      "source": "异常",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 41,
+          "column": 24
         }
       ]
     },
@@ -5928,6 +6029,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 112,
           "column": 15
+        }
+      ]
+    },
+    "43a5850fe93ca49c": {
+      "source": "最近会话诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 245,
+          "column": 18
         }
       ]
     },
@@ -6539,7 +6652,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 74,
+          "line": 81,
           "column": 44
         }
       ]
@@ -6748,7 +6861,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 124,
+          "line": 131,
           "column": 20
         }
       ]
@@ -6924,7 +7037,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 72,
+          "line": 73,
           "column": 35
         },
         {
@@ -7015,7 +7128,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 116,
+          "line": 123,
           "column": 50
         }
       ]
@@ -7249,7 +7362,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 161,
+          "line": 168,
           "column": 22
         }
       ]
@@ -7476,8 +7589,24 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 106,
+          "line": 108,
           "column": 177
+        }
+      ]
+    },
+    "53e19153b70dba69": {
+      "source": "成功/失败/取消：{ok}/{err}/{cancel}",
+      "kind": "template",
+      "placeholders": [
+        "ok",
+        "err",
+        "cancel"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 283,
+          "column": 20
         }
       ]
     },
@@ -7541,8 +7670,8 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 29,
-          "column": 59
+          "line": 31,
+          "column": 40
         },
         {
           "file": "shared/store/appStore.ts",
@@ -7909,6 +8038,18 @@
         }
       ]
     },
+    "5bf531d2ca99a560": {
+      "source": "查看末次调用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 279,
+          "column": 16
+        }
+      ]
+    },
     "5c337ecec2c7a504": {
       "source": "修改单价会重新估算历史用量；这里不是服务商账单。",
       "kind": "text",
@@ -7965,6 +8106,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 129,
+          "column": 39
+        },
         {
           "file": "shared/ui/ModelSelect.tsx",
           "line": 140,
@@ -8350,7 +8496,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 208,
+          "line": 215,
           "column": 19
         },
         {
@@ -8499,6 +8645,18 @@
         }
       ]
     },
+    "62b3806547d3f97f": {
+      "source": "复制诊断报告",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 192,
+          "column": 14
+        }
+      ]
+    },
     "62c1f916ba306ff7": {
       "source": "选择模型来源，让 Grok Build 用你自己的模型",
       "kind": "text",
@@ -8518,8 +8676,20 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 80,
+          "line": 87,
           "column": 35
+        }
+      ]
+    },
+    "62da1c96d9acb896": {
+      "source": "续轮缓存命中",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 224,
+          "column": 24
         }
       ]
     },
@@ -8791,7 +8961,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 33,
+          "line": 36,
           "column": 30
         },
         {
@@ -8857,13 +9027,25 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 107,
+          "line": 109,
           "column": 210
         },
         {
           "file": "shared/ui/SearchInput.tsx",
           "line": 31,
           "column": 19
+        }
+      ]
+    },
+    "6587ce6eeaadcd81": {
+      "source": "推理回放疑似丢失",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 50,
+          "column": 42
         }
       ]
     },
@@ -9790,7 +9972,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 96,
+          "line": 103,
           "column": 16
         }
       ]
@@ -9900,7 +10082,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 193,
+          "line": 200,
           "column": 31
         }
       ]
@@ -10181,8 +10363,25 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 61,
+          "line": 62,
           "column": 18
+        }
+      ]
+    },
+    "78e021ad34c227c1": {
+      "source": "四端 Harness 健康诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 169,
+          "column": 12
+        },
+        {
+          "file": "features/settings/settingsNavigation.ts",
+          "line": 30,
+          "column": 49
         }
       ]
     },
@@ -10374,6 +10573,18 @@
         }
       ]
     },
+    "7c78ae6e517f6bde": {
+      "source": "需关注",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 40,
+          "column": 25
+        }
+      ]
+    },
     "7c7b5d23c88433b4": {
       "source": "去模型库",
       "kind": "text",
@@ -10506,7 +10717,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 49,
+          "line": 50,
           "column": 64
         }
       ]
@@ -10602,6 +10813,11 @@
           "file": "features/models/CursorGates.tsx",
           "line": 64,
           "column": 14
+        },
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 188,
+          "column": 24
         }
       ]
     },
@@ -10964,7 +11180,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 105,
+          "line": 112,
           "column": 16
         }
       ]
@@ -11092,7 +11308,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 181,
+          "line": 188,
           "column": 54
         },
         {
@@ -11200,6 +11416,18 @@
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 30,
           "column": 35
+        }
+      ]
+    },
+    "85393669631015cd": {
+      "source": "暂无样本",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 42,
+          "column": 25
         }
       ]
     },
@@ -11551,6 +11779,20 @@
         }
       ]
     },
+    "89f4a9eca31b7edb": {
+      "source": "首轮工具：{tools}",
+      "kind": "template",
+      "placeholders": [
+        "tools"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 292,
+          "column": 20
+        }
+      ]
+    },
     "8a03e35ad323e387": {
       "source": "下载失败",
       "kind": "text",
@@ -11731,7 +11973,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 173,
+          "line": 180,
           "column": 41
         }
       ]
@@ -11750,6 +11992,18 @@
           "file": "features/settings/settingsNavigation.ts",
           "line": 14,
           "column": 27
+        }
+      ]
+    },
+    "8d4ccfc6c7932e1e": {
+      "source": "在 Grok Build、Claude、Devin 或 Codex 发起本地模型请求后，点击刷新即可生成诊断。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 257,
+          "column": 24
         }
       ]
     },
@@ -11789,7 +12043,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 83,
+          "line": 84,
           "column": 53
         }
       ]
@@ -12014,7 +12268,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 149,
+          "line": 156,
           "column": 21
         }
       ]
@@ -12077,7 +12331,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 80,
+          "line": 87,
           "column": 23
         }
       ]
@@ -12222,7 +12476,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 115,
+          "line": 122,
           "column": 16
         },
         {
@@ -12477,6 +12731,18 @@
           "file": "features/cursor/TabSettingsCard.tsx",
           "line": 103,
           "column": 20
+        }
+      ]
+    },
+    "967b8d61db70f5e2": {
+      "source": "网络或上游断流",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 53,
+          "column": 33
         }
       ]
     },
@@ -13073,7 +13339,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 107,
+          "line": 109,
           "column": 98
         }
       ]
@@ -14018,7 +14284,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 97,
+          "line": 104,
           "column": 78
         }
       ]
@@ -14061,12 +14327,12 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 133,
+          "line": 140,
           "column": 40
         },
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 136,
+          "line": 143,
           "column": 33
         }
       ]
@@ -14216,7 +14482,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 74,
+          "line": 81,
           "column": 72
         }
       ]
@@ -14266,6 +14532,18 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 76,
           "column": 12
+        }
+      ]
+    },
+    "a93837da7a704c08": {
+      "source": "暂无四端本地调用样本",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 256,
+          "column": 18
         }
       ]
     },
@@ -14329,6 +14607,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 265,
           "column": 22
+        }
+      ]
+    },
+    "aa18b6dcd893d426": {
+      "source": "健康",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 39,
+          "column": 23
         }
       ]
     },
@@ -14437,6 +14727,18 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 98,
           "column": 42
+        }
+      ]
+    },
+    "aba638f3f96767e4": {
+      "source": "成功 / 总调用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 216,
+          "column": 24
         }
       ]
     },
@@ -14764,6 +15066,11 @@
           "column": 84
         },
         {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 188,
+          "column": 36
+        },
+        {
           "file": "shell/AppLayout.tsx",
           "line": 209,
           "column": 60
@@ -14923,7 +15230,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 104,
+          "line": 111,
           "column": 79
         }
       ]
@@ -15244,7 +15551,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 64,
+          "line": 65,
           "column": 68
         },
         {
@@ -15345,7 +15652,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 125,
+          "line": 132,
           "column": 19
         }
       ]
@@ -15943,7 +16250,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 64,
+          "line": 65,
           "column": 104
         },
         {
@@ -16091,12 +16398,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 75,
           "column": 23
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 75,
+          "line": 76,
           "column": 70
         }
       ]
@@ -16588,7 +16895,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 148,
+          "line": 155,
           "column": 22
         }
       ]
@@ -16622,7 +16929,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 89,
+          "line": 96,
           "column": 31
         },
         {
@@ -16848,7 +17155,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 75,
           "column": 53
         }
       ]
@@ -16958,7 +17265,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 44,
+          "line": 47,
           "column": 14
         }
       ]
@@ -17264,6 +17571,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 342,
           "column": 104
+        }
+      ]
+    },
+    "cb2ea2f9bc3b0cb1": {
+      "source": "疑似 5 分钟空闲取消",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 52,
+          "column": 40
         }
       ]
     },
@@ -17585,12 +17904,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 81,
+          "line": 82,
           "column": 35
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 84,
+          "line": 85,
           "column": 75
         }
       ]
@@ -17839,7 +18158,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 299,
+          "line": 300,
           "column": 21
         },
         {
@@ -17955,7 +18274,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 72,
+          "line": 79,
           "column": 14
         }
       ]
@@ -17996,7 +18315,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 310,
+          "line": 311,
           "column": 15
         }
       ]
@@ -18214,7 +18533,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 53,
+          "line": 54,
           "column": 36
         }
       ]
@@ -18293,6 +18612,18 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 43,
           "column": 29
+        }
+      ]
+    },
+    "d75abe6507a8afd2": {
+      "source": "前缀缓存骤降",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 49,
+          "column": 38
         }
       ]
     },
@@ -19013,7 +19344,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 112,
+          "line": 114,
           "column": 49
         },
         {
@@ -19059,7 +19390,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 95,
+          "line": 97,
           "column": 52
         }
       ]
@@ -19519,7 +19850,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 78,
+          "line": 85,
           "column": 14
         },
         {
@@ -19693,6 +20024,18 @@
         }
       ]
     },
+    "e61f009fe5bc4fd0": {
+      "source": "输出触发上限截断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 51,
+          "column": 37
+        }
+      ]
+    },
     "e63c55c277c1c629": {
       "source": "输出价格（{unit}/1M）",
       "kind": "template",
@@ -19745,6 +20088,18 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 96,
           "column": 29
+        }
+      ]
+    },
+    "e6f494e86115ba42": {
+      "source": "Harness 诊断报告已复制",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 154,
+          "column": 15
         }
       ]
     },
@@ -19867,7 +20222,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 122,
+          "line": 129,
           "column": 57
         }
       ]
@@ -19940,6 +20295,22 @@
         }
       ]
     },
+    "e98507b375faa5b7": {
+      "source": "{turns} 轮 · 耗时 {duration} · {time}",
+      "kind": "template",
+      "placeholders": [
+        "turns",
+        "duration",
+        "time"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 271,
+          "column": 22
+        }
+      ]
+    },
     "e994bef633481a05": {
       "source": "Grok Build 可留空；Codex 网关必须填写模型文档中的真实上限。",
       "kind": "text",
@@ -19959,7 +20330,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 304,
+          "line": 305,
           "column": 11
         }
       ]
@@ -20031,7 +20402,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 156,
+          "line": 163,
           "column": 22
         }
       ]
@@ -20466,7 +20837,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
-          "line": 138,
+          "line": 145,
           "column": 55
         }
       ]
@@ -20559,6 +20930,21 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 528,
           "column": 13
+        }
+      ]
+    },
+    "f2f8440f9ed508ce": {
+      "source": "续轮缓存：{avg}（峰值 {peak}）",
+      "kind": "template",
+      "placeholders": [
+        "avg",
+        "peak"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 288,
+          "column": 20
         }
       ]
     },
@@ -20674,7 +21060,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 111,
+          "line": 113,
           "column": 106
         }
       ]
@@ -21026,7 +21412,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 83,
+          "line": 84,
           "column": 23
         }
       ]
@@ -21371,7 +21757,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 43,
+          "line": 46,
           "column": 14
         }
       ]
@@ -21552,6 +21938,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 17,
           "column": 7
+        }
+      ]
+    },
+    "fefd17056dffba24": {
+      "source": "峰值缓存 / 工具",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 228,
+          "column": 24
         }
       ]
     },

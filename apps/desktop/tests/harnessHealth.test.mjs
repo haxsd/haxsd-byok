@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { installBrowserDoubles, startModuleLoader } from "./harness.mjs";
+
+installBrowserDoubles();
+const loader = await startModuleLoader();
+test.after(() => loader.close());
+
+const loadAnalyzer = () => loader.load("/src/features/settings/harnessHealth.ts");
+
+function makeCall(overrides = {}) {
+  return {
+    client_source: "claude",
+    call_kind: "provider_llm",
+    route: "local_byok",
+    call_id: "call-1",
+    run_id: "run-1",
+    conversation_id: "conv-1",
+    provider_call_index: 1,
+    model_hash: "hash-1",
+    provider_type: "deepseek",
+    provider_url: "https://api.deepseek.com",
+    request_type: "responses",
+    request_url: "https://api.deepseek.com/v1/responses",
+    model_id: "deepseek-reasoner",
+    display_name: "DeepSeek Flash",
+    reasoning_effort: "high",
+    fast: false,
+    status: "completed",
+    finish_reason: "stop",
+    created_at_ms: 1_796_000_000_000,
+    ttfb_ms: 420,
+    ttft_ms: 450,
+    ttfr_ms: 430,
+    duration_ms: 12_000,
+    input_tokens: 18_000,
+    output_tokens: 900,
+    total_tokens: 18_900,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    reasoning_tokens: 600,
+    message_count: 4,
+    tool_count: 24,
+    http_status: 200,
+    error_kind: null,
+    error_message: null,
+    detailed: false,
+    purpose: "chat",
+    ...overrides,
+  };
+}
+
+test("empty calls yield idle state across all four harness clients", async () => {
+  const { analyzeHarnessHealth, formatHarnessHealthMarkdown } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([]);
+
+  assert.equal(report.analyzedCalls, 0);
+  assert.equal(report.overallTone, "idle");
+  assert.equal(report.sessions.length, 0);
+  assert.deepEqual(
+    report.clients.map((c) => [c.client, c.tone, c.totalCalls]),
+    [
+      ["cursor", "idle", 0],
+      ["claude", "idle", 0],
+      ["devin", "idle", 0],
+      ["codex", "idle", 0],
+    ],
+  );
+  assert.match(formatHarnessHealthMarkdown(report), /样本 0 条/);
+});
+
+test("filters non-harness and official calls and recognizes healthy 99.8% KV cache session", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      call_id: "c-1",
+      created_at_ms: 1_000,
+      input_tokens: 20_000,
+      cache_read_tokens: 0,
+      reasoning_tokens: 3_000,
+    }),
+    makeCall({
+      client_source: "claude",
+      call_id: "c-2",
+      created_at_ms: 2_000,
+      input_tokens: 25_000,
+      cache_read_tokens: 24_950,
+      reasoning_tokens: 1_200,
+    }),
+    // Excluded: official route and non-harness external API.
+    makeCall({
+      client_source: "cursor",
+      route: "cursor_official",
+      call_id: "c-off",
+      created_at_ms: 3_000,
+      status: "failed",
+    }),
+    makeCall({
+      client_source: "external_api",
+      call_id: "c-ext",
+      created_at_ms: 4_000,
+      status: "failed",
+    }),
+  ]);
+
+  assert.equal(report.analyzedCalls, 2);
+  assert.equal(report.overallTone, "ok");
+  const claude = report.clients.find((c) => c.client === "claude");
+  assert.equal(claude.tone, "ok");
+  assert.equal(claude.okCalls, 2);
+  assert.equal(claude.errorCalls, 0);
+  assert.ok(claude.avgFollowupCacheHit > 0.99);
+  assert.ok(claude.peakCacheHit > 0.99);
+  assert.equal(report.sessions[0].issues.length, 0);
+});
+
+test("detects prefix cache drop and same-run reasoning replay drop without false-positiving across runs", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    // Turn 1 -> Turn 2 inside same run_id: 4000 reasoning tokens, input barely grows & cache drops to 10%.
+    makeCall({
+      client_source: "codex",
+      conversation_id: "codex-bad",
+      run_id: "run-a",
+      call_id: "x-1",
+      created_at_ms: 1_000,
+      input_tokens: 10_000,
+      cache_read_tokens: 0,
+      reasoning_tokens: 4_000,
+      message_count: 5,
+    }),
+    makeCall({
+      client_source: "codex",
+      conversation_id: "codex-bad",
+      run_id: "run-a",
+      call_id: "x-2",
+      created_at_ms: 2_000,
+      input_tokens: 10_200,
+      cache_read_tokens: 1_000,
+      reasoning_tokens: 500,
+      message_count: 7,
+    }),
+    // Cross-run followup with slightly higher input_tokens and high cache should NOT trigger reasoning drop.
+    makeCall({
+      client_source: "devin",
+      conversation_id: "devin-good",
+      run_id: "run-b1",
+      call_id: "d-1",
+      created_at_ms: 3_000,
+      input_tokens: 12_000,
+      cache_read_tokens: 0,
+      reasoning_tokens: 3_500,
+      message_count: 4,
+    }),
+    makeCall({
+      client_source: "devin",
+      conversation_id: "devin-good",
+      run_id: "run-b2",
+      call_id: "d-2",
+      created_at_ms: 4_000,
+      input_tokens: 12_300,
+      cache_read_tokens: 11_800,
+      reasoning_tokens: 400,
+      message_count: 6,
+    }),
+  ]);
+
+  const codexSession = report.sessions.find((s) => s.conversationId === "codex-bad");
+  assert.equal(codexSession.tone, "warn");
+  assert.deepEqual(
+    codexSession.issues.map((i) => i.code).sort(),
+    ["prefix_cache_drop", "reasoning_replay_drop"],
+  );
+
+  const devinSession = report.sessions.find((s) => s.conversationId === "devin-good");
+  assert.equal(devinSession.tone, "ok");
+  assert.equal(devinSession.issues.length, 0);
+});
+
+test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat, and excludes auxiliary calls", async () => {
+  const { analyzeHarnessHealth, isAuxiliaryCall, formatHarnessHealthMarkdown } = await loadAnalyzer();
+  assert.equal(isAuxiliaryCall({ purpose: "compaction-summary", input_tokens: 20_000, output_tokens: 800 }), true);
+  assert.equal(isAuxiliaryCall({ purpose: "chat", input_tokens: 20, output_tokens: 1 }), true);
+  assert.equal(isAuxiliaryCall({ purpose: "chat", input_tokens: 5_000, output_tokens: 100 }), false);
+
+  const report = analyzeHarnessHealth([
+    // Probe call should not distort firstTurnTools or followup cache.
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-mixed",
+      call_id: "p-1",
+      created_at_ms: 1_000,
+      input_tokens: 15,
+      output_tokens: 1,
+      tool_count: 0,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-mixed",
+      call_id: "m-1",
+      created_at_ms: 2_000,
+      input_tokens: 12_000,
+      output_tokens: 4_096,
+      finish_reason: "length",
+      tool_count: 95,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-mixed",
+      call_id: "m-2",
+      created_at_ms: 3_000,
+      status: "cancelled",
+      duration_ms: 300_400,
+      input_tokens: 14_000,
+      output_tokens: 0,
+      cache_read_tokens: 13_500,
+      tool_count: 95,
+    }),
+    makeCall({
+      client_source: "cursor",
+      conversation_id: "cursor-net",
+      call_id: "n-1",
+      created_at_ms: 4_000,
+      status: "failed",
+      error_kind: "BYOK-NETWORK",
+      error_message: "os error 11002 dns error",
+      input_tokens: 0,
+      output_tokens: 0,
+    }),
+  ]);
+
+  assert.equal(report.overallTone, "bad");
+
+  const claudeSession = report.sessions.find((s) => s.conversationId === "claude-mixed");
+  assert.equal(claudeSession.tone, "bad");
+  assert.equal(claudeSession.auxiliaryCount, 1);
+  assert.equal(claudeSession.turnCount, 2);
+  assert.equal(claudeSession.firstTurnTools, 95);
+  assert.deepEqual(
+    claudeSession.issues.map((i) => i.code).sort(),
+    ["high_tool_count", "idle_timeout_cancel", "output_truncated"],
+  );
+
+  const cursorSession = report.sessions.find((s) => s.conversationId === "cursor-net");
+  assert.equal(cursorSession.tone, "bad");
+  assert.deepEqual(cursorSession.issues.map((i) => i.code), ["network_drop"]);
+
+  const md = formatHarnessHealthMarkdown(report);
+  assert.match(md, /Claude/);
+  assert.match(md, /Grok Build/);
+  assert.match(md, /call `m-2`/);
+  assert.match(md, /call `n-1`/);
+});

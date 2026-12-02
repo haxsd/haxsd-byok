@@ -44,11 +44,13 @@ test("destination search matches the same words in either order", async () => {
   assert.deepEqual(settingsDestinations("模型 unmatched-setting"), []);
 });
 
-test("advanced port controls stay hidden until developer mode is enabled", async () => {
+test("advanced port and harness health controls stay hidden until developer mode is enabled", async () => {
   const { settingsSections, visibleSettingsSections } = await navigation();
   const normal = visibleSettingsSections(settingsSections(false), "advanced", "");
   const developer = visibleSettingsSections(settingsSections(true), "advanced", "");
   assert.equal(normal[0].items.some(item => item.id === "ports"), false);
+  assert.equal(normal[0].items.some(item => item.id === "harness-health"), false);
   assert.equal(developer[0].items.some(item => item.id === "ports"), true);
+  assert.equal(developer[0].items.some(item => item.id === "harness-health"), true);
   assert.deepEqual(visibleSettingsSections(settingsSections(false), "obsolete", "").map(section => section.id), ["general"]);
 });

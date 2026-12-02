@@ -1,4 +1,4 @@
-import { api, type AppInfo, type CompactionSettings, type OutboundStatus, type ProxySettings, type StatisticsStorage } from "../../shared/api";
+import { api, type AppInfo, type CompactionSettings, type LlmCall, type OutboundStatus, type ProxySettings, type StatisticsStorage } from "../../shared/api";
 
 /**
  * 设置页取数卡的数据读取。
@@ -31,4 +31,9 @@ export function loadAppInfo(): Promise<AppInfo> {
 /** 上下文压缩策略（自动压缩、保留预算与独立摘要模型）。 */
 export function loadCompactionSettings(): Promise<CompactionSettings> {
   return api.compactionSettings();
+}
+
+/** 最近调用记录，用于开发者模式四端 Harness 健康诊断。 */
+export function loadHarnessHealthCalls(signal?: AbortSignal): Promise<LlmCall[]> {
+  return api.calls(signal);
 }

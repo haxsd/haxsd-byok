@@ -1,5 +1,5 @@
 export type SettingsSectionId = "general" | "network" | "usage" | "advanced" | "about";
-export type SettingsItemId = "appearance" | "app" | "vision" | "proxy" | "external-api" | "recording" | "pricing" | "storage" | "compaction" | "developer" | "ports" | "diagnostics" | "update";
+export type SettingsItemId = "appearance" | "app" | "vision" | "proxy" | "external-api" | "recording" | "pricing" | "storage" | "compaction" | "developer" | "harness-health" | "ports" | "diagnostics" | "update";
 export type SettingsSection = {
   id: SettingsSectionId;
   label: string;
@@ -26,7 +26,10 @@ export function settingsSections(developerMode: boolean): SettingsSection[] {
     ] },
     { id: "advanced", label: t("高级与诊断"), items: [
       { id: "developer", label: t("开发者模式"), keywords: "开发 调试 端口 developer debug port разработчик отладка порт" },
-      ...(developerMode ? [{ id: "ports" as const, label: t("端口设置"), keywords: "端口 监听 服务 port listen server порт сервер" }] : []),
+      ...(developerMode ? [
+        { id: "harness-health" as const, label: t("四端 Harness 健康诊断"), keywords: "harness 健康 诊断 缓存 推理 断流 cursor claude devin codex health cache reasoning диагностика" },
+        { id: "ports" as const, label: t("端口设置"), keywords: "端口 监听 服务 port listen server порт сервер" },
+      ] : []),
       { id: "diagnostics", label: t("诊断"), keywords: "日志 版本 路径 诊断 log version path diagnostics логи версия путь диагностика" },
     ] },
     { id: "about", label: t("关于与更新"), items: [

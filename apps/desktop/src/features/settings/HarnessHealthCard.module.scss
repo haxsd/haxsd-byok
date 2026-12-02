@@ -1,0 +1,183 @@
+@use "../../styles/typography" as type;
+
+.body {
+  display: grid;
+  gap: var(--oa-space-3);
+  padding: var(--oa-card-padding);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--oa-space-2);
+}
+
+.clientTile {
+  display: grid;
+  gap: var(--oa-space-2);
+  padding: var(--oa-space-3);
+  text-align: left;
+  color: var(--vscode-foreground);
+  background: var(--oa-surface-raised);
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-card-radius);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--oa-border-strong, var(--oa-accent));
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--oa-accent);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
+.tileHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-2);
+
+  > strong {
+    font-size: type.$font-size-base;
+    font-weight: type.$font-weight-semibold;
+  }
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px var(--oa-space-3);
+}
+
+.metric {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+
+  > span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-2xs;
+    line-height: type.$line-height-snug;
+  }
+
+  > strong {
+    font-size: type.$font-size-xs;
+    font-weight: type.$font-weight-medium;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tileIssues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-2);
+
+  > strong {
+    font-size: type.$font-size-xs;
+    font-weight: type.$font-weight-semibold;
+  }
+
+  > small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-2xs;
+  }
+}
+
+.sessionList {
+  display: grid;
+  gap: var(--oa-space-2);
+}
+
+.sessionRow {
+  display: grid;
+  gap: var(--oa-space-2);
+  padding: var(--oa-space-3);
+  background: var(--oa-surface-raised);
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-card-radius);
+}
+
+.sessionTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-2);
+}
+
+.sessionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oa-space-2);
+  min-width: 0;
+
+  > strong {
+    font-size: type.$font-size-xs;
+    font-weight: type.$font-weight-semibold;
+  }
+
+  > span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    overflow-wrap: anywhere;
+  }
+}
+
+.sessionStats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--oa-space-4);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.sessionIssues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inlineError {
+  color: var(--oa-bad);
+  font-size: type.$font-size-xs;
+  overflow-wrap: anywhere;
+}
+
+.emptyNote {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
