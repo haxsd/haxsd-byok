@@ -184,6 +184,7 @@ mod llm_call {
         pub ttfr_ms: Option<i64>,
         pub duration_ms: Option<i64>,
         pub input_tokens: Option<i64>,
+        pub context_input_tokens: Option<i64>,
         pub output_tokens: Option<i64>,
         pub total_tokens: Option<i64>,
         pub cache_read_tokens: Option<i64>,

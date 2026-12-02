@@ -131,6 +131,7 @@ export function ModelLibraryPage() {
     setDiscoveryModels([]);
     setDraft({
       providerId: `builtin/${model.type}`,
+      familySource: model.model_family === inferModelFamily(model.model_id, model.base_url) ? "auto" : "manual",
       model: modelInput(model),
       openAIExtraParamsText: JSON.stringify(model.openai_extra_params, null, 2),
       customHeadersText: JSON.stringify(model.custom_headers, null, 2),
@@ -165,7 +166,7 @@ export function ModelLibraryPage() {
           model: {
             ...current.model,
             model_id: onlyId,
-            model_family: (!current.model.model_family || current.model.model_family === "default")
+            model_family: current.familySource !== "manual"
               ? inferModelFamily(onlyId, current.model.base_url)
               : current.model.model_family,
             display_name: current.model.display_name.trim() || onlyId,
@@ -202,7 +203,7 @@ export function ModelLibraryPage() {
         model: {
           ...current.model,
           model_id: picked,
-          model_family: (!current.model.model_family || current.model.model_family === "default")
+          model_family: current.familySource !== "manual"
             ? inferModelFamily(picked, current.model.base_url)
             : current.model.model_family,
           display_name: current.model.display_name.trim() || picked,
@@ -225,6 +226,7 @@ export function ModelLibraryPage() {
         selected,
         draft.model.sort_order || models.length + 1,
         modelProviderLabel(draft),
+        draft.familySource,
       ));
       if (!created) {
         const error = appStore.getSnapshot().error;

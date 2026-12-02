@@ -231,36 +231,38 @@ impl HarnessCatalog {
         let key = normalize(&model_id);
         let local_context = varint(&info, 4).filter(|tokens| *tokens > 0);
         let family = HarnessFamily::resolve(configured_family, &model_id);
-        let exact_match = self.models.contains_key(&key);
-        let profile = if exact_match {
-            self.resolve(&key)
-        } else {
-            match family {
-                HarnessFamily::DeepSeek => self
-                    .deepseek_default
-                    .as_ref()
-                    .or(self.generic_fallback.as_ref())
-                    .or(self.swe_fallback.as_ref()),
-                HarnessFamily::Codex => self
-                    .codex_fallback
-                    .as_ref()
-                    .or(self.generic_fallback.as_ref())
-                    .or(self.swe_fallback.as_ref()),
-                HarnessFamily::Gemini => self
-                    .gemini_fallback
-                    .as_ref()
-                    .or(self.generic_fallback.as_ref())
-                    .or(self.swe_fallback.as_ref()),
-                HarnessFamily::Swe => self
-                    .swe_fallback
-                    .as_ref()
-                    .or(self.generic_fallback.as_ref()),
-                HarnessFamily::Generic => self
-                    .generic_fallback
-                    .as_ref()
-                    .or(self.swe_fallback.as_ref()),
-            }
-        };
+        // 显式指定模型家族时优先走家族分派，不让同名官方条目反客为主；
+        // Default 家族若同名官方存在多 harness 冲突（resolve 返回 None），回落到家族默认档而非留空字段。
+        let explicit_family = configured_family != ConfiguredModelFamily::Default;
+        let matched_exact = (!explicit_family && self.models.contains_key(&key))
+            .then(|| self.resolve(&key))
+            .flatten();
+        let exact_match = matched_exact.is_some();
+        let profile = matched_exact.or_else(|| match family {
+            HarnessFamily::DeepSeek => self
+                .deepseek_default
+                .as_ref()
+                .or(self.generic_fallback.as_ref())
+                .or(self.swe_fallback.as_ref()),
+            HarnessFamily::Codex => self
+                .codex_fallback
+                .as_ref()
+                .or(self.generic_fallback.as_ref())
+                .or(self.swe_fallback.as_ref()),
+            HarnessFamily::Gemini => self
+                .gemini_fallback
+                .as_ref()
+                .or(self.generic_fallback.as_ref())
+                .or(self.swe_fallback.as_ref()),
+            HarnessFamily::Swe => self
+                .swe_fallback
+                .as_ref()
+                .or(self.generic_fallback.as_ref()),
+            HarnessFamily::Generic => self
+                .generic_fallback
+                .as_ref()
+                .or(self.swe_fallback.as_ref()),
+        });
         // 本地目录以前可能带过自造的 harness UID；无论这次有没有官方 profile，
         // 都要先清掉这些字段，避免旧值继续冒充官方配置。
         info.retain(|field| !matches!(field.number, 6 | 14 | 15 | 20 | 26));
@@ -270,6 +272,7 @@ impl HarnessCatalog {
                 profile,
                 local_context,
                 family,
+                configured_family,
                 exact_match,
                 supports_images,
             )?;
@@ -300,6 +303,9 @@ impl HarnessCatalog {
     }
 }
 
+/// 非精确同名且非 DeepSeek 家族留空最大输出时的保守上限，避免跨家族错用 384K/1M 被上游拒或挤占输入窗口。
+const CONSERVATIVE_MAX_OUTPUT_TOKENS: u64 = 65_536;
+
 /// 把选中的官方 harness 字段搬到本地模型。保留本地模型自己的 UID、推理地址、
 /// 上下文和模型名称；只替换会改变 agent 行为的配置。
 fn apply_profile(
@@ -307,6 +313,7 @@ fn apply_profile(
     profile: &ModelProfile,
     local_context: Option<u64>,
     family: HarnessFamily,
+    configured_family: ConfiguredModelFamily,
     exact_match: bool,
     supports_images: bool,
 ) -> Result<()> {
@@ -319,6 +326,7 @@ fn apply_profile(
     if let Some(field) = filtered_model_features(
         profile.model_features.as_ref(),
         family,
+        configured_family,
         exact_match,
         supports_images,
     )? {
@@ -327,13 +335,21 @@ fn apply_profile(
     for harness in &profile.harnesses {
         info.push(Field::bytes(20, harness));
     }
-    // 只有本地模型没有显式声明 max_output_tokens 时，才从匹配官方模型（或安全兜底）补齐，
-    // 防止 Devin 客户端因缺省 field 13 退化为默认 128K 截断长推理。
+    // 只有本地模型没有显式声明 max_output_tokens 时才兜底补齐 field 13：
+    // 精确同名官方模型与 DeepSeek 家族沿用匹配 profile 上限（受 local_context 约束），
+    // 其余未配置家族使用保守上限 65_536（且不超过本地上下文一半），防止跨家族 384K/1M 过声明。
     if varint(info, 13).is_none() {
-        let max_output = profile
-            .max_output_tokens
-            .map(|limit| local_context.map_or(limit, |ctx| limit.min(ctx)))
-            .or_else(|| local_context.map(|ctx| ctx.min(128_000)));
+        let max_output = if exact_match || family == HarnessFamily::DeepSeek {
+            profile
+                .max_output_tokens
+                .map(|limit| local_context.map_or(limit, |ctx| limit.min(ctx)))
+                .or_else(|| local_context.map(|ctx| ctx.min(128_000)))
+        } else {
+            Some(match local_context {
+                Some(ctx) => CONSERVATIVE_MAX_OUTPUT_TOKENS.min((ctx / 2).max(1)),
+                None => CONSERVATIVE_MAX_OUTPUT_TOKENS,
+            })
+        };
         if let Some(limit) = max_output.filter(|value| *value > 0) {
             info.push(Field::varint(13, limit));
         }
@@ -351,6 +367,7 @@ fn apply_profile(
 fn filtered_model_features(
     source: Option<&Field>,
     family: HarnessFamily,
+    configured_family: ConfiguredModelFamily,
     exact_match: bool,
     supports_images: bool,
 ) -> Result<Option<Field>> {
@@ -358,6 +375,7 @@ fn filtered_model_features(
         return Ok(source.cloned());
     }
     let mut enabled_bits = std::collections::BTreeSet::new();
+    let has_source_features = source.is_some();
     if let Some(Field {
         value: FieldValue::Bytes(bytes),
         ..
@@ -374,7 +392,22 @@ fn filtered_model_features(
     enabled_bits.insert(FEATURE_ZERO_SHOT);
     enabled_bits.insert(FEATURE_TOOL_CALLS);
     enabled_bits.insert(FEATURE_THINKING);
-    enabled_bits.insert(FEATURE_INTERLEAVE_THINKING);
+    if family == HarnessFamily::DeepSeek || !has_source_features {
+        enabled_bits.insert(FEATURE_INTERLEAVE_THINKING);
+    }
+    if configured_family == ConfiguredModelFamily::Claude || !has_source_features {
+        enabled_bits.insert(21);
+    }
+    if matches!(
+        configured_family,
+        ConfiguredModelFamily::Kimi | ConfiguredModelFamily::Glm
+    ) {
+        enabled_bits.insert(25);
+    }
+    if configured_family == ConfiguredModelFamily::Kimi {
+        enabled_bits.insert(32);
+        enabled_bits.insert(33);
+    }
     if supports_images {
         enabled_bits.insert(FEATURE_IMAGES);
     }
@@ -924,5 +957,79 @@ mod tests {
             vec!["strawberry-pancake".to_string()]
         );
         assert_eq!(version(&info(&relay_deepseek), 13), Some(384_000));
+
+        // 1. P1-3: 非 DeepSeek 且非精确同名模型，留空 max_output 时应使用保守上限 65_536（且不超过本地上下文一半）。
+        let relay_gemini_full = catalog
+            .attach(
+                &local_model_with_context("gemini-custom-relay", 1_000_000),
+                ConfiguredModelFamily::Gemini,
+            )
+            .unwrap();
+        assert_eq!(version(&info(&relay_gemini_full), 13), Some(65_536));
+        let relay_gemini_small = catalog
+            .attach(
+                &local_model_with_context("gemini-custom-small", 64_000),
+                ConfiguredModelFamily::Gemini,
+            )
+            .unwrap();
+        assert_eq!(version(&info(&relay_gemini_small), 13), Some(32_000));
+
+        // 2. P2-25: 显式指定模型家族优先于同名官方条目。
+        let explicit_gpt = catalog
+            .attach(
+                &local_model("gemini-4-carbon-medium"),
+                ConfiguredModelFamily::OpenAi,
+            )
+            .unwrap();
+        assert_eq!(
+            strings(&info(&explicit_gpt), 20),
+            vec!["gpt-5p6-codex".to_string()]
+        );
+        assert_eq!(version(&info(&explicit_gpt), 13), Some(65_536));
+
+        // 3. P2-12: Claude 显式家族保留平行工具调用位(21)；Kimi/GLM 保留 25；Kimi 保留 32/33；非 DeepSeek 不强行塞 24。
+        let claude_attached = catalog
+            .attach(
+                &local_model("claude-opus-relay"),
+                ConfiguredModelFamily::Claude,
+            )
+            .unwrap();
+        let claude_features = nested(first_field(&info(&claude_attached), 6).unwrap()).unwrap();
+        assert!(first_field(&claude_features, 21).is_some());
+        assert!(first_field(&claude_features, 25).is_none());
+
+        let kimi_attached = catalog
+            .attach(&local_model("kimi-k2"), ConfiguredModelFamily::Kimi)
+            .unwrap();
+        let kimi_features = nested(first_field(&info(&kimi_attached), 6).unwrap()).unwrap();
+        assert!(first_field(&kimi_features, 25).is_some());
+        assert!(first_field(&kimi_features, 32).is_some());
+        assert!(first_field(&kimi_features, 33).is_some());
+
+        // 4. P2-11: exact_match 存在多 harness 冲突导致 resolve 返回 None 时，回落到家族默认档而非留空 harness。
+        let ambig_a = official_model("ambig-model", "Ambig", "gpt-5p6-codex", 1, 2);
+        let ambig_b = official_model("ambig-model", "Ambig", "gemini-3-pro", 1, 2);
+        let ambig_fallback =
+            official_model("gpt-6-2-astra-medium", "GPT-6.2", "gpt-5p6-codex", 1, 2);
+        let ambig_fields =
+            wire::parse_fields(&serialize_fields(&[ambig_a, ambig_b, ambig_fallback]).unwrap())
+                .unwrap();
+        let ambig_catalog = HarnessCatalog::from_fields(&ambig_fields).unwrap();
+        let mut ambig_local = local_model("ambig-model");
+        if let FieldValue::Bytes(mut m) = ambig_local.value {
+            let mut m_fields = wire::parse_fields(&m).unwrap();
+            let info_field = m_fields.iter_mut().find(|f| f.number == 23).unwrap();
+            info_field.value =
+                FieldValue::Bytes(serialize_fields(&[Field::bytes(8, "ambig-model")]).unwrap());
+            m = serialize_fields(&m_fields).unwrap();
+            ambig_local = Field::bytes(1, m);
+        }
+        let attached_ambig = ambig_catalog
+            .attach(&ambig_local, ConfiguredModelFamily::OpenAi)
+            .unwrap();
+        assert_eq!(
+            strings(&info(&attached_ambig), 20),
+            vec!["gpt-5p6-codex".to_string()]
+        );
     }
 }

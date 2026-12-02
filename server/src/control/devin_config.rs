@@ -44,7 +44,15 @@ pub async fn update(
     Json(settings): Json<DevinSettings>,
 ) -> Result<Json<DevinSettings>> {
     let saved = service.set_devin_settings(settings).await?;
-    if saved.enabled && should_clear_default_cli_caches(None) {
+    invalidate_runtime_caches(&service, saved.enabled).await;
+    Ok(Json(saved))
+}
+
+/// 模型库或 Devin 配置变更后，同步失效网关内存里的 harness 映射并串行清理默认 CLI 目录缓存。
+pub(super) async fn invalidate_runtime_caches(service: &ControlService, clear_cli: bool) {
+    service.devin_bound_ports().invalidate_harnesses();
+    if clear_cli && should_clear_default_cli_caches(None) {
+        let _serial = host_op_lock().lock().await;
         let _ = on_blocking_pool(|| {
             if host_detect::settings_path()
                 .ok()
@@ -57,7 +65,6 @@ pub async fn update(
         })
         .await;
     }
-    Ok(Json(saved))
 }
 
 /// 保存 Devin 设置：校验与端口占用检查都跑在写库之前，被拒绝时库里保持原值。
@@ -192,6 +199,7 @@ fn host_config_precheck(
 }
 
 pub async fn host_status(Query(input): Query<HostPathInput>) -> Result<Json<HostStatus>> {
+    let _serial = host_op_lock().lock().await;
     let settings_input = input.path;
     let install_input = input.install_root;
     Ok(Json(

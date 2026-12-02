@@ -14,9 +14,14 @@
 //! versions cannot be resolved; those fall back to the 7-day window.
 use std::{
     collections::HashSet,
+    fs::OpenOptions,
+    io::Write,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+static SPILL_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 use crate::config;
 
@@ -135,17 +140,40 @@ fn write_spill(directory: &Path, call_id: &str, name: &str, content: &str) -> Op
         return None;
     }
     std::fs::create_dir_all(directory).ok()?;
-    let path = directory.join(spill_file_name(name, call_id));
-    std::fs::write(&path, content).ok()?;
+    let file_name = spill_file_name(name, call_id, content);
+    let path = directory.join(&file_name);
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        if meta.file_type().is_symlink() {
+            return None;
+        }
+    }
+    let seq = SPILL_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let temp_path = directory.join(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
+    let write_result = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .and_then(|mut file| {
+            file.write_all(content.as_bytes())?;
+            file.flush()
+        });
+    if write_result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+        return None;
+    }
+    if std::fs::rename(&temp_path, &path).is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+        return None;
+    }
     Some(path)
 }
 
 /// `<hash8>-<hex(call id)>-<readable name>.txt`.
 ///
 /// 调用 id 用十六进制整段编码，既能被维护循环反解出来查引用，又不可能含路径分隔符
-/// 或保留名。可读部分截到 40 字符，哈希后缀区分共享前缀的长 id。
-fn spill_file_name(name: &str, call_id: &str) -> String {
-    let hash = fnv1a(format!("{name}\u{0}{call_id}").as_bytes());
+/// 或保留名；前置 8 位哈希同时混入内容摘要，防止跨轮复用同一 `call_id` 时互相覆盖。
+fn spill_file_name(name: &str, call_id: &str, content: &str) -> String {
+    let hash = fnv1a(format!("{name}\u{0}{call_id}\u{0}{content}").as_bytes());
     format!(
         "{hash:08x}-{}-{}.txt",
         hex_encode(call_id.as_bytes()),
@@ -462,9 +490,13 @@ mod tests {
     #[test]
     fn spill_names_stay_short_and_distinguish_long_ids_sharing_a_prefix() {
         let long_id = "a".repeat(500);
-        let first = spill_file_name("Read", &long_id);
-        let second = spill_file_name("Read", &format!("{long_id}b"));
-        assert_eq!(first, spill_file_name("Read", &long_id), "deterministic");
+        let first = spill_file_name("Read", &long_id, "body");
+        let second = spill_file_name("Read", &format!("{long_id}b"), "body");
+        assert_eq!(
+            first,
+            spill_file_name("Read", &long_id, "body"),
+            "deterministic"
+        );
         assert_ne!(first, second, "a shared readable prefix must not collide");
         assert!(
             first.len() <= FILE_NAME_PART + 16 + 1 + long_id.len() * 2,
@@ -561,7 +593,9 @@ mod tests {
         let spill = tempfile::tempdir().unwrap();
         let archive = tempfile::tempdir().unwrap();
         let now = now_seconds();
-        let live = spill.path().join(spill_file_name("Read", "call-live"));
+        let live = spill
+            .path()
+            .join(spill_file_name("Read", "call-live", "body"));
         write_with_modified(&live, now - 30 * 24 * 60 * 60);
         let archive_path = archive.path().join(archive_file_name(
             "conversation-live",
@@ -590,9 +624,13 @@ mod tests {
         let spill = tempfile::tempdir().unwrap();
         let archive = tempfile::tempdir().unwrap();
         let now = now_seconds();
-        let dead = spill.path().join(spill_file_name("Read", "call-dead"));
+        let dead = spill
+            .path()
+            .join(spill_file_name("Read", "call-dead", "body"));
         write_with_modified(&dead, now - 2 * 60 * 60);
-        let fresh = spill.path().join(spill_file_name("Read", "call-fresh"));
+        let fresh = spill
+            .path()
+            .join(spill_file_name("Read", "call-fresh", "body"));
         write_with_modified(&fresh, now);
 
         prune_artifacts_for_test(spill.path(), archive.path(), &calls(&[]), &calls(&[]));
@@ -614,9 +652,11 @@ mod tests {
         let now = now_seconds();
         let total = 6_u64;
         for index in 0..total {
-            let path = spill
-                .path()
-                .join(spill_file_name("Read", &format!("call-index-{index:04}")));
+            let path = spill.path().join(spill_file_name(
+                "Read",
+                &format!("call-index-{index:04}"),
+                "body",
+            ));
             write_with_modified(&path, now - (total - index));
         }
         let live: HashSet<String> = (0..total)
@@ -671,5 +711,26 @@ mod tests {
         assert_eq!(body.lines().count(), 1);
         let decoded: CanonicalMessage = serde_json::from_str(body.trim_end()).unwrap();
         assert_eq!(decoded, messages[0]);
+    }
+
+    #[test]
+    fn reused_call_id_with_different_content_writes_distinct_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = write_spill_for_test(directory.path(), "reused-call", "Shell", "first output")
+            .expect("first spill");
+        let second =
+            write_spill_for_test(directory.path(), "reused-call", "Shell", "second output")
+                .expect("second spill");
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "first output");
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "second output");
+        assert_eq!(
+            spill_call_id(&first.file_name().unwrap().to_string_lossy()).as_deref(),
+            Some("reused-call")
+        );
+        assert_eq!(
+            spill_call_id(&second.file_name().unwrap().to_string_lossy()).as_deref(),
+            Some("reused-call")
+        );
     }
 }

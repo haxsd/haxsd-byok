@@ -42,6 +42,8 @@ const OPERATOR_NOTE: &str = "[operator note from the client]";
 
 const RESPONSES_REPLAY_PREFIX: &str = "haxsd-openai-responses:";
 const CHAT_REPLAY_PREFIX: &str = "haxsd-openai-chat:";
+const CROSS_REPLAY_B64_PREFIX: &str = "aGF4c2Qtb3BlbmFp";
+const MAX_REPLAY_STATE_BYTES: usize = 512 * 1024;
 
 pub struct PreparedRequest {
     pub invocation: ModelInvocation,
@@ -793,26 +795,87 @@ fn encode_cross_provider_replay(state: &ProviderReplayState) -> Option<String> {
         _ => return None,
     };
     let encoded_json = serde_json::to_string(&state.value).ok()?;
-    let mut payload = String::with_capacity(prefix.len() + encoded_json.len());
+    let payload_len = prefix.len() + encoded_json.len();
+    if payload_len > MAX_REPLAY_STATE_BYTES {
+        tracing::warn!(
+            provider_kind = %state.provider_kind,
+            bytes = payload_len,
+            limit = MAX_REPLAY_STATE_BYTES,
+            "cross-provider replay state exceeds limit; skipping redacted_thinking block"
+        );
+        return None;
+    }
+    let mut payload = String::with_capacity(payload_len);
     payload.push_str(prefix);
     payload.push_str(&encoded_json);
     Some(STANDARD.encode(payload.as_bytes()))
 }
 
 fn decode_cross_provider_replay(data: &str) -> Option<ProviderReplayState> {
-    let raw = STANDARD.decode(data).ok()?;
-    let text = String::from_utf8(raw).ok()?;
+    let max_b64_len = MAX_REPLAY_STATE_BYTES.div_ceil(3) * 4 + 4;
+    if data.len() > max_b64_len {
+        if data.starts_with(CROSS_REPLAY_B64_PREFIX) {
+            tracing::warn!(
+                encoded_len = data.len(),
+                limit = MAX_REPLAY_STATE_BYTES,
+                "cross-provider replay payload exceeds limit; degrading replay"
+            );
+        }
+        return None;
+    }
+    let raw = match STANDARD.decode(data) {
+        Ok(raw) => raw,
+        Err(error) => {
+            if data.starts_with(CROSS_REPLAY_B64_PREFIX) {
+                tracing::warn!(
+                    %error,
+                    "cross-provider replay payload failed base64 decoding; degrading replay"
+                );
+            }
+            return None;
+        }
+    };
+    if !raw.starts_with(b"haxsd-openai-") {
+        return None;
+    }
+    if raw.len() > MAX_REPLAY_STATE_BYTES {
+        tracing::warn!(
+            bytes = raw.len(),
+            limit = MAX_REPLAY_STATE_BYTES,
+            "decoded cross-provider replay payload exceeds limit; degrading replay"
+        );
+        return None;
+    }
+    let text = match String::from_utf8(raw) {
+        Ok(text) => text,
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                "cross-provider replay payload is not valid UTF-8; degrading replay"
+            );
+            return None;
+        }
+    };
     let (provider_kind, rest) = if let Some(rest) = text.strip_prefix(RESPONSES_REPLAY_PREFIX) {
         ("openai_responses", rest)
     } else {
         let rest = text.strip_prefix(CHAT_REPLAY_PREFIX)?;
         ("openai_chat", rest)
     };
-    let value = serde_json::from_str::<Value>(rest).ok()?;
-    Some(ProviderReplayState {
-        provider_kind: provider_kind.into(),
-        value,
-    })
+    match serde_json::from_str::<Value>(rest) {
+        Ok(value) => Some(ProviderReplayState {
+            provider_kind: provider_kind.into(),
+            value,
+        }),
+        Err(error) => {
+            tracing::warn!(
+                provider_kind,
+                %error,
+                "cross-provider replay payload JSON is corrupted; degrading replay"
+            );
+            None
+        }
+    }
 }
 
 fn replay_thinking(history: &mut [ProjectedMessage], model: &crate::model::ModelConfig) {
@@ -2975,5 +3038,24 @@ mod tests {
             }
             other => panic!("expected assistant, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn oversized_or_corrupted_cross_provider_replay_degrades_safely() {
+        let oversized = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({"blob": "x".repeat(MAX_REPLAY_STATE_BYTES + 1024)}),
+        };
+        assert!(encode_cross_provider_replay(&oversized).is_none());
+
+        let oversized_raw = format!(
+            "{RESPONSES_REPLAY_PREFIX}{{\"blob\":\"{}\"}}",
+            "x".repeat(MAX_REPLAY_STATE_BYTES + 1024)
+        );
+        let oversized_b64 = STANDARD.encode(oversized_raw.as_bytes());
+        assert!(decode_cross_provider_replay(&oversized_b64).is_none());
+
+        let corrupted_b64 = STANDARD.encode(format!("{CHAT_REPLAY_PREFIX}{{not-json").as_bytes());
+        assert!(decode_cross_provider_replay(&corrupted_b64).is_none());
     }
 }

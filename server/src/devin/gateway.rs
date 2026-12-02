@@ -132,7 +132,10 @@ fn is_locally_answered_capacity_method(method: &str) -> bool {
 /// settings also reads the bound ports: a port this process already holds is ours,
 /// not a conflict, and must not be reported as one.
 #[derive(Clone, Default)]
-pub struct DevinListening(Arc<parking_lot::RwLock<Option<DevinBoundPorts>>>);
+pub struct DevinListening {
+    ports: Arc<parking_lot::RwLock<Option<DevinBoundPorts>>>,
+    assignments: Arc<parking_lot::RwLock<Option<Arc<AssignmentSessions>>>>,
+}
 
 impl DevinListening {
     pub fn is_listening(&self) -> bool {
@@ -141,11 +144,22 @@ impl DevinListening {
 
     /// The ports the gateway holds right now; `None` while it is not serving.
     pub fn bound_ports(&self) -> Option<DevinBoundPorts> {
-        *self.0.read()
+        *self.ports.read()
+    }
+
+    /// 配置或模型家族变更后清空内存中的 harness 映射缓存，避免下一次目录刷新前继续沿用旧映射。
+    pub fn invalidate_harnesses(&self) {
+        if let Some(assignments) = self.assignments.read().as_ref() {
+            assignments.clear();
+        }
     }
 
     fn set(&self, ports: Option<DevinBoundPorts>) {
-        *self.0.write() = ports;
+        *self.ports.write() = ports;
+    }
+
+    fn attach_assignments(&self, assignments: Option<Arc<AssignmentSessions>>) {
+        *self.assignments.write() = assignments;
     }
 }
 
@@ -201,10 +215,11 @@ impl DevinGateway {
             Error::Config(format!("Devin upstream client could not be built: {error}"))
         })?;
 
+        let assignments = Arc::new(AssignmentSessions::new());
         let state = GatewayState {
             store: self.store,
             provider: self.provider,
-            assignments: Arc::new(AssignmentSessions::new()),
+            assignments: Arc::clone(&assignments),
             clients: self.clients,
         };
         let router = Self::router(&state);
@@ -226,6 +241,7 @@ impl DevinGateway {
         // The ports are bound, so from here on the management API must report them
         // as open — and a settings save must recognize them as this process's own —
         // until this task returns for any reason.
+        self.listening.attach_assignments(Some(assignments));
         self.listening.set(Some(DevinBoundPorts {
             api: settings.api_port,
             inference: settings.inference_port,
@@ -237,6 +253,7 @@ impl DevinGateway {
             result = &mut local => result.map_err(Error::Io),
             _ = shutdown.cancelled() => Ok(()),
         };
+        self.listening.attach_assignments(None);
         self.listening.set(None);
         result
     }
@@ -1303,6 +1320,7 @@ mod tests {
             label: "OpenAI Chat".into(),
             status: 400,
             body: "invalid api key sk-devin-secret".into(),
+            retry_after_secs: None,
         };
         let frame = stream_failure(&error, "devin-session-1");
         let payload: serde_json::Value = serde_json::from_slice(&frame[5..]).unwrap();

@@ -798,6 +798,11 @@ impl RunEngine {
                 model,
                 history,
             };
+            let estimated_input_tokens = super::compaction::estimated_tokens(
+                &compaction_run,
+                &request.history,
+                context_usage_anchor,
+            );
             let mut retries = 0_u32;
             let mut attempt_sequence = 0_u32;
             let mut pending_insertions = Vec::new();
@@ -1151,6 +1156,7 @@ impl RunEngine {
                                 &cycle_failure,
                                 overflow_refusal,
                                 compaction_run.model.context_window_tokens,
+                                estimated_input_tokens,
                             ) {
                                 auto_continues += 1;
                                 tracing::info!(
@@ -1683,12 +1689,14 @@ impl RunEngine {
         cycle_failure: &ModelCycleFailure,
         overflow_refusal: bool,
         context_window_tokens: Option<u64>,
+        estimated_input_tokens: u64,
     ) -> bool {
         if matches!(action, RunAction::Compact)
             || auto_continues >= MAX_AUTO_CONTINUES
             || overflow_refusal
             || !matches!(cycle_failure.failure, RunFailure::Truncated(_))
             || !cycle_failure.partial_text.trim().is_empty()
+            || !cycle_failure.partial_calls.is_empty()
         {
             return false;
         }
@@ -1698,14 +1706,20 @@ impl RunEngine {
         if replay_state.provider_kind == "openai_chat" {
             return false;
         }
-        if let (Some(window), Some(tokens)) = (
-            context_window_tokens.filter(|window| *window > 0),
-            cycle_failure
+        if let Some(window) = context_window_tokens.filter(|window| *window > 0) {
+            let input_used = cycle_failure
                 .usage
                 .as_ref()
-                .and_then(|usage| usage.context_input_tokens.or(usage.input_tokens)),
-        ) {
-            if tokens.saturating_mul(100)
+                .and_then(|usage| usage.context_input_tokens.or(usage.input_tokens))
+                .unwrap_or(estimated_input_tokens);
+            let generated_used = cycle_failure.usage.as_ref().map_or(0, |usage| {
+                usage
+                    .output_tokens
+                    .unwrap_or(0)
+                    .max(usage.reasoning_tokens.unwrap_or(0))
+            });
+            let total_used = input_used.saturating_add(generated_used);
+            if total_used.saturating_mul(100)
                 >= window.saturating_mul(AUTO_CONTINUE_MAX_CONTEXT_PERCENT)
             {
                 return false;
@@ -3212,6 +3226,7 @@ mod tests {
                     provider_kind: kind.into(),
                     value: base_replay.value.clone(),
                 }),
+                partial_calls: Vec::new(),
                 usage: input_tokens.map(|tokens| Usage {
                     input_tokens: Some(tokens),
                     context_input_tokens: Some(tokens),
@@ -3227,6 +3242,7 @@ mod tests {
             &make_failure(Some("openai_responses"), "", Some(79_999)),
             false,
             Some(100_000),
+            0,
         ));
         assert!(RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Start,
@@ -3234,6 +3250,7 @@ mod tests {
             &make_failure(Some("anthropic"), "", None),
             false,
             None,
+            0,
         ));
         // 第 3 次（已经 auto_continues == 2）拒绝
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
@@ -3242,6 +3259,7 @@ mod tests {
             &make_failure(Some("openai_responses"), "", Some(10_000)),
             false,
             Some(100_000),
+            0,
         ));
         // >= 80% 上下文窗口拒绝
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
@@ -3250,6 +3268,7 @@ mod tests {
             &make_failure(Some("openai_responses"), "", Some(80_000)),
             false,
             Some(100_000),
+            0,
         ));
         // openai_chat / 缺失 replay_state / 有正文 / Compact / overflow 均拒绝
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
@@ -3258,6 +3277,7 @@ mod tests {
             &make_failure(Some("openai_chat"), "", Some(10_000)),
             false,
             Some(100_000),
+            0,
         ));
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Start,
@@ -3265,6 +3285,7 @@ mod tests {
             &make_failure(None, "", Some(10_000)),
             false,
             Some(100_000),
+            0,
         ));
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Start,
@@ -3272,6 +3293,7 @@ mod tests {
             &make_failure(Some("openai_responses"), "half answer", Some(10_000)),
             false,
             Some(100_000),
+            0,
         ));
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Compact,
@@ -3279,6 +3301,7 @@ mod tests {
             &make_failure(Some("openai_responses"), "", Some(10_000)),
             false,
             Some(100_000),
+            0,
         ));
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Start,
@@ -3286,6 +3309,47 @@ mod tests {
             &make_failure(Some("openai_responses"), "", Some(10_000)),
             true,
             Some(100_000),
+            0,
+        ));
+        // 已产出半截工具调用时拒绝自动续轮
+        let mut with_calls = make_failure(Some("openai_responses"), "", Some(10_000));
+        with_calls.partial_calls.push(crate::model::ToolCall {
+            index: 0,
+            call_id: "call-1".into(),
+            model_call_id: "m1".into(),
+            name: "Read".into(),
+            arguments_text: "{}".into(),
+            arguments: serde_json::json!({}),
+            argument_error: None,
+        });
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &with_calls,
+            false,
+            Some(100_000),
+            0,
+        ));
+        // input + output_tokens >= 80% 拒绝，usage 缺失时回退 estimated_input_tokens >= 80% 拒绝
+        let mut with_output = make_failure(Some("openai_responses"), "", Some(70_000));
+        if let Some(usage) = with_output.usage.as_mut() {
+            usage.output_tokens = Some(10_000);
+        }
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &with_output,
+            false,
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("anthropic"), "", None),
+            false,
+            Some(100_000),
+            80_000,
         ));
     }
 }

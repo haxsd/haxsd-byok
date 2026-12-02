@@ -190,6 +190,7 @@ where
             Attempt::Cancelled => return Ok(None),
             Attempt::Rejected { response, .. } => {
                 let status = response.status().as_u16();
+                let retry_after_secs = parse_retry_after_header(response.headers());
                 let body = tokio::select! {
                     _ = cancellation.cancelled() => return Ok(None),
                     result = tokio::time::timeout_at(deadline, read_rejected_body(response)) => match result {
@@ -235,6 +236,7 @@ where
                     label: call.label.into(),
                     status,
                     body: message.into_owned(),
+                    retry_after_secs,
                 });
             }
             Attempt::Failed { error, .. } => {
@@ -247,6 +249,23 @@ where
             }
         }
     }
+}
+
+fn parse_retry_after_header(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    let raw = headers
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
+    raw.parse::<u64>()
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .or_else(|| {
+            raw.parse::<f64>()
+                .ok()
+                .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+                .map(|seconds| seconds.ceil() as u64)
+        })
 }
 
 /// Remove this optional routing field only when the upstream explicitly rejects it.

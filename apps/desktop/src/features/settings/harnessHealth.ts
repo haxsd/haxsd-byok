@@ -81,6 +81,12 @@ export interface HarnessHealthReport {
 export interface HarnessMarkdownLabels {
   clientNames?: Partial<Record<HarnessClient, string>>;
   issueNames?: Partial<Record<HarnessIssueCode, string>>;
+  toneNames?: Partial<Record<StatusTone, string>>;
+  heading?: (analyzedCalls: number) => string;
+  tableHeader?: string;
+  recentSessionsHeading?: string;
+  turnsLabel?: (turns: number) => string;
+  callRef?: (callId: string) => string;
 }
 
 const MAX_RECENT_SESSIONS = 12;
@@ -150,10 +156,33 @@ function isErrorStatus(status: string): boolean {
   return status === "failed" || status === "error";
 }
 
-export function isAuxiliaryCall(call: Pick<LlmCall, "purpose" | "input_tokens" | "output_tokens">): boolean {
+export function effectiveInputTokens(
+  call: Pick<LlmCall, "provider_type" | "input_tokens" | "context_input_tokens" | "cache_read_tokens" | "cache_write_tokens" | "usage">,
+): number | null {
+  if (typeof call.context_input_tokens === "number" && Number.isFinite(call.context_input_tokens)) {
+    return call.context_input_tokens;
+  }
+  const usageContext = call.usage?.context_input_tokens;
+  if (typeof usageContext === "number" && Number.isFinite(usageContext)) {
+    return usageContext;
+  }
+  if (call.input_tokens === null || !Number.isFinite(call.input_tokens)) {
+    return null;
+  }
+  // Anthropic 的 input_tokens 只算未命中的后缀部分；完整上下文输入必须加上 cache read 与 cache write。
+  if (call.provider_type === "anthropic") {
+    return call.input_tokens + (call.cache_read_tokens ?? 0) + (call.cache_write_tokens ?? 0);
+  }
+  return call.input_tokens;
+}
+
+export function isAuxiliaryCall(
+  call: Pick<LlmCall, "purpose" | "provider_type" | "input_tokens" | "context_input_tokens" | "cache_read_tokens" | "cache_write_tokens" | "usage" | "output_tokens">,
+): boolean {
   if (call.purpose !== "chat") return true;
+  const input = effectiveInputTokens(call) ?? 0;
   return (call.output_tokens ?? 0) <= AUXILIARY_OUTPUT_CEILING
-    && (call.input_tokens ?? 0) <= AUXILIARY_INPUT_CEILING;
+    && input <= AUXILIARY_INPUT_CEILING;
 }
 
 function clampHitRatio(cacheReadTokens: number, inputTokens: number): number {
@@ -260,11 +289,12 @@ function analyzeSession(
       auxiliaryCount += 1;
     } else {
       chatCalls.push(call);
-      if (call.input_tokens !== null) {
-        maxInputTokens = maxInputTokens === null ? call.input_tokens : Math.max(maxInputTokens, call.input_tokens);
+      const effectiveInput = effectiveInputTokens(call);
+      if (effectiveInput !== null) {
+        maxInputTokens = maxInputTokens === null ? effectiveInput : Math.max(maxInputTokens, effectiveInput);
       }
-      if (call.input_tokens !== null && call.input_tokens >= CACHE_SAMPLE_MIN_INPUT && call.cache_read_tokens !== null) {
-        const hit = clampHitRatio(call.cache_read_tokens, call.input_tokens);
+      if (effectiveInput !== null && effectiveInput >= CACHE_SAMPLE_MIN_INPUT && call.cache_read_tokens !== null) {
+        const hit = clampHitRatio(call.cache_read_tokens, effectiveInput);
         peakCacheHit = peakCacheHit === null ? hit : Math.max(peakCacheHit, hit);
       }
     }
@@ -272,23 +302,33 @@ function analyzeSession(
 
   const firstChat = chatCalls[0] ?? calls[0];
   const firstTurnTools = firstChat?.tool_count ?? 0;
-  const firstTurnInputTokens = firstChat?.input_tokens ?? null;
+  const firstTurnInputTokens = firstChat ? effectiveInputTokens(firstChat) : null;
   if (chatCalls.length > 0 && chatCalls[0].tool_count >= highToolThreshold(client)) {
     addIssue("high_tool_count", "warn", chatCalls[0].call_id, `${chatCalls[0].tool_count} tools`);
   }
 
+  const sessionHasCacheSignal = chatCalls.some(
+    (call) => (call.cache_read_tokens ?? 0) > 0 || (call.cache_write_tokens ?? 0) > 0,
+  );
+
   for (let i = 1; i < chatCalls.length; i += 1) {
     const prev = chatCalls[i - 1];
     const curr = chatCalls[i];
+    if (prev.provider_type !== curr.provider_type || prev.model_id !== curr.model_id) {
+      continue;
+    }
 
+    const prevInput = effectiveInputTokens(prev);
+    const currInput = effectiveInputTokens(curr);
     if (
-      prev.input_tokens !== null
-      && prev.input_tokens >= FOLLOWUP_CACHE_MIN_INPUT
-      && curr.input_tokens !== null
-      && curr.input_tokens >= FOLLOWUP_CACHE_MIN_INPUT
+      sessionHasCacheSignal
+      && prevInput !== null
+      && prevInput >= FOLLOWUP_CACHE_MIN_INPUT
+      && currInput !== null
+      && currInput >= FOLLOWUP_CACHE_MIN_INPUT
       && curr.cache_read_tokens !== null
     ) {
-      const hit = clampHitRatio(curr.cache_read_tokens, curr.input_tokens);
+      const hit = clampHitRatio(curr.cache_read_tokens, currInput);
       followupHits.push(hit);
       if (hit < PREFIX_CACHE_WARN_THRESHOLD) {
         addIssue("prefix_cache_drop", "warn", curr.call_id, `${Math.round(hit * 100)}%`);
@@ -299,19 +339,19 @@ function analyzeSession(
     if (
       isSuccessStatus(prev.status)
       && prevReasoning >= REASONING_REPLAY_MIN_TOKENS
-      && prev.input_tokens !== null
-      && curr.input_tokens !== null
+      && prevInput !== null
+      && currInput !== null
     ) {
       const sameRun = prev.run_id !== "" && curr.run_id !== "" && prev.run_id === curr.run_id;
-      const missingGrowthInSameRun = sameRun && curr.input_tokens <= prev.input_tokens + REASONING_REPLAY_GROWTH_TOLERANCE;
+      const missingGrowthInSameRun = sameRun && currInput <= prevInput + REASONING_REPLAY_GROWTH_TOLERANCE;
       const sharpDropSameDepth = curr.message_count >= prev.message_count
-        && curr.input_tokens < prev.input_tokens * REASONING_REPLAY_DROP_RATIO;
+        && currInput < prevInput * REASONING_REPLAY_DROP_RATIO;
       if (missingGrowthInSameRun || sharpDropSameDepth) {
         addIssue(
           "reasoning_replay_drop",
           "warn",
           curr.call_id,
-          `${prev.input_tokens} -> ${curr.input_tokens} (${prevReasoning} reasoning)`,
+          `${prevInput} -> ${currInput} (${prevReasoning} reasoning)`,
         );
       }
     }
@@ -486,11 +526,20 @@ export function formatHarnessHealthMarkdown(
 ): string {
   const clientName = (client: HarnessClient) => labels.clientNames?.[client] ?? DEFAULT_CLIENT_NAMES[client];
   const issueName = (code: HarnessIssueCode) => labels.issueNames?.[code] ?? DEFAULT_ISSUE_NAMES[code];
+  const toneName = (tone: StatusTone) => labels.toneNames?.[tone] ?? tone;
+  const heading = labels.heading
+    ? labels.heading(report.analyzedCalls)
+    : `## 四端 Harness 健康诊断（样本 ${report.analyzedCalls} 条）`;
+  const tableHeader = labels.tableHeader
+    ?? "| 客户端 | 状态 | 成功/总调用 | 失败/取消 | 续轮缓存 | 峰值缓存 | 最大工具数 | 告警 |";
+  const recentHeading = labels.recentSessionsHeading ?? "### 最近关键会话";
+  const formatTurns = labels.turnsLabel ?? ((turns: number) => `${turns} turns`);
+  const formatCallRef = labels.callRef ?? ((callId: string) => `call \`${callId}\``);
 
   const lines: string[] = [
-    `## 四端 Harness 健康诊断（样本 ${report.analyzedCalls} 条）`,
+    heading,
     "",
-    "| 客户端 | 状态 | 成功/总调用 | 失败/取消 | 续轮缓存 | 峰值缓存 | 最大工具数 | 告警 |",
+    tableHeader,
     "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
 
@@ -500,20 +549,20 @@ export function formatHarnessHealthMarkdown(
       .map((code) => `${issueName(code)}×${client.issueCounts[code]}`)
       .join(", ");
     lines.push(
-      `| ${clientName(client.client)} | ${client.tone} | ${client.okCalls}/${client.totalCalls} | ${client.errorCalls}/${client.cancelledCalls} | ${formatRatio(client.avgFollowupCacheHit)} | ${formatRatio(client.peakCacheHit)} | ${client.maxToolCount} | ${activeIssues || "-"} |`,
+      `| ${clientName(client.client)} | ${toneName(client.tone)} | ${client.okCalls}/${client.totalCalls} | ${client.errorCalls}/${client.cancelledCalls} | ${formatRatio(client.avgFollowupCacheHit)} | ${formatRatio(client.peakCacheHit)} | ${client.maxToolCount} | ${activeIssues || "-"} |`,
     );
   }
 
   const highlighted = report.sessions.filter((session) => session.tone !== "ok" || session.issues.length > 0);
   const sampleSessions = (highlighted.length > 0 ? highlighted : report.sessions).slice(0, 6);
   if (sampleSessions.length > 0) {
-    lines.push("", "### 最近关键会话");
+    lines.push("", recentHeading);
     for (const session of sampleSessions) {
       const issueText = session.issues.length > 0
         ? session.issues.map((issue) => `${issueName(issue.code)}×${issue.count}`).join(", ")
-        : session.tone;
+        : toneName(session.tone);
       lines.push(
-        `- [${clientName(session.client)}] ${session.modelLabel} · ${session.turnCount} turns · KV ${formatRatio(session.avgFollowupCacheHit)} / peak ${formatRatio(session.peakCacheHit)} · ${issueText} (call \`${session.latestCallId}\`)`,
+        `- [${clientName(session.client)}] ${session.modelLabel} · ${formatTurns(session.turnCount)} · KV ${formatRatio(session.avgFollowupCacheHit)} / peak ${formatRatio(session.peakCacheHit)} · ${issueText} (${formatCallRef(session.latestCallId)})`,
       );
     }
   }

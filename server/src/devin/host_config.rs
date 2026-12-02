@@ -107,7 +107,6 @@ pub struct HostReceipt {
 }
 
 pub fn inspect(path: &Path) -> Result<HostStatus> {
-    recover_displaced(path);
     let current = read_current(path)?;
     let mut status = inspect_current(path, current.as_deref())?;
     status.restore_receipt = usable_receipt(path, &status);
@@ -209,6 +208,7 @@ pub fn apply_with_force(path: &Path, ports: DevinHostPorts, force: bool) -> Resu
 }
 
 pub fn restore(receipt: &HostReceipt) -> Result<()> {
+    recover_displaced(&receipt.path);
     let current =
         fs::read(&receipt.path).map_err(|error| host_read_error(&receipt.path, &error))?;
     let status = inspect_current(&receipt.path, Some(&current))?;
@@ -1039,7 +1039,7 @@ pub(crate) fn clear_cli_catalog_caches_in_dirs(dirs: &[PathBuf]) -> usize {
             }
             match fs::remove_file(&path) {
                 Ok(()) => removed += 1,
-                Err(error) => tracing::debug!(
+                Err(error) => tracing::warn!(
                     path = %path.display(),
                     %error,
                     "failed to remove stale Devin CLI cache file"

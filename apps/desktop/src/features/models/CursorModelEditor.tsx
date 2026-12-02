@@ -17,6 +17,7 @@ import styles from "./CursorSettings.module.scss";
 
 export type CursorModelDraft = {
   providerId: string;
+  familySource: "auto" | "manual";
   model: ModelInput;
   openAIExtraParamsText: string;
   customHeadersText: string;
@@ -25,6 +26,7 @@ export type CursorModelDraft = {
 
 export const emptyCursorModelDraft = (): CursorModelDraft => ({
   providerId: "builtin/openai",
+  familySource: "auto",
   model: {
     sort_order: 0,
     display_name: "",
@@ -69,11 +71,10 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
   // （编辑已有模型）→ 直接展开，否则用户会以为上下文窗口这些配置丢了。
   const advancedCount = advancedValueCount(draft);
   const [advancedOpen, setAdvancedOpen] = useState(() => advancedCount > 0);
-  // 只有用户手动在表单里调整过系列（或编辑已有模型）时锁定，其余情况跟随预设/模型 ID/地址自动推导。
-  const [familyLocked, setFamilyLocked] = useState(() => hasStoredKey || (draft.model.model_family ?? "default") !== "default");
+  // 只有用户手动在表单里调整过系列（或编辑时原本就是非推断系列）时保持手动选择，其余情况跟随预设/模型 ID/地址自动推导。
   const setModel = (patch: Partial<ModelInput>) => onChange({ ...draft, model: { ...draft.model, ...patch } });
   const inferredFamily = (modelId: string, baseUrl: string, current?: ModelFamily): ModelFamily =>
-    familyLocked ? (current ?? "default") : inferModelFamily(modelId, baseUrl);
+    draft.familySource === "manual" ? (current ?? "default") : inferModelFamily(modelId, baseUrl);
   const setType = (type: ModelType) => {
     // 切换协议类型时，若当前地址命中某预设的另一协议端点，自动换到该预设对应协议的端点，
     // 避免出现「类型是 Anthropic、URL 却是 OpenAI chat/completions」的错配
@@ -164,7 +165,7 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
     <CursorPresetChips type={draft.model.type} baseUrl={draft.model.base_url} onPick={applyPreset} />
     <div className={styles.grid}>
       <FormField label={t("模型类型")}><Select ariaLabel={t("模型类型")} value={draft.providerId} options={providerOptions} onChange={setProvider} /></FormField>
-      <FormField label={t("模型系列")} hint={t("标识底层模型家族，便于按系列做协议与客户端优化；未知模型可保持默认。")}><Select ariaLabel={t("模型系列")} value={draft.model.model_family ?? "default"} options={modelFamilyOptions()} onChange={(value) => { setFamilyLocked(true); setModel({ model_family: value as ModelFamily }); }} /></FormField>
+      <FormField label={t("模型系列")} hint={t("标识底层模型家族，便于按系列做协议与客户端优化；未知模型可保持默认。")}><Select ariaLabel={t("模型系列")} value={draft.model.model_family ?? "default"} options={modelFamilyOptions()} onChange={(value) => onChange({ ...draft, familySource: "manual", model: { ...draft.model, model_family: value as ModelFamily } })} /></FormField>
       {draft.model.type === "openai" && <FormField label={t("请求协议")} hint={t("只决定请求与响应的格式，不会改变请求地址。")}> <Select ariaLabel={t("请求协议")} value={draft.model.openai_endpoint} options={[
         { value: "/v1/responses", label: "Responses API" },
         { value: "/v1/chat/completions", label: "Chat Completions API" },

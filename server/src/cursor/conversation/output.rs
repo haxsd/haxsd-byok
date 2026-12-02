@@ -676,6 +676,21 @@ impl ConversationOutput {
                                 self.handle
                                     .emit(&codec::tool_completed(call, &completion))?;
                                 presentation.tool_completed(&completion);
+                            } else if !interrupted_tool_calls.contains(call_id)
+                                && self.pending_cancel.is_none()
+                            {
+                                // 工具超时触发的 interrupted 结果（非用户插话或取消）：
+                                // 向客户端补发终态工具完成帧，并标记 call_id 以便后续迟到结果被安全忽略。
+                                interrupted_tool_calls.insert(call_id.clone());
+                                let completion = completions.remove(call_id).unwrap_or_else(|| {
+                                    compat::failure_with_message(
+                                        call,
+                                        format!("Tool {} timed out waiting for result", call.name),
+                                    )
+                                });
+                                self.handle
+                                    .emit(&codec::tool_completed(call, &completion))?;
+                                presentation.tool_completed(&completion);
                             }
                             completed.insert(call_id.clone());
                             if let Some(waiting) = self.pending_cancel.as_mut() {
@@ -1673,6 +1688,7 @@ mod tests {
                 label: "test".into(),
                 status,
                 body: String::new(),
+                retry_after_secs: None,
             };
             assert_eq!(
                 provider_error_is_retryable(&error),

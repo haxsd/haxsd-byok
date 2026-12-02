@@ -446,7 +446,14 @@ fn as_i64(value: Option<u64>) -> Option<i64> {
 }
 
 fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
-    let usage = row.try_get::<Option<String>, _>("usage_json")?;
+    let usage: Option<serde_json::Value> = row
+        .try_get::<Option<String>, _>("usage_json")?
+        .map(|value| serde_json::from_str(&value))
+        .transpose()?;
+    let context_input_tokens = usage
+        .as_ref()
+        .and_then(|value| value.get("context_input_tokens"))
+        .and_then(serde_json::Value::as_i64);
     Ok(LlmCallSummary {
         client_source: row.try_get("client_source")?,
         call_id: row.try_get("call_id")?,
@@ -477,14 +484,13 @@ fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
         ttfr_ms: row.try_get("ttfr_ms")?,
         duration_ms: row.try_get("duration_ms")?,
         input_tokens: row.try_get("input_tokens")?,
+        context_input_tokens,
         output_tokens: row.try_get("output_tokens")?,
         total_tokens: row.try_get("total_tokens")?,
         cache_read_tokens: row.try_get("cache_read_tokens")?,
         cache_write_tokens: row.try_get("cache_write_tokens")?,
         reasoning_tokens: row.try_get("reasoning_tokens")?,
-        usage: usage
-            .map(|value| serde_json::from_str(&value))
-            .transpose()?,
+        usage,
         message_count: row.try_get("message_count")?,
         tool_count: row.try_get("tool_count")?,
         request_bytes: row.try_get("request_bytes")?,
@@ -667,6 +673,8 @@ mod tests {
             })
         );
         assert_eq!(store.latest_context_usage("other").await.unwrap(), None);
+        let summary = store.llm_call("call-a-2").await.unwrap().unwrap();
+        assert_eq!(summary.context_input_tokens, Some(300));
     }
 
     /// 非 detailed 模式不落正文，但 `request_bytes` 必须与序列化长度一致。

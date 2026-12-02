@@ -348,6 +348,7 @@ mod tests {
                 label: "Anthropic".into(),
                 status,
                 body: "fixture rejection".into(),
+                retry_after_secs: None,
             });
             assert_eq!(report.status.as_u16(), status);
             assert_eq!(report.kind, kind);

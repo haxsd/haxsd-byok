@@ -62,7 +62,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 179,
+          "line": 180,
           "column": 25
         }
       ]
@@ -134,7 +134,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 521,
+          "line": 523,
           "column": 43
         }
       ]
@@ -158,7 +158,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 177,
+          "line": 178,
           "column": 77
         }
       ]
@@ -294,7 +294,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 517,
+          "line": 519,
           "column": 39
         }
       ]
@@ -491,7 +491,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 283,
+          "line": 285,
           "column": 27
         }
       ]
@@ -723,12 +723,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 215,
+          "line": 216,
           "column": 20
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 618,
+          "line": 620,
           "column": 73
         }
       ]
@@ -817,7 +817,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 646,
+          "line": 648,
           "column": 89
         }
       ]
@@ -1541,12 +1541,12 @@
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 202,
+          "line": 203,
           "column": 20
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 645,
+          "line": 647,
           "column": 36
         }
       ]
@@ -1570,7 +1570,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 508,
+          "line": 510,
           "column": 15
         }
       ]
@@ -1690,7 +1690,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 179,
+          "line": 180,
           "column": 324
         }
       ]
@@ -1777,12 +1777,12 @@
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 168,
+          "line": 169,
           "column": 59
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 168,
+          "line": 169,
           "column": 124
         }
       ]
@@ -1873,17 +1873,17 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 454,
+          "line": 456,
           "column": 130
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 533,
+          "line": 535,
           "column": 49
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 76
         }
       ]
@@ -2014,7 +2014,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 187,
+          "line": 188,
           "column": 90
         }
       ]
@@ -2130,6 +2130,20 @@
         }
       ]
     },
+    "1a56f35ba46b8a40": {
+      "source": "{count} 轮",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 182,
+          "column": 32
+        }
+      ]
+    },
     "1a60c9eb3cf1dbb5": {
       "source": "导入完成：新增 {added}，更新 {updated}",
       "kind": "template",
@@ -2236,7 +2250,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 566,
+          "line": 568,
           "column": 66
         }
       ]
@@ -2700,12 +2714,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 193,
+          "line": 194,
           "column": 54
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 196,
+          "line": 197,
           "column": 54
         }
       ]
@@ -2741,7 +2755,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 294,
+          "line": 305,
           "column": 44
         }
       ]
@@ -2755,7 +2769,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 624,
           "column": 89
         }
       ]
@@ -2895,7 +2909,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 210,
+          "line": 221,
           "column": 24
         }
       ]
@@ -2907,7 +2921,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 491,
+          "line": 493,
           "column": 90
         }
       ]
@@ -3096,7 +3110,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 252,
+          "line": 263,
           "column": 24
         }
       ]
@@ -3144,7 +3158,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 179,
+          "line": 180,
           "column": 44
         }
       ]
@@ -3245,7 +3259,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 278,
+          "line": 289,
           "column": 17
         }
       ]
@@ -3346,7 +3360,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 449,
+          "line": 451,
           "column": 22
         }
       ]
@@ -3401,7 +3415,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 326,
+          "line": 337,
           "column": 22
         }
       ]
@@ -3533,7 +3547,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 191,
+          "line": 202,
           "column": 18
         }
       ]
@@ -3631,12 +3645,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 198,
+          "line": 199,
           "column": 31
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 621,
+          "line": 623,
           "column": 186
         }
       ]
@@ -3705,7 +3719,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 566,
+          "line": 568,
           "column": 90
         },
         {
@@ -3866,7 +3880,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 180,
+          "line": 181,
           "column": 44
         }
       ]
@@ -3908,7 +3922,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 652,
+          "line": 654,
           "column": 70
         }
       ]
@@ -3978,7 +3992,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 566,
+          "line": 568,
           "column": 113
         },
         {
@@ -4036,7 +4050,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 204,
+          "line": 215,
           "column": 24
         }
       ]
@@ -4268,17 +4282,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 177,
+          "line": 178,
           "column": 142
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 559,
+          "line": 561,
           "column": 37
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 562,
+          "line": 564,
           "column": 43
         }
       ]
@@ -4451,7 +4465,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 487,
+          "line": 489,
           "column": 22
         }
       ]
@@ -4644,7 +4658,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 530,
+          "line": 532,
           "column": 25
         },
         {
@@ -5385,7 +5399,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 506,
+          "line": 508,
           "column": 17
         }
       ]
@@ -5582,7 +5596,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 484,
+          "line": 486,
           "column": 24
         }
       ]
@@ -5649,7 +5663,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 507,
+          "line": 509,
           "column": 17
         }
       ]
@@ -6075,7 +6089,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 277,
+          "line": 288,
           "column": 18
         }
       ]
@@ -6317,7 +6331,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 302,
+          "line": 304,
           "column": 27
         }
       ]
@@ -6644,12 +6658,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 191,
+          "line": 192,
           "column": 29
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 621,
+          "line": 623,
           "column": 34
         }
       ]
@@ -6676,7 +6690,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 1072
         }
       ]
@@ -6832,7 +6846,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 174,
+          "line": 175,
           "column": 145
         }
       ]
@@ -6861,7 +6875,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 439,
+          "line": 441,
           "column": 16
         }
       ]
@@ -6964,7 +6978,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 181,
+          "line": 182,
           "column": 15
         }
       ]
@@ -7140,7 +7154,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 271,
+          "line": 272,
           "column": 41
         }
       ]
@@ -7448,7 +7462,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 355,
+          "line": 357,
           "column": 13
         }
       ]
@@ -7641,7 +7655,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 315,
+          "line": 326,
           "column": 20
         }
       ]
@@ -7665,7 +7679,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 555,
+          "line": 557,
           "column": 46
         }
       ]
@@ -7747,7 +7761,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 425,
+          "line": 427,
           "column": 47
         }
       ]
@@ -7821,17 +7835,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 193,
+          "line": 194,
           "column": 31
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 196,
+          "line": 197,
           "column": 31
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 621,
+          "line": 623,
           "column": 83
         }
       ]
@@ -8004,7 +8018,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 630,
+          "line": 632,
           "column": 63
         }
       ]
@@ -8028,7 +8042,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 492,
+          "line": 494,
           "column": 82
         }
       ]
@@ -8081,7 +8095,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 311,
+          "line": 322,
           "column": 16
         }
       ]
@@ -8688,7 +8702,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 224,
+          "line": 235,
           "column": 14
         }
       ]
@@ -8724,7 +8738,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 256,
+          "line": 267,
           "column": 24
         }
       ]
@@ -8775,22 +8789,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1043,
+          "line": 1057,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1211,
+          "line": 1225,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1236,
+          "line": 1250,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1354,
+          "line": 1368,
           "column": 29
         }
       ]
@@ -8944,7 +8958,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 181,
+          "line": 182,
           "column": 155
         }
       ]
@@ -9023,6 +9037,11 @@
           "column": 30
         },
         {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 183,
+          "column": 33
+        },
+        {
           "file": "shell/AppLayout.tsx",
           "line": 123,
           "column": 44
@@ -9058,7 +9077,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 441,
+          "line": 443,
           "column": 102
         },
         {
@@ -9295,7 +9314,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 530,
+          "line": 532,
           "column": 37
         }
       ]
@@ -9519,22 +9538,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1051,
+          "line": 1065,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1211,
+          "line": 1225,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1236,
+          "line": 1250,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1354,
+          "line": 1368,
           "column": 41
         }
       ]
@@ -9666,7 +9685,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 409,
+          "line": 411,
           "column": 23
         },
         {
@@ -9811,7 +9830,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1613,
+          "line": 1627,
           "column": 23
         }
       ]
@@ -9996,7 +10015,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 180,
+          "line": 181,
           "column": 25
         }
       ]
@@ -10090,7 +10109,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 490,
+          "line": 492,
           "column": 37
         }
       ]
@@ -10207,7 +10226,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 447,
+          "line": 449,
           "column": 24
         }
       ]
@@ -10361,7 +10380,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 522,
+          "line": 524,
           "column": 43
         }
       ]
@@ -10423,7 +10442,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 190,
+          "line": 201,
           "column": 12
         },
         {
@@ -10500,7 +10519,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1600,
+          "line": 1614,
           "column": 43
         }
       ]
@@ -10604,7 +10623,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 181,
+          "line": 182,
           "column": 54
         }
       ]
@@ -10618,6 +10637,20 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 463,
           "column": 31
+        }
+      ]
+    },
+    "7c3b5dbd31a81b29": {
+      "source": "## 四端 Harness 健康诊断（样本 {count} 条）",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 179,
+          "column": 37
         }
       ]
     },
@@ -10676,12 +10709,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 209,
+          "line": 210,
           "column": 20
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 616,
+          "line": 618,
           "column": 67
         }
       ]
@@ -10864,7 +10897,7 @@
         },
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 220,
+          "line": 231,
           "column": 24
         }
       ]
@@ -10922,7 +10955,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 451,
+          "line": 453,
           "column": 22
         }
       ]
@@ -11035,7 +11068,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 995,
+          "line": 997,
           "column": 11
         },
         {
@@ -11289,7 +11322,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 179,
+          "line": 180,
           "column": 336
         }
       ]
@@ -11822,7 +11855,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 174,
+          "line": 175,
           "column": 115
         }
       ]
@@ -11836,7 +11869,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 324,
+          "line": 335,
           "column": 20
         }
       ]
@@ -11983,7 +12016,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1551,
+          "line": 1565,
           "column": 23
         }
       ]
@@ -12050,7 +12083,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 289,
+          "line": 300,
           "column": 24
         }
       ]
@@ -12139,7 +12172,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 168,
+          "line": 169,
           "column": 76
         }
       ]
@@ -12244,7 +12277,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 653,
+          "line": 655,
           "column": 87
         }
       ]
@@ -12563,7 +12596,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 483,
+          "line": 485,
           "column": 22
         }
       ]
@@ -12611,7 +12644,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 578,
+          "line": 580,
           "column": 14
         }
       ]
@@ -13082,7 +13115,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 353,
+          "line": 355,
           "column": 11
         }
       ]
@@ -13118,7 +13151,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1008,
+          "line": 1010,
           "column": 11
         }
       ]
@@ -13298,12 +13331,12 @@
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 197,
+          "line": 198,
           "column": 31
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 197,
+          "line": 198,
           "column": 62
         }
       ]
@@ -13453,7 +13486,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 538,
+          "line": 540,
           "column": 18
         },
         {
@@ -13786,7 +13819,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 366,
+          "line": 368,
           "column": 22
         }
       ]
@@ -13966,12 +13999,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 644
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 553,
+          "line": 555,
           "column": 195
         },
         {
@@ -14135,7 +14168,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 263,
+          "line": 265,
           "column": 15
         }
       ]
@@ -14320,7 +14353,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 1084
         }
       ]
@@ -14429,7 +14462,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 175,
+          "line": 176,
           "column": 61
         }
       ]
@@ -14566,7 +14599,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 519,
+          "line": 521,
           "column": 41
         }
       ]
@@ -14590,7 +14623,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 288,
+          "line": 299,
           "column": 18
         }
       ]
@@ -14797,7 +14830,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 248,
+          "line": 259,
           "column": 24
         }
       ]
@@ -15127,7 +15160,7 @@
         },
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 220,
+          "line": 231,
           "column": 36
         },
         {
@@ -15213,6 +15246,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 62,
           "column": 7
+        }
+      ]
+    },
+    "afbec9327c361180": {
+      "source": "### 最近关键会话",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 181,
+          "column": 32
         }
       ]
     },
@@ -15326,7 +15371,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 455,
+          "line": 457,
           "column": 110
         }
       ]
@@ -15543,7 +15588,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 450,
+          "line": 452,
           "column": 51
         }
       ]
@@ -15599,7 +15644,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 553,
+          "line": 555,
           "column": 51
         }
       ]
@@ -15817,7 +15862,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 440,
+          "line": 442,
           "column": 22
         }
       ]
@@ -16117,7 +16162,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 297,
+          "line": 299,
           "column": 29
         }
       ]
@@ -16199,7 +16244,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 449,
+          "line": 451,
           "column": 52
         }
       ]
@@ -16211,7 +16256,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 180,
+          "line": 181,
           "column": 101
         }
       ]
@@ -16274,7 +16319,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 356,
+          "line": 358,
           "column": 13
         }
       ]
@@ -16298,7 +16343,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 450,
+          "line": 452,
           "column": 22
         }
       ]
@@ -16403,7 +16448,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1624,
+          "line": 1638,
           "column": 43
         }
       ]
@@ -16633,12 +16678,12 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 558,
+          "line": 560,
           "column": 47
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 561,
+          "line": 563,
           "column": 44
         }
       ]
@@ -16732,7 +16777,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 451,
+          "line": 453,
           "column": 45
         }
       ]
@@ -16895,12 +16940,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 167,
+          "line": 168,
           "column": 25
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 167,
+          "line": 168,
           "column": 102
         }
       ]
@@ -17392,7 +17437,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 64
         }
       ]
@@ -17445,12 +17490,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 194,
+          "line": 195,
           "column": 31
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 194,
+          "line": 195,
           "column": 62
         }
       ]
@@ -17488,6 +17533,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 61,
           "column": 7
+        }
+      ]
+    },
+    "c92b20a7a1f95510": {
+      "source": "| 客户端 | 状态 | 成功/总调用 | 失败/取消 | 续轮缓存 | 峰值缓存 | 最大工具数 | 告警 |",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 180,
+          "column": 22
         }
       ]
     },
@@ -17554,7 +17611,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 515,
+          "line": 517,
           "column": 37
         },
         {
@@ -18171,7 +18228,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 198,
+          "line": 199,
           "column": 54
         }
       ]
@@ -18363,12 +18420,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 174,
+          "line": 175,
           "column": 70
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 558,
+          "line": 560,
           "column": 29
         }
       ]
@@ -18421,7 +18478,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 543,
+          "line": 545,
           "column": 1004
         },
         {
@@ -18583,17 +18640,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 191,
+          "line": 192,
           "column": 154
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 193,
+          "line": 194,
           "column": 126
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 196,
+          "line": 197,
           "column": 126
         }
       ]
@@ -18639,7 +18696,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 198,
+          "line": 199,
           "column": 141
         }
       ]
@@ -18675,7 +18732,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 186,
+          "line": 187,
           "column": 12
         }
       ]
@@ -18730,7 +18787,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 555,
+          "line": 557,
           "column": 29
         }
       ]
@@ -18997,7 +19054,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 135,
+          "line": 136,
           "column": 88
         }
       ]
@@ -19050,7 +19107,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 297,
+          "line": 299,
           "column": 76
         }
       ]
@@ -19103,7 +19160,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 167,
+          "line": 168,
           "column": 42
         }
       ]
@@ -19656,7 +19713,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 373,
+          "line": 375,
           "column": 79
         }
       ]
@@ -19807,7 +19864,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 181,
+          "line": 182,
           "column": 73
         }
       ]
@@ -19831,7 +19888,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 220,
+          "line": 221,
           "column": 23
         }
       ]
@@ -19956,7 +20013,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 174,
+          "line": 175,
           "column": 54
         }
       ]
@@ -20187,7 +20244,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 175,
+          "line": 186,
           "column": 15
         }
       ]
@@ -20294,12 +20351,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 166,
+          "line": 167,
           "column": 25
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 166,
+          "line": 167,
           "column": 55
         }
       ]
@@ -20338,7 +20395,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 177,
+          "line": 178,
           "column": 55
         }
       ]
@@ -20395,7 +20452,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 303,
+          "line": 314,
           "column": 22
         }
       ]
@@ -20407,7 +20464,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 191,
+          "line": 192,
           "column": 53
         }
       ]
@@ -20838,7 +20895,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 620,
+          "line": 622,
           "column": 78
         }
       ]
@@ -20964,7 +21021,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelEditor.tsx",
-          "line": 190,
+          "line": 191,
           "column": 76
         }
       ]
@@ -21044,7 +21101,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 320,
+          "line": 331,
           "column": 20
         }
       ]
@@ -21070,7 +21127,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 234,
+          "line": 236,
           "column": 15
         }
       ]
@@ -21633,7 +21690,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 446,
+          "line": 448,
           "column": 18
         }
       ]
@@ -21935,7 +21992,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 539,
+          "line": 541,
           "column": 17
         }
       ]
@@ -22049,7 +22106,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 260,
+          "line": 271,
           "column": 24
         }
       ]

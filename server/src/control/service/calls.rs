@@ -179,6 +179,7 @@ fn official_call(trace: CursorRunTraceSummary) -> CallSummary {
             ttfr_ms: None,
             duration_ms: duration,
             input_tokens: None,
+            context_input_tokens: None,
             output_tokens: None,
             total_tokens: None,
             cache_read_tokens: None,

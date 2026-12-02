@@ -64,14 +64,14 @@ fn decode_with_protocol(item: &Value, protocol_name: &str, owner: &str) -> Resul
     else {
         return Ok(None);
     };
+    let Some(encoded) = raw.strip_prefix(PREFIX) else {
+        return Ok(None);
+    };
     if raw.len() > MAX_ENCODED {
         return Err(Error::Protocol(
             "Codex reasoning state is too large to replay".into(),
         ));
     }
-    let Some(encoded) = raw.strip_prefix(PREFIX) else {
-        return Ok(None);
-    };
     let bytes = STANDARD.decode(encoded).map_err(|_| {
         Error::Protocol("Codex reasoning state is not decodable; start a new Codex conversation with this model".into())
     })?;
@@ -150,6 +150,11 @@ mod tests {
                 "o"
             )
             .unwrap(),
+            None
+        );
+        let oversized_foreign = format!("gAAAAABm-{}", "x".repeat(MAX_ENCODED + 1024));
+        assert_eq!(
+            decode(&item(&oversized_foreign), UpstreamFormat::Chat, "o").unwrap(),
             None
         );
     }

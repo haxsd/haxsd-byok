@@ -400,6 +400,14 @@ fn validate_tool_history(items: &[Value]) -> Result<()> {
     Ok(())
 }
 
+fn turn_results_complete(turn: &Turn) -> bool {
+    !turn.results.is_empty()
+        && turn
+            .calls
+            .iter()
+            .all(|call| turn.results.iter().any(|(id, _)| id == &call.call_id))
+}
+
 fn push_tool_result(turn: &mut Turn, item: &Value) {
     let call_id = required_str(item, "call_id")
         .expect("history was validated")
@@ -468,7 +476,7 @@ fn chat_body(
             "reasoning" => {
                 // 上一轮工具已经拿到结果、又出现新的 reasoning：客户端开始下一轮了，
                 // 必须先收束上一轮；否则多轮"只调工具"的回合会被折叠成一条 assistant。
-                if !turn.results.is_empty() {
+                if turn_results_complete(&turn) {
                     flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
                 }
                 if let Some(text) = chat_reasoning_text(item, owner)? {
@@ -479,7 +487,7 @@ fn chat_body(
                 }
             }
             "function_call" | "custom_tool_call" => {
-                if !turn.results.is_empty() {
+                if turn_results_complete(&turn) {
                     flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
                 }
                 if let Some(reasoning) = item
@@ -672,6 +680,12 @@ fn flush_chat(
                     json!({"role": "tool", "tool_call_id": call.call_id, "content": content}),
                 );
                 tool_images.extend(images);
+            } else {
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": call.call_id,
+                    "content": "Tool result missing from history."
+                }));
             }
         }
         if !tool_images.is_empty() {
@@ -692,9 +706,8 @@ fn flush_chat(
 
 fn attach_trailing_reasoning(messages: &mut Vec<Value>, reasoning: String) {
     let Some(message) = messages
-        .iter_mut()
-        .rev()
-        .find(|message| message["role"] == "assistant")
+        .last_mut()
+        .filter(|message| message["role"] == "assistant")
     else {
         messages.push(json!({"role":"assistant","content":null,"reasoning_content":reasoning}));
         return;
@@ -834,13 +847,13 @@ fn anthropic_body(
             "reasoning" => {
                 // 与 Chat 同一条口径：上一轮工具结果之后的新 reasoning 属于新一轮，
                 // 先把上一轮收束成独立的 assistant/tool 组。
-                if !turn.results.is_empty() {
+                if turn_results_complete(&turn) {
                     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
                 }
                 pending_thinking.extend(anthropic_thinking_blocks(item, owner)?);
             }
             "function_call" | "custom_tool_call" => {
-                if !turn.results.is_empty() {
+                if turn_results_complete(&turn) {
                     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
                 }
                 let call = history_call(item, tools, item_type(item))?;
@@ -884,6 +897,7 @@ fn anthropic_body(
         }
     }
     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+    flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
     drop_empty_messages(&mut messages);
     if messages.is_empty() {
         return Err(Error::Protocol(
@@ -971,10 +985,24 @@ fn flush_anthropic(
             );
         }
         push_anthropic(messages, "assistant", blocks);
-        let result_blocks = calls.iter().map(|call| {
-            let (_,output)=results.iter().find(|(call_id,_)|call_id==&call.call_id).expect("complete history was validated");
-            Ok(json!({"type":"tool_result","tool_use_id":call.call_id,"content":tool_output(output,true)?}))
-        }).collect::<Result<Vec<Value>>>()?;
+        let result_blocks = calls
+            .iter()
+            .map(
+                |call| match results.iter().find(|(call_id, _)| call_id == &call.call_id) {
+                    Some((_, output)) => Ok(json!({
+                        "type": "tool_result",
+                        "tool_use_id": call.call_id,
+                        "content": tool_output(output, true)?
+                    })),
+                    None => Ok(json!({
+                        "type": "tool_result",
+                        "tool_use_id": call.call_id,
+                        "is_error": true,
+                        "content": [{"type": "text", "text": "Tool result missing from history."}]
+                    })),
+                },
+            )
+            .collect::<Result<Vec<Value>>>()?;
         push_anthropic(messages, "user", result_blocks);
     } else if let Some(text) = text {
         let mut blocks = std::mem::take(pending_thinking);
@@ -1729,5 +1757,80 @@ mod tests {
             .unwrap()
             .iter()
             .any(|msg| msg["content"] == "workspace clean"));
+    }
+
+    #[test]
+    fn interleaved_tool_results_do_not_flush_early_or_panic() {
+        let source = json!({
+            "input": [
+                {"type": "message", "role": "user", "content": "check files"},
+                {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": "{}"},
+                {"type": "function_call", "call_id": "c2", "name": "exec_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "c1", "output": "ok-1"},
+                {"type": "function_call", "call_id": "c3", "name": "exec_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "c2", "output": "ok-2"},
+                {"type": "function_call_output", "call_id": "c3", "output": "ok-3"}
+            ]
+        });
+
+        let ant = mapped(UpstreamFormat::Anthropic, source.clone(), Some(8_192));
+        let ant_msgs = ant["messages"].as_array().unwrap();
+        let tool_results = ant_msgs[2]["content"].as_array().unwrap();
+        assert_eq!(tool_results.len(), 3);
+        assert_eq!(tool_results[0]["tool_use_id"], "c1");
+        assert_eq!(tool_results[1]["tool_use_id"], "c2");
+        assert_eq!(tool_results[2]["tool_use_id"], "c3");
+
+        let chat = mapped(UpstreamFormat::Chat, source, None);
+        let chat_msgs = chat["messages"].as_array().unwrap();
+        let tool_msgs: Vec<_> = chat_msgs.iter().filter(|m| m["role"] == "tool").collect();
+        assert_eq!(tool_msgs.len(), 3);
+        assert_eq!(tool_msgs[1]["content"], "ok-2");
+        assert_eq!(tool_msgs[2]["content"], "ok-3");
+    }
+
+    #[test]
+    fn trailing_reasoning_after_user_turn_does_not_attach_to_older_assistant() {
+        let encrypted_chat =
+            super::super::replay::encode(UpstreamFormat::Chat, "owner", &json!("trailing thought"))
+                .unwrap();
+        let source = json!({
+            "input": [
+                {"type": "message", "role": "user", "content": "q1"},
+                {"type": "message", "role": "assistant", "content": "a1"},
+                {"type": "message", "role": "user", "content": "q2"},
+                {"type": "reasoning", "summary": [], "encrypted_content": encrypted_chat}
+            ]
+        });
+        let chat = mapped(UpstreamFormat::Chat, source, None);
+        let msgs = chat["messages"].as_array().unwrap();
+        assert_eq!(msgs[1]["role"], "assistant");
+        assert_eq!(msgs[1]["content"], "a1");
+        assert!(
+            msgs[1].get("reasoning_content").is_none(),
+            "trailing reasoning after q2 must not attach to a1: {msgs:?}"
+        );
+        assert_eq!(msgs[2]["role"], "user");
+        assert_eq!(msgs[3]["role"], "assistant");
+        assert_eq!(msgs[3]["reasoning_content"], "trailing thought");
+
+        let encrypted_ant = super::super::replay::encode(
+            UpstreamFormat::Anthropic,
+            "owner",
+            &json!([{"type": "thinking", "thinking": "tail", "signature": "sig-tail"}]),
+        )
+        .unwrap();
+        let ant_source = json!({
+            "reasoning": {"effort": "high"},
+            "input": [
+                {"type": "message", "role": "user", "content": "q1"},
+                {"type": "reasoning", "summary": [], "encrypted_content": encrypted_ant}
+            ]
+        });
+        let ant = mapped(UpstreamFormat::Anthropic, ant_source, Some(16_000));
+        let ant_msgs = ant["messages"].as_array().unwrap();
+        assert_eq!(ant_msgs.len(), 2);
+        assert_eq!(ant_msgs[1]["role"], "assistant");
+        assert_eq!(ant_msgs[1]["content"][0]["signature"], "sig-tail");
     }
 }

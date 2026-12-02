@@ -51,6 +51,7 @@ pub enum Error {
         label: String,
         status: u16,
         body: String,
+        retry_after_secs: Option<u64>,
     },
     #[error("network error: {0}")]
     Network(String),
@@ -298,6 +299,7 @@ impl Error {
                 label,
                 status,
                 body,
+                ..
             } => upstream_rejection_message(label, *status, body),
             Self::Network(message) | Self::Timeout(message) | Self::Protocol(message) => {
                 message.clone()
@@ -616,6 +618,7 @@ mod tests {
             label: "OpenAI Chat".into(),
             status: 400,
             body: "invalid api key sk-live-secret-123".into(),
+            retry_after_secs: None,
         }
         .conversation("cursor-run:42");
 

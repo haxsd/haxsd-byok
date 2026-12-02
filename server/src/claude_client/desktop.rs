@@ -516,7 +516,20 @@ pub fn apply_with_force(
         .as_ref()
         .map(|receipt| receipt.uuid.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    if !is_safe_profile_id(&uuid) {
+        return Err(Error::Config(
+            "the Claude Desktop takeover receipt contains an invalid profile id".into(),
+        ));
+    }
     let profile_path = paths.profile(&uuid);
+    if !profile_path
+        .parent()
+        .is_some_and(|parent| same_path(parent, &paths.library))
+    {
+        return Err(Error::Config(
+            "the Claude Desktop takeover receipt points outside the configLibrary".into(),
+        ));
+    }
     let before_profile = read_optional(&profile_path)?;
     if let Some(receipt) = &previous {
         if let Some(text) = &before_profile {
@@ -832,6 +845,13 @@ fn read_receipt(state_dir: &Path) -> Result<Option<Receipt>> {
         ));
     }
     Ok(Some(receipt))
+}
+
+fn is_safe_profile_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
 
 fn validate_meta(meta: &Value, path: &Path) -> Result<()> {
@@ -2557,5 +2577,40 @@ mod tests {
             .iter()
             .any(|conflict| conflict.code == "profile_modified" && conflict.blocking));
         assert!(!journal(&fixture).exists());
+    }
+
+    #[test]
+    fn apply_rejects_receipt_uuid_with_path_traversal() {
+        let fixture = Fixture::installed();
+        let outside = fixture._root.path().join("outside.json");
+        fs::write(&outside, "{\"keep\":true}\n").unwrap();
+        let malicious = Receipt {
+            version: RECEIPT_VERSION,
+            uuid: "../outside".into(),
+            meta_path: fixture.paths.meta.display().to_string(),
+            profile_path: outside.display().to_string(),
+            applied_id_present: false,
+            original_applied_id: None,
+            applied_profile_hash: "deadbeef".into(),
+            applied_profile_keyless_hash: String::new(),
+            applied_meta_hash: "deadbeef".into(),
+        };
+        fs::create_dir_all(fixture.state.path()).unwrap();
+        fs::write(
+            fixture.state.path().join(RECEIPT_FILE),
+            serde_json::to_vec_pretty(&malicious).unwrap(),
+        )
+        .unwrap();
+
+        let error = apply(
+            &fixture.paths,
+            fixture.state.path(),
+            &DesktopPolicy::default(),
+            false,
+            &different_route(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("invalid profile id"), "{error}");
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "{\"keep\":true}\n");
     }
 }

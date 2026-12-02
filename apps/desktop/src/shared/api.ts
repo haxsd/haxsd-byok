@@ -912,11 +912,13 @@ export interface LlmCall {
   ttfr_ms: number | null;
   duration_ms: number | null;
   input_tokens: number | null;
+  context_input_tokens?: number | null;
   output_tokens: number | null;
   total_tokens: number | null;
   cache_read_tokens: number | null;
   cache_write_tokens: number | null;
   reasoning_tokens: number | null;
+  usage?: { context_input_tokens?: number | null } | null;
   message_count: number;
   tool_count: number;
   http_status: number | null;
@@ -1020,6 +1022,18 @@ export class RequestTimeoutError extends Error {
  * 只校验标识字段（以及调用方点名要求的数组字段）：其余字段由界面按"读不到就当空"的方式
  * 处理（见调用页的搜索、模型库的筛选）。控制台信息只给开发者看，不参与翻译。
  */
+function normalizeLlmCall(call: LlmCall): LlmCall {
+  if (typeof call.context_input_tokens === "number") {
+    return call;
+  }
+  const usageContext = call.usage && typeof call.usage.context_input_tokens === "number"
+    ? call.usage.context_input_tokens
+    : null;
+  return usageContext === null
+    ? call
+    : { ...call, context_input_tokens: usageContext };
+}
+
 function usableRows<T>(payload: unknown, identityField: string, label: string, requiredArrays: readonly string[] = []): T[] {
   if (!Array.isArray(payload)) {
     console.warn(`[api] ${label}：返回的不是数组，已按空列表处理`);
@@ -1626,7 +1640,7 @@ export const api = {
     await invoke("open_log_directory");
   },
   setCursorMode: (mode: CursorMode, force = false) => request<CursorHarnessStatus>("/harness/cursor/mode", { method: "PUT", body: JSON.stringify({ mode, force }) }),
-  calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录")),
+  calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   /**
    * 一次调用的完整记录。
    *
@@ -1638,7 +1652,7 @@ export const api = {
     if (typeof call !== "object" || call === null || typeof call.call_id !== "string") {
       throw unusableRead("调用详情");
     }
-    return { ...detail, response_chunks: Array.isArray(detail.response_chunks) ? detail.response_chunks : [] };
+    return { ...detail, call: normalizeLlmCall(call), response_chunks: Array.isArray(detail.response_chunks) ? detail.response_chunks : [] };
   }),
   openCallDetails: async (id: string) => {
     const url = new URL(window.location.href);

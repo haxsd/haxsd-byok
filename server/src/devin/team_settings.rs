@@ -66,6 +66,7 @@ mod tests {
             .map(|uid| LocalModelEntry {
                 uid: uid.into(),
                 display_name: uid.into(),
+                model_id: uid.into(),
                 model_hash: uid.into(),
                 model_family: Default::default(),
                 context_window_tokens: None,

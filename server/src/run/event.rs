@@ -139,6 +139,7 @@ impl From<crate::Error> for RunFailure {
                 label,
                 status,
                 body,
+                ..
             } => {
                 // 保持旧文案的形状（`<label> <status>: <body>`）：run 层的重试判定与
                 // 上下文溢出判定都按这段文本判断，新分类不能改变它们的结论。
@@ -325,6 +326,7 @@ mod tests {
             label: "OpenAI Chat".into(),
             status: 400,
             body: "invalid request".into(),
+            retry_after_secs: None,
         });
         let RunFailure::Provider(failure) = &failure else {
             panic!("an upstream rejection stays a provider failure");

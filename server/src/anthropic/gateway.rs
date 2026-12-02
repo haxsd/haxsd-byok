@@ -1051,6 +1051,7 @@ mod tests {
                 label: "Anthropic".into(),
                 status: 529,
                 body: "busy".into(),
+                retry_after_secs: None,
             }),
         ])
         .await;

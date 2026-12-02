@@ -43,6 +43,7 @@ mod tests {
             partial_text: String::new(),
             partial_reasoning: String::new(),
             replay_state: None,
+            partial_calls: Vec::new(),
             usage: None,
             retryable,
         }
@@ -54,6 +55,7 @@ mod tests {
             partial_text: String::new(),
             partial_reasoning: String::new(),
             replay_state: None,
+            partial_calls: Vec::new(),
             usage: None,
             retryable: true,
         }

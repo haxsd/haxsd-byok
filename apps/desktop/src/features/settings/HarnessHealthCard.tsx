@@ -141,7 +141,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
       { value: "all" as const, label: t("全部") },
       ...HARNESS_CLIENTS.map((client) => ({ value: client, label: callClientLabel(client) })),
     ],
-    [],
+    [locale],
   );
 
   const windowOptions = useMemo(
@@ -150,7 +150,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
       { value: "24h" as const, label: t("最近 24 小时") },
       { value: "all" as const, label: t("最近 200 条") },
     ],
-    [],
+    [locale],
   );
 
   const copyReport = async () => {
@@ -170,6 +170,17 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
           network_drop: issueLabel("network_drop"),
           high_tool_count: issueLabel("high_tool_count"),
         },
+        toneNames: {
+          ok: toneLabel("ok"),
+          warn: toneLabel("warn"),
+          bad: toneLabel("bad"),
+          idle: toneLabel("idle"),
+        },
+        heading: (analyzedCalls) => t("## 四端 Harness 健康诊断（样本 {count} 条）", { count: analyzedCalls }),
+        tableHeader: t("| 客户端 | 状态 | 成功/总调用 | 失败/取消 | 续轮缓存 | 峰值缓存 | 最大工具数 | 告警 |"),
+        recentSessionsHeading: t("### 最近关键会话"),
+        turnsLabel: (turns) => t("{count} 轮", { count: turns }),
+        callRef: (callId) => `${t("调用")} \`${callId}\``,
       });
       await api.copyCursorText(text);
       message(t("Harness 诊断报告已复制"));

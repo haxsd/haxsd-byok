@@ -347,6 +347,13 @@ fn openai_chat_messages(
                 // reasoning is still attached below whenever the turn also has text and/or
                 // tool_calls.
                 if text.is_empty() && calls.is_empty() {
+                    if replay_reasoning.is_some() {
+                        tracing::warn!(
+                            message_id = %message.message_id,
+                            deepseek_reasoning,
+                            "omitting pure-reasoning assistant turn without text or tool_calls for OpenAI Chat compatibility"
+                        );
+                    }
                     continue;
                 }
                 value.insert(
@@ -399,11 +406,19 @@ fn openai_chat_messages(
                             ContentPart::Text { text } => Some(text.as_str()),
                             ContentPart::Image { .. } | ContentPart::Document { .. } => None,
                         })
-                        .collect::<String>();
-                    if parts_text.is_empty() && !result.content.is_empty() {
-                        result.content.clone()
-                    } else {
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if result.content.is_empty() {
                         parts_text
+                    } else if parts_text.is_empty()
+                        || parts_text == result.content
+                        || result.content.contains(&parts_text)
+                    {
+                        result.content.clone()
+                    } else if parts_text.contains(&result.content) {
+                        parts_text
+                    } else {
+                        format!("{}\n{}", result.content, parts_text)
                     }
                 };
                 let text = if !result.is_error {
@@ -1145,5 +1160,47 @@ mod tests {
             &fallback,
             "https://relay.example.com/v1/chat/completions"
         ));
+    }
+
+    #[test]
+    fn multi_text_provider_parts_preserve_newlines_and_content() {
+        let joined_only = [ProjectedMessage {
+            message_id: "tool-parts".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                call_id: "c1".into(),
+                name: "read".into(),
+                content: String::new(),
+                is_error: false,
+                image: None,
+                provider_parts: vec![
+                    ContentPart::Text {
+                        text: "first line".into(),
+                    },
+                    ContentPart::Text {
+                        text: "second line".into(),
+                    },
+                ],
+            }),
+        }];
+        let out_joined = openai_chat_messages("", &joined_only, false).unwrap();
+        assert_eq!(out_joined[0]["content"], json!("first line\nsecond line"));
+
+        let merged = [ProjectedMessage {
+            message_id: "tool-merged".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                call_id: "c2".into(),
+                name: "read".into(),
+                content: "summary".into(),
+                is_error: false,
+                image: None,
+                provider_parts: vec![ContentPart::Text {
+                    text: "detail".into(),
+                }],
+            }),
+        }];
+        let out_merged = openai_chat_messages("", &merged, false).unwrap();
+        assert_eq!(out_merged[0]["content"], json!("summary\ndetail"));
     }
 }

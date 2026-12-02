@@ -592,9 +592,28 @@ const SERVICE_TIERS: [(&str, &str); 3] = [
 ];
 const FAST_TOGGLE: [(&str, &str); 2] = [("false", ""), ("true", "Fast")];
 
+fn configured_default_effort(model: &ModelConfig) -> &'static str {
+    let raw = match model.model_type {
+        crate::model::ModelType::Anthropic => model.anthropic_thinking_effort.as_deref(),
+        crate::model::ModelType::OpenAi => model.reasoning_effort.as_deref(),
+    };
+    match raw
+        .map(|value| value.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("low") => "low",
+        Some("medium") => "medium",
+        Some("high") => "high",
+        Some("xhigh") => "xhigh",
+        Some("max") => "max",
+        _ => "high",
+    }
+}
+
 fn available_model(model: &ModelConfig, vision_fallback: bool) -> AvailableModel {
     let contexts = context_options(model.context_window_tokens);
     let default_context = default_context(model.context_window_tokens);
+    let default_effort = configured_default_effort(model);
     let tooltip = model_tooltip(model);
     let ultrafast = model.uses_ultrafast_by_default();
     let variants = model_variants(
@@ -603,6 +622,7 @@ fn available_model(model: &ModelConfig, vision_fallback: bool) -> AvailableModel
         &tooltip,
         &contexts,
         &default_context,
+        default_effort,
         true,
         ultrafast,
     );
@@ -750,12 +770,14 @@ fn model_parameters(
     parameters
 }
 
+#[allow(clippy::too_many_arguments)]
 fn model_variants(
     name: &str,
     display_name: &str,
     tooltip: &TooltipData,
     contexts: &[(String, String)],
     default_context: &str,
+    default_effort: &str,
     thinking: bool,
     ultrafast: bool,
 ) -> Vec<ModelVariant> {
@@ -791,7 +813,7 @@ fn model_variants(
                     (speed_id, speed_value, speed_name),
                     context == default_context
                         && *speed_value == default_speed
-                        && effort.is_none_or(|(effort, _)| effort == "high"),
+                        && effort.is_none_or(|(effort, _)| effort == default_effort),
                 ));
             }
         }
@@ -890,6 +912,7 @@ fn available_plugin_model(model: &PluginModelDescriptor) -> AvailableModel {
         &tooltip,
         &contexts,
         DEFAULT_CONTEXT,
+        "high",
         true,
         false,
     );
@@ -1179,5 +1202,29 @@ mod tests {
         assert_eq!(middle, vec!["200k", "356k", "500k"]);
 
         assert_eq!(context_options(None).len(), CONTEXTS.len());
+    }
+
+    #[test]
+    fn configured_reasoning_effort_sets_matching_variant_as_default() {
+        let mut model = model();
+        model.reasoning_effort = Some("max".into());
+        let entry = available_model(&model, false);
+        assert!(entry.variants.iter().any(|variant| {
+            variant.is_default_max_config == Some(true)
+                && variant
+                    .parameter_values
+                    .iter()
+                    .any(|value| value.id == "reasoning" && value.value == "max")
+        }));
+
+        model.reasoning_effort = Some("medium".into());
+        let medium_entry = available_model(&model, false);
+        assert!(medium_entry.variants.iter().any(|variant| {
+            variant.is_default_non_max_config == Some(true)
+                && variant
+                    .parameter_values
+                    .iter()
+                    .any(|value| value.id == "reasoning" && value.value == "medium")
+        }));
     }
 }

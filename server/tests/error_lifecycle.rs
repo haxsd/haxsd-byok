@@ -281,6 +281,7 @@ async fn cursor_provider_failures_share_the_stable_code_and_reference() {
             label: "OpenAI Chat".into(),
             status: 400,
             body: "invalid api key sk-live-secret-999".into(),
+            retry_after_secs: None,
         }),
     ]);
     let assets = PromptAssets::load(

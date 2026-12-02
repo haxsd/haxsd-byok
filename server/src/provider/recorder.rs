@@ -610,6 +610,7 @@ mod tests {
                 status: 400,
                 body: "bad key sk-live-secret-999 at https://user:pass@example.com/v1?key=abc"
                     .into(),
+                retry_after_secs: None,
             })
             .await
             .unwrap();

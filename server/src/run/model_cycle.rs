@@ -32,6 +32,7 @@ pub struct ModelCycleFailure {
     /// 的失败才有意义：engine 把半段回答落成 assistant 消息时要连它一起带上，
     /// 否则下一轮请求会把没有签名的思考块发给上游。
     pub replay_state: Option<ProviderReplayState>,
+    pub partial_calls: Vec<ToolCall>,
     pub usage: Option<Usage>,
     pub retryable: bool,
 }
@@ -345,6 +346,9 @@ pub async fn consume_model_cycle(
         //
         // 半段回答与它的回放状态一起交出去：engine 按默认口径把它落成 assistant
         // 消息（用户看到的就是这半段），缺了回放状态下一轮就会丢掉思考签名。
+        if !calls.is_empty() {
+            interrupt_cycle(client, text_open, thinking_started.take()).await;
+        }
         let mut truncated = terminal_failure(
             RunFailure::Truncated("model stopped before completing the response".into()),
             text,
@@ -352,6 +356,7 @@ pub async fn consume_model_cycle(
             usage,
         );
         truncated.replay_state = replay_state;
+        truncated.partial_calls = calls;
         return Err(truncated);
     }
     let has_tool_calls = !calls.is_empty();
@@ -453,6 +458,7 @@ fn failure_with_replay(
         partial_text,
         partial_reasoning,
         replay_state,
+        partial_calls: Vec::new(),
         usage,
         retryable,
     })
@@ -495,6 +501,7 @@ fn terminal_failure(
         partial_text,
         partial_reasoning,
         replay_state: None,
+        partial_calls: Vec::new(),
         usage,
         retryable: false,
     })
@@ -692,5 +699,35 @@ mod tests {
                 .any(|event| matches!(event, RunEvent::ThinkingEnd { .. })),
             "unclosed thinking block must emit ThinkingEnd before failing: {drained:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn length_truncation_after_tool_calls_records_partial_calls() {
+        let events = vec![
+            Ok(ModelEvent::Start {
+                model_call_id: "len-call".into(),
+            }),
+            Ok(ModelEvent::ToolCallStart {
+                index: 0,
+                call_id: "call-1".into(),
+                name: "Read".into(),
+            }),
+            Ok(ModelEvent::ToolCallArgumentsDelta {
+                index: 0,
+                delta: r#"{"path":"a.txt"}"#.into(),
+            }),
+            Ok(ModelEvent::ToolCallEnd { index: 0 }),
+            Ok(ModelEvent::Done(FinishReason::Length)),
+        ];
+        let stream = Box::pin(tokio_stream::iter(events));
+        let (event_tx, _event_rx) = tokio::sync::mpsc::channel(8);
+
+        let err = consume_model_cycle(stream, Some(&event_tx), &CancellationToken::new())
+            .await
+            .expect_err("FinishReason::Length must fail");
+
+        assert_eq!(err.partial_calls.len(), 1);
+        assert_eq!(err.partial_calls[0].call_id, "call-1");
+        assert_eq!(err.partial_calls[0].name, "Read");
     }
 }

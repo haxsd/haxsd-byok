@@ -47,12 +47,13 @@ export function bulkModelInputs(
   modelIds: string[],
   startOrder: number,
   providerLabel: string,
+  familySource: "auto" | "manual" = "auto",
 ): ModelInput[] {
   const label = providerLabel.trim();
-  const explicitFamily = base.model_family && base.model_family !== "default" ? base.model_family : null;
+  const lockedFamily = familySource === "manual" ? (base.model_family ?? "default") : null;
   return modelIds.map((modelId, index) => ({
     ...base,
-    model_family: explicitFamily ?? inferModelFamily(modelId, base.base_url),
+    model_family: lockedFamily ?? inferModelFamily(modelId, base.base_url),
     sort_order: startOrder + index,
     model_id: modelId,
     display_name: modelId,

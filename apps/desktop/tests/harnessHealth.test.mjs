@@ -322,3 +322,72 @@ test("uses latest session tone for client card, filters by time window, and rais
   assert.equal(claude6h.errorCalls, 0);
   assert.equal(claude6h.issueCounts.high_tool_count, 1, "Claude >=180 工具时应正常告警");
 });
+
+test("uses context_input_tokens for Anthropic cache hit ratio and guards model switches and localization", async () => {
+  const { analyzeHarnessHealth, formatHarnessHealthMarkdown } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-cache-drop",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-6",
+      call_id: "ant-1",
+      created_at_ms: 1_000,
+      input_tokens: 3,
+      cache_write_tokens: 10_000,
+      cache_read_tokens: 0,
+      context_input_tokens: 10_003,
+    }),
+    // Only 2,000 cache_read out of 10,000 total context -> 20% hit (< 50%), previously clamped to 100% because input_tokens=3!
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-cache-drop",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-6",
+      call_id: "ant-2",
+      created_at_ms: 2_000,
+      input_tokens: 3,
+      cache_write_tokens: 8_000,
+      cache_read_tokens: 2_000,
+      context_input_tokens: null,
+    }),
+    // Switching model mid-session must not emit false prefix_cache_drop.
+    makeCall({
+      client_source: "codex",
+      conversation_id: "model-switch",
+      provider_type: "openai_responses",
+      model_id: "gpt-5",
+      call_id: "sw-1",
+      created_at_ms: 3_000,
+      input_tokens: 10_000,
+      cache_read_tokens: 9_000,
+    }),
+    makeCall({
+      client_source: "codex",
+      conversation_id: "model-switch",
+      provider_type: "deepseek",
+      model_id: "deepseek-chat",
+      call_id: "sw-2",
+      created_at_ms: 4_000,
+      input_tokens: 10_500,
+      cache_read_tokens: 0,
+    }),
+  ]);
+
+  const antSession = report.sessions.find((s) => s.conversationId === "anthropic-cache-drop");
+  assert.ok(antSession.avgFollowupCacheHit < 0.25);
+  assert.deepEqual(antSession.issues.map((i) => i.code), ["prefix_cache_drop"]);
+
+  const switchSession = report.sessions.find((s) => s.conversationId === "model-switch");
+  assert.equal(switchSession.issues.length, 0);
+
+  const md = formatHarnessHealthMarkdown(report, {
+    heading: (n) => `## Custom Diagnostics (${n})`,
+    tableHeader: "| Client | Status | Ok/Total | Err/Cancel | Followup KV | Peak KV | Max Tools | Issues |",
+    recentSessionsHeading: "### Recent Sessions",
+    toneNames: { ok: "Healthy", warn: "Warn", bad: "Bad", idle: "Idle" },
+  });
+  assert.match(md, /## Custom Diagnostics \(4\)/);
+  assert.match(md, /### Recent Sessions/);
+  assert.match(md, /\| Client \| Status \|/);
+});

@@ -20,15 +20,6 @@ pub(crate) fn from_exec(
     context_window_tokens: Option<u64>,
 ) -> Result<ToolCompletion> {
     use pb::{exec_client_message::Message, tool_call::Tool};
-    let mut gated_shell = matches!(
-        wire_result,
-        Message::ShellResult(_) | Message::MiniSweAgentBashResult(_)
-    )
-    .then(|| wire_result.clone());
-    if let Some(message) = gated_shell.as_mut() {
-        gate::exec_message(message, context_window_tokens);
-    }
-    let wire_result = gated_shell.as_ref().unwrap_or(wire_result);
     if let Message::McpStateExecResult(result) = wire_result {
         return mcp_state::complete(pending, result, context_window_tokens);
     }
@@ -38,13 +29,22 @@ pub(crate) fn from_exec(
     if let Some(image) = &read_image {
         content = format!("Read image file: {}", image.path);
     }
+    let mut gated_shell = matches!(
+        wire_result,
+        Message::ShellResult(_) | Message::MiniSweAgentBashResult(_)
+    )
+    .then(|| wire_result.clone());
+    if let Some(message) = gated_shell.as_mut() {
+        gate::exec_message(message, context_window_tokens);
+    }
+    let render_wire_result = gated_shell.as_ref().unwrap_or(wire_result);
     let mut rendered = match &pending.stage {
         ExecStage::DynamicMcp(definition) => {
             interaction::render_dynamic_mcp(call, definition, false)
         }
         _ => interaction::render_tool_call(call, false)?,
     };
-    match (rendered.tool.as_mut(), wire_result) {
+    match (rendered.tool.as_mut(), render_wire_result) {
         (Some(Tool::ShellToolCall(tool)), Message::ShellResult(result))
         | (Some(Tool::ShellToolCall(tool)), Message::MiniSweAgentBashResult(result)) => {
             tool.result = Some(result.clone());
@@ -170,4 +170,54 @@ pub(crate) fn edit_failure(
         pb::tool_call::Tool::EditToolCall(tool),
         context_window_tokens,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cursor::tools::runtime::ExecContext;
+    use crate::model::ToolCall;
+
+    #[test]
+    fn large_shell_stdout_survives_until_completion_spill_gate() {
+        let large_stdout = "line\n".repeat(10_000);
+        let call = ToolCall {
+            index: 0,
+            call_id: "shell-spill-1".into(),
+            model_call_id: "m1".into(),
+            name: "Shell".into(),
+            arguments_text: r#"{"command":"cat big.log"}"#.into(),
+            arguments: serde_json::json!({"command": "cat big.log"}),
+            argument_error: None,
+        };
+        let pending = PendingExec {
+            call,
+            context: ExecContext::default(),
+            started_at_ms: 1,
+            stdout: String::new(),
+            stderr: String::new(),
+            stage: ExecStage::Direct,
+        };
+        let msg = pb::exec_client_message::Message::ShellResult(pb::ShellResult {
+            result: Some(pb::shell_result::Result::Success(pb::ShellSuccess {
+                stdout: large_stdout,
+                stderr: String::new(),
+                exit_code: 0,
+                command: "cat big.log".into(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+        let completion = from_exec(pending, &msg, None).expect("from_exec should succeed");
+        let content = &completion.result().content;
+        assert!(
+            content.len() > gate::SHELL_STREAM_LIMIT,
+            "model-visible content must not be pre-truncated to SHELL_STREAM_LIMIT before spill gate: len={}",
+            content.len()
+        );
+        assert!(
+            !content.contains("Shell stdout omitted"),
+            "stdout must not be pre-gated before ToolCompletion::new: {content}"
+        );
+    }
 }

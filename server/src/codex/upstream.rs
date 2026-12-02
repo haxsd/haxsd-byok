@@ -1090,11 +1090,16 @@ fn prepare_responses_request(
 }
 
 fn extract_upstream_error_meta(error: &Error) -> (Option<String>, Option<String>, Option<u64>) {
-    let Error::UpstreamRejected { body, .. } = error else {
+    let Error::UpstreamRejected {
+        body,
+        retry_after_secs,
+        ..
+    } = error
+    else {
         return (None, None, None);
     };
     let Ok(value) = serde_json::from_str::<Value>(body) else {
-        return (None, None, None);
+        return (None, None, *retry_after_secs);
     };
     let detail = value.get("error").unwrap_or(&value);
     let error_code = detail
@@ -1112,7 +1117,8 @@ fn extract_upstream_error_meta(error: &Error) -> (Option<String>, Option<String>
             value
                 .as_u64()
                 .or_else(|| value.as_f64().filter(|n| *n > 0.0).map(|n| n.ceil() as u64))
-        });
+        })
+        .or(*retry_after_secs);
     (error_code, error_type, retry_after)
 }
 
@@ -1581,11 +1587,23 @@ mod tests {
             label: "Codex Responses".into(),
             status: 429,
             body: r#"{"error":{"message":"slow down","type":"rate_limit_error","code":"rate_limit_exceeded","retry_after":4.2}}"#.into(),
+            retry_after_secs: Some(9),
         };
         let (code, kind, retry_after) = extract_upstream_error_meta(&error);
         assert_eq!(code.as_deref(), Some("rate_limit_exceeded"));
         assert_eq!(kind.as_deref(), Some("rate_limit_error"));
         assert_eq!(retry_after, Some(5));
+
+        let header_only = Error::UpstreamRejected {
+            label: "Codex Responses".into(),
+            status: 429,
+            body: "rate limited".into(),
+            retry_after_secs: Some(15),
+        };
+        let (code, kind, retry_after) = extract_upstream_error_meta(&header_only);
+        assert!(code.is_none());
+        assert!(kind.is_none());
+        assert_eq!(retry_after, Some(15));
     }
 
     #[test]

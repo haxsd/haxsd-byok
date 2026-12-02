@@ -347,7 +347,7 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
         entry
             .parameters
             .as_ref()
-            .map_or(entry.display_name.as_str(), |p| p.model_id.as_str()),
+            .map_or(entry.model_id.as_str(), |p| p.model_id.as_str()),
     );
     let mut model_info = vec![
         wire::Field::varint(MODEL_INFO_TYPE_FIELD, 2),
@@ -414,11 +414,10 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
 
 fn tokenizer_for_model(family: ModelFamily, model_id: &str) -> &'static str {
     match family {
-        ModelFamily::OpenAi => return "CL100K_WITH_SPECIAL",
+        ModelFamily::OpenAi | ModelFamily::Grok => return "CL100K_WITH_SPECIAL",
         ModelFamily::Claude
         | ModelFamily::DeepSeek
         | ModelFamily::Gemini
-        | ModelFamily::Grok
         | ModelFamily::Kimi
         | ModelFamily::Glm
         | ModelFamily::Qwen
@@ -820,5 +819,32 @@ mod tests {
                 .collect::<Vec<_>>();
             assert_eq!(harnesses, expected, "{model_id}");
         }
+    }
+
+    #[test]
+    fn non_variant_local_tokenizer_uses_model_id_not_display_name_and_maps_grok_to_cl100k() {
+        assert_eq!(
+            tokenizer_for_model(ModelFamily::Grok, "custom"),
+            "CL100K_WITH_SPECIAL"
+        );
+
+        let mut model = model_config("hash-gpt", "中文别名主力模型", 200_000);
+        model.model_id = "gpt-5-codex".into();
+        let settings = DevinSettings {
+            bindings: vec![super::super::DevinModelBinding::new("devin-a", "hash-gpt")],
+            ..DevinSettings::default()
+        };
+        let payload = model_configs_payload(&settings, &[model], "http://127.0.0.1:43112").unwrap();
+        let fields = first_model_fields(&payload);
+        let wire::FieldValue::Bytes(info) =
+            &wire::first_field(&fields, MODEL_INFO_FIELD).unwrap().value
+        else {
+            panic!("model info")
+        };
+        let info = wire::parse_fields(info).unwrap();
+        assert_eq!(
+            bytes_field(&info, MODEL_INFO_TOKENIZER_FIELD).as_deref(),
+            Some("CL100K_WITH_SPECIAL")
+        );
     }
 }

@@ -521,7 +521,23 @@ fn subagent_uses_the_agent_prompt_and_only_the_captured_tool_delta() {
     let subagent_prompt = compiler
         .prompt_spec(Mode::Subagent, &ModelSpec::new("model"), &[], false)
         .unwrap();
-    assert_eq!(agent_prompt.instructions, subagent_prompt.instructions);
+    assert!(agent_prompt
+        .instructions
+        .contains("Batch independent read-only tool calls and independent `Task` delegations"));
+    assert!(!subagent_prompt.instructions.contains("`Task`"));
+    assert_eq!(
+        agent_prompt
+            .instructions
+            .replace(
+                "Batch independent read-only tool calls and independent `Task` delegations",
+                "Batch independent read-only tool calls"
+            )
+            .replace(
+                "While background commands or subagents run",
+                "While background commands run"
+            ),
+        subagent_prompt.instructions
+    );
 
     let request = compiler
         .prompt_spec(Mode::Subagent, &ModelSpec::new("model"), &[], false)
@@ -687,6 +703,21 @@ fn local_cursor_prompts_have_tool_discipline_without_cloud_dead_instructions() {
             "tool definitions still contain dead instruction: {removed}"
         );
     }
+
+    let ask_prompt = compiler.prompt_spec(Mode::Ask, &model, &[], false).unwrap();
+    for disallowed in ["`Write`", "`StrReplace`", "`Task`"] {
+        assert!(
+            !ask_prompt.instructions.contains(disallowed),
+            "Ask mode prompt must omit disallowed tool {disallowed}"
+        );
+    }
+    let subagent_prompt = compiler
+        .prompt_spec(Mode::Subagent, &model, &[], false)
+        .unwrap();
+    assert!(
+        !subagent_prompt.instructions.contains("`Task`"),
+        "Subagent mode prompt must omit unavailable Task tool"
+    );
 }
 
 #[test]
@@ -725,4 +756,13 @@ fn runtime_templates_omit_contradictory_mode_exit_reminders() {
             "{mode:?} still contains stale exited Multitask Mode block"
         );
     }
+    let debug_runtime = compiler.runtime_message(Mode::Debug, &values).unwrap();
+    assert!(
+        !debug_runtime.contains("delete_file"),
+        "Debug runtime still contains legacy delete_file reference"
+    );
+    assert!(
+        debug_runtime.contains("`Delete`"),
+        "Debug runtime should reference Delete tool"
+    );
 }

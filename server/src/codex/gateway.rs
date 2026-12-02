@@ -1133,6 +1133,7 @@ mod tests {
             label: "upstream HTTP".into(),
             status: 502,
             body: "gateway said no sk-codex-secret".into(),
+            retry_after_secs: None,
         };
         let response = protocol_failure(StatusCode::BAD_GATEWAY, &error, Some("codex:call-1"));
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
@@ -1151,6 +1152,7 @@ mod tests {
             label: "upstream HTTP".into(),
             status: 429,
             body: "raw upstream prose".into(),
+            retry_after_secs: None,
         };
         let response = protocol_failure_with_meta(
             StatusCode::TOO_MANY_REQUESTS,

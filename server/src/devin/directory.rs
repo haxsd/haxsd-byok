@@ -17,6 +17,7 @@ use super::DevinSettings;
 pub struct LocalModelEntry {
     pub uid: String,
     pub display_name: String,
+    pub model_id: String,
     pub model_hash: String,
     pub model_family: ModelFamily,
     pub context_window_tokens: Option<u64>,
@@ -65,6 +66,10 @@ pub fn local_entries(
         entries.push(LocalModelEntry {
             uid: uid.to_owned(),
             display_name: display_name.to_owned(),
+            model_id: model
+                .map(|model| model.model_id.trim())
+                .unwrap_or_default()
+                .to_owned(),
             model_hash: model_hash.to_owned(),
             model_family: model.map_or(ModelFamily::Default, |model| model.model_family),
             context_window_tokens: model
@@ -209,6 +214,7 @@ mod tests {
                 LocalModelEntry {
                     uid: "devin-a".into(),
                     display_name: "Library A".into(),
+                    model_id: "hash-a".into(),
                     model_hash: "hash-a".into(),
                     model_family: ModelFamily::Default,
                     context_window_tokens: Some(128_000),
@@ -220,6 +226,7 @@ mod tests {
                 LocalModelEntry {
                     uid: "devin-b".into(),
                     display_name: "Library B".into(),
+                    model_id: "hash-b".into(),
                     model_hash: "hash-b".into(),
                     model_family: ModelFamily::Default,
                     context_window_tokens: Some(256_000),
@@ -242,6 +249,7 @@ mod tests {
             vec![LocalModelEntry {
                 uid: "devin-a".into(),
                 display_name: "Binding model".into(),
+                model_id: "binding-hash".into(),
                 model_hash: "binding-hash".into(),
                 model_family: ModelFamily::Default,
                 context_window_tokens: Some(200_000),

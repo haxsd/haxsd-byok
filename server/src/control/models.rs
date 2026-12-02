@@ -83,6 +83,7 @@ pub async fn create(
     for (model, flag) in models.iter_mut().zip(flags) {
         service.set_model_supports_images(model, flag).await?;
     }
+    super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
     Ok((StatusCode::CREATED, Json(views(models))))
 }
 
@@ -91,14 +92,11 @@ pub async fn duplicate(
     Path(model_hash): Path<String>,
     Json(input): Json<DuplicateModel>,
 ) -> Result<(StatusCode, Json<ModelView>)> {
-    Ok((
-        StatusCode::CREATED,
-        Json(ModelView::from(
-            service
-                .duplicate_model(&model_hash, &input.display_name)
-                .await?,
-        )),
-    ))
+    let duplicated = service
+        .duplicate_model(&model_hash, &input.display_name)
+        .await?;
+    super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
+    Ok((StatusCode::CREATED, Json(ModelView::from(duplicated))))
 }
 
 pub async fn reorder(
@@ -115,6 +113,7 @@ pub async fn remove(
     Path(model_hash): Path<String>,
 ) -> Result<StatusCode> {
     service.delete_model(&model_hash).await?;
+    super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -127,6 +126,7 @@ pub async fn update(
     service
         .set_model_supports_images(&mut model, input.supports_images)
         .await?;
+    super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
     Ok(Json(ModelView::from(model)))
 }
 
@@ -155,7 +155,9 @@ pub async fn discover(
 pub async fn import_v0049(
     State(service): State<ControlService>,
 ) -> Result<Json<LegacyModelImportResult>> {
-    Ok(Json(service.import_v0049_models().await?))
+    let result = service.import_v0049_models().await?;
+    super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
+    Ok(Json(result))
 }
 
 pub async fn preview_v0049(
