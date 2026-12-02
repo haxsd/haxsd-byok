@@ -536,6 +536,7 @@ fn resolve_pending_round(
                 stage: ExecStage::Direct,
             },
             &wire,
+            None,
         ) {
             Ok(completion) => completion,
             Err(error) => {

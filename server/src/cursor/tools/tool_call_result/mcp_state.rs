@@ -9,6 +9,7 @@ use crate::cursor::tools::runtime::PendingExec;
 pub(super) fn complete(
     pending: PendingExec,
     result: &pb::McpStateExecResult,
+    context_window_tokens: Option<u64>,
 ) -> Result<ToolCompletion> {
     let call = &pending.call;
     let server_filter = call.arguments.get("server").and_then(Value::as_str);
@@ -119,6 +120,7 @@ pub(super) fn complete(
                 result: Some(result),
             }),
         }),
+        context_window_tokens,
     ))
 }
 

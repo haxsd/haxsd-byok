@@ -844,7 +844,9 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
             custom_headers: json!({}),
             anthropic_extra_params_enabled: false,
             anthropic_extra_params: json!({}),
-            context_window_tokens: Some(25_000),
+            // 窗口 `<= 64K` 时 Read 上限按半档收紧到 32 KiB，选 15K 窗口让单次 32 KiB Read
+            // 仍稳定越过 90% preflight 预算，同时摘要后仍能落在预算内。
+            context_window_tokens: Some(15_000),
             max_completion_tokens: None,
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,

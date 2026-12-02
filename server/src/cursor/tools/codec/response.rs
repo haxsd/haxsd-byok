@@ -55,7 +55,7 @@ pub async fn client_event(
         return match entry.stage {
             ExecStage::EditRead => advance_edit(entry, wire_result, pending).await,
             ExecStage::Direct | ExecStage::DynamicMcp(_) | ExecStage::EditWrite(_) => {
-                completed(entry, wire_result.clone())
+                completed(entry, pending.context_window_tokens(), wire_result.clone())
             }
         };
     };
@@ -81,7 +81,11 @@ pub async fn client_event(
                 return Ok(ClientExecEvent::Pending);
             };
             let result = shell_exit_result(message, exit, &entry.stdout, &entry.stderr);
-            completed(entry, pb::exec_client_message::Message::ShellResult(result))?
+            completed(
+                entry,
+                pending.context_window_tokens(),
+                pb::exec_client_message::Message::ShellResult(result),
+            )?
         }
         Some(Event::Backgrounded(backgrounded)) => {
             let Some(entry) = take(message.id, pending).await else {
@@ -93,7 +97,11 @@ pub async fn client_event(
                 &entry.stderr,
                 &entry.context.terminals_folder,
             );
-            completed(entry, pb::exec_client_message::Message::ShellResult(result))?
+            completed(
+                entry,
+                pending.context_window_tokens(),
+                pb::exec_client_message::Message::ShellResult(result),
+            )?
         }
         Some(Event::Rejected(value)) => {
             let result = pb::ShellResult {
@@ -175,6 +183,7 @@ pub async fn stream_closed(id: u32, pending: &CursorToolRuntime) -> Result<Optio
                 })),
                 ..Default::default()
             }),
+            pending.context_window_tokens(),
         )?));
     }
     let rendered = match &entry.stage {
@@ -202,6 +211,7 @@ pub async fn stream_closed(id: u32, pending: &CursorToolRuntime) -> Result<Optio
         error.into(),
         true,
         rendered,
+        pending.context_window_tokens(),
     )?))
 }
 
@@ -240,7 +250,9 @@ async fn advance_edit(
         Ok(write) => write,
         Err(error) => {
             return Ok(ClientExecEvent::Completed(Box::new(result::edit_failure(
-                entry, error,
+                entry,
+                error,
+                registry.context_window_tokens(),
             )?)))
         }
     };
@@ -271,7 +283,7 @@ async fn complete(
     let Some(entry) = take(id, pending).await else {
         return Ok(ClientExecEvent::Pending);
     };
-    completed(entry, result)
+    completed(entry, pending.context_window_tokens(), result)
 }
 
 /// 取走终态事件对应的 exec。"已打断"与"未知 id"都只记日志、不返回错误:
@@ -293,10 +305,11 @@ async fn take(id: u32, pending: &CursorToolRuntime) -> Option<PendingExec> {
 
 fn completed(
     pending: PendingExec,
+    context_window_tokens: Option<u64>,
     result: pb::exec_client_message::Message,
 ) -> Result<ClientExecEvent> {
     let call = pending.call.clone();
-    let completion = match result::from_exec(pending, &result) {
+    let completion = match result::from_exec(pending, &result, context_window_tokens) {
         Ok(completion) => completion,
         Err(Error::Protocol(message)) => compat::failure_with_message(&call, message),
         Err(Error::Json(error)) => compat::failure_with_message(&call, error.to_string()),

@@ -1,7 +1,7 @@
 //! Correlates Tool completion events and gates final result delivery.
 use std::collections::BTreeMap;
 
-use crate::{cursor::protocol::proto::agent::v1 as pb, model::limit_tool_result_text};
+use crate::{cursor::protocol::proto::agent::v1 as pb, model::limit_tool_result_text_for_window};
 
 const KIB: usize = 1024;
 const READ_CONTENT_LIMIT: usize = 64 * KIB;
@@ -45,7 +45,7 @@ pub(super) fn tool_completion(
     tool: &mut pb::tool_call::Tool,
     content: &mut String,
 ) {
-    gate_completion(tool_name, tool, content, SpillTarget::None);
+    gate_completion(tool_name, tool, content, SpillTarget::None, None);
 }
 
 /// Gate variant for ToolCompletion: `call_id` names the spilled full result
@@ -55,8 +55,15 @@ pub(super) fn tool_completion_with_spill(
     tool: &mut pb::tool_call::Tool,
     content: &mut String,
     call_id: &str,
+    context_window_tokens: Option<u64>,
 ) {
-    gate_completion(tool_name, tool, content, SpillTarget::Call(call_id));
+    gate_completion(
+        tool_name,
+        tool,
+        content,
+        SpillTarget::Call(call_id),
+        context_window_tokens,
+    );
 }
 
 /// Test variant that spills into an explicit directory instead of the managed
@@ -68,7 +75,47 @@ pub(super) fn tool_completion_with_spill_in(
     content: &mut String,
     directory: &std::path::Path,
 ) {
-    gate_completion(tool_name, tool, content, SpillTarget::Directory(directory));
+    tool_completion_with_spill_in_for_window(tool_name, tool, content, directory, None);
+}
+
+#[cfg(test)]
+pub(super) fn tool_completion_with_spill_in_for_window(
+    tool_name: &str,
+    tool: &mut pb::tool_call::Tool,
+    content: &mut String,
+    directory: &std::path::Path,
+    context_window_tokens: Option<u64>,
+) {
+    gate_completion(
+        tool_name,
+        tool,
+        content,
+        SpillTarget::Directory(directory),
+        context_window_tokens,
+    );
+}
+
+fn scale_bytes(base: usize, context_window_tokens: Option<u64>) -> usize {
+    match context_window_tokens {
+        Some(window) if window <= 64_000 => base / 2,
+        Some(window) if window >= 400_000 => base.saturating_mul(2),
+        _ => base,
+    }
+}
+
+fn scale_shell_bytes(base: usize, context_window_tokens: Option<u64>) -> usize {
+    match context_window_tokens {
+        Some(window) if window <= 64_000 => base / 2,
+        Some(window) if window >= 400_000 => base.saturating_mul(3) / 2,
+        _ => base,
+    }
+}
+
+fn scale_patch_edit_bytes(context_window_tokens: Option<u64>) -> usize {
+    match context_window_tokens {
+        Some(window) if window >= 400_000 => PATCH_EDIT_RESULT_LIMIT.saturating_mul(2),
+        _ => PATCH_EDIT_RESULT_LIMIT,
+    }
 }
 
 /// The canonical name the gate uses for limits and for spilled file names.
@@ -108,36 +155,47 @@ fn gate_completion(
     tool: &mut pb::tool_call::Tool,
     content: &mut String,
     spill: SpillTarget<'_>,
+    context_window_tokens: Option<u64>,
 ) {
     use pb::tool_call::Tool;
 
     let replay_name = replay_name(tool_name, tool);
     match tool {
-        Tool::ShellToolCall(tool) => gate_shell(tool),
-        Tool::GrepToolCall(tool) => gate_grep(tool),
+        Tool::ShellToolCall(tool) => gate_shell(tool, context_window_tokens),
+        Tool::GrepToolCall(tool) => gate_grep(tool, context_window_tokens),
         Tool::GlobToolCall(tool) => gate_glob(tool),
-        Tool::ReadToolCall(tool) => gate_read(tool),
-        Tool::EditToolCall(tool) => gate_edit(tool_name, tool),
-        Tool::McpToolCall(tool) => gate_mcp(tool),
+        Tool::ReadToolCall(tool) => gate_read(tool, context_window_tokens),
+        Tool::EditToolCall(tool) => gate_edit(tool_name, tool, context_window_tokens),
+        Tool::McpToolCall(tool) => gate_mcp(tool, context_window_tokens),
         Tool::ListMcpResourcesToolCall(tool) => gate_mcp_resources(tool),
-        Tool::ReadMcpResourceToolCall(tool) => gate_mcp_resource(tool),
-        Tool::GetMcpToolsToolCall(tool) => gate_mcp_tools(tool),
-        Tool::WebFetchToolCall(tool) => gate_web_fetch(tool),
-        Tool::WebSearchToolCall(tool) => gate_web_search(tool),
+        Tool::ReadMcpResourceToolCall(tool) => gate_mcp_resource(tool, context_window_tokens),
+        Tool::GetMcpToolsToolCall(tool) => gate_mcp_tools(tool, context_window_tokens),
+        Tool::WebFetchToolCall(tool) => gate_web_fetch(tool, context_window_tokens),
+        Tool::WebSearchToolCall(tool) => gate_web_search(tool, context_window_tokens),
         Tool::GenerateImageToolCall(tool) => gate_generate_image(tool),
         _ => {}
     }
     *content = match spill {
         #[cfg(test)]
-        SpillTarget::None => limit_tool_result_text(replay_name, content, None),
-        SpillTarget::Call(call_id) => limit_tool_result_text(replay_name, content, Some(call_id)),
-        #[cfg(test)]
-        SpillTarget::Directory(directory) => crate::model::limit_tool_result_text_in_dir(
+        SpillTarget::None => {
+            limit_tool_result_text_for_window(replay_name, content, None, context_window_tokens)
+        }
+        SpillTarget::Call(call_id) => limit_tool_result_text_for_window(
             replay_name,
             content,
-            "test-call",
-            directory,
+            Some(call_id),
+            context_window_tokens,
         ),
+        #[cfg(test)]
+        SpillTarget::Directory(directory) => {
+            crate::model::limit_tool_result_text_in_dir_for_window(
+                replay_name,
+                content,
+                "test-call",
+                directory,
+                context_window_tokens,
+            )
+        }
     };
 }
 
@@ -186,52 +244,51 @@ fn normalized(value: &str) -> String {
         .collect()
 }
 
-pub(super) fn exec_message(message: &mut pb::exec_client_message::Message) {
+pub(super) fn exec_message(
+    message: &mut pb::exec_client_message::Message,
+    context_window_tokens: Option<u64>,
+) {
     use pb::exec_client_message::Message;
     match message {
         Message::ShellResult(result) | Message::MiniSweAgentBashResult(result) => {
-            gate_shell_result(result)
+            gate_shell_result(result, context_window_tokens)
         }
         _ => {}
     }
 }
 
-fn gate_shell(tool: &mut pb::ShellToolCall) {
+fn gate_shell(tool: &mut pb::ShellToolCall, context_window_tokens: Option<u64>) {
     if let Some(result) = tool.result.as_mut() {
-        gate_shell_result(result);
+        gate_shell_result(result, context_window_tokens);
     }
 }
 
-fn gate_shell_result(result: &mut pb::ShellResult) {
+fn gate_shell_result(result: &mut pb::ShellResult, context_window_tokens: Option<u64>) {
     use pb::shell_result::Result;
+    let stream_limit = scale_shell_bytes(SHELL_STREAM_LIMIT, context_window_tokens);
+    let interleaved_limit = scale_shell_bytes(SHELL_INTERLEAVED_LIMIT, context_window_tokens);
     match result.result.as_mut() {
         Some(Result::Success(success)) => {
-            success.stdout = truncate_edges("Shell stdout", &success.stdout, SHELL_STREAM_LIMIT);
-            success.stderr = truncate_edges("Shell stderr", &success.stderr, SHELL_STREAM_LIMIT);
+            success.stdout = truncate_edges("Shell stdout", &success.stdout, stream_limit);
+            success.stderr = truncate_edges("Shell stderr", &success.stderr, stream_limit);
             if let Some(interleaved) = success.interleaved_output.as_mut() {
-                *interleaved = truncate_edges(
-                    "Shell interleaved output",
-                    interleaved,
-                    SHELL_INTERLEAVED_LIMIT,
-                );
+                *interleaved =
+                    truncate_edges("Shell interleaved output", interleaved, interleaved_limit);
             }
         }
         Some(Result::Failure(failure)) => {
-            failure.stdout = truncate_edges("Shell stdout", &failure.stdout, SHELL_STREAM_LIMIT);
-            failure.stderr = truncate_edges("Shell stderr", &failure.stderr, SHELL_STREAM_LIMIT);
+            failure.stdout = truncate_edges("Shell stdout", &failure.stdout, stream_limit);
+            failure.stderr = truncate_edges("Shell stderr", &failure.stderr, stream_limit);
             if let Some(interleaved) = failure.interleaved_output.as_mut() {
-                *interleaved = truncate_edges(
-                    "Shell interleaved output",
-                    interleaved,
-                    SHELL_INTERLEAVED_LIMIT,
-                );
+                *interleaved =
+                    truncate_edges("Shell interleaved output", interleaved, interleaved_limit);
             }
         }
         _ => {}
     }
 }
 
-fn gate_read(tool: &mut pb::ReadToolCall) {
+fn gate_read(tool: &mut pb::ReadToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::read_tool_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -242,16 +299,18 @@ fn gate_read(tool: &mut pb::ReadToolCall) {
     let Some(output) = success.output.as_mut() else {
         return;
     };
+    let content_limit = scale_bytes(READ_CONTENT_LIMIT, context_window_tokens);
+    let binary_limit = scale_bytes(READ_BINARY_LIMIT, context_window_tokens);
     match output {
         pb::read_tool_success::Output::Content(value) => {
-            let next = truncate_text("Read", value, READ_CONTENT_LIMIT);
+            let next = truncate_text("Read", value, content_limit);
             if next != *value {
                 *value = next;
                 success.exceeded_limit = true;
             }
         }
-        pb::read_tool_success::Output::Data(value) if value.len() > READ_BINARY_LIMIT => {
-            let notice = truncation_notice("Read binary data", READ_BINARY_LIMIT, 0, value.len());
+        pb::read_tool_success::Output::Data(value) if value.len() > binary_limit => {
+            let notice = truncation_notice("Read binary data", binary_limit, 0, value.len());
             success.output = Some(pb::read_tool_success::Output::Content(notice));
             success.exceeded_limit = true;
         }
@@ -279,7 +338,7 @@ fn gate_glob(tool: &mut pb::GlobToolCall) {
     success.client_truncated = true;
 }
 
-fn gate_grep(tool: &mut pb::GrepToolCall) {
+fn gate_grep(tool: &mut pb::GrepToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::grep_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -288,7 +347,9 @@ fn gate_grep(tool: &mut pb::GrepToolCall) {
         return;
     };
     let mut budget = GrepBudget {
-        content_bytes: GREP_CONTENT_LIMIT,
+        content_bytes: scale_bytes(GREP_CONTENT_LIMIT, context_window_tokens),
+        content_limit: scale_bytes(GREP_CONTENT_LIMIT, context_window_tokens),
+        match_limit: scale_bytes(GREP_MATCH_LIMIT, context_window_tokens),
         matches: GREP_TOTAL_MATCHES,
     };
     let mut workspace_names = success
@@ -309,6 +370,8 @@ fn gate_grep(tool: &mut pb::GrepToolCall) {
 
 struct GrepBudget {
     content_bytes: usize,
+    content_limit: usize,
+    match_limit: usize,
     matches: usize,
 }
 
@@ -377,7 +440,7 @@ fn gate_grep_content(content: &mut pb::GrepContentResult, budget: &mut GrepBudge
             }
             let mut next_match = matched.clone();
             let original = next_match.content.clone();
-            next_match.content = truncate_text("Grep match", &original, GREP_MATCH_LIMIT);
+            next_match.content = truncate_text("Grep match", &original, budget.match_limit);
             if next_match.content != original {
                 next_match.content_truncated = true;
                 truncated = true;
@@ -410,12 +473,16 @@ fn gate_grep_content(content: &mut pb::GrepContentResult, budget: &mut GrepBudge
     }
     if truncated {
         content.client_truncated = true;
-        add_grep_notice(&mut files, original_bytes);
+        add_grep_notice(&mut files, original_bytes, budget.content_limit);
     }
     content.matches = files;
 }
 
-fn add_grep_notice(files: &mut Vec<pb::GrepFileMatch>, original_bytes: usize) {
+fn add_grep_notice(
+    files: &mut Vec<pb::GrepFileMatch>,
+    original_bytes: usize,
+    content_limit: usize,
+) {
     if files
         .iter()
         .flat_map(|file| &file.matches)
@@ -425,8 +492,8 @@ fn add_grep_notice(files: &mut Vec<pb::GrepFileMatch>, original_bytes: usize) {
     }
     loop {
         let used = grep_content_bytes(files);
-        let notice = truncation_notice("Grep", GREP_CONTENT_LIMIT, used, original_bytes);
-        if used.saturating_add(notice.len()) <= GREP_CONTENT_LIMIT {
+        let notice = truncation_notice("Grep", content_limit, used, original_bytes);
+        if used.saturating_add(notice.len()) <= content_limit {
             let matched = pb::GrepContentMatch {
                 line_number: 0,
                 content: notice,
@@ -469,7 +536,7 @@ fn grep_content_bytes(files: &[pb::GrepFileMatch]) -> usize {
         .sum()
 }
 
-fn gate_edit(tool_name: &str, tool: &mut pb::EditToolCall) {
+fn gate_edit(tool_name: &str, tool: &mut pb::EditToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::edit_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -480,8 +547,10 @@ fn gate_edit(tool_name: &str, tool: &mut pb::EditToolCall) {
     // 与 replay 上限同一套归一化判定,否则别名拼写会出现"pb 卡片按 32 KiB 截、模型可见文本
     // 按 4 KiB 截"的第三种边界。
     let limit = match normalized(tool_name).as_str() {
-        "patchedit" | "patcheditlines" | "patcheditspan" | "strreplace" => PATCH_EDIT_RESULT_LIMIT,
-        _ => EDIT_RESULT_LIMIT,
+        "patchedit" | "patcheditlines" | "patcheditspan" | "strreplace" => {
+            scale_patch_edit_bytes(context_window_tokens)
+        }
+        _ => scale_bytes(EDIT_RESULT_LIMIT, context_window_tokens),
     };
     if let Some(diff) = success.diff_string.as_mut() {
         *diff = truncate_text(tool_name, diff, limit);
@@ -494,7 +563,7 @@ fn gate_edit(tool_name: &str, tool: &mut pb::EditToolCall) {
     }
 }
 
-fn gate_mcp(tool: &mut pb::McpToolCall) {
+fn gate_mcp(tool: &mut pb::McpToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::mcp_tool_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -505,13 +574,15 @@ fn gate_mcp(tool: &mut pb::McpToolCall) {
     if success.content.iter().any(is_mcp_notice) {
         return;
     }
+    let structured_limit = scale_bytes(MCP_STRUCTURED_LIMIT, context_window_tokens);
+    let text_limit = scale_bytes(MCP_TEXT_LIMIT, context_window_tokens);
     let mut notices = Vec::new();
-    if structured_json_len(&success.structured_content) > MCP_STRUCTURED_LIMIT {
+    if structured_json_len(&success.structured_content) > structured_limit {
         let original = structured_json_len(&success.structured_content);
-        success.structured_content = truncated_struct(original, MCP_STRUCTURED_LIMIT);
+        success.structured_content = truncated_struct(original, structured_limit);
         notices.push(truncation_notice(
             "MCP structured_content",
-            MCP_STRUCTURED_LIMIT,
+            structured_limit,
             0,
             original,
         ));
@@ -530,7 +601,7 @@ fn gate_mcp(tool: &mut pb::McpToolCall) {
         };
         total.saturating_add(bytes)
     });
-    let mut remaining_text = MCP_TEXT_LIMIT;
+    let mut remaining_text = text_limit;
     let mut text_truncated = false;
     let mut content = Vec::with_capacity(success.content.len() + notices.len());
     for mut item in std::mem::take(&mut success.content) {
@@ -541,7 +612,7 @@ fn gate_mcp(tool: &mut pb::McpToolCall) {
         // MCP_TEXT_LIMIT, so the image does not need this text-result gate.
         if let Some(pb::mcp_tool_result_content_item::Content::Text(text)) = item.content.as_mut() {
             let original = text.text.clone();
-            let next = truncate_text("MCP content item", &original, MCP_TEXT_LIMIT);
+            let next = truncate_text("MCP content item", &original, text_limit);
             if remaining_text == 0 {
                 text_truncated |= !next.is_empty();
                 continue;
@@ -555,8 +626,8 @@ fn gate_mcp(tool: &mut pb::McpToolCall) {
     if text_truncated {
         notices.push(truncation_notice(
             "MCP text",
-            MCP_TEXT_LIMIT,
-            MCP_TEXT_LIMIT.saturating_sub(remaining_text),
+            text_limit,
+            text_limit.saturating_sub(remaining_text),
             original_text_bytes,
         ));
     }
@@ -662,7 +733,7 @@ fn gate_mcp_resources(tool: &mut pb::ListMcpResourcesToolCall) {
     }
 }
 
-fn gate_mcp_resource(tool: &mut pb::ReadMcpResourceToolCall) {
+fn gate_mcp_resource(tool: &mut pb::ReadMcpResourceToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::read_mcp_resource_exec_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -670,22 +741,21 @@ fn gate_mcp_resource(tool: &mut pb::ReadMcpResourceToolCall) {
     else {
         return;
     };
+    let text_limit = scale_bytes(MCP_TEXT_LIMIT, context_window_tokens);
+    let binary_limit = scale_bytes(MCP_BINARY_LIMIT, context_window_tokens);
     match success.content.as_mut() {
         Some(pb::read_mcp_resource_success::Content::Text(text)) => {
-            *text = truncate_text("FetchMcpResource", text, MCP_TEXT_LIMIT);
+            *text = truncate_text("FetchMcpResource", text, text_limit);
         }
-        Some(pb::read_mcp_resource_success::Content::Blob(blob))
-            if blob.len() > MCP_BINARY_LIMIT =>
-        {
-            let notice =
-                truncation_notice("FetchMcpResource blob", MCP_BINARY_LIMIT, 0, blob.len());
+        Some(pb::read_mcp_resource_success::Content::Blob(blob)) if blob.len() > binary_limit => {
+            let notice = truncation_notice("FetchMcpResource blob", binary_limit, 0, blob.len());
             success.content = Some(pb::read_mcp_resource_success::Content::Text(notice));
         }
         _ => {}
     }
 }
 
-fn gate_mcp_tools(tool: &mut pb::GetMcpToolsToolCall) {
+fn gate_mcp_tools(tool: &mut pb::GetMcpToolsToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::get_mcp_tools_agent_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -693,10 +763,11 @@ fn gate_mcp_tools(tool: &mut pb::GetMcpToolsToolCall) {
     else {
         return;
     };
-    success.content = truncate_text("GetMcpTools", &success.content, MCP_TEXT_LIMIT);
+    let text_limit = scale_bytes(MCP_TEXT_LIMIT, context_window_tokens);
+    success.content = truncate_text("GetMcpTools", &success.content, text_limit);
 }
 
-fn gate_web_fetch(tool: &mut pb::WebFetchToolCall) {
+fn gate_web_fetch(tool: &mut pb::WebFetchToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::web_fetch_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -704,10 +775,11 @@ fn gate_web_fetch(tool: &mut pb::WebFetchToolCall) {
     else {
         return;
     };
-    success.markdown = truncate_text("WebFetch", &success.markdown, WEB_FETCH_LIMIT);
+    let limit = scale_bytes(WEB_FETCH_LIMIT, context_window_tokens);
+    success.markdown = truncate_text("WebFetch", &success.markdown, limit);
 }
 
-fn gate_web_search(tool: &mut pb::WebSearchToolCall) {
+fn gate_web_search(tool: &mut pb::WebSearchToolCall, context_window_tokens: Option<u64>) {
     let Some(pb::web_search_result::Result::Success(success)) = tool
         .result
         .as_mut()
@@ -715,30 +787,28 @@ fn gate_web_search(tool: &mut pb::WebSearchToolCall) {
     else {
         return;
     };
+    let search_limit = scale_bytes(WEB_SEARCH_LIMIT, context_window_tokens);
+    let snippet_limit = scale_bytes(WEB_SEARCH_SNIPPET_LIMIT, context_window_tokens);
     for reference in &mut success.references {
         reference.title =
             truncate_text("WebSearch title", &reference.title, WEB_SEARCH_TITLE_LIMIT);
-        reference.chunk = truncate_text(
-            "WebSearch snippet",
-            &reference.chunk,
-            WEB_SEARCH_SNIPPET_LIMIT,
-        );
+        reference.chunk = truncate_text("WebSearch snippet", &reference.chunk, snippet_limit);
     }
     let original = web_search_bytes(&success.references);
-    while success.references.len() > 1 && web_search_bytes(&success.references) > WEB_SEARCH_LIMIT {
+    while success.references.len() > 1 && web_search_bytes(&success.references) > search_limit {
         success.references.pop();
     }
-    if original > WEB_SEARCH_LIMIT {
+    if original > search_limit {
         let total = web_search_bytes(&success.references);
         if let Some(reference) = success.references.last_mut() {
             let other = total.saturating_sub(reference.chunk.len());
             let notice = truncation_notice(
                 "WebSearch",
-                WEB_SEARCH_LIMIT,
-                WEB_SEARCH_LIMIT.saturating_sub(other),
+                search_limit,
+                search_limit.saturating_sub(other),
                 original,
             );
-            let available = WEB_SEARCH_LIMIT.saturating_sub(other + notice.len() + 2);
+            let available = search_limit.saturating_sub(other + notice.len() + 2);
             reference.chunk = format!(
                 "{}\n\n{notice}",
                 utf8_prefix(&reference.chunk, available).trim_end_matches('\n')
@@ -964,7 +1034,7 @@ mod tests {
     #[test]
     fn mcp_total_text_truncation_always_adds_a_notice() {
         let mut tool = mcp_tool(vec!["a".repeat(MCP_TEXT_LIMIT - 8), "b".repeat(100)]);
-        gate_mcp(&mut tool);
+        gate_mcp(&mut tool, None);
         let success = match tool.result.unwrap().result.unwrap() {
             pb::mcp_tool_result::Result::Success(success) => success,
             _ => panic!("expected MCP success"),
@@ -1093,7 +1163,7 @@ mod tests {
                     })),
                 }),
             };
-            gate_edit(name, &mut tool);
+            gate_edit(name, &mut tool, None);
             let Some(pb::edit_result::Result::Success(success)) = tool
                 .result
                 .as_ref()
@@ -1214,5 +1284,148 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(replay_name("AwaitShell", &compat), "");
+    }
+
+    #[test]
+    fn context_window_tiers_scale_tool_payload_and_replay_gates() {
+        let directory = tempfile::tempdir().unwrap();
+
+        // 1. Read: 40 KiB triggers 32 KiB compact limit at <=64K, passes at None (64K default) and >=400K.
+        let read_body = "R".repeat(40 * KIB);
+        let read_tool = || {
+            pb::tool_call::Tool::ReadToolCall(pb::ReadToolCall {
+                result: Some(pb::ReadToolResult {
+                    result: Some(pb::read_tool_result::Result::Success(pb::ReadToolSuccess {
+                        output: Some(pb::read_tool_success::Output::Content(read_body.clone())),
+                        ..Default::default()
+                    })),
+                }),
+                ..Default::default()
+            })
+        };
+        let mut small_read = read_tool();
+        let mut small_read_content = read_body.clone();
+        tool_completion_with_spill_in_for_window(
+            "Read",
+            &mut small_read,
+            &mut small_read_content,
+            directory.path(),
+            Some(64_000),
+        );
+        assert!(small_read_content.len() <= 32 * KIB);
+        assert!(small_read_content.contains("full result stored at"));
+        let pb::tool_call::Tool::ReadToolCall(small_read) = small_read else {
+            unreachable!();
+        };
+        let Some(pb::read_tool_result::Result::Success(small_read_success)) =
+            small_read.result.and_then(|r| r.result)
+        else {
+            unreachable!();
+        };
+        assert!(small_read_success.exceeded_limit);
+
+        let mut default_read = read_tool();
+        let mut default_read_content = read_body.clone();
+        tool_completion_with_spill_in_for_window(
+            "Read",
+            &mut default_read,
+            &mut default_read_content,
+            directory.path(),
+            None,
+        );
+        assert_eq!(default_read_content, read_body);
+
+        // 2. WebFetch: 50 KiB truncates at None (32 KiB) and fits at >=400K (64 KiB).
+        let fetch_body = "W".repeat(50 * KIB);
+        let fetch_tool = || {
+            pb::tool_call::Tool::WebFetchToolCall(pb::WebFetchToolCall {
+                result: Some(pb::WebFetchResult {
+                    result: Some(pb::web_fetch_result::Result::Success(pb::WebFetchSuccess {
+                        markdown: fetch_body.clone(),
+                        ..Default::default()
+                    })),
+                }),
+                ..Default::default()
+            })
+        };
+        let mut default_fetch = fetch_tool();
+        let mut default_fetch_content = fetch_body.clone();
+        tool_completion_with_spill_in_for_window(
+            "WebFetch",
+            &mut default_fetch,
+            &mut default_fetch_content,
+            directory.path(),
+            None,
+        );
+        assert!(default_fetch_content.len() <= 32 * KIB);
+        assert!(default_fetch_content.contains("[truncated: WebFetch"));
+
+        let mut large_fetch = fetch_tool();
+        let mut large_fetch_content = fetch_body.clone();
+        tool_completion_with_spill_in_for_window(
+            "WebFetch",
+            &mut large_fetch,
+            &mut large_fetch_content,
+            directory.path(),
+            Some(400_000),
+        );
+        assert_eq!(large_fetch_content, fetch_body);
+        let pb::tool_call::Tool::WebFetchToolCall(large_fetch) = large_fetch else {
+            unreachable!();
+        };
+        let Some(pb::web_fetch_result::Result::Success(large_fetch_success)) =
+            large_fetch.result.and_then(|r| r.result)
+        else {
+            unreachable!();
+        };
+        assert_eq!(large_fetch_success.markdown, fetch_body);
+
+        // 3. StrReplace: 6 KiB truncates at <=64K / None (4 KiB) and fits at >=400K (8 KiB).
+        let patch_diff = "D".repeat(6 * KIB);
+        let edit_tool = || {
+            pb::tool_call::Tool::EditToolCall(pb::EditToolCall {
+                result: Some(pb::EditResult {
+                    result: Some(pb::edit_result::Result::Success(pb::EditSuccess {
+                        diff_string: Some(patch_diff.clone()),
+                        ..Default::default()
+                    })),
+                }),
+                ..Default::default()
+            })
+        };
+        let mut default_edit = edit_tool();
+        let mut default_edit_content = patch_diff.clone();
+        tool_completion_with_spill_in_for_window(
+            "StrReplace",
+            &mut default_edit,
+            &mut default_edit_content,
+            directory.path(),
+            Some(64_000),
+        );
+        assert!(default_edit_content.len() <= 4 * KIB);
+        assert!(default_edit_content.contains("[truncated: StrReplace"));
+
+        let mut large_edit = edit_tool();
+        let mut large_edit_content = patch_diff.clone();
+        tool_completion_with_spill_in_for_window(
+            "StrReplace",
+            &mut large_edit,
+            &mut large_edit_content,
+            directory.path(),
+            Some(400_000),
+        );
+        assert_eq!(large_edit_content, patch_diff);
+        let pb::tool_call::Tool::EditToolCall(large_edit) = large_edit else {
+            unreachable!();
+        };
+        let Some(pb::edit_result::Result::Success(large_edit_success)) =
+            large_edit.result.and_then(|r| r.result)
+        else {
+            unreachable!();
+        };
+        assert_eq!(
+            large_edit_success.diff_string.as_deref(),
+            Some(patch_diff.as_str())
+        );
     }
 }

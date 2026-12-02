@@ -17,6 +17,7 @@ use crate::cursor::tools::{
 pub(crate) fn from_exec(
     pending: PendingExec,
     wire_result: &pb::exec_client_message::Message,
+    context_window_tokens: Option<u64>,
 ) -> Result<ToolCompletion> {
     use pb::{exec_client_message::Message, tool_call::Tool};
     let mut gated_shell = matches!(
@@ -25,11 +26,11 @@ pub(crate) fn from_exec(
     )
     .then(|| wire_result.clone());
     if let Some(message) = gated_shell.as_mut() {
-        gate::exec_message(message);
+        gate::exec_message(message, context_window_tokens);
     }
     let wire_result = gated_shell.as_ref().unwrap_or(wire_result);
     if let Message::McpStateExecResult(result) = wire_result {
-        return mcp_state::complete(pending, result);
+        return mcp_state::complete(pending, result, context_window_tokens);
     }
     let call = &pending.call;
     let read_image = read_image(wire_result);
@@ -101,6 +102,7 @@ pub(crate) fn from_exec(
             image: None,
         },
         tool,
+        context_window_tokens,
     )
     .with_read_image(read_image))
 }
@@ -142,7 +144,11 @@ fn image_mime_type(data: &[u8]) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn edit_failure(pending: PendingExec, error: String) -> Result<ToolCompletion> {
+pub(crate) fn edit_failure(
+    pending: PendingExec,
+    error: String,
+    context_window_tokens: Option<u64>,
+) -> Result<ToolCompletion> {
     let call = &pending.call;
     let mut rendered = interaction::render_tool_call(call, false)?;
     let Some(pb::tool_call::Tool::EditToolCall(mut tool)) = rendered.tool.take() else {
@@ -162,5 +168,6 @@ pub(crate) fn edit_failure(pending: PendingExec, error: String) -> Result<ToolCo
             image: None,
         },
         pb::tool_call::Tool::EditToolCall(tool),
+        context_window_tokens,
     ))
 }

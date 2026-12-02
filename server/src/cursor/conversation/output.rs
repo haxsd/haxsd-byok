@@ -1087,7 +1087,11 @@ impl ConversationOutput {
             let Some(pending) = self.tool_runtime.take_exec(exec_id).await else {
                 continue;
             };
-            match crate::cursor::tools::tool_call_result::from_exec(pending, &message) {
+            match crate::cursor::tools::tool_call_result::from_exec(
+                pending,
+                &message,
+                self.tool_runtime.context_window_tokens(),
+            ) {
                 Ok(completion) => {
                     if self
                         .forward_completion(completion, completions, interrupted_tool_calls)

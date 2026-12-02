@@ -89,6 +89,7 @@ impl ToolCompletion {
         started_at_ms: u64,
         mut result: ToolResult,
         mut tool: pb::tool_call::Tool,
+        context_window_tokens: Option<u64>,
     ) -> Self {
         // Apply the model-visible size gate once, at the tool completion
         // boundary. The gate also writes the full rendered result to the
@@ -97,7 +98,13 @@ impl ToolCompletion {
         // instead of re-running the tool. Canonical history and every provider
         // projection then carry the same bounded result without reprocessing
         // it.
-        gate::tool_completion_with_spill(&call.name, &mut tool, &mut result.content, &call.call_id);
+        gate::tool_completion_with_spill(
+            &call.name,
+            &mut tool,
+            &mut result.content,
+            &call.call_id,
+            context_window_tokens,
+        );
         Self {
             result,
             tool_call: pb::ToolCall {
@@ -117,6 +124,7 @@ impl ToolCompletion {
         output: String,
         is_error: bool,
         rendered: pb::ToolCall,
+        context_window_tokens: Option<u64>,
     ) -> Result<Self> {
         let tool = rendered.tool.ok_or_else(|| {
             Error::Protocol(format!("tool {} has no Cursor representation", call.name))
@@ -131,6 +139,7 @@ impl ToolCompletion {
                 image: None,
             },
             tool,
+            context_window_tokens,
         ))
     }
 }

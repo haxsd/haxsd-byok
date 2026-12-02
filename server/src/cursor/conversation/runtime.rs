@@ -811,6 +811,9 @@ fn spawn_run_request(
             context.dynamic_tools.keys().cloned().collect(),
             context.turn_user.clone(),
         );
+        generation
+            .tool_runtime
+            .set_context_window_tokens(prepared.model.context_window_tokens);
         checkpoint.record_resolved_tool_calls(&context.resolved_tool_calls);
         // 新动作解析出的 Task 身份也必须进入当前 transport 的 map：同一条流随后按
         // agent id 取消时不能等下一次 RunRequest 的 checkpoint 种子。

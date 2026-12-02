@@ -57,5 +57,6 @@ pub(crate) fn failure(call: &ToolCall, error: String) -> Result<ToolCompletion> 
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_string),
         }),
+        None,
     ))
 }

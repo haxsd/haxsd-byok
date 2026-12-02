@@ -17,6 +17,7 @@ pub(crate) fn complete(
     call: &ToolCall,
     started_at_ms: u64,
     output: std::result::Result<Value, String>,
+    context_window_tokens: Option<u64>,
 ) -> Result<ToolCompletion> {
     use pb::{mcp_tool_result::Result as McpResult, tool_call::Tool};
 
@@ -100,6 +101,7 @@ pub(crate) fn complete(
             }),
             description: Some(description),
         }),
+        context_window_tokens,
     ))
 }
 

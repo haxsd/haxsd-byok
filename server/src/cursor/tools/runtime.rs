@@ -2,7 +2,7 @@
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicU32, AtomicU64, Ordering},
         Arc,
     },
 };
@@ -31,6 +31,8 @@ pub struct CursorToolRuntime {
     /// 摘掉了),但"停止/断连/换轮次"必须一样能中断它们。同步锁是为了让 guard 在 Drop 里
     /// 就能摘除条目。
     detached: Arc<parking_lot::Mutex<HashMap<String, CancellationToken>>>,
+    /// 当前运行模型的上下文窗口上限（0 表示未配置 `None`），供工具结果闸门按窗口分档。
+    context_window_tokens: Arc<AtomicU64>,
 }
 
 pub(crate) struct PendingExec {
@@ -173,7 +175,18 @@ impl CursorToolRuntime {
             subagents: self.subagents.clone(),
             // 与 interrupted 一样跨轮次共享:旧轮次的搜索/抓取也要能被新轮次的停止路径中断。
             detached: self.detached.clone(),
+            context_window_tokens: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    pub fn set_context_window_tokens(&self, tokens: Option<u64>) {
+        self.context_window_tokens
+            .store(tokens.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    pub fn context_window_tokens(&self) -> Option<u64> {
+        let tokens = self.context_window_tokens.load(Ordering::Relaxed);
+        (tokens > 0).then_some(tokens)
     }
 
     pub async fn reserve_exec(&self, call: &ToolCall, context: &ExecContext) -> Result<u32> {

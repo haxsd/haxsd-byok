@@ -42,6 +42,7 @@ pub(crate) fn subagents_disabled(call: &ToolCall) -> Result<ToolCompletion> {
             image: None,
         },
         tool,
+        None,
     ))
 }
 
@@ -81,6 +82,7 @@ fn todo_write(call: &ToolCall) -> Result<ToolCompletion> {
             image: None,
         },
         tool,
+        None,
     ))
 }
 
@@ -126,6 +128,7 @@ fn update_current_step(call: &ToolCall, message_index: usize) -> Result<ToolComp
             image: None,
         },
         tool,
+        None,
     ))
 }
 

@@ -27,6 +27,7 @@ pub(super) fn start(
     let call = call.clone();
     let results = results.clone();
     let started_at_ms = now_ms();
+    let context_window_tokens = runtime.context_window_tokens();
     // Semble 不在 execs 里(它没有交互审批那一步),所以整段工作既不受 drain_running 覆盖,
     // 也没有内建超时。登记取消令牌让"停止/断连/换轮次"能中断它;取消时仍发一条工具结果,
     // 工具轮不会因为缺一个结果而一直等。执行侧另有硬超时(search::search_provider)。
@@ -38,7 +39,7 @@ pub(super) fn start(
             output = search::execute_semble(&tool_name, arguments, store, &workspace_paths) => output,
             () = cancelled.cancelled() => Err("Semble search was interrupted before it returned a result".into()),
         };
-        match result::semble(&call, started_at_ms, output) {
+        match result::semble(&call, started_at_ms, output, context_window_tokens) {
             Ok(completion) => results.send(completion),
             Err(error) => results.send_error(error),
         }

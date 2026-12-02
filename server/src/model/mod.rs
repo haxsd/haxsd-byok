@@ -23,9 +23,9 @@ pub use projection::*;
 pub use run::*;
 pub(crate) use token_count::*;
 pub use tool::*;
-pub(crate) use tool_result_replay::limit_tool_result_text;
+pub(crate) use tool_result_replay::limit_tool_result_text_for_window;
 #[cfg(test)]
-pub(crate) use tool_result_replay::limit_tool_result_text_in_dir;
+pub(crate) use tool_result_replay::limit_tool_result_text_in_dir_for_window;
 pub(crate) use tool_result_spill::archive_compaction_history;
 pub(crate) use tool_result_spill::prune_artifact_files;
 pub(crate) use tool_result_spill::remove_compaction_archives;

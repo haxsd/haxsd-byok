@@ -69,7 +69,7 @@ pub(super) async fn resume(
         return Ok(InteractionContinuation::Pending);
     }
     Ok(InteractionContinuation::Completed(Box::new(
-        result::from_interaction(pending, response)?,
+        result::from_interaction(pending, response, runtime.context_window_tokens())?,
     )))
 }
 
@@ -94,6 +94,7 @@ fn start_web_fetch(
         .filter(|url| !url.trim().is_empty())
         .ok_or_else(|| Error::Protocol("WebFetch is missing url".into()))?
         .to_string();
+    let context_window_tokens = runtime.context_window_tokens();
     let detached = runtime.track_detached(&pending.call.call_id);
     let cancelled = detached.token();
     tokio::spawn(async move {
@@ -102,7 +103,7 @@ fn start_web_fetch(
             outcome = fetch.fetch(&url) => outcome.map_err(|error| error.to_string()),
             () = cancelled.cancelled() => Err(INTERRUPTED_FETCH.to_string()),
         };
-        match result::complete_web_fetch(pending, outcome) {
+        match result::complete_web_fetch(pending, outcome, context_window_tokens) {
             Ok(completion) => results.send(completion),
             Err(error) => results.send_error(error),
         }
@@ -129,6 +130,7 @@ fn start_web_search(
         })
         .ok_or_else(|| Error::Protocol("WebSearch is missing search_term".into()))?
         .to_string();
+    let context_window_tokens = runtime.context_window_tokens();
     let detached = runtime.track_detached(&pending.call.call_id);
     let cancelled = detached.token();
     tokio::spawn(async move {
@@ -137,7 +139,7 @@ fn start_web_search(
             outcome = search.search(&query) => outcome.map_err(|error| error.to_string()),
             () = cancelled.cancelled() => Err(INTERRUPTED_SEARCH.to_string()),
         };
-        match result::complete_web_search(pending, outcome) {
+        match result::complete_web_search(pending, outcome, context_window_tokens) {
             Ok(completion) => results.send(completion),
             Err(error) => results.send_error(error),
         }

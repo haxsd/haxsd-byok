@@ -85,6 +85,7 @@ pub(crate) fn failure_with_message(call: &ToolCall, error: String) -> ToolComple
             }),
             description: Some("Unavailable legacy or unsupported tool".into()),
         }),
+        None,
     )
 }
 

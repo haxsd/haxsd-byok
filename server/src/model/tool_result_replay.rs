@@ -11,12 +11,24 @@ use serde_json::Value;
 
 const KIB: usize = 1024;
 
-/// Applies the tool-specific compaction and the total size limit for one result.
+/// Applies the tool-specific compaction and the total size limit for one result
+/// under the default context window tier.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn limit_tool_result_text(name: &str, content: &str, call_id: Option<&str>) -> String {
+    limit_tool_result_text_for_window(name, content, call_id, None)
+}
+
+/// Applies the tool-specific compaction and context-window-scaled size limit for one result.
 ///
 /// `call_id` names the spilled file when the gate omits bytes. It is `None`
 /// only where the managed data directory must not be touched (tests).
-pub(crate) fn limit_tool_result_text(name: &str, content: &str, call_id: Option<&str>) -> String {
-    limit_tool_result_text_with(name, content, |raw| {
+pub(crate) fn limit_tool_result_text_for_window(
+    name: &str,
+    content: &str,
+    call_id: Option<&str>,
+    context_window_tokens: Option<u64>,
+) -> String {
+    limit_tool_result_text_with(name, content, context_window_tokens, |raw| {
         call_id.and_then(|call_id| super::tool_result_spill::spill_tool_result(call_id, name, raw))
     })
 }
@@ -29,7 +41,19 @@ pub(crate) fn limit_tool_result_text_in_dir(
     call_id: &str,
     directory: &Path,
 ) -> String {
-    limit_tool_result_text_with(name, content, |raw| {
+    limit_tool_result_text_in_dir_for_window(name, content, call_id, directory, None)
+}
+
+/// Test variant that spills into an explicit directory under a specific context window tier.
+#[cfg(test)]
+pub(crate) fn limit_tool_result_text_in_dir_for_window(
+    name: &str,
+    content: &str,
+    call_id: &str,
+    directory: &Path,
+    context_window_tokens: Option<u64>,
+) -> String {
+    limit_tool_result_text_with(name, content, context_window_tokens, |raw| {
         super::tool_result_spill::write_spill_for_test(directory, call_id, name, raw)
     })
 }
@@ -37,9 +61,10 @@ pub(crate) fn limit_tool_result_text_in_dir(
 fn limit_tool_result_text_with(
     name: &str,
     content: &str,
+    context_window_tokens: Option<u64>,
     spill: impl FnOnce(&str) -> Option<PathBuf>,
 ) -> String {
-    let Some(limit) = replay_limit(name) else {
+    let Some(limit) = replay_limit_for_window(name, context_window_tokens) else {
         return content.to_string();
     };
     let compacted = compact_for_replay(name, content).unwrap_or_else(|| content.to_string());
@@ -76,18 +101,40 @@ fn may_spill(name: &str) -> bool {
     name.trim() != "GenerateImage"
 }
 
-/// The gate's size limit for one canonical tool name, if it has one.
-fn replay_limit(name: &str) -> Option<usize> {
-    match name.trim() {
-        "GenerateImage" | "WebSearch" => Some(16 * KIB),
-        "Read" => Some(64 * KIB),
-        "Shell" => Some(128 * KIB),
-        "Grep" | "Glob" => Some(32 * KIB),
-        "PatchEdit" | "PatchEditLines" | "PatchEditSpan" | "StrReplace" => Some(4 * KIB),
-        "Edit" | "EditNotebook" | "Write" | "WebFetch" => Some(32 * KIB),
+/// The gate's size limit for one canonical tool name, scaled by the model's context window:
+/// - `<= 64K`: compact tier (Read 32K, Shell 64K, Grep/Glob/etc. 16K, Image/Search 8K, PatchEdit/StrReplace 4K)
+/// - `None` or `64K < w < 400K`: default tier (Read 64K, Shell 128K, Grep/Glob/etc. 32K, Image/Search 16K, PatchEdit/StrReplace 4K)
+/// - `>= 400K`: large tier (Read 128K, Shell 192K, Grep/Glob/etc. 64K, Image/Search 32K, PatchEdit/StrReplace 8K)
+fn replay_limit_for_window(name: &str, context_window_tokens: Option<u64>) -> Option<usize> {
+    let base = match name.trim() {
+        "GenerateImage" | "WebSearch" => 16 * KIB,
+        "Read" => 64 * KIB,
+        "Shell" => 128 * KIB,
+        "Grep" | "Glob" => 32 * KIB,
+        "PatchEdit" | "PatchEditLines" | "PatchEditSpan" | "StrReplace" => 4 * KIB,
+        "Edit" | "EditNotebook" | "Write" | "WebFetch" => 32 * KIB,
         "CallMcpTool" | "FetchMcpResource" | "ListMcpResources" | "GetMcpTools"
-        | "SembleSearch" | "SembleFindRelated" => Some(32 * KIB),
-        _ => None,
+        | "SembleSearch" | "SembleFindRelated" => 32 * KIB,
+        _ => return None,
+    };
+    Some(scale_limit_for_window(
+        name.trim(),
+        base,
+        context_window_tokens,
+    ))
+}
+
+fn scale_limit_for_window(name: &str, base: usize, context_window_tokens: Option<u64>) -> usize {
+    match context_window_tokens {
+        Some(window) if window <= 64_000 => match name {
+            "PatchEdit" | "PatchEditLines" | "PatchEditSpan" | "StrReplace" => 4 * KIB,
+            _ => base / 2,
+        },
+        Some(window) if window >= 400_000 => match name {
+            "Shell" => 192 * KIB,
+            _ => base.saturating_mul(2),
+        },
+        _ => base,
     }
 }
 
@@ -378,5 +425,84 @@ mod tests {
         assert!(content.contains("[truncated: Read"));
         assert!(!content.contains("full result stored at"), "{content}");
         assert!(spilled_files(directory.path()).is_empty());
+    }
+
+    #[test]
+    fn context_window_tiers_scale_replay_limits() {
+        let directory = spill_dir();
+        let raw = "r".repeat(220 * KIB);
+
+        // 小窗口 (<= 64K): Read 32 KiB, Shell 64 KiB, StrReplace 4 KiB
+        assert_eq!(
+            replay_limit_for_window("Read", Some(64_000)),
+            Some(32 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("Shell", Some(32_000)),
+            Some(64 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("Grep", Some(64_000)),
+            Some(16 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("WebSearch", Some(64_000)),
+            Some(8 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("StrReplace", Some(64_000)),
+            Some(4 * KIB)
+        );
+
+        let small_read = limit_tool_result_text_in_dir_for_window(
+            "Read",
+            &raw,
+            "c1",
+            directory.path(),
+            Some(64_000),
+        );
+        assert!(small_read.len() <= 32 * KIB, "len={}", small_read.len());
+
+        // 默认窗口 (None / 200K): Read 64 KiB, Shell 128 KiB
+        assert_eq!(replay_limit_for_window("Read", None), Some(64 * KIB));
+        assert_eq!(
+            replay_limit_for_window("Read", Some(200_000)),
+            Some(64 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("Shell", Some(200_000)),
+            Some(128 * KIB)
+        );
+
+        // 大窗口 (>= 400K): Read 128 KiB, Shell 192 KiB, Grep/WebFetch/MCP 64 KiB, WebSearch/Image 32 KiB, StrReplace 8 KiB
+        assert_eq!(
+            replay_limit_for_window("Read", Some(400_000)),
+            Some(128 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("Shell", Some(1_000_000)),
+            Some(192 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("Grep", Some(400_000)),
+            Some(64 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("WebSearch", Some(400_000)),
+            Some(32 * KIB)
+        );
+        assert_eq!(
+            replay_limit_for_window("StrReplace", Some(400_000)),
+            Some(8 * KIB)
+        );
+
+        let large_read = limit_tool_result_text_in_dir_for_window(
+            "Read",
+            &raw,
+            "c2",
+            directory.path(),
+            Some(1_000_000),
+        );
+        assert!(large_read.len() > 64 * KIB && large_read.len() <= 128 * KIB);
     }
 }
