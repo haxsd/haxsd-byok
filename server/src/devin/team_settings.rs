@@ -68,6 +68,7 @@ mod tests {
                 display_name: uid.into(),
                 model_hash: uid.into(),
                 context_window_tokens: None,
+                max_output_tokens: None,
                 default: false,
                 parameters: None,
                 supports_images: true,

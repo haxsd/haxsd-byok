@@ -88,6 +88,7 @@ pub fn stream_event(state: &mut ResponseState, event: ModelEvent) -> Result<Vec<
         ModelEvent::ThinkingDelta(text) if !text.is_empty() => {
             frame_payload(thinking_delta(&state.message_id, &text)?)
         }
+        ModelEvent::ThinkingStart => frame_payload(thinking_started(&state.message_id)?),
         ModelEvent::ToolCallStart {
             index,
             call_id,
@@ -126,7 +127,6 @@ pub fn stream_event(state: &mut ResponseState, event: ModelEvent) -> Result<Vec<
         ModelEvent::TextDelta(_) | ModelEvent::ThinkingDelta(_) => Ok(Vec::new()),
         ModelEvent::TextStart
         | ModelEvent::TextEnd
-        | ModelEvent::ThinkingStart
         | ModelEvent::ThinkingSignature(_)
         | ModelEvent::StopSequence(_)
         | ModelEvent::ThinkingEnd => Ok(Vec::new()),
@@ -170,6 +170,12 @@ fn text_delta(message_id: &str, text: &str) -> Result<Vec<u8>> {
         4,
         text.chars().count().max(1).div_ceil(4) as u64,
     ));
+    wire::serialize_fields(&fields)
+}
+
+fn thinking_started(message_id: &str) -> Result<Vec<u8>> {
+    let mut fields = base_fields(message_id)?;
+    fields.push(Field::varint(32, 1));
     wire::serialize_fields(&fields)
 }
 
@@ -562,6 +568,19 @@ mod tests {
         assert_eq!(
             first_field(&stop, 17).unwrap().value,
             FieldValue::Bytes(b"response-5".to_vec())
+        );
+    }
+
+    #[test]
+    fn thinking_start_emits_thinking_started_field() {
+        let mut state = ResponseState::new("response-6", ProviderType::OpenAiResponses);
+        let frames = stream_event(&mut state, ModelEvent::ThinkingStart).unwrap();
+        assert_eq!(frames.len(), 1);
+        let fields =
+            parse_fields(&unwrap_request(&frames[0], None, None).unwrap().payload).unwrap();
+        assert_eq!(
+            first_field(&fields, 32).unwrap().value,
+            FieldValue::Varint(1)
         );
     }
 }

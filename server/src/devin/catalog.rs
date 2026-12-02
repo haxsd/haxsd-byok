@@ -38,7 +38,10 @@ pub(super) const MODEL_UID_FIELD: u32 = 22;
 const MODEL_INFO_FIELD: u32 = 23;
 const MODEL_DEFAULT_FIELD: u32 = 31;
 const MODEL_METADATA_FIELD: u32 = 30;
+const MODEL_INFO_TYPE_FIELD: u32 = 3;
 const MODEL_INFO_CONTEXT_FIELD: u32 = 4;
+const MODEL_INFO_TOKENIZER_FIELD: u32 = 5;
+const MODEL_INFO_MAX_OUTPUT_FIELD: u32 = 13;
 const MODEL_INFO_UID_FIELD: u32 = 17;
 const MODEL_INFO_SERVER_FIELD: u32 = 18;
 const MODEL_INFO_FAMILY_FIELD: u32 = 23;
@@ -335,12 +338,23 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
         })
         .unwrap_or_else(|| entry.display_name.clone());
     let context = entry.context_window_tokens.unwrap_or_default();
+    let tokenizer = tokenizer_for_model(
+        entry
+            .parameters
+            .as_ref()
+            .map_or(entry.display_name.as_str(), |p| p.model_id.as_str()),
+    );
     let mut model_info = vec![
+        wire::Field::varint(MODEL_INFO_TYPE_FIELD, 2),
+        wire::Field::bytes(MODEL_INFO_TOKENIZER_FIELD, tokenizer),
         wire::Field::bytes(MODEL_INFO_UID_FIELD, uid),
         wire::Field::bytes(MODEL_INFO_SERVER_FIELD, gateway_url.trim_end_matches('/')),
     ];
     if context > 0 {
         model_info.push(wire::Field::varint(MODEL_INFO_CONTEXT_FIELD, context));
+    }
+    if let Some(max_output) = entry.max_output_tokens.filter(|tokens| *tokens > 0) {
+        model_info.push(wire::Field::varint(MODEL_INFO_MAX_OUTPUT_FIELD, max_output));
     }
     if let Some(parameters) = &entry.parameters {
         model_info.push(wire::Field::bytes(8, &parameters.model_id));
@@ -391,6 +405,19 @@ fn build_model(entry: &LocalModelEntry, gateway_url: &str) -> Result<Vec<u8>> {
         fields.push(wire::Field::varint(MODEL_DEFAULT_FIELD, 1));
     }
     wire::serialize_fields(&fields)
+}
+
+fn tokenizer_for_model(model_id: &str) -> &'static str {
+    let lower = model_id.to_ascii_lowercase();
+    if lower.contains("gpt")
+        || lower.contains("codex")
+        || lower.contains("o3")
+        || lower.contains("o4")
+    {
+        "CL100K_WITH_SPECIAL"
+    } else {
+        "LLAMA_WITH_SPECIAL"
+    }
 }
 
 fn parameter_dimension(name: &str, order: u64, value: &str, control: u64) -> Result<wire::Field> {
@@ -734,7 +761,7 @@ mod tests {
         let payload = wire::serialize_fields(std::slice::from_ref(&official)).unwrap();
         for (model_id, expected) in [
             ("gpt-6.1-sol", vec!["gpt-5p6-codex", "gpt-5p6"]),
-            ("gpt-6.1", Vec::new()),
+            ("gpt-6.1", vec!["gpt-5p6-codex", "gpt-5p6"]),
             ("deepseek-flash", Vec::new()),
         ] {
             let local = wire::Field::bytes(

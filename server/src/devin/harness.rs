@@ -9,6 +9,55 @@ use super::{
     wire::{self, Field, FieldValue},
 };
 
+/// 安全透传给非 SWE/Kimi 模型的 `ModelFeatures` 位号：
+/// 8 zero_shot_capable, 12 supports_tool_calls, 15 supports_thinking,
+/// 21 supports_parallel_tool_calls, 24 interleave_thinking。
+/// 明确屏蔽 Kimi/SWE 专用位（25 preserve_thinking, 31 summarize_thinking,
+/// 32 rewrite_tool_call_ids_to_kimi_native, 33 tag_tool_call_ids 等）。
+const SAFE_MODEL_FEATURES: [u32; 5] = [8, 12, 15, 21, 24];
+const FEATURE_ZERO_SHOT: u32 = 8;
+const FEATURE_IMAGES: u32 = 11;
+const FEATURE_TOOL_CALLS: u32 = 12;
+const FEATURE_THINKING: u32 = 15;
+const FEATURE_INTERLEAVE_THINKING: u32 = 24;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelFamily {
+    DeepSeek,
+    Codex,
+    Gemini,
+    Swe,
+    Generic,
+}
+
+impl ModelFamily {
+    fn from_model_id(model_id: &str) -> Self {
+        let lower = model_id.trim().to_ascii_lowercase();
+        if lower.contains("deepseek") {
+            Self::DeepSeek
+        } else if lower.contains("gpt-5")
+            || lower.contains("gpt-6")
+            || lower.contains("gpt5")
+            || lower.contains("gpt6")
+            || lower.contains("codex")
+            || lower.contains("o3")
+            || lower.contains("o4")
+        {
+            Self::Codex
+        } else if lower.contains("gemini") {
+            Self::Gemini
+        } else if lower.starts_with("swe-")
+            || lower.starts_with("swe1")
+            || lower.starts_with("swe2")
+            || lower.contains("-swe-")
+        {
+            Self::Swe
+        } else {
+            Self::Generic
+        }
+    }
+}
+
 /// 官方目录里一个模型条目携带的 agent 配置。
 ///
 /// 只保存会随 harness 走的字段：提示词模板、工具格式、harness UID 与压缩阈值。
@@ -27,6 +76,7 @@ struct ModelProfile {
     /// Thresholds are absolute token counts, so they cannot be copied unchanged
     /// to a local model with a different context window.
     context_window_tokens: Option<u64>,
+    max_output_tokens: Option<u64>,
     default: bool,
     model_uid: String,
     /// `swe-2.1` 这类模型版本；只用于选择最新的自研 SWE 系列配置。
@@ -36,8 +86,12 @@ struct ModelProfile {
 #[derive(Default)]
 pub(super) struct HarnessCatalog {
     models: HashMap<String, Vec<ModelProfile>>,
-    /// 没有同名官方模型的本地模型使用最新 SWE 系列配置。
-    fallback: Option<ModelProfile>,
+    deepseek_default: Option<ModelProfile>,
+    generic_fallback: Option<ModelProfile>,
+    codex_fallback: Option<ModelProfile>,
+    gemini_fallback: Option<ModelProfile>,
+    /// 仅用于显式 SWE 模型，或在目录里连 `strawberry-pancake` 都没有的极简测试 fixture 兜底。
+    swe_fallback: Option<ModelProfile>,
 }
 
 impl HarnessCatalog {
@@ -58,6 +112,7 @@ impl HarnessCatalog {
             let model_features = wire::first_field(&info, 6).cloned();
             let compaction = wire::first_field(&info, 26).cloned();
             let context_window_tokens = varint(&info, 4).filter(|tokens| *tokens > 0);
+            let max_output_tokens = varint(&info, 13).filter(|tokens| *tokens > 0);
             if harnesses.is_empty()
                 && prompt_templater.is_none()
                 && tool_formatter.is_none()
@@ -66,6 +121,8 @@ impl HarnessCatalog {
             {
                 continue;
             }
+            // 跳过 fusion 多模型组合，避免它们污染单模型家族默认选择。
+            let is_fusion = harnesses.iter().any(|harness| harness == "fusion");
             let metadata = message(&model, 30)?;
             let default = boolean(&model, 31) || boolean(&metadata, 3);
             let model_name = strings(&info, 8).into_iter().next().unwrap_or_default();
@@ -76,11 +133,12 @@ impl HarnessCatalog {
                 model_features,
                 compaction,
                 context_window_tokens,
+                max_output_tokens,
                 default,
                 model_uid: uid.clone(),
                 swe_version: swe_version(&uid, &model_name),
             };
-            let mut identities = vec![uid];
+            let mut identities = vec![uid.clone()];
             identities.extend(strings(&info, 23));
             identities.extend(strings(&metadata, 1));
             identities.sort();
@@ -92,13 +150,48 @@ impl HarnessCatalog {
                     .or_default()
                     .push(profile.clone());
             }
+            if is_fusion {
+                continue;
+            }
+            let lower_uid = uid.to_ascii_lowercase();
+            let lower_name = model_name.to_ascii_lowercase();
+            if (lower_uid.contains("deepseek") || lower_name.contains("deepseek"))
+                && better_family_profile(&profile, catalog.deepseek_default.as_ref())
+            {
+                catalog.deepseek_default = Some(profile.clone());
+            }
+            if profile
+                .harnesses
+                .iter()
+                .any(|harness| harness == "strawberry-pancake")
+                && profile.harnesses.len() == 1
+                && better_family_profile(&profile, catalog.generic_fallback.as_ref())
+            {
+                catalog.generic_fallback = Some(profile.clone());
+            }
+            if profile
+                .harnesses
+                .iter()
+                .any(|harness| harness == "gpt-5p6-codex")
+                && better_family_profile(&profile, catalog.codex_fallback.as_ref())
+            {
+                catalog.codex_fallback = Some(profile.clone());
+            }
+            if profile
+                .harnesses
+                .iter()
+                .any(|harness| harness == "gemini-3-pro")
+                && better_family_profile(&profile, catalog.gemini_fallback.as_ref())
+            {
+                catalog.gemini_fallback = Some(profile.clone());
+            }
             if profile.swe_version.is_some()
                 && catalog
-                    .fallback
+                    .swe_fallback
                     .as_ref()
                     .is_none_or(|current| better_swe_profile(&profile, current))
             {
-                catalog.fallback = Some(profile);
+                catalog.swe_fallback = Some(profile);
             }
         }
         Ok(catalog)
@@ -109,6 +202,12 @@ impl HarnessCatalog {
             return Ok(field.clone());
         }
         let mut model = nested(field)?;
+        let supports_images = wire::first_field(&model, 5)
+            .and_then(|field| match field.value {
+                FieldValue::Varint(value) => Some(value != 0),
+                _ => None,
+            })
+            .unwrap_or(true);
         let Some(info_field) = model.iter_mut().find(|field| field.number == 23) else {
             return Ok(field.clone());
         };
@@ -116,18 +215,49 @@ impl HarnessCatalog {
         let model_id = strings(&info, 8).into_iter().next().unwrap_or_default();
         let key = normalize(&model_id);
         let local_context = varint(&info, 4).filter(|tokens| *tokens > 0);
-        let profile = if self.models.contains_key(&key) {
+        let family = ModelFamily::from_model_id(&model_id);
+        let exact_match = self.models.contains_key(&key);
+        let profile = if exact_match {
             self.resolve(&key)
         } else {
-            // 这是产品选择：没有同名官方模型的本地模型，默认复用 Devin 最新 SWE
-            // 系列（当前 swe-2.x）的 harness 工程，而不是通用 CLI 默认配置。
-            self.fallback.as_ref()
+            match family {
+                ModelFamily::DeepSeek => self
+                    .deepseek_default
+                    .as_ref()
+                    .or(self.generic_fallback.as_ref())
+                    .or(self.swe_fallback.as_ref()),
+                ModelFamily::Codex => self
+                    .codex_fallback
+                    .as_ref()
+                    .or(self.generic_fallback.as_ref())
+                    .or(self.swe_fallback.as_ref()),
+                ModelFamily::Gemini => self
+                    .gemini_fallback
+                    .as_ref()
+                    .or(self.generic_fallback.as_ref())
+                    .or(self.swe_fallback.as_ref()),
+                ModelFamily::Swe => self
+                    .swe_fallback
+                    .as_ref()
+                    .or(self.generic_fallback.as_ref()),
+                ModelFamily::Generic => self
+                    .generic_fallback
+                    .as_ref()
+                    .or(self.swe_fallback.as_ref()),
+            }
         };
         // 本地目录以前可能带过自造的 harness UID；无论这次有没有官方 profile，
         // 都要先清掉这些字段，避免旧值继续冒充官方配置。
         info.retain(|field| !matches!(field.number, 6 | 14 | 15 | 20 | 26));
         if let Some(profile) = profile {
-            apply_profile(&mut info, profile, local_context)?;
+            apply_profile(
+                &mut info,
+                profile,
+                local_context,
+                family,
+                exact_match,
+                supports_images,
+            )?;
         }
         info_field.value = FieldValue::Bytes(wire::serialize_fields(&info)?);
         Ok(Field::bytes(1, wire::serialize_fields(&model)?))
@@ -161,6 +291,9 @@ fn apply_profile(
     info: &mut Vec<Field>,
     profile: &ModelProfile,
     local_context: Option<u64>,
+    family: ModelFamily,
+    exact_match: bool,
+    supports_images: bool,
 ) -> Result<()> {
     if let Some(field) = &profile.prompt_templater {
         info.push(field.clone());
@@ -168,11 +301,27 @@ fn apply_profile(
     if let Some(field) = &profile.tool_formatter {
         info.push(field.clone());
     }
-    if let Some(field) = &profile.model_features {
-        info.push(field.clone());
+    if let Some(field) = filtered_model_features(
+        profile.model_features.as_ref(),
+        family,
+        exact_match,
+        supports_images,
+    )? {
+        info.push(field);
     }
     for harness in &profile.harnesses {
         info.push(Field::bytes(20, harness));
+    }
+    // 只有本地模型没有显式声明 max_output_tokens 时，才从匹配官方模型（或安全兜底）补齐，
+    // 防止 Devin 客户端因缺省 field 13 退化为默认 128K 截断长推理。
+    if varint(info, 13).is_none() {
+        let max_output = profile
+            .max_output_tokens
+            .map(|limit| local_context.map_or(limit, |ctx| limit.min(ctx)))
+            .or_else(|| local_context.map(|ctx| ctx.min(128_000)));
+        if let Some(limit) = max_output.filter(|value| *value > 0) {
+            info.push(Field::varint(13, limit));
+        }
     }
     if let Some(field) = &profile.compaction {
         if let Some(scaled) =
@@ -182,6 +331,63 @@ fn apply_profile(
         }
     }
     Ok(())
+}
+
+fn filtered_model_features(
+    source: Option<&Field>,
+    family: ModelFamily,
+    exact_match: bool,
+    supports_images: bool,
+) -> Result<Option<Field>> {
+    if family == ModelFamily::Swe || exact_match {
+        return Ok(source.cloned());
+    }
+    let mut enabled_bits = std::collections::BTreeSet::new();
+    if let Some(Field {
+        value: FieldValue::Bytes(bytes),
+        ..
+    }) = source
+    {
+        for field in wire::parse_fields(bytes)? {
+            if matches!(field.value, FieldValue::Varint(v) if v != 0)
+                && SAFE_MODEL_FEATURES.contains(&field.number)
+            {
+                enabled_bits.insert(field.number);
+            }
+        }
+    }
+    enabled_bits.insert(FEATURE_ZERO_SHOT);
+    enabled_bits.insert(FEATURE_TOOL_CALLS);
+    enabled_bits.insert(FEATURE_THINKING);
+    enabled_bits.insert(FEATURE_INTERLEAVE_THINKING);
+    if supports_images {
+        enabled_bits.insert(FEATURE_IMAGES);
+    }
+    let fields = enabled_bits
+        .into_iter()
+        .map(|bit| Field::varint(bit, 1))
+        .collect::<Vec<_>>();
+    Ok(Some(Field::bytes(6, wire::serialize_fields(&fields)?)))
+}
+
+fn better_family_profile(candidate: &ModelProfile, current: Option<&ModelProfile>) -> bool {
+    let Some(current) = current else {
+        return true;
+    };
+    let candidate_max = candidate.max_output_tokens.unwrap_or(0);
+    let current_max = current.max_output_tokens.unwrap_or(0);
+    if candidate_max != current_max {
+        return candidate_max > current_max;
+    }
+    if candidate.default != current.default {
+        return candidate.default;
+    }
+    let candidate_compaction = candidate.compaction.is_some();
+    let current_compaction = current.compaction.is_some();
+    if candidate_compaction != current_compaction {
+        return candidate_compaction;
+    }
+    candidate.model_uid < current.model_uid
 }
 
 /// Cursor 的自动压缩大约发生在窗口的 84%；Devin 官方 SWE 档位保留的比例
@@ -539,5 +745,93 @@ mod tests {
         let info = info(&attached);
         assert_eq!(strings(&info, 20), vec!["exact-harness".to_string()]);
         assert_eq!(version(&info, 14), Some(7));
+    }
+
+    #[test]
+    fn deepseek_and_unknown_models_prefer_strawberry_pancake_without_kimi_bits() {
+        let swe = official_model("swe-2-1-medium", "SWE-2.1", "swe-1p6-exec", 14, 15);
+        let deepseek = Field::bytes(
+            1,
+            serialize_fields(&[
+                Field::bytes(1, "DeepSeek V4.1 Flash Max"),
+                Field::bytes(22, "deepseek-v4-1-flash-1017-max"),
+                Field::bytes(
+                    23,
+                    serialize_fields(&[
+                        Field::bytes(8, "deepseek-v4-1-flash-1017-max"),
+                        Field::varint(4, 1_048_576),
+                        Field::varint(13, 384_000),
+                        Field::bytes(
+                            6,
+                            serialize_fields(&[
+                                Field::varint(8, 1),
+                                Field::varint(11, 1),
+                                Field::varint(12, 1),
+                                Field::varint(15, 1),
+                                Field::varint(24, 1),
+                            ])
+                            .unwrap(),
+                        ),
+                        Field::bytes(20, "strawberry-pancake"),
+                    ])
+                    .unwrap(),
+                ),
+            ])
+            .unwrap(),
+        );
+        let codex = official_model("gpt-6-2-astra-medium", "GPT-6.2", "gpt-5p6-codex", 1, 2);
+        let gemini = official_model("gemini-4-carbon-medium", "Gemini 4", "gemini-3-pro", 1, 2);
+        let payload = serialize_fields(&[swe, deepseek, codex, gemini]).unwrap();
+        let fields = wire::parse_fields(&payload).unwrap();
+        let catalog = HarnessCatalog::from_fields(&fields).unwrap();
+
+        let ds_attached = catalog
+            .attach(&local_model_with_context("deepseek-flash", 600_000))
+            .unwrap();
+        let ds_info = info(&ds_attached);
+        assert_eq!(
+            strings(&ds_info, 20),
+            vec!["strawberry-pancake".to_string()]
+        );
+        assert_eq!(version(&ds_info, 13), Some(384_000));
+        let ds_features = nested(first_field(&ds_info, 6).unwrap()).unwrap();
+        assert!(
+            first_field(&ds_features, 32).is_none(),
+            "must not copy Kimi rewrite bit"
+        );
+        assert!(
+            first_field(&ds_features, 33).is_none(),
+            "must not copy Kimi tag bit"
+        );
+        assert!(
+            first_field(&ds_features, 25).is_none(),
+            "must not copy preserve_thinking bit"
+        );
+        assert!(first_field(&ds_features, 15).is_some());
+        assert!(first_field(&ds_features, 24).is_some());
+
+        let unknown_attached = catalog.attach(&local_model("my-custom-model")).unwrap();
+        assert_eq!(
+            strings(&info(&unknown_attached), 20),
+            vec!["strawberry-pancake".to_string()]
+        );
+
+        let gpt_attached = catalog.attach(&local_model("gpt-6-custom")).unwrap();
+        assert_eq!(
+            strings(&info(&gpt_attached), 20),
+            vec!["gpt-5p6-codex".to_string()]
+        );
+
+        let gem_attached = catalog.attach(&local_model("gemini-3.5-pro")).unwrap();
+        assert_eq!(
+            strings(&info(&gem_attached), 20),
+            vec!["gemini-3-pro".to_string()]
+        );
+
+        let swe_attached = catalog.attach(&local_model("swe-2-custom")).unwrap();
+        assert_eq!(
+            strings(&info(&swe_attached), 20),
+            vec!["swe-1p6-exec".to_string()]
+        );
     }
 }

@@ -16,6 +16,7 @@ pub struct LocalModelEntry {
     pub display_name: String,
     pub model_hash: String,
     pub context_window_tokens: Option<u64>,
+    pub max_output_tokens: Option<u64>,
     pub default: bool,
     pub parameters: Option<NativeModelVariant>,
     /// 来自模型库的图片能力；绑定的模型已不在库里时按缺省值（支持）报。
@@ -64,6 +65,9 @@ pub fn local_entries(
             context_window_tokens: model
                 .and_then(|model| model.context_window_tokens)
                 .or(binding.context_window_tokens)
+                .filter(|tokens| *tokens > 0),
+            max_output_tokens: model
+                .and_then(ModelConfig::max_output_tokens)
                 .filter(|tokens| *tokens > 0),
             default: default_uid.is_some_and(|default_uid| default_uid == uid),
             parameters: None,
@@ -201,6 +205,7 @@ mod tests {
                     display_name: "Library A".into(),
                     model_hash: "hash-a".into(),
                     context_window_tokens: Some(128_000),
+                    max_output_tokens: None,
                     default: false,
                     parameters: None,
                     supports_images: true,
@@ -210,6 +215,7 @@ mod tests {
                     display_name: "Library B".into(),
                     model_hash: "hash-b".into(),
                     context_window_tokens: Some(256_000),
+                    max_output_tokens: None,
                     default: true,
                     parameters: None,
                     supports_images: true,
@@ -230,6 +236,7 @@ mod tests {
                 display_name: "Binding model".into(),
                 model_hash: "binding-hash".into(),
                 context_window_tokens: Some(200_000),
+                max_output_tokens: None,
                 default: false,
                 parameters: None,
                 supports_images: true,

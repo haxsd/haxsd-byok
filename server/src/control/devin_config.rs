@@ -43,7 +43,21 @@ pub async fn update(
     State(service): State<ControlService>,
     Json(settings): Json<DevinSettings>,
 ) -> Result<Json<DevinSettings>> {
-    Ok(Json(service.set_devin_settings(settings).await?))
+    let saved = service.set_devin_settings(settings).await?;
+    if saved.enabled && should_clear_default_cli_caches(None) {
+        let _ = on_blocking_pool(|| {
+            if host_detect::settings_path()
+                .ok()
+                .and_then(|path| host_config::inspect(&path).ok())
+                .is_some_and(|status| status.configured)
+            {
+                host_config::clear_cli_catalog_caches();
+            }
+            Ok(())
+        })
+        .await;
+    }
+    Ok(Json(saved))
 }
 
 /// 保存 Devin 设置：校验与端口占用检查都跑在写库之前，被拒绝时库里保持原值。
@@ -384,6 +398,14 @@ fn host_op_lock() -> &'static tokio::sync::Mutex<()> {
     LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
+fn should_clear_default_cli_caches(explicit_settings_input: Option<&str>) -> bool {
+    explicit_settings_input
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .is_none()
+        && std::env::var_os("HAXSD_BYOK_DEVIN_SETTINGS").is_none()
+}
+
 pub async fn host_apply(
     State(service): State<ControlService>,
     Json(input): Json<HostApplyInput>,
@@ -397,9 +419,14 @@ pub async fn host_apply(
     let force = input.force;
     Ok(Json(
         on_blocking_pool(move || {
+            let clear_caches = should_clear_default_cli_caches(settings_input.as_deref());
             let path = resolve_settings_path(settings_input.as_deref())?;
             let extension = resolve_extension_path(install_input.as_deref())?;
-            apply_host(&path, extension.as_deref(), ports, force)
+            let result = apply_host(&path, extension.as_deref(), ports, force)?;
+            if clear_caches {
+                host_config::clear_cli_catalog_caches();
+            }
+            Ok(result)
         })
         .await?,
     ))
@@ -420,9 +447,14 @@ pub async fn host_repair(
     let install_input = input.install_root;
     Ok(Json(
         on_blocking_pool(move || {
+            let clear_caches = should_clear_default_cli_caches(settings_input.as_deref());
             let path = resolve_settings_path(settings_input.as_deref())?;
             let extension = resolve_extension_path(install_input.as_deref())?;
-            repair_host(&path, extension.as_deref(), ports)
+            let status = repair_host(&path, extension.as_deref(), ports)?;
+            if clear_caches {
+                host_config::clear_cli_catalog_caches();
+            }
+            Ok(status)
         })
         .await?,
     ))
@@ -436,9 +468,13 @@ pub async fn host_restore(Json(input): Json<HostPathInput>) -> Result<Json<serde
     let install_input = input.install_root;
     Ok(Json(
         on_blocking_pool(move || {
+            let clear_caches = should_clear_default_cli_caches(settings_input.as_deref());
             let path = resolve_settings_path(settings_input.as_deref())?;
             let extension = resolve_extension_path(install_input.as_deref())?;
             restore_host(&path, extension.as_deref())?;
+            if clear_caches {
+                host_config::clear_cli_catalog_caches();
+            }
             Ok(serde_json::json!({"restored": true}))
         })
         .await?,

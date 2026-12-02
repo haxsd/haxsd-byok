@@ -37,6 +37,7 @@ pub struct DevinChatRequest {
     pub session_id: String,
     pub prompt_id: String,
     pub execution_id: String,
+    pub prompt_cache_key: String,
     pub context_tokens: u64,
     pub context_token_source: ContextTokenSource,
     /// Devin 的 `CompletionConfiguration.max_tokens`。模型库上限仍会再夹一次。
@@ -52,22 +53,39 @@ pub fn parse_chat_request(payload: &[u8]) -> Result<DevinChatRequest> {
     let mut system = string_field(&fields, 2)?;
     let mut history = Vec::new();
     let mut declared_context_tokens = 0u64;
+    let mut leading = true;
+    let mut pending_system: Vec<(String, Vec<ContentPart>)> = Vec::new();
 
     for field in super::wire::all_fields(&fields, 3) {
         let bytes = bytes_value(field)?;
         if let Some(message) = parse_message(bytes, &mut declared_context_tokens)? {
             if message.role == Role::System {
-                if !system.is_empty() {
-                    system.push('\n');
-                }
-                if let ProjectedContent::Parts(parts) = message.content {
-                    append_text_parts(&mut system, &parts);
+                if leading {
+                    if !system.is_empty() {
+                        system.push('\n');
+                    }
+                    if let ProjectedContent::Parts(parts) = message.content {
+                        append_text_parts(&mut system, &parts);
+                    }
+                } else if let ProjectedContent::Parts(parts) = message.content {
+                    if !parts.is_empty() {
+                        pending_system.push((message.message_id, parts));
+                    }
                 }
             } else {
+                leading = false;
+                let is_tool_result = matches!(&message.content, ProjectedContent::ToolResult(_));
+                if !is_tool_result {
+                    flush_pending_system(&mut pending_system, &mut history);
+                }
                 history.push(message);
+                if is_tool_result {
+                    flush_pending_system(&mut pending_system, &mut history);
+                }
             }
         }
     }
+    flush_pending_system(&mut pending_system, &mut history);
     if history.is_empty() {
         history.push(ProjectedMessage {
             message_id: "devin:continue".into(),
@@ -88,6 +106,7 @@ pub fn parse_chat_request(payload: &[u8]) -> Result<DevinChatRequest> {
     let session_id = string_field(&fields, 28)?;
     let prompt_id = string_field(&fields, 17)?;
     let execution_id = string_field(&fields, 22)?;
+    let prompt_cache_key = string_field(&fields, 27)?;
     let context_token_source = if declared_context_tokens > 0 {
         ContextTokenSource::Devin
     } else {
@@ -115,6 +134,7 @@ pub fn parse_chat_request(payload: &[u8]) -> Result<DevinChatRequest> {
         session_id,
         prompt_id,
         execution_id,
+        prompt_cache_key,
         context_tokens,
         context_token_source,
         max_output_tokens,
@@ -178,10 +198,17 @@ pub fn to_invocation(
             Uuid::new_v4().simple()
         )
     };
-    let conversation_id = if request.cascade_id.is_empty() {
-        call_id.clone()
+    let conversation_id = if !request.prompt_cache_key.trim().is_empty() {
+        format!(
+            "{DEVIN_EXECUTION_ID_PREFIX}{}",
+            request.prompt_cache_key.trim()
+        )
+    } else if !request.cascade_id.trim().is_empty() {
+        format!("{DEVIN_EXECUTION_ID_PREFIX}{}", request.cascade_id.trim())
+    } else if !request.session_id.trim().is_empty() {
+        format!("{DEVIN_EXECUTION_ID_PREFIX}{}", request.session_id.trim())
     } else {
-        format!("{DEVIN_EXECUTION_ID_PREFIX}{}", request.cascade_id)
+        call_id.clone()
     };
     let mut model_spec = ModelSpec::new(model.model_hash.clone());
     model_spec.display_name = Some(model.display_name.clone())
@@ -379,6 +406,9 @@ fn parse_message(
     declared_context_tokens: &mut u64,
 ) -> Result<Option<ProjectedMessage>> {
     let fields = super::wire::parse_fields(bytes)?;
+    if varint_field(&fields, 24)?.unwrap_or_default() != 0 {
+        return Ok(None);
+    }
     let message_id = string_field(&fields, 1)?;
     let source = varint_field(&fields, 2)?.unwrap_or(SOURCE_USER);
     if let Some(tokens) = varint_field(&fields, 4)? {
@@ -571,6 +601,27 @@ fn parse_image(bytes: &[u8]) -> Result<ContentPart> {
         .decode(encoded)
         .map_err(|error| Error::Protocol(format!("invalid Devin image data: {error}")))?;
     Ok(ContentPart::Image { mime_type, data })
+}
+
+fn flush_pending_system(
+    pending: &mut Vec<(String, Vec<ContentPart>)>,
+    history: &mut Vec<ProjectedMessage>,
+) {
+    if pending.is_empty() {
+        return;
+    }
+    let message_id = pending[0].0.clone();
+    let mut parts = Vec::new();
+    for (_, item_parts) in pending.drain(..) {
+        parts.extend(item_parts);
+    }
+    if !parts.is_empty() {
+        history.push(ProjectedMessage {
+            message_id,
+            role: Role::User,
+            content: ProjectedContent::Parts(parts),
+        });
+    }
 }
 
 fn append_text_parts(output: &mut String, parts: &[ContentPart]) {
@@ -1270,5 +1321,88 @@ mod tests {
             .expect("OpenAI 绑定时要按 reasoning_content 回放");
         assert_eq!(replay.provider_kind, "openai_chat");
         assert_eq!(replay.value["reasoning_content"], json!("thinking"));
+    }
+
+    #[test]
+    fn expired_and_mid_conversation_system_messages_preserve_prefix_stability() {
+        let payload = serialize_fields(&[
+            Field::bytes(2, b"base system"),
+            message(vec![
+                Field::bytes(1, b"sys-lead"),
+                Field::varint(2, SOURCE_SYSTEM),
+                Field::bytes(3, b"lead instruction"),
+            ]),
+            message(vec![
+                Field::bytes(1, b"user-1"),
+                Field::varint(2, SOURCE_USER),
+                Field::bytes(3, b"hello"),
+            ]),
+            message(vec![
+                Field::bytes(1, b"sys-expired"),
+                Field::varint(2, SOURCE_SYSTEM),
+                Field::bytes(3, b"expired note"),
+                Field::varint(24, 1),
+            ]),
+            message(vec![
+                Field::bytes(1, b"assistant-1"),
+                Field::varint(2, SOURCE_ASSISTANT),
+                Field::bytes(
+                    6,
+                    serialize_fields(&[
+                        Field::bytes(1, b"call-1"),
+                        Field::bytes(2, b"read_file"),
+                        Field::bytes(3, b"{}"),
+                    ])
+                    .unwrap(),
+                ),
+            ]),
+            message(vec![
+                Field::bytes(1, b"sys-mid"),
+                Field::varint(2, SOURCE_SYSTEM),
+                Field::bytes(3, b"mid turn reminder"),
+            ]),
+            message(vec![
+                Field::bytes(1, b"tool-1"),
+                Field::varint(2, SOURCE_TOOL),
+                Field::bytes(3, b"file ok"),
+                Field::bytes(7, b"call-1"),
+            ]),
+            Field::bytes(21, b"haxsd-byok:a"),
+            Field::bytes(27, b"cache-key-27"),
+            Field::bytes(28, b"session-28"),
+        ])
+        .unwrap();
+
+        let request = parse_chat_request(&payload).unwrap();
+        assert_eq!(request.system, "base system\nlead instruction");
+        assert_eq!(request.history.len(), 4);
+        assert_eq!(request.history[0].role, Role::User);
+        assert_eq!(request.history[1].role, Role::Assistant);
+        assert_eq!(request.history[2].role, Role::Tool);
+        assert_eq!(request.history[3].role, Role::User);
+        assert_eq!(request.prompt_cache_key, "cache-key-27");
+
+        let binding = DevinModelBinding::new("haxsd-byok:a", "hash-a");
+        let invocation = to_invocation(request, &binding, &model_config("hash-a"), false).unwrap();
+        assert_eq!(invocation.conversation_id, "devin:cache-key-27");
+    }
+
+    #[test]
+    fn conversation_id_falls_back_to_session_id_when_cascade_id_is_empty() {
+        let payload = serialize_fields(&[
+            Field::bytes(2, b"sys"),
+            message(vec![
+                Field::bytes(1, b"u1"),
+                Field::varint(2, SOURCE_USER),
+                Field::bytes(3, b"hi"),
+            ]),
+            Field::bytes(21, b"haxsd-byok:a"),
+            Field::bytes(28, b"acp-session-1"),
+        ])
+        .unwrap();
+        let request = parse_chat_request(&payload).unwrap();
+        let binding = DevinModelBinding::new("haxsd-byok:a", "hash-a");
+        let invocation = to_invocation(request, &binding, &model_config("hash-a"), false).unwrap();
+        assert_eq!(invocation.conversation_id, "devin:acp-session-1");
     }
 }

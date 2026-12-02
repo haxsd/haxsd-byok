@@ -993,6 +993,67 @@ fn sha256(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+fn is_cli_catalog_cache_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".bin")
+        && (lower.starts_with("model_configs_") || lower.starts_with("team_settings"))
+}
+
+fn cli_cache_dirs() -> Vec<PathBuf> {
+    let mut dirs_to_clean = Vec::new();
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("LOCALAPPDATA") {
+        let root = PathBuf::from(root);
+        dirs_to_clean.push(root.join("Devin").join("cli"));
+        dirs_to_clean.push(root.join("Windsurf").join("cli"));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = dirs::home_dir() {
+        let base = home.join("Library").join("Application Support");
+        dirs_to_clean.push(base.join("Devin").join("cli"));
+        dirs_to_clean.push(base.join("Windsurf").join("cli"));
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(base) = dirs::data_local_dir() {
+        dirs_to_clean.push(base.join("Devin").join("cli"));
+        dirs_to_clean.push(base.join("Windsurf").join("cli"));
+    }
+    dirs_to_clean
+}
+
+/// Remove cached Devin CLI model catalog & team-settings `.bin` files so restarts
+/// immediately pull updated catalog limits from the local gateway.
+pub(crate) fn clear_cli_catalog_caches_in_dirs(dirs: &[PathBuf]) -> usize {
+    let mut removed = 0_usize;
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if !is_cli_catalog_cache_file(name) || !path.is_file() {
+                continue;
+            }
+            match fs::remove_file(&path) {
+                Ok(()) => removed += 1,
+                Err(error) => tracing::debug!(
+                    path = %path.display(),
+                    %error,
+                    "failed to remove stale Devin CLI cache file"
+                ),
+            }
+        }
+    }
+    removed
+}
+
+pub fn clear_cli_catalog_caches() -> usize {
+    clear_cli_catalog_caches_in_dirs(&cli_cache_dirs())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1265,5 +1326,40 @@ mod tests {
         ] {
             assert_eq!(parse_loopback_port(value), None, "{value}");
         }
+    }
+
+    #[test]
+    fn clear_cli_catalog_caches_removes_only_catalog_and_team_settings_bins() {
+        let directory = tempfile::tempdir().unwrap();
+        let cli_dir = directory.path().join("cli");
+        fs::create_dir_all(cli_dir.join("mcp")).unwrap();
+
+        let expected_removed = [
+            "model_configs_v7.abc.bin",
+            "model_configs_v2.bin",
+            "team_settings.abc.bin",
+            "team_settings.bin",
+        ];
+        let expected_kept = [
+            "sessions.db",
+            "devin_deployment.abc.bin",
+            "managed_plugins.abc.bin",
+            "user_status.abc.bin",
+            "unleash_definitions.abc.bin",
+            "is_enterprise",
+        ];
+        for name in expected_removed.iter().chain(expected_kept.iter()) {
+            fs::write(cli_dir.join(name), b"test").unwrap();
+        }
+
+        let removed = clear_cli_catalog_caches_in_dirs(&[cli_dir.clone()]);
+        assert_eq!(removed, expected_removed.len());
+        for name in expected_removed {
+            assert!(!cli_dir.join(name).exists(), "{name} should be removed");
+        }
+        for name in expected_kept {
+            assert!(cli_dir.join(name).is_file(), "{name} must be preserved");
+        }
+        assert!(cli_dir.join("mcp").is_dir(), "subdirs must be preserved");
     }
 }

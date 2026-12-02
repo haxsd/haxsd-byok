@@ -756,7 +756,7 @@ async fn handle_request(
         invocation.purpose = crate::model::CallPurpose::CompactionSummary;
     } else {
         let selection = crate::store::DevinSessionModel {
-            model_uid: selected_uid,
+            model_uid: selected_uid.clone(),
             model: invocation.request.model.clone(),
         };
         if let Err(error) = state
@@ -771,7 +771,7 @@ async fn handle_request(
             );
         }
     }
-    let model_uid = binding.model_uid.clone();
+    let model_uid = selected_uid;
     let cancellation = CancellationToken::new();
     let stream_cancellation = cancellation.clone();
     let reference = session_id.clone();
@@ -964,15 +964,17 @@ async fn forward_native_model_config(
             } else {
                 user_status::with_local_models(payload, &local_models, default_uid)?
             };
-            let harnesses = if matches!(method, "GetCliTeamSettings" | "GetCommandModelConfigs") {
-                // Team settings / command / CLI model configs 不含完整的 Cascade harness 映射：
+            let harnesses = if matches!(
+                method,
+                "GetCliTeamSettings" | "GetCommandModelConfigs" | "GetCommandModelConfigsForSite"
+            ) {
+                // Team settings / command model configs 不含完整的 Cascade harness 映射：
                 // 整表替换会把刚建立的 harness 分配清掉，随后 AssignModel 就不再返回 harness_uids。
                 None
             } else {
-                Some(super::harness::local_assignments(
-                    &rewritten,
-                    method == "GetUserStatus",
-                )?)
+                let parsed =
+                    super::harness::local_assignments(&rewritten, method == "GetUserStatus")?;
+                (!parsed.is_empty()).then_some(parsed)
             };
             if let Some(harnesses) = harnesses {
                 state.assignments.replace_harnesses(harnesses);
@@ -1260,6 +1262,7 @@ fn stream_error(error: impl std::fmt::Display) -> Bytes {
 fn stream_failure(error: &Error, reference: &str) -> Bytes {
     let code = match error.code() {
         crate::error::code::CANCELLED => "canceled",
+        crate::error::code::TIMEOUT => "deadline_exceeded",
         crate::error::code::REQUEST => "invalid_argument",
         crate::error::code::INTERNAL => "internal",
         _ => "unavailable",
@@ -3557,5 +3560,14 @@ mod tests {
             assert_eq!(body.as_ref(), b"upstream-answer", "{method}");
         }
         assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 5);
+    }
+
+    #[test]
+    fn timeouts_map_to_deadline_exceeded_instead_of_retryable_unavailable() {
+        let frame = stream_failure(&Error::Timeout("idle".into()), "devin-session-timeout");
+        let payload: serde_json::Value = serde_json::from_slice(&frame[5..]).unwrap();
+        assert_eq!(payload["error"]["code"], "deadline_exceeded");
+        let message = payload["error"]["message"].as_str().unwrap();
+        assert!(message.contains("BYOK-TIMEOUT"), "{message}");
     }
 }
