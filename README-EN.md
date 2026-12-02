@@ -18,8 +18,8 @@ The linked guides are currently Chinese-only.
 ## Why use it
 
 - **Keep your workflow**: stay in Grok Build, Devin, Codex and Claude Desktop; only model inference is replaced with the providers you configure (bring your own).
-- **Own your models**: the model library supports OpenAI Chat / Responses and Anthropic protocols, with multi-select after discovery and a built-in connection test; in Grok Build, official models and your own models can coexist.
-- **See the cost**: every call's status, latency, token usage and an estimate from reference prices.
+- **Own your models**: the model library supports OpenAI Chat / Responses and Anthropic protocols with automatic or manual model-family tagging, multi-select after discovery, and a built-in connection test; in Grok Build, official models and your own models can coexist.
+- **See the cost & health**: every call's status, latency, token usage, reference-price estimate, plus developer-mode Four-Client Harness Health Diagnostics (follow-up KV cache hit rate, reasoning replay consistency, truncation and drop alerts, with one-click localized Markdown export).
 - **Desktop app**: Chinese, English and Russian, multiple themes, tray, in-app tutorial and signed updates.
 - **Speed, images and an external API**: in Grok Build, your models can use Fast / Ultrafast speed tiers; if a chat model cannot read images, Image recognition can describe them with a vision model first; External API exposes a local OpenAI / Anthropic-compatible endpoint (localhost only, off by default, requires a key) so scripts and other clients can reuse the same model library.
 
