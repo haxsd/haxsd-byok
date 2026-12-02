@@ -1665,29 +1665,51 @@ where
 
     // 确认收益达标后再真正落盘溢写（若原文本已带有 spill 路径则直接复用，绝不覆盖原完整文件）。
     let mut pruned = messages.to_vec();
+    let mut written_spills = Vec::new();
     for &index in &candidates {
         let message = &mut pruned[index];
         // `messages` 表按 `(conversation_id, message_id)` 内容寻址，改写工具结果正文时必须换用新 message_id。
         message.message_id = format!("{}:pruned", message.message_id);
         if let MessageContent::ToolResult(result) = &mut message.content {
-            let spill_path = existing_spill_path(&result.content)
-                .map(str::to_string)
-                .or_else(|| spill(&result.call_id, &result.name, &result.content));
+            // 任一候选无法落盘就放弃整次 prune：没有路径的 stub 会让原工具结果
+            // 从当前链上永久消失，模型也无法回读。已经写出的文件也必须删掉，
+            // 否则 aborted prune 会留下没有引用的溢写文件。
+            let spill_path = if let Some(existing) = existing_spill_path(&result.content) {
+                existing.to_string()
+            } else {
+                match spill(&result.call_id, &result.name, &result.content) {
+                    Some(path) => {
+                        written_spills.push(path.clone());
+                        path
+                    }
+                    None => {
+                        remove_new_spill_files(&written_spills);
+                        return Ok(None);
+                    }
+                }
+            };
             result.content = format_pruned_stub(
                 &result.name,
                 &result.call_id,
                 result.content.len(),
                 result.is_error,
-                spill_path.as_deref(),
+                Some(&spill_path),
             );
         }
     }
-    let projected_after = project_messages(&pruned)?;
+    let projected_after = match project_messages(&pruned) {
+        Ok(projected) => projected,
+        Err(error) => {
+            remove_new_spill_files(&written_spills);
+            return Err(error);
+        }
+    };
     let resulting_tokens = estimate_context_tokens(&prepared.prompt, &projected_after);
     let freed_tokens = before_tokens.saturating_sub(resulting_tokens);
     if !meets_prune_thresholds(freed_tokens, resulting_tokens, calibrated_budget)
         || validate_compacted(prepared, &projected_after, calibration, settings).is_err()
     {
+        remove_new_spill_files(&written_spills);
         return Ok(None);
     }
 
@@ -1697,6 +1719,15 @@ where
         freed_tokens,
         resulting_tokens,
     }))
+}
+
+/// 放弃 prune 时清掉本次刚写出的溢写文件；复用已有路径的文件不在此列。
+fn remove_new_spill_files(paths: &[String]) {
+    for path in paths {
+        if let Err(error) = std::fs::remove_file(path) {
+            tracing::warn!(path, %error, "failed to remove an aborted tool-prune spill");
+        }
+    }
 }
 
 fn meets_prune_thresholds(saved_tokens: u64, after_tokens: u64, calibrated_budget: u64) -> bool {
@@ -3546,6 +3577,45 @@ mod tests {
         )
         .unwrap();
         assert!(second.is_none());
+    }
+
+    #[test]
+    fn tool_prune_is_refused_when_any_candidate_cannot_be_spilled() {
+        let prepared = prepared(20_000);
+        let settings = crate::store::CompactionSettings::default();
+        let messages = tool_round_messages(8, 12 * 1024, true);
+        let spill_dir =
+            std::env::temp_dir().join(format!("haxsd-byok-prune-abort-{}", std::process::id()));
+        std::fs::create_dir_all(&spill_dir).unwrap();
+        let mut written = Vec::new();
+
+        let pruned = try_prune_old_tool_results_with(
+            &prepared,
+            &messages,
+            1.0,
+            &settings,
+            |call_id, name, _| {
+                if call_id == "call-1" {
+                    None
+                } else {
+                    let path = spill_dir.join(format!("{call_id}-{name}.txt"));
+                    std::fs::write(&path, "spilled").unwrap();
+                    written.push(path.clone());
+                    Some(path.display().to_string())
+                }
+            },
+        )
+        .unwrap();
+
+        assert!(
+            pruned.is_none(),
+            "a failed spill must abort the whole prune instead of leaving a pathless stub"
+        );
+        assert!(
+            written.iter().all(|path| !path.exists()),
+            "spill files written before the abort must be removed: {written:?}"
+        );
+        std::fs::remove_dir_all(&spill_dir).ok();
     }
 
     #[test]

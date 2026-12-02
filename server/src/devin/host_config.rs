@@ -291,6 +291,9 @@ pub fn restore(receipt: &HostReceipt) -> Result<()> {
 /// Restore a takeover left behind by an unclean exit. No memory receipt is
 /// needed: the receipt beside the settings file is the only authority.
 pub fn restore_persisted(path: &Path) -> bool {
+    // 原子替换在 rename(path, displaced) 之后、persist(path) 之前崩溃时，
+    // 文件只剩 `.devin-router-replace`；先把它放回来，后面的 inspect 才看得到收据。
+    recover_displaced(path);
     let Ok(status) = inspect(path) else {
         return false;
     };
@@ -1224,6 +1227,24 @@ mod tests {
         );
         assert!(!receipt_path(&path).exists());
         assert!(receipt.backup_path.exists());
+    }
+
+    #[test]
+    fn restore_persisted_recovers_a_displaced_settings_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = "{\n}\n";
+        let path = settings_file(&directory, Some(original));
+        apply(&path, ports()).unwrap();
+
+        // 模拟 atomic_replace 在 rename 之后、persist 之前被强杀。
+        let displaced = displaced_path(&path);
+        fs::rename(&path, &displaced).unwrap();
+        assert!(!path.exists());
+
+        assert!(restore_persisted(&path));
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        assert!(!receipt_path(&path).exists());
+        assert!(!displaced.exists());
     }
 
     #[test]

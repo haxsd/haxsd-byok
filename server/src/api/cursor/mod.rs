@@ -58,8 +58,76 @@ pub(crate) fn body_too_large_response(limit: usize) -> Response<Body> {
 /// 预检打成 401，浏览器随后把所有实际请求标成网络错误）。这里在身份中间件之前直接回答
 /// 预检，并给实际响应补上回显 Origin 的 CORS 头。
 ///
-/// 只服务本地回环入口，回显 Origin 不构成跨站面；真正的身份判据仍由
-/// `entry::require_local_cursor_caller` 处理非 OPTIONS 请求。
+/// 只服务本地回环入口，并且只对 Cursor 的真实 Electron origin 回显；其它来源由
+/// `reject_cross_site_cursor` 在进入 handler 前拒绝。
+/// Cursor 渲染进程的真实 origin。只允许 Electron 的自定义 scheme；网页的
+/// `http(s)://`、沙箱 iframe 的 `null` 以及其它本机端口都不在名单里。
+const CURSOR_ORIGIN_SCHEMES: [&str; 3] = ["vscode-file://", "vscode-webview://", "cursor://"];
+
+fn cursor_origin_allowed(origin: &axum::http::HeaderValue) -> bool {
+    origin.to_str().is_ok_and(|origin| {
+        let origin = origin.trim().to_ascii_lowercase();
+        CURSOR_ORIGIN_SCHEMES
+            .iter()
+            .any(|scheme| origin.starts_with(scheme))
+    })
+}
+
+/// 只接受本机回环或 Cursor 官方域名的 Host。
+///
+/// 同源页面发起的 GET 没有 Origin、`Sec-Fetch-Site` 也是 `same-origin`；如果不校验 Host，
+/// DNS rebinding 页面（`http://rebind.example` 解析到 127.0.0.1）就能绕过 Origin 判据。
+/// 本地代理转发时 Host 可能被改写成 Cursor 域名，因此官方域名也放行。
+fn cursor_host_allowed(host: &axum::http::HeaderValue) -> bool {
+    let Ok(host) = host.to_str() else {
+        return false;
+    };
+    let host = host.trim().to_ascii_lowercase();
+    let hostname = if let Some(rest) = host.strip_prefix('[') {
+        rest.split(']').next().unwrap_or(rest)
+    } else {
+        host.split(':').next().unwrap_or(&host)
+    };
+    matches!(hostname, "127.0.0.1" | "localhost" | "::1")
+        || hostname == "cursor.sh"
+        || hostname.ends_with(".cursor.sh")
+}
+
+/// 跨站页面在进入 Cursor 路由之前就被拒绝。
+///
+/// 只靠 CORS 不够：一个表单 POST 或 `no-cors` 请求仍会执行，只是读不到响应。
+/// Cursor 的正常请求要么不带 Origin（本机原生调用），要么带 Electron 的
+/// `vscode-file://` / `vscode-webview://` / `cursor://`。
+pub(crate) async fn reject_cross_site_cursor(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    // DNS rebinding 的同源请求不带 Origin；Host 是唯一能区分“本机页面”和“外部域名”的
+    // 头（浏览器按 URL 设置，网页无法伪造），必须在 Origin/Sec-Fetch-Site 之前检查。
+    if let Some(host) = request.headers().get(axum::http::header::HOST) {
+        if !cursor_host_allowed(host) {
+            return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
+        }
+    }
+    // Cursor 渲染进程从 `vscode-file://` 访问 `https://api2.cursor.sh` 时，浏览器会把
+    // 请求标成 `Sec-Fetch-Site: cross-site`（scheme 不同），但 Origin 仍然是允许的
+    // Electron scheme。Origin 由浏览器控制、网页无法伪造，因此允许 Origin 命中白名单
+    // 的请求；`Sec-Fetch-Site` 只用于没有 Origin 的跨站表单/no-cors 兜底。
+    if let Some(origin) = request.headers().get(axum::http::header::ORIGIN) {
+        if !cursor_origin_allowed(origin) {
+            return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
+        }
+    } else if request
+        .headers()
+        .get("sec-fetch-site")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("cross-site"))
+    {
+        return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
+    }
+    next.run(request).await
+}
+
 pub(crate) async fn local_cors(
     request: axum::extract::Request,
     next: axum::middleware::Next,
@@ -88,6 +156,10 @@ pub(crate) async fn local_cors(
     let Ok(origin) = axum::http::HeaderValue::from_str(&origin) else {
         return response;
     };
+    if !cursor_origin_allowed(&origin) {
+        // 外层 `reject_cross_site_cursor` 已经拦过；这里兜底，避免预检被误放行。
+        return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
+    }
     let headers = response.headers_mut();
     headers.insert(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
     headers.insert(
@@ -155,13 +227,18 @@ mod tests {
             .layer(axum::middleware::from_fn(
                 super::entry::require_local_cursor_caller,
             ))
-            .layer(axum::middleware::from_fn(local_cors));
+            .layer(axum::middleware::from_fn(local_cors))
+            .layer(axum::middleware::from_fn(reject_cross_site_cursor));
 
         let build = |method: axum::http::Method, authorization: Option<&str>| {
             let mut builder = axum::http::Request::builder()
                 .method(method)
                 .uri("/aiserver.v1.AiService/AvailableModels")
                 .header("origin", "vscode-file://vscode-app")
+                .header("host", "127.0.0.1:43110")
+                // Cursor 的 renderer 从自定义 scheme 访问 https 时，Chromium 会标 cross-site；
+                // 允许的 Origin 必须仍然放行，否则账号/计费面板会被 403。
+                .header("sec-fetch-site", "cross-site")
                 .header(
                     super::proxy::UPSTREAM_URL_HEADER,
                     "https://api2.cursor.sh/aiserver.v1.AiService/AvailableModels",
@@ -209,6 +286,63 @@ mod tests {
                 .contains_key(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN),
             "实际响应也要带 CORS 头，浏览器才读得到"
         );
+    }
+
+    /// 网页的跨站请求不能只靠 CORS 拦：简单请求/表单 POST 仍会执行。
+    /// 非 Electron scheme 的 Origin、沙箱 iframe 与 Sec-Fetch-Site: cross-site 都必须在
+    /// 进入 handler 之前被拒。
+    #[tokio::test]
+    async fn cross_site_origins_are_refused_before_the_cursor_handler() {
+        use axum::{body::Body, http::StatusCode, routing::post, Router};
+        use tower::ServiceExt as _;
+
+        let app = Router::new()
+            .route(
+                "/aiserver.v1.AiService/AvailableModels",
+                post(|| async { "ok" }),
+            )
+            .layer(axum::middleware::from_fn(local_cors))
+            .layer(axum::middleware::from_fn(reject_cross_site_cursor));
+
+        for (name, value) in [
+            ("origin", "https://evil.example"),
+            ("origin", "null"),
+            ("sec-fetch-site", "cross-site"),
+            // DNS rebinding：同源 GET 没有 Origin，Host 是外部域名。
+            ("host", "rebind.example:43110"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method(axum::http::Method::POST)
+                        .uri("/aiserver.v1.AiService/AvailableModels")
+                        .header(name, value)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "{name}: {value} must not reach the handler"
+            );
+        }
+
+        let allowed = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method(axum::http::Method::POST)
+                    .uri("/aiserver.v1.AiService/AvailableModels")
+                    .header("origin", "vscode-file://vscode-app")
+                    .header("host", "127.0.0.1:43110")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(allowed.status(), StatusCode::OK);
     }
 
     /// 上限之内的正文原样收下(边界包含:正好等于上限也要通过)。

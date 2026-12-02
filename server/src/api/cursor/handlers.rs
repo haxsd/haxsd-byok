@@ -173,6 +173,8 @@ fn router_with_proxy(
         ))
         // CORS 预检要在身份判据之前回答（OPTIONS 按协议没有 Authorization）。
         .layer(axum::middleware::from_fn(super::local_cors))
+        // 网页的跨站请求在 CORS 之外也要拒绝：简单请求/表单 POST 仍会执行。
+        .layer(axum::middleware::from_fn(super::reject_cross_site_cursor))
         .with_state(registry)
         .merge(web_cache)
 }

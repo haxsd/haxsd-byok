@@ -178,6 +178,239 @@ test("detects prefix cache drop and same-run reasoning replay drop without false
   assert.equal(devinSession.issues.length, 0);
 });
 
+test("does not treat a new context reset as a prefix cache drop", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-reset",
+      call_id: "r-1",
+      created_at_ms: 1_000,
+      input_tokens: 150_000,
+      cache_read_tokens: 140_000,
+      reasoning_tokens: 0,
+      message_count: 72,
+    }),
+    // New chat in the same desktop session: message_count falls back to 2 and the
+    // provider has no cache for the new prefix. That is a context reset, not a drop.
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-reset",
+      call_id: "r-2",
+      created_at_ms: 2_000,
+      input_tokens: 50_000,
+      cache_read_tokens: 0,
+      reasoning_tokens: 0,
+      message_count: 2,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-reset");
+  assert.equal(session.tone, "ok");
+  assert.equal(session.issues.length, 0);
+});
+
+test("does not call a history shrink a reasoning replay drop while the prefix cache is intact", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-shrink",
+      call_id: "s-1",
+      created_at_ms: 1_000,
+      input_tokens: 148_619,
+      cache_read_tokens: 136_192,
+      reasoning_tokens: 4_009,
+      message_count: 37,
+    }),
+    // Same desktop session, different parallel context: input drops, messages grow,
+    // but 99.5% of the current prefix is still cached. That is not replay loss.
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-shrink",
+      call_id: "s-2",
+      created_at_ms: 2_000,
+      input_tokens: 112_143,
+      cache_read_tokens: 111_616,
+      reasoning_tokens: 0,
+      message_count: 59,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-shrink");
+  assert.equal(session.tone, "ok");
+  assert.equal(session.issues.length, 0);
+});
+
+test("still detects same-run reasoning replay loss when the prefix cache is intact", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-same-run",
+      run_id: "run-same",
+      call_id: "sr-1",
+      created_at_ms: 1_000,
+      input_tokens: 40_000,
+      cache_read_tokens: 39_000,
+      reasoning_tokens: 3_000,
+      message_count: 12,
+    }),
+    // Same run and almost the same prompt: a high cache hit is expected even when the
+    // previous turn's reasoning was not replayed, because the cached prefix does not
+    // include that reasoning. Input barely grows, so this is a replay drop.
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-same-run",
+      run_id: "run-same",
+      call_id: "sr-2",
+      created_at_ms: 31_000,
+      input_tokens: 40_300,
+      cache_read_tokens: 39_200,
+      reasoning_tokens: 0,
+      message_count: 14,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-same-run");
+  assert.deepEqual(session.issues.map((i) => i.code), ["reasoning_replay_drop"]);
+});
+
+test("reports a full prefix rewrite instead of treating every cache write as cache establishment", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-rewrite",
+      call_id: "rw-1",
+      created_at_ms: 1_000,
+      input_tokens: 120_000,
+      cache_read_tokens: 110_000,
+      cache_write_tokens: 9_000,
+      reasoning_tokens: 0,
+      message_count: 15,
+    }),
+    // Two seconds later the whole 120K prefix is rewritten: cache_read=0 and
+    // cache_write=all means invalidation, not first-time cache establishment.
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-rewrite",
+      call_id: "rw-2",
+      created_at_ms: 3_000,
+      input_tokens: 120_000,
+      cache_read_tokens: 0,
+      cache_write_tokens: 120_000,
+      reasoning_tokens: 0,
+      message_count: 17,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-rewrite");
+  assert.deepEqual(session.issues.map((i) => i.code), ["prefix_cache_drop"]);
+});
+
+test("uses a provider-appropriate cache TTL and keeps cold-start misses out of the warning", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const tenMinutes = 10 * 60 * 1_000;
+
+  // DeepSeek context cache lives much longer than five minutes: a zero hit after
+  // ten minutes is still a regression worth showing.
+  const deepseek = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "deepseek-gap",
+      call_id: "ds-1",
+      created_at_ms: 1_000,
+      input_tokens: 60_000,
+      cache_read_tokens: 55_000,
+      reasoning_tokens: 0,
+      message_count: 10,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "deepseek-gap",
+      call_id: "ds-2",
+      created_at_ms: 1_000 + tenMinutes,
+      input_tokens: 60_500,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: 0,
+      message_count: 12,
+    }),
+  ]);
+  assert.deepEqual(
+    deepseek.sessions.find((s) => s.conversationId === "deepseek-gap").issues.map((i) => i.code),
+    ["prefix_cache_drop"],
+  );
+
+  // Anthropic's default cache expires after five minutes; a cold call after ten
+  // minutes is expected, and its zero hit must not be counted in the follow-up metric.
+  const anthropic = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-expired",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-5",
+      call_id: "an-1",
+      created_at_ms: 1_000,
+      input_tokens: 5_000,
+      cache_read_tokens: 55_000,
+      reasoning_tokens: 0,
+      message_count: 10,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-expired",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-5",
+      call_id: "an-2",
+      created_at_ms: 1_000 + tenMinutes,
+      input_tokens: 60_500,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: 0,
+      message_count: 12,
+    }),
+  ]);
+  const expired = anthropic.sessions.find((s) => s.conversationId === "anthropic-expired");
+  assert.equal(expired.issues.length, 0);
+  assert.equal(expired.avgFollowupCacheHit, null);
+});
+
+test("keeps a valid high cache-hit sample after a long gap", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-warm",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-5",
+      call_id: "warm-1",
+      created_at_ms: 1_000,
+      input_tokens: 10_000,
+      cache_read_tokens: 90_000,
+      reasoning_tokens: 0,
+      message_count: 10,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "anthropic-warm",
+      provider_type: "anthropic",
+      model_id: "claude-sonnet-4-5",
+      call_id: "warm-2",
+      created_at_ms: 1_000 + 10 * 60 * 1_000,
+      input_tokens: 10_000,
+      cache_read_tokens: 90_000,
+      reasoning_tokens: 0,
+      message_count: 12,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "anthropic-warm");
+  assert.equal(session.issues.length, 0);
+  assert.equal(session.avgFollowupCacheHit, 0.9);
+});
+
 test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat, and excludes auxiliary calls", async () => {
   const { analyzeHarnessHealth, isAuxiliaryCall, formatHarnessHealthMarkdown } = await loadAnalyzer();
   assert.equal(isAuxiliaryCall({ purpose: "compaction-summary", input_tokens: 20_000, output_tokens: 800 }), true);

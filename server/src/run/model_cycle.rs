@@ -42,6 +42,16 @@ struct OpenTool {
     ended: bool,
 }
 
+/// 已经发给客户端 `ToolCallEnd` 的调用。失败时 engine 需要知道它们，避免压缩/重试
+/// 让客户端手里那张工具卡永远等不到结果。
+fn ended_calls(tools: &BTreeMap<usize, OpenTool>) -> Vec<ToolCall> {
+    tools
+        .values()
+        .filter(|tool| tool.ended)
+        .map(|tool| tool.call.clone())
+        .collect()
+}
+
 pub async fn consume_model_cycle(
     mut stream: ProviderStream,
     client: Option<&mpsc::Sender<RunEvent>>,
@@ -73,6 +83,7 @@ pub async fn consume_model_cycle(
                     reasoning,
                     None,
                     usage,
+                    ended_calls(&tools),
                 ));
             }
         };
@@ -85,6 +96,7 @@ pub async fn consume_model_cycle(
                     reasoning,
                     None,
                     usage,
+                    ended_calls(&tools),
                 ));
             }
             break;
@@ -99,6 +111,7 @@ pub async fn consume_model_cycle(
                     reasoning,
                     replay_state,
                     usage,
+                    ended_calls(&tools),
                 ));
             }
         };
@@ -110,6 +123,7 @@ pub async fn consume_model_cycle(
                 reasoning,
                 replay_state,
                 usage,
+                ended_calls(&tools),
             ));
         }
         let result = match event {
@@ -204,6 +218,7 @@ pub async fn consume_model_cycle(
                         reasoning,
                         replay_state,
                         usage,
+                        ended_calls(&tools),
                     ));
                 };
                 match tools.entry(index) {
@@ -294,6 +309,7 @@ pub async fn consume_model_cycle(
                         reasoning,
                         replay_state,
                         usage,
+                        ended_calls(&tools),
                     ));
                 } else {
                     Ok(())
@@ -321,6 +337,7 @@ pub async fn consume_model_cycle(
                 reasoning,
                 replay_state,
                 usage,
+                ended_calls(&tools),
             ));
         }
     }
@@ -333,6 +350,7 @@ pub async fn consume_model_cycle(
             reasoning,
             replay_state,
             usage,
+            ended_calls(&tools),
         ));
     };
     let calls = tools
@@ -367,6 +385,7 @@ pub async fn consume_model_cycle(
             reasoning,
             replay_state,
             usage,
+            calls.clone(),
         ));
     }
     let model_call_id = model_call_id.ok_or_else(|| {
@@ -376,6 +395,7 @@ pub async fn consume_model_cycle(
             reasoning.clone(),
             replay_state.clone(),
             usage,
+            calls.clone(),
         )
     })?;
     Ok(ModelCycleResult {
@@ -428,7 +448,14 @@ fn failure(
     partial_reasoning: String,
     usage: Option<Usage>,
 ) -> Box<ModelCycleFailure> {
-    failure_with_replay(failure, partial_text, partial_reasoning, None, usage)
+    failure_with_replay(
+        failure,
+        partial_text,
+        partial_reasoning,
+        None,
+        usage,
+        Vec::new(),
+    )
 }
 
 fn failure_with_replay(
@@ -437,6 +464,7 @@ fn failure_with_replay(
     partial_reasoning: String,
     replay_state: Option<ProviderReplayState>,
     usage: Option<Usage>,
+    partial_calls: Vec<ToolCall>,
 ) -> Box<ModelCycleFailure> {
     let retryable = match &failure {
         RunFailure::Protocol(_) => true,
@@ -458,7 +486,7 @@ fn failure_with_replay(
         partial_text,
         partial_reasoning,
         replay_state,
-        partial_calls: Vec::new(),
+        partial_calls,
         usage,
         retryable,
     })
@@ -729,5 +757,38 @@ mod tests {
         assert_eq!(err.partial_calls.len(), 1);
         assert_eq!(err.partial_calls[0].call_id, "call-1");
         assert_eq!(err.partial_calls[0].name, "Read");
+    }
+
+    #[tokio::test]
+    async fn provider_error_after_a_complete_tool_call_records_partial_calls() {
+        let events = vec![
+            Ok(ModelEvent::Start {
+                model_call_id: "err-call".into(),
+            }),
+            Ok(ModelEvent::ToolCallStart {
+                index: 0,
+                call_id: "call-1".into(),
+                name: "Read".into(),
+            }),
+            Ok(ModelEvent::ToolCallArgumentsDelta {
+                index: 0,
+                delta: r#"{"path":"a.txt"}"#.into(),
+            }),
+            Ok(ModelEvent::ToolCallEnd { index: 0 }),
+            Err(crate::Error::Provider("upstream stream failed".into())),
+        ];
+        let stream = Box::pin(tokio_stream::iter(events));
+        let (event_tx, _event_rx) = tokio::sync::mpsc::channel(8);
+
+        let err = consume_model_cycle(stream, Some(&event_tx), &CancellationToken::new())
+            .await
+            .expect_err("stream error must fail");
+
+        assert_eq!(err.partial_calls.len(), 1);
+        assert_eq!(err.partial_calls[0].call_id, "call-1");
+        assert!(
+            !crate::run::model_retry::should_retry(&err, 0),
+            "a tool card already sent to the client must not be retried"
+        );
     }
 }

@@ -94,6 +94,8 @@ const AUXILIARY_INPUT_CEILING = 64;
 const AUXILIARY_OUTPUT_CEILING = 1;
 const CACHE_SAMPLE_MIN_INPUT = 1_000;
 const FOLLOWUP_CACHE_MIN_INPUT = 4_000;
+const CACHE_TTL_MS = 5 * 60 * 1_000;
+const DEEPSEEK_CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
 const PREFIX_CACHE_WARN_THRESHOLD = 0.5;
 const REASONING_REPLAY_MIN_TOKENS = 2_000;
 const REASONING_REPLAY_GROWTH_TOLERANCE = 500;
@@ -307,9 +309,14 @@ function analyzeSession(
     addIssue("high_tool_count", "warn", chatCalls[0].call_id, `${chatCalls[0].tool_count} tools`);
   }
 
-  const sessionHasCacheSignal = chatCalls.some(
-    (call) => (call.cache_read_tokens ?? 0) > 0 || (call.cache_write_tokens ?? 0) > 0,
-  );
+  const cacheSignals = new Set<string>();
+  for (const call of chatCalls) {
+    if ((call.cache_read_tokens ?? 0) > 0 || (call.cache_write_tokens ?? 0) > 0) {
+      cacheSignals.add(`${call.provider_type}\u0000${call.model_id}`);
+    }
+  }
+  const hasCacheSignal = (call: LlmCall) =>
+    cacheSignals.has(`${call.provider_type}\u0000${call.model_id}`);
 
   for (let i = 1; i < chatCalls.length; i += 1) {
     const prev = chatCalls[i - 1];
@@ -320,13 +327,26 @@ function analyzeSession(
 
     const prevInput = effectiveInputTokens(prev);
     const currInput = effectiveInputTokens(curr);
+    const cacheGap = curr.created_at_ms - prev.created_at_ms;
+    const cacheTtl = /deepseek/i.test(curr.model_id) ? DEEPSEEK_CACHE_TTL_MS : CACHE_TTL_MS;
+    const noCacheRead = (curr.cache_read_tokens ?? 0) === 0;
+    // 超过缓存 TTL 后的首次调用没有命中，是到期重建，不是前缀被改写。
+    const cacheExpired = noCacheRead && cacheGap > cacheTtl;
+    // 上一轮本来就没有命中、这一轮开始写缓存，是首次建立缓存，不是骤降。
+    const cacheEstablishing = (prev.cache_read_tokens ?? 0) === 0
+      && noCacheRead
+      && (curr.cache_write_tokens ?? 0) > 0;
     if (
-      sessionHasCacheSignal
+      hasCacheSignal(curr)
       && prevInput !== null
       && prevInput >= FOLLOWUP_CACHE_MIN_INPUT
       && currInput !== null
       && currInput >= FOLLOWUP_CACHE_MIN_INPUT
       && curr.cache_read_tokens !== null
+      // 客户端新开对话或重置上下文时 message_count 会回退；这不是前缀缓存失效。
+      && curr.message_count >= prev.message_count
+      && !cacheExpired
+      && !cacheEstablishing
     ) {
       const hit = clampHitRatio(curr.cache_read_tokens, currInput);
       followupHits.push(hit);
@@ -343,10 +363,20 @@ function analyzeSession(
       && currInput !== null
     ) {
       const sameRun = prev.run_id !== "" && curr.run_id !== "" && prev.run_id === curr.run_id;
-      const missingGrowthInSameRun = sameRun && currInput <= prevInput + REASONING_REPLAY_GROWTH_TOLERANCE;
+      // 同一 run 内 reasoning 未回放时，输入只会因工具结果小幅增长；若输入反而大幅下降，
+      // 那是上下文/历史被裁剪，交给 sharpDropSameDepth 判断。
+      const missingGrowthInSameRun = sameRun
+        && currInput >= prevInput - REASONING_REPLAY_GROWTH_TOLERANCE
+        && currInput <= prevInput + REASONING_REPLAY_GROWTH_TOLERANCE;
       const sharpDropSameDepth = curr.message_count >= prev.message_count
         && currInput < prevInput * REASONING_REPLAY_DROP_RATIO;
-      if (missingGrowthInSameRun || sharpDropSameDepth) {
+      // 缓存仍接近全命中时，前缀（含上一轮 reasoning 载体）基本还在；
+      // 输入下降更可能是客户端裁剪历史/并行上下文，而不是回放丢失。
+      // 同一 run 内 reasoning 未回放时输入几乎不增长、缓存命中仍可能很高，
+      // 因此这个豁免只能用于输入骤降，不能盖掉 same-run 的缺失增长判断。
+      const prefixCacheIntact = curr.cache_read_tokens !== null
+        && clampHitRatio(curr.cache_read_tokens, currInput) >= 0.9;
+      if (missingGrowthInSameRun || (sharpDropSameDepth && !prefixCacheIntact)) {
         addIssue(
           "reasoning_replay_drop",
           "warn",

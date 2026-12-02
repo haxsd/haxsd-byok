@@ -19,6 +19,11 @@ pub(super) fn should_retry(failure: &ModelCycleFailure, retries: u32) -> bool {
     if !failure.retryable {
         return false;
     }
+    // 已经发出 ToolCallEnd 的调用不能整轮重试：客户端会执行它，重试后同一张工具卡
+    // 会再出现一次，服务端历史却没有第一次的执行记录。
+    if !failure.partial_calls.is_empty() {
+        return false;
+    }
     // 流里已经产出过内容就不能整轮重试：这些 delta 已经发给客户端，客户端会把失败尝试
     // 的输出保留成 assistant step（`cursor/checkpoint/steps.rs`）。重试会让同一段回答出现
     // 两次、上游按 token 重复计费，而服务端历史又没有第一次的半段——两侧视图分叉。
@@ -86,6 +91,23 @@ mod tests {
         let mut reasoning = failure(true);
         reasoning.partial_reasoning = "thinking about it".into();
         assert!(!should_retry(&reasoning, 0));
+    }
+
+    /// 已经发出 ToolCallEnd 的调用同样不能重试：客户端会执行它，重试后同一张工具卡会
+    /// 再出现一次，而服务端历史里没有第一次的执行记录。
+    #[test]
+    fn streamed_tool_calls_are_never_retried() {
+        let mut streamed = failure(true);
+        streamed.partial_calls.push(crate::model::ToolCall {
+            index: 0,
+            call_id: "call-1".into(),
+            model_call_id: "model-1".into(),
+            name: "Read".into(),
+            arguments_text: r#"{"path":"a.txt"}"#.into(),
+            arguments: serde_json::json!({"path": "a.txt"}),
+            argument_error: None,
+        });
+        assert!(!should_retry(&streamed, 0));
     }
 
     /// 协议违规只给一次机会：同一个违规重试八次只是把错误推迟四十秒。

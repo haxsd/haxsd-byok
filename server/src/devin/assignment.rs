@@ -104,6 +104,19 @@ impl AssignmentSessions {
         state.harnesses.clear();
     }
 
+    /// 只失效目录映射，不动已签发的 assignment token。
+    ///
+    /// 模型库编辑/Devin 设置保存会走这里；token 是进行中的客户端会话用来证明
+    /// “这个请求属于哪个模型绑定”的唯一凭据，清掉后 token-only 请求会落空并
+    /// 被转发到官方上游。`clear()` 只用于明确的会话重置。
+    pub fn clear_harnesses(&self) {
+        self.inner
+            .lock()
+            .expect("assignment session mutex poisoned")
+            .harnesses
+            .clear();
+    }
+
     pub fn replace_harnesses(&self, harnesses: HashMap<String, Vec<String>>) {
         self.inner
             .lock()
@@ -331,6 +344,26 @@ mod tests {
 
         *now.lock().unwrap() += Duration::from_secs(61);
         assert_eq!(sessions.uid_for_token(&assignment.token), None);
+    }
+
+    /// 模型库编辑只应失效目录映射；已签发 token 仍要能把进行中的请求认回本地模型，
+    /// 否则 token-only 请求会落空并被网关转发到官方上游。
+    #[test]
+    fn clearing_harnesses_keeps_assignment_tokens_alive() {
+        let sessions = AssignmentSessions::new();
+        let assignment = sessions.issue("model-a");
+        sessions.replace_harnesses(HashMap::from([(
+            "model-a".to_string(),
+            vec!["native-a".to_string()],
+        )]));
+
+        sessions.clear_harnesses();
+
+        assert_eq!(
+            sessions.uid_for_token(&assignment.token).as_deref(),
+            Some("model-a")
+        );
+        assert!(sessions.harnesses_for_uid("model-a").is_empty());
     }
 
     /// 新版 `AssignModelResponse.assignment`（字段 1）是嵌套的

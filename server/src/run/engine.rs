@@ -1059,7 +1059,9 @@ impl RunEngine {
                             overflow_refusal,
                             &cycle_failure.failure,
                         );
-                        if let Some(retention) = overflow_retention.filter(|_| overflow_refusal) {
+                        if let Some(retention) = overflow_retention.filter(|_| {
+                            overflow_refusal && Self::can_overflow_compact(&cycle_failure)
+                        }) {
                             tracing::warn!(
                                 provider_call_index,
                                 checkpoint_id = checkpoint.0,
@@ -1683,6 +1685,12 @@ impl RunEngine {
             || failure.replay_state.is_some()
     }
 
+    /// 已流出的完整工具调用必须先结算，不能直接压缩后继续模型调用：
+    /// 压缩替换历史后客户端回报的工具结果会撞上 "model was running"，整轮判死。
+    fn can_overflow_compact(failure: &ModelCycleFailure) -> bool {
+        failure.partial_calls.is_empty()
+    }
+
     fn can_auto_continue_pure_reasoning(
         action: &RunAction,
         auto_continues: u32,
@@ -1816,6 +1824,16 @@ impl RunEngine {
         cycle_failure: &ModelCycleFailure,
         provider_call_index: u64,
     ) -> Result<(), RunOutcome> {
+        // 压缩摘要的正文客户端从未看到，也不是普通 assistant 轮；把它落进真实会话
+        // 会留下一条半截摘要，下一轮压缩还会把它计入。压缩失败就走失败收尾。
+        if prepared.action == RunAction::Compact {
+            tracing::warn!(
+                run_id = %prepared.run_id,
+                provider_call_index,
+                "compaction output was truncated; discarding the partial summary"
+            );
+            return Ok(());
+        }
         let message = CanonicalMessage {
             // 与正常收尾同一条身份规则：同一次 provider 调用只可能产出一条 assistant。
             message_id: format!("{}:assistant:{provider_call_index}", prepared.run_id),
@@ -3351,5 +3369,29 @@ mod tests {
             Some(100_000),
             80_000,
         ));
+    }
+
+    #[test]
+    fn overflow_compaction_is_blocked_after_a_streamed_tool_call() {
+        let mut failure = ModelCycleFailure {
+            failure: RunFailure::Truncated("length".into()),
+            partial_text: String::new(),
+            partial_reasoning: String::new(),
+            replay_state: None,
+            partial_calls: vec![crate::model::ToolCall {
+                index: 0,
+                call_id: "call-1".into(),
+                model_call_id: "model-call".into(),
+                name: "Shell".into(),
+                arguments_text: "{}".into(),
+                arguments: serde_json::json!({}),
+                argument_error: None,
+            }],
+            usage: None,
+            retryable: false,
+        };
+        assert!(!RunEngine::can_overflow_compact(&failure));
+        failure.partial_calls.clear();
+        assert!(RunEngine::can_overflow_compact(&failure));
     }
 }

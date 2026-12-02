@@ -21,12 +21,13 @@ const FEATURE_TOOL_CALLS: u32 = 12;
 const FEATURE_THINKING: u32 = 15;
 const FEATURE_INTERLEAVE_THINKING: u32 = 24;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum HarnessFamily {
     DeepSeek,
     Codex,
     Gemini,
     Swe,
+    #[default]
     Generic,
 }
 
@@ -94,6 +95,12 @@ struct ModelProfile {
     max_output_tokens: Option<u64>,
     default: bool,
     model_uid: String,
+    /// 官方条目所属家族，用于判断显式 family 与同名官方条目是否真的冲突。
+    family: HarnessFamily,
+    /// 官方条目的厂商家族（Claude/Kimi/Grok/...）。`HarnessFamily` 把非
+    /// DeepSeek/Codex/Gemini/SWE 都归到 Generic；显式 family 的精确匹配必须再比这一层，
+    /// 否则 Kimi 模型会拿到同名 Claude 官方条目的 harness。
+    vendor: ConfiguredModelFamily,
     /// `swe-2.1` 这类模型版本；只用于选择最新的自研 SWE 系列配置。
     swe_version: Option<Vec<u64>>,
 }
@@ -141,6 +148,13 @@ impl HarnessCatalog {
             let metadata = message(&model, 30)?;
             let default = boolean(&model, 31) || boolean(&metadata, 3);
             let model_name = strings(&info, 8).into_iter().next().unwrap_or_default();
+            let family = match HarnessFamily::from_model_id(&uid) {
+                HarnessFamily::Generic => harnesses
+                    .first()
+                    .map(|harness| HarnessFamily::from_model_id(harness))
+                    .unwrap_or(HarnessFamily::Generic),
+                family => family,
+            };
             let profile = ModelProfile {
                 harnesses,
                 prompt_templater,
@@ -151,6 +165,8 @@ impl HarnessCatalog {
                 max_output_tokens,
                 default,
                 model_uid: uid.clone(),
+                family,
+                vendor: ConfiguredModelFamily::infer_from_hints(&uid, ""),
                 swe_version: swe_version(&uid, &model_name),
             };
             let mut identities = vec![uid.clone()];
@@ -231,12 +247,15 @@ impl HarnessCatalog {
         let key = normalize(&model_id);
         let local_context = varint(&info, 4).filter(|tokens| *tokens > 0);
         let family = HarnessFamily::resolve(configured_family, &model_id);
-        // 显式指定模型家族时优先走家族分派，不让同名官方条目反客为主；
-        // Default 家族若同名官方存在多 harness 冲突（resolve 返回 None），回落到家族默认档而非留空字段。
+        // 显式指定模型家族时优先走家族分派；但同名官方条目若属于同一家族，
+        // 仍应使用官方精确 harness（否则本地 gpt/claude 会被通用兜底降级）。
         let explicit_family = configured_family != ConfiguredModelFamily::Default;
-        let matched_exact = (!explicit_family && self.models.contains_key(&key))
-            .then(|| self.resolve(&key))
-            .flatten();
+        let matched_exact = self.resolve(&key).filter(|profile| {
+            !explicit_family
+                || (profile.family == family
+                    && (profile.vendor == ConfiguredModelFamily::Default
+                        || profile.vendor == configured_family))
+        });
         let exact_match = matched_exact.is_some();
         let profile = matched_exact.or_else(|| match family {
             HarnessFamily::DeepSeek => self
@@ -303,8 +322,11 @@ impl HarnessCatalog {
     }
 }
 
-/// 非精确同名且非 DeepSeek 家族留空最大输出时的保守上限，避免跨家族错用 384K/1M 被上游拒或挤占输入窗口。
-const CONSERVATIVE_MAX_OUTPUT_TOKENS: u64 = 65_536;
+/// 非精确同名且非 DeepSeek 家族留空最大输出时的保守上限。
+///
+/// 常见模型的最低输出上限远低于 65K（GPT-4o 16K、Claude 3 Opus 4K/32K）；
+/// 用户在模型库显式填写 `max_completion_tokens` 时不会被这个值覆盖。
+const CONSERVATIVE_MAX_OUTPUT_TOKENS: u64 = 16_384;
 
 /// 把选中的官方 harness 字段搬到本地模型。保留本地模型自己的 UID、推理地址、
 /// 上下文和模型名称；只替换会改变 agent 行为的配置。
@@ -337,7 +359,7 @@ fn apply_profile(
     }
     // 只有本地模型没有显式声明 max_output_tokens 时才兜底补齐 field 13：
     // 精确同名官方模型与 DeepSeek 家族沿用匹配 profile 上限（受 local_context 约束），
-    // 其余未配置家族使用保守上限 65_536（且不超过本地上下文一半），防止跨家族 384K/1M 过声明。
+    // 其余未配置家族使用保守上限 16,384（且不超过本地上下文一半），防止跨家族 384K/1M 过声明。
     if varint(info, 13).is_none() {
         let max_output = if exact_match || family == HarnessFamily::DeepSeek {
             profile
@@ -958,21 +980,21 @@ mod tests {
         );
         assert_eq!(version(&info(&relay_deepseek), 13), Some(384_000));
 
-        // 1. P1-3: 非 DeepSeek 且非精确同名模型，留空 max_output 时应使用保守上限 65_536（且不超过本地上下文一半）。
+        // 1. P1-3: 非 DeepSeek 且非精确同名模型，留空 max_output 时应使用保守上限 16_384（且不超过本地上下文一半）。
         let relay_gemini_full = catalog
             .attach(
                 &local_model_with_context("gemini-custom-relay", 1_000_000),
                 ConfiguredModelFamily::Gemini,
             )
             .unwrap();
-        assert_eq!(version(&info(&relay_gemini_full), 13), Some(65_536));
+        assert_eq!(version(&info(&relay_gemini_full), 13), Some(16_384));
         let relay_gemini_small = catalog
             .attach(
                 &local_model_with_context("gemini-custom-small", 64_000),
                 ConfiguredModelFamily::Gemini,
             )
             .unwrap();
-        assert_eq!(version(&info(&relay_gemini_small), 13), Some(32_000));
+        assert_eq!(version(&info(&relay_gemini_small), 13), Some(16_384));
 
         // 2. P2-25: 显式指定模型家族优先于同名官方条目。
         let explicit_gpt = catalog
@@ -985,7 +1007,7 @@ mod tests {
             strings(&info(&explicit_gpt), 20),
             vec!["gpt-5p6-codex".to_string()]
         );
-        assert_eq!(version(&info(&explicit_gpt), 13), Some(65_536));
+        assert_eq!(version(&info(&explicit_gpt), 13), Some(16_384));
 
         // 3. P2-12: Claude 显式家族保留平行工具调用位(21)；Kimi/GLM 保留 25；Kimi 保留 32/33；非 DeepSeek 不强行塞 24。
         let claude_attached = catalog
@@ -1031,5 +1053,103 @@ mod tests {
             strings(&info(&attached_ambig), 20),
             vec!["gpt-5p6-codex".to_string()]
         );
+    }
+
+    #[test]
+    fn explicit_family_does_not_take_another_generic_vendors_exact_harness() {
+        // 两个条目都属于 HarnessFamily::Generic；只比 HarnessFamily 会把 Claude 条目
+        // 当成 Kimi 的精确匹配。vendor 层必须把两者分开。
+        let claude = official_model(
+            "zzz-claude-sonnet-4-5",
+            "Claude Sonnet",
+            "claude-harness",
+            7,
+            8,
+        );
+        let kimi = official_model("aaa-kimi-k2", "Kimi K2", "strawberry-pancake", 1, 2);
+        let payload = serialize_fields(&[claude, kimi]).unwrap();
+        let fields = wire::parse_fields(&payload).unwrap();
+        let catalog = HarnessCatalog::from_fields(&fields).unwrap();
+
+        let attached = catalog
+            .attach(
+                &local_model("zzz-claude-sonnet-4-5"),
+                ConfiguredModelFamily::Kimi,
+            )
+            .unwrap();
+        let info = info(&attached);
+        assert_eq!(
+            strings(&info, 20),
+            vec!["strawberry-pancake".to_string()],
+            "显式 Kimi 家族不得套用同名 Claude 官方条目的 harness"
+        );
+        assert_eq!(
+            version(&info, 14),
+            Some(1),
+            "应回落到通用条目，而不是 Claude 条目"
+        );
+        let features = nested(first_field(&info, 6).unwrap()).unwrap();
+        assert!(first_field(&features, 25).is_some());
+        assert!(first_field(&features, 32).is_some());
+        assert!(first_field(&features, 33).is_some());
+    }
+
+    #[test]
+    fn non_deepseek_local_model_without_a_configured_limit_gets_the_conservative_cap() {
+        let gemini = Field::bytes(
+            1,
+            serialize_fields(&[
+                Field::bytes(1, "Gemini 4"),
+                Field::bytes(22, "gemini-4-carbon-medium"),
+                Field::bytes(
+                    23,
+                    serialize_fields(&[
+                        Field::bytes(8, "gemini-4-carbon-medium"),
+                        Field::varint(4, 1_000_000),
+                        Field::varint(13, 1_000_000),
+                        Field::bytes(6, serialize_fields(&[Field::varint(15, 1)]).unwrap()),
+                        Field::varint(14, 1),
+                        Field::varint(15, 2),
+                        Field::bytes(20, "gemini-3-pro"),
+                    ])
+                    .unwrap(),
+                ),
+            ])
+            .unwrap(),
+        );
+        let fields = wire::parse_fields(&serialize_fields(&[gemini]).unwrap()).unwrap();
+        let catalog = HarnessCatalog::from_fields(&fields).unwrap();
+
+        let attached = catalog
+            .attach(
+                &local_model_with_context("local-gemini", 600_000),
+                ConfiguredModelFamily::Gemini,
+            )
+            .unwrap();
+        assert_eq!(
+            version(&info(&attached), 13),
+            Some(16_384),
+            "非 DeepSeek 家族不得继承官方 Gemini 的 1M 输出上限"
+        );
+    }
+
+    #[test]
+    fn explicit_same_family_keeps_the_exact_official_harness() {
+        let exact = official_model("gpt-6.2", "GPT-6.2", "custom-harness", 7, 8);
+        let fallback = official_model("gpt-6.2-codex", "GPT-6.2", "gpt-5p6-codex", 1, 2);
+        let payload = serialize_fields(&[exact, fallback]).unwrap();
+        let fields = wire::parse_fields(&payload).unwrap();
+        let catalog = HarnessCatalog::from_fields(&fields).unwrap();
+
+        let attached = catalog
+            .attach(&local_model("gpt-6.2"), ConfiguredModelFamily::OpenAi)
+            .unwrap();
+        let info = info(&attached);
+        assert_eq!(
+            strings(&info, 20),
+            vec!["custom-harness".to_string()],
+            "显式 family 与同名官方条目同家族时，不应被家族兜底降级"
+        );
+        assert_eq!(version(&info, 14), Some(7));
     }
 }

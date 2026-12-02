@@ -150,7 +150,7 @@ impl DevinListening {
     /// 配置或模型家族变更后清空内存中的 harness 映射缓存，避免下一次目录刷新前继续沿用旧映射。
     pub fn invalidate_harnesses(&self) {
         if let Some(assignments) = self.assignments.read().as_ref() {
-            assignments.clear();
+            assignments.clear_harnesses();
         }
     }
 

@@ -597,10 +597,16 @@ fn chat_body(
     Ok(body)
 }
 
-fn flush_chat_reasoning_turn(messages: &mut Vec<Value>, pending_reasoning: &mut Option<String>) {
+fn flush_chat_reasoning_turn(_messages: &mut Vec<Value>, pending_reasoning: &mut Option<String>) {
     if let Some(reasoning) = pending_reasoning.take() {
-        messages
-            .push(json!({"role": "assistant", "content": null, "reasoning_content": reasoning}));
+        // Chat Completions 不接受 `content: null` 且没有 tool_calls 的 assistant 轮
+        // （部分上游连空字符串也拒绝）。纯推理截断轮没有可回放的文本，只能省略；
+        // 保留 reasoning_content 的 null-content 形状会把坏历史永久写进会话。
+        // Responses/Anthropic 端点仍保留完整的 reasoning/replay 语义。
+        tracing::warn!(
+            reasoning_chars = reasoning.chars().count(),
+            "omitting pure-reasoning assistant turn without text or tool_calls for OpenAI Chat compatibility"
+        );
     }
 }
 
@@ -704,12 +710,15 @@ fn flush_chat(
     Ok(())
 }
 
-fn attach_trailing_reasoning(messages: &mut Vec<Value>, reasoning: String) {
+fn attach_trailing_reasoning(messages: &mut [Value], reasoning: String) {
     let Some(message) = messages
         .last_mut()
         .filter(|message| message["role"] == "assistant")
     else {
-        messages.push(json!({"role":"assistant","content":null,"reasoning_content":reasoning}));
+        tracing::warn!(
+            reasoning_chars = reasoning.chars().count(),
+            "omitting trailing reasoning without an assistant turn for OpenAI Chat compatibility"
+        );
         return;
     };
     let existing = message
@@ -1700,12 +1709,16 @@ mod tests {
         });
         let chat = mapped(UpstreamFormat::Chat, chat_source, None);
         let chat_msgs = chat["messages"].as_array().unwrap();
-        assert_eq!(chat_msgs.len(), 3, "{chat_msgs:?}");
+        assert_eq!(chat_msgs.len(), 2, "{chat_msgs:?}");
         assert_eq!(chat_msgs[0]["role"], "user");
-        assert_eq!(chat_msgs[1]["role"], "assistant");
-        assert_eq!(chat_msgs[1]["reasoning_content"], "long prior thought");
-        assert_eq!(chat_msgs[2]["role"], "user");
-        assert_eq!(chat_msgs[2]["content"], "continue");
+        assert_eq!(chat_msgs[1]["role"], "user");
+        assert_eq!(chat_msgs[1]["content"], "continue");
+        assert!(
+            chat_msgs
+                .iter()
+                .all(|message| message.get("reasoning_content").is_none()),
+            "pure-reasoning Chat turns must not become null-content assistant messages"
+        );
 
         let encrypted_anthropic = super::super::replay::encode(
             UpstreamFormat::Anthropic,
@@ -1811,8 +1824,11 @@ mod tests {
             "trailing reasoning after q2 must not attach to a1: {msgs:?}"
         );
         assert_eq!(msgs[2]["role"], "user");
-        assert_eq!(msgs[3]["role"], "assistant");
-        assert_eq!(msgs[3]["reasoning_content"], "trailing thought");
+        assert!(
+            msgs.iter()
+                .all(|message| message.get("reasoning_content").is_none()),
+            "trailing reasoning without an assistant turn must be omitted: {msgs:?}"
+        );
 
         let encrypted_ant = super::super::replay::encode(
             UpstreamFormat::Anthropic,

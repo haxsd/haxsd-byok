@@ -10,7 +10,11 @@ use std::{
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::{cursor::protocol::proto::agent::v1 as pb, model::ToolCall, Error, Result};
+use crate::{
+    cursor::protocol::proto::agent::v1 as pb,
+    model::{SubagentKind, ToolCall},
+    Error, Result,
+};
 
 use super::{edit::EditWrite, tool_call_result::gate};
 
@@ -56,7 +60,9 @@ pub struct ExecContext {
     pub conversation_id: String,
     pub root_conversation_id: String,
     pub default_subagent_model: String,
-    pub subagent_model: Option<SubagentModel>,
+    /// 按 `subagent_type` 选择模型；每个类型可以有自己的模型或禁用状态。
+    /// 旧实现只取第一条 override，多个子代理类型会全部跑同一个模型。
+    pub subagent_models: HashMap<SubagentKind, SubagentModel>,
     pub allow_subagents: bool,
     pub subagents_disabled: bool,
     pub terminals_folder: String,
@@ -87,7 +93,19 @@ impl ExecContext {
         if !call.name.eq_ignore_ascii_case("Task") {
             return false;
         }
-        self.subagents_disabled || matches!(self.subagent_model, Some(SubagentModel::Disabled))
+        if self.subagents_disabled {
+            return true;
+        }
+        let subagent_type = call
+            .arguments
+            .as_object()
+            .and_then(|arguments| arguments.get("subagent_type"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("generalPurpose");
+        matches!(
+            self.subagent_models.get(&subagent_kind(subagent_type)),
+            Some(SubagentModel::Disabled)
+        )
     }
 
     pub fn prepare_call(&self, call: &ToolCall) -> Result<ToolCall> {
@@ -105,7 +123,7 @@ impl ExecContext {
         if self.task_disabled(call) {
             return Ok(call.clone());
         }
-        let model = match &self.subagent_model {
+        let model = match self.subagent_models.get(&subagent_kind(subagent_type)) {
             Some(SubagentModel::Model(model)) => model.clone(),
             Some(SubagentModel::Disabled) => unreachable!("disabled Task returned above"),
             None => arguments
@@ -127,6 +145,14 @@ impl ExecContext {
             .expect("Task arguments were validated")
             .insert("model".into(), serde_json::Value::String(model));
         Ok(prepared)
+    }
+}
+
+fn subagent_kind(value: &str) -> SubagentKind {
+    if value == "generalPurpose" {
+        SubagentKind::GeneralPurpose
+    } else {
+        SubagentKind::Named(value.into())
     }
 }
 
@@ -699,5 +725,53 @@ mod tests {
 
         assert!(token.is_cancelled());
         drop(guard);
+    }
+
+    /// 多个 subagent_type 的 override 必须各取各的模型；旧实现只取第一条，
+    /// 所有子代理都会跑同一个模型。
+    #[test]
+    fn task_model_override_is_selected_by_subagent_type() {
+        let context = ExecContext {
+            default_subagent_model: "default-model".into(),
+            subagent_models: HashMap::from([
+                (
+                    SubagentKind::GeneralPurpose,
+                    SubagentModel::Model("general-model".into()),
+                ),
+                (
+                    SubagentKind::Named("explore".into()),
+                    SubagentModel::Model("explore-model".into()),
+                ),
+            ]),
+            ..ExecContext::default()
+        };
+        let call = |subagent_type: &str| ToolCall {
+            index: 0,
+            call_id: format!("task-{subagent_type}"),
+            model_call_id: "model-call".into(),
+            name: "Task".into(),
+            arguments_text: String::new(),
+            arguments: serde_json::json!({
+                "subagent_type": subagent_type,
+                "description": "test",
+                "prompt": "test"
+            }),
+            argument_error: None,
+        };
+
+        for (subagent_type, expected) in [
+            ("generalPurpose", "general-model"),
+            ("explore", "explore-model"),
+        ] {
+            let prepared = context.prepare_call(&call(subagent_type)).unwrap();
+            assert_eq!(
+                prepared
+                    .arguments
+                    .get("model")
+                    .and_then(|value| value.as_str()),
+                Some(expected),
+                "{subagent_type}"
+            );
+        }
     }
 }

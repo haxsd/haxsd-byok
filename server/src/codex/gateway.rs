@@ -411,7 +411,14 @@ impl CodexGateway {
             .model(default)
             .await?
             .ok_or_else(|| Error::Config(format!("unknown Codex model: {default}")))?;
-        let catalog_path = config::write_catalog(&home, &catalog)?;
+        // 已接管时目录指针是应用自己维护的：先原地刷新指针和收据，避免把
+        // “模型库编辑后目录内容变化”误判成用户改了 Codex 路由而拒绝应用。
+        let applied = config::inspect(&home, &self.inner.requirements)?.applied;
+        let catalog_path = if applied {
+            config::republish_catalog(&home, &catalog)?
+        } else {
+            config::write_catalog(&home, &catalog)?
+        };
         config::apply_with_force(
             &home,
             &ConfigRoute {
