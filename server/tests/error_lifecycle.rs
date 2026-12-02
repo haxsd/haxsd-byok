@@ -241,14 +241,16 @@ async fn a_length_stop_persists_the_half_answer_and_still_reports_the_error() {
         "截断不重试：重试拿到的是同一份 prompt"
     );
     assert!(!checkpoints.is_empty(), "起手那次状态提交必须到达客户端");
-    // 失败路径不推终态：`ConversationOutput` 在 `RunOutcome::Failed` 上直接 abort 掉
-    // checkpoint worker。半段回答对用户是靠流式 delta 显现的，服务端历史以落库为准，
-    // 客户端手上那份状态会在下一轮由服务端重新投影。这条断言把这个现状写下来。
     assert_eq!(
         checkpoints.len(),
-        1,
-        "失败收尾不额外推终态，实际收到 {} 次状态",
+        2,
+        "失败前应额外发布含半段输出的 settled checkpoint，实际收到 {} 次状态",
         checkpoints.len()
+    );
+    assert!(
+        checkpoints[1].root_prompt_messages_json.len()
+            > checkpoints[0].root_prompt_messages_json.len(),
+        "第二次 checkpoint 必须包含落库后的半段 assistant 消息"
     );
     let messages = store
         .load_current_messages(&cursor_server::model::ConversationId::new(
@@ -1079,4 +1081,276 @@ fn kv_ack(id: u32) -> pb::AgentClientMessage {
             },
         )),
     }
+}
+
+#[tokio::test]
+async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_next_turn() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    let replay = cursor_server::model::ProviderReplayState {
+        provider_kind: "openai_responses".into(),
+        value: serde_json::json!({"items": [{"id": "rs_turn1", "type": "reasoning"}]}),
+    };
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "pure-reasoning-call".into(),
+        },
+        ModelEvent::ThinkingStart,
+        ModelEvent::ThinkingDelta("deep reasoning step".into()),
+        ModelEvent::ThinkingEnd,
+        ModelEvent::ProviderReplayState(replay.clone()),
+        ModelEvent::Done(FinishReason::Length),
+    ]);
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store.clone(),
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+
+    let conversation = "pure-reasoning-conv";
+    let handle = registry.get_or_create("pure-reasoning-1").await.unwrap();
+    let mut output = handle.subscribe();
+    let turn1 = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: "solve hard problem".into(),
+                                message_id: "pr-u1".into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                conversation_id: Some(conversation.into()),
+                run_id: Some("pure-reasoning-1".into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    handle
+        .command(TransportCommand::Append {
+            seqno: 0,
+            message: Box::new(turn1),
+        })
+        .await
+        .unwrap();
+
+    let mut append_seqno = 1;
+    let mut checkpoints = Vec::new();
+    let error_json = loop {
+        let frame = tokio::time::timeout(TERMINAL_FRAME_TIMEOUT, output.recv())
+            .await
+            .unwrap()
+            .expect("RunSSE closed before EndStream");
+        let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+        if flags & connect::END_STREAM_FLAG != 0 {
+            break serde_json::from_slice::<serde_json::Value>(&payload).unwrap();
+        }
+        let server = pb::AgentServerMessage::decode(payload).unwrap();
+        match server.message {
+            Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(kv_ack(kv.id)),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+            }
+            Some(pb::agent_server_message::Message::ConversationCheckpointUpdate(state)) => {
+                checkpoints.push(state);
+            }
+            _ => {}
+        }
+    };
+    assert_eq!(error_json["error"]["code"], "unavailable");
+    assert_eq!(
+        checkpoints.len(),
+        2,
+        "纯推理截断也必须下发 settled checkpoint"
+    );
+    assert!(
+        checkpoints[1].root_prompt_messages_json.len()
+            > checkpoints[0].root_prompt_messages_json.len()
+    );
+    wait_until_idle(store.pool(), conversation).await;
+
+    provider.push(vec![
+        ModelEvent::Start {
+            model_call_id: "followup-call".into(),
+        },
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("42".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let settled = checkpoints.pop().unwrap();
+    let turn2 = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                conversation_state: Some(settled),
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: "continue".into(),
+                                message_id: "pr-u2".into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                conversation_id: Some(conversation.into()),
+                run_id: Some("pure-reasoning-2".into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    let terminal2 = run_to_terminal(&registry, "pure-reasoning-2", None, turn2).await;
+    assert!(terminal2.get("error").is_none(), "{terminal2}");
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests[1].history.iter().any(|message| matches!(
+            &message.content,
+            cursor_server::model::ProjectedContent::Assistant {
+                thinking,
+                replay_state,
+                ..
+            } if thinking == "deep reasoning step" && replay_state.as_ref() == Some(&replay)
+        )),
+        "续跑请求必须完整回放上一轮的纯推理与 ProviderReplayState"
+    );
+}
+
+#[tokio::test]
+async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    let ready = provider.push_gated(vec![
+        ModelEvent::Start {
+            model_call_id: "quiet-call".into(),
+        },
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("done".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let mut policy = cursor_server::run::BackgroundWaitPolicy::default();
+    policy.heartbeat = std::time::Duration::from_millis(35);
+    let registry = TransportRegistry::with_background_wait(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+        policy,
+    );
+
+    let handle = registry.get_or_create("idle-hb-run").await.unwrap();
+    let mut output = handle.subscribe();
+    let request = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: "think slowly".into(),
+                                message_id: "hb-u1".into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                conversation_id: Some("idle-hb-conv".into()),
+                run_id: Some("idle-hb-run".into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    handle
+        .command(TransportCommand::Append {
+            seqno: 0,
+            message: Box::new(request),
+        })
+        .await
+        .unwrap();
+
+    let mut append_seqno = 1;
+    let mut saw_heartbeat = false;
+    let terminal = loop {
+        let frame = tokio::time::timeout(TERMINAL_FRAME_TIMEOUT, output.recv())
+            .await
+            .unwrap()
+            .expect("RunSSE closed before EndStream");
+        let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+        if flags & connect::END_STREAM_FLAG != 0 {
+            break serde_json::from_slice::<serde_json::Value>(&payload).unwrap();
+        }
+        let server = pb::AgentServerMessage::decode(payload).unwrap();
+        match server.message {
+            Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(kv_ack(kv.id)),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+            }
+            Some(pb::agent_server_message::Message::InteractionUpdate(update))
+                if matches!(
+                    update.message,
+                    Some(pb::interaction_update::Message::Heartbeat(_))
+                ) =>
+            {
+                if !saw_heartbeat {
+                    saw_heartbeat = true;
+                    ready.notify_one();
+                }
+            }
+            _ => {}
+        }
+    };
+
+    assert!(saw_heartbeat, "长静默模型调用期间必须下发 idle heartbeat");
+    assert!(terminal.get("error").is_none(), "{terminal}");
 }

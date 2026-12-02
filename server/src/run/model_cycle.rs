@@ -66,10 +66,11 @@ pub async fn consume_model_cycle(
             next = stream.next() => next,
             _ = cancellation.cancelled() => {
                 interrupt_cycle(client, text_open, thinking_started.take()).await;
-                return Err(failure(
+                return Err(failure_with_replay(
                     RunFailure::Client("run was cancelled".into()),
                     text,
                     reasoning,
+                    None,
                     usage,
                 ));
             }
@@ -77,10 +78,11 @@ pub async fn consume_model_cycle(
         let Some(next) = next else {
             if cancellation.is_cancelled() {
                 interrupt_cycle(client, text_open, thinking_started.take()).await;
-                return Err(failure(
+                return Err(failure_with_replay(
                     RunFailure::Client("run was cancelled".into()),
                     text,
                     reasoning,
+                    None,
                     usage,
                 ));
             }
@@ -89,14 +91,23 @@ pub async fn consume_model_cycle(
         let event = match next {
             Ok(event) => event,
             Err(error) => {
-                return Err(failure(error.into(), text, reasoning, usage));
+                interrupt_cycle(client, text_open, thinking_started.take()).await;
+                return Err(failure_with_replay(
+                    error.into(),
+                    text,
+                    reasoning,
+                    replay_state,
+                    usage,
+                ));
             }
         };
         if finish.is_some() {
-            return Err(failure(
+            interrupt_cycle(client, text_open, thinking_started.take()).await;
+            return Err(failure_with_replay(
                 RunFailure::Protocol("provider emitted an event after Done".into()),
                 text,
                 reasoning,
+                replay_state,
                 usage,
             ));
         }
@@ -186,10 +197,11 @@ pub async fn consume_model_cycle(
             } => {
                 let name = normalize_tool_name(&name);
                 let Some(model_call_id) = model_call_id.as_ref() else {
-                    return Err(failure(
+                    return Err(failure_with_replay(
                         RunFailure::Protocol("provider emitted content before Start".into()),
                         text,
                         reasoning,
+                        replay_state,
                         usage,
                     ));
                 };
@@ -275,10 +287,11 @@ pub async fn consume_model_cycle(
                 if usage.replace(value).is_some() {
                     Err("provider emitted duplicate Usage")
                 } else if send(client, RunEvent::Usage(value)).await.is_err() {
-                    return Err(failure(
+                    return Err(failure_with_replay(
                         RunFailure::Client("client event channel closed".into()),
                         text,
                         reasoning,
+                        replay_state,
                         usage,
                     ));
                 } else {
@@ -300,20 +313,24 @@ pub async fn consume_model_cycle(
             }
         };
         if let Err(message) = result {
-            return Err(failure(
+            interrupt_cycle(client, text_open, thinking_started.take()).await;
+            return Err(failure_with_replay(
                 RunFailure::Protocol(message.into()),
                 text,
                 reasoning,
+                replay_state,
                 usage,
             ));
         }
     }
 
     let Some(finish_reason) = finish else {
-        return Err(failure(
+        interrupt_cycle(client, text_open, thinking_started.take()).await;
+        return Err(failure_with_replay(
             RunFailure::Provider("provider stream reached EOF before Done".into()),
             text,
             reasoning,
+            replay_state,
             usage,
         ));
     };
@@ -339,18 +356,20 @@ pub async fn consume_model_cycle(
     }
     let has_tool_calls = !calls.is_empty();
     if matches!(finish_reason, FinishReason::ToolUse) != has_tool_calls {
-        return Err(failure(
+        return Err(failure_with_replay(
             RunFailure::Protocol("finish reason and tool calls disagree".into()),
             text,
             reasoning,
+            replay_state,
             usage,
         ));
     }
     let model_call_id = model_call_id.ok_or_else(|| {
-        failure(
+        failure_with_replay(
             RunFailure::Protocol("provider completed without Start".into()),
             text.clone(),
             reasoning.clone(),
+            replay_state.clone(),
             usage,
         )
     })?;
@@ -397,10 +416,21 @@ async fn interrupt_cycle(
     }
 }
 
+#[cfg(test)]
 fn failure(
     failure: RunFailure,
     partial_text: String,
     partial_reasoning: String,
+    usage: Option<Usage>,
+) -> Box<ModelCycleFailure> {
+    failure_with_replay(failure, partial_text, partial_reasoning, None, usage)
+}
+
+fn failure_with_replay(
+    failure: RunFailure,
+    partial_text: String,
+    partial_reasoning: String,
+    replay_state: Option<ProviderReplayState>,
     usage: Option<Usage>,
 ) -> Box<ModelCycleFailure> {
     let retryable = match &failure {
@@ -422,7 +452,7 @@ fn failure(
         failure,
         partial_text,
         partial_reasoning,
-        replay_state: None,
+        replay_state,
         usage,
         retryable,
     })
@@ -627,5 +657,40 @@ mod tests {
             None,
         );
         assert!(body_number.retryable);
+    }
+
+    #[tokio::test]
+    async fn eof_after_reasoning_closes_thinking_block_and_preserves_replay_state() {
+        let replay = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: serde_json::json!({"items": [{"id": "rs_1"}]}),
+        };
+        let events = vec![
+            Ok(ModelEvent::Start {
+                model_call_id: "eof-call".into(),
+            }),
+            Ok(ModelEvent::ThinkingStart),
+            Ok(ModelEvent::ThinkingDelta("partial thought".into())),
+            Ok(ModelEvent::ProviderReplayState(replay.clone())),
+        ];
+        let stream = Box::pin(tokio_stream::iter(events));
+        let (event_tx, mut event_rx) = tokio::sync::mpsc::channel(8);
+
+        let err = consume_model_cycle(stream, Some(&event_tx), &CancellationToken::new())
+            .await
+            .expect_err("stream reaching EOF without Done must fail");
+
+        assert_eq!(err.partial_reasoning, "partial thought");
+        assert_eq!(err.replay_state, Some(replay));
+        let mut drained = Vec::new();
+        while let Ok(event) = event_rx.try_recv() {
+            drained.push(event);
+        }
+        assert!(
+            drained
+                .iter()
+                .any(|event| matches!(event, RunEvent::ThinkingEnd { .. })),
+            "unclosed thinking block must emit ThinkingEnd before failing: {drained:?}"
+        );
     }
 }

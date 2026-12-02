@@ -97,7 +97,7 @@ pub(crate) fn replay_name(tool_name: &str, tool: &pb::tool_call::Tool) -> &'stat
         Tool::ListMcpResourcesToolCall(_) => "ListMcpResources",
         Tool::GetMcpToolsToolCall(_) => "GetMcpTools",
         Tool::EditToolCall(_) => edit_replay_name(tool_name),
-        Tool::McpToolCall(_) => mcp_replay_name(tool_name),
+        Tool::McpToolCall(mcp) => mcp_replay_name(tool_name, mcp),
         // 其余变体在上限表里没有条目 —— 与按名字查表"未命中即不裁剪"一致。
         _ => "",
     }
@@ -156,9 +156,17 @@ fn edit_replay_name(tool_name: &str) -> &'static str {
 }
 
 /// Semble 的结果也走 MCP 卡片,所以 `McpToolCall` 对应上限表里的多个条目(都是 32 KiB);
-/// 认出具体名字只是让截断文案里出现的是用户认识的那个工具。动态 MCP 工具与兼容占位卡片
-/// 的名字不在表里,保持"不裁剪"的原行为。
-fn mcp_replay_name(tool_name: &str) -> &'static str {
+/// 认出具体名字只是让截断文案里出现的是用户认识的那个工具。动态 MCP 工具同样走 32 KiB 上限与
+/// 溢写落盘（未命中具体静态别名时归到 `CallMcpTool`），避免单个大页面/检索返回把上下文一次撑爆；
+/// 只有 `cursor-byok-compat` 占位错误卡片保持不裁剪。
+fn mcp_replay_name(tool_name: &str, tool: &pb::McpToolCall) -> &'static str {
+    if tool
+        .args
+        .as_ref()
+        .is_some_and(|args| args.provider_identifier == "cursor-byok-compat")
+    {
+        return "";
+    }
     match normalized(tool_name).as_str() {
         "semblesearch" => "SembleSearch",
         "semblefindrelated" => "SembleFindRelated",
@@ -166,7 +174,7 @@ fn mcp_replay_name(tool_name: &str) -> &'static str {
         "fetchmcpresource" | "readmcpresource" => "FetchMcpResource",
         "listmcpresources" => "ListMcpResources",
         "getmcptools" => "GetMcpTools",
-        _ => "",
+        _ => "CallMcpTool",
     }
 }
 
@@ -1172,5 +1180,39 @@ mod tests {
         assert_eq!(replay_name("str_replace", &patch), "StrReplace");
         let shell = pb::tool_call::Tool::ShellToolCall(pb::ShellToolCall::default());
         assert_eq!(replay_name("sh", &shell), "Shell");
+    }
+
+    #[test]
+    fn dynamic_mcp_results_are_bounded_and_spilled_while_compat_placeholders_stay_intact() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut dynamic_mcp = pb::tool_call::Tool::McpToolCall(pb::McpToolCall {
+            args: Some(pb::McpArgs {
+                name: "playwright-browser_snapshot".into(),
+                provider_identifier: "playwright".into(),
+                tool_name: "browser_snapshot".into(),
+                server_identifier: "playwright".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let mut large = "snapshot ".repeat(8 * KIB);
+        tool_completion_with_spill_in(
+            "mcp_playwright_browser_snapshot",
+            &mut dynamic_mcp,
+            &mut large,
+            directory.path(),
+        );
+        assert!(large.len() <= MCP_TEXT_LIMIT, "len={}", large.len());
+        assert!(large.contains("[truncated: CallMcpTool"), "{large}");
+        assert!(large.contains("full result stored at"), "{large}");
+
+        let compat = pb::tool_call::Tool::McpToolCall(pb::McpToolCall {
+            args: Some(pb::McpArgs {
+                provider_identifier: "cursor-byok-compat".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        assert_eq!(replay_name("AwaitShell", &compat), "");
     }
 }

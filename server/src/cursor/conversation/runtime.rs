@@ -965,6 +965,7 @@ fn spawn_run_request(
                 blob_sync,
                 checkpoint,
                 tool_runtime: generation.tool_runtime.clone(),
+                idle_heartbeat: dependencies.background_wait.heartbeat,
             },
         );
         let finish = match output.run().await {

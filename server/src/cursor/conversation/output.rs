@@ -1,5 +1,6 @@
 //! Projects Run events to live Cursor output and checkpoint steps.
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
 use prost::Message;
@@ -65,6 +66,8 @@ pub struct ConversationOutput {
     ///
     /// 未知时装载一次历史数出来(`06/P3-5`:原来每个工具轮都整份装载,长会话里每轮一次)。
     turn_steps: TurnSteps,
+    /// 客户端流空闲保活间隔（覆盖长思考、重试等待、长工具等静默阶段）。
+    idle_heartbeat: Duration,
 }
 
 /// 一条待投递的注入/插话消息。
@@ -116,6 +119,7 @@ pub(crate) struct ConversationOutputDependencies {
     pub runtime_actions: mpsc::UnboundedReceiver<RuntimeAction>,
     pub compiler: PromptCompiler,
     pub blob_sync: BlobSynchronizer,
+    pub idle_heartbeat: Duration,
 }
 
 impl ConversationOutput {
@@ -148,6 +152,7 @@ impl ConversationOutput {
             deliveries,
             superseded: runtime.superseded,
             turn_steps: TurnSteps::Unknown,
+            idle_heartbeat: runtime.idle_heartbeat,
         }
     }
 
@@ -235,6 +240,10 @@ impl ConversationOutput {
         let mut context_tokens = None::<u64>;
         let mut ready = VecDeque::new();
         let mut presentation = StepBuffer::default();
+        let mut idle_heartbeat =
+            tokio::time::interval(self.idle_heartbeat.max(Duration::from_millis(1)));
+        idle_heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        idle_heartbeat.tick().await;
 
         loop {
             if self.superseded.is_cancelled() {
@@ -258,9 +267,16 @@ impl ConversationOutput {
                     event = self.core.events.recv() => Input::Event(event),
                     completion = self.results.recv() => Input::CompletionResult(completion),
                     failure = worker.failures.recv(), if checkpoint_worker_open => Input::CheckpointFailure(failure),
+                    _ = idle_heartbeat.tick() => Input::IdleHeartbeat,
                 }
             };
+            if !matches!(input, Input::IdleHeartbeat) {
+                idle_heartbeat.reset();
+            }
             match input {
+                Input::IdleHeartbeat => {
+                    self.handle.emit(&events::heartbeat())?;
+                }
                 Input::CheckpointFailure(Some(error)) => return Err(error),
                 Input::CheckpointFailure(None) => {
                     checkpoint_worker_open = false;
@@ -899,6 +915,12 @@ impl ConversationOutput {
                             RunOutcome::Failed(failure) => {
                                 worker.abort();
                                 self.abort_execs().await;
+                                if let Some(checkpoints) = final_checkpoint.take() {
+                                    let _ = self
+                                        .checkpoint
+                                        .publish(&self.handle, &checkpoints.settled)
+                                        .await;
+                                }
                                 Ok(RunFinish::Transport(TransportFinish::Failed(cursor_error(
                                     failure,
                                     &self.context.request_id,
@@ -1278,6 +1300,7 @@ impl ConversationOutput {
 }
 
 enum Input {
+    IdleHeartbeat,
     Event(Option<RunEvent>),
     Completion(ToolCompletion),
     CompletionResult(Option<Result<ToolCompletion>>),

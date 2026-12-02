@@ -1076,7 +1076,7 @@ impl RunEngine {
                             // 失败都把这半段落成 assistant 消息：用户已经看到它，服务端历史
                             // 也要与之一致——否则下一轮模型看到的是一轮"什么都没发生"。
                             // 落库之后仍按失败收尾（客户端据此知道这轮没有正常结束）。
-                            if !cycle_failure.partial_text.trim().is_empty() {
+                            if Self::has_persisted_partial(&cycle_failure) {
                                 if let Err(outcome) = self
                                     .persist_truncated_assistant(
                                         prepared,
@@ -1542,6 +1542,12 @@ impl RunEngine {
         }
     }
 
+    fn has_persisted_partial(failure: &ModelCycleFailure) -> bool {
+        !failure.partial_text.trim().is_empty()
+            || !failure.partial_reasoning.trim().is_empty()
+            || failure.replay_state.is_some()
+    }
+
     /// 把被 `max_tokens` 截断的半段回答落成 assistant 消息，并推一次终态。
     ///
     /// 口径（按默认口径落地）：截断不丢文本。已经流给客户端的半段回答要进服务端历史，
@@ -1587,6 +1593,8 @@ impl RunEngine {
             conversation_id = %prepared.conversation_id,
             provider_call_index,
             characters = cycle_failure.partial_text.chars().count(),
+            thinking_chars = cycle_failure.partial_reasoning.chars().count(),
+            has_replay_state = cycle_failure.replay_state.is_some(),
             "persisted the partial assistant message before ending the run"
         );
         let (barrier, ready) = CommitBarrier::before_continue();
