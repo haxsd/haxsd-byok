@@ -503,7 +503,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 93,
+          "line": 94,
           "column": 54
         }
       ]
@@ -2919,7 +2919,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 73,
+          "line": 74,
           "column": 59
         }
       ]
@@ -3334,7 +3334,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 42,
+          "line": 43,
           "column": 37
         }
       ]
@@ -5110,7 +5110,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 80,
+          "line": 81,
           "column": 32
         }
       ]
@@ -5233,7 +5233,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 113,
+          "line": 114,
           "column": 37
         }
       ]
@@ -5462,7 +5462,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 119,
+          "line": 120,
           "column": 38
         }
       ]
@@ -5889,7 +5889,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 115,
+          "line": 116,
           "column": 16
         }
       ]
@@ -5981,12 +5981,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 83,
+          "line": 84,
           "column": 39
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 113,
+          "line": 114,
           "column": 66
         }
       ]
@@ -8580,7 +8580,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 59,
+          "line": 60,
           "column": 29
         }
       ]
@@ -8831,7 +8831,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 120,
+          "line": 121,
           "column": 42
         }
       ]
@@ -9300,6 +9300,18 @@
         }
       ]
     },
+    "68cb28fe760aafd3": {
+      "source": "轻量裁剪旧工具结果",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 41,
+          "column": 31
+        }
+      ]
+    },
     "68ea5dd4d7af20e6": {
       "source": "系统设置",
       "kind": "text",
@@ -9366,7 +9378,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 72,
+          "line": 73,
           "column": 12
         }
       ]
@@ -11361,7 +11373,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 116,
+          "line": 117,
           "column": 51
         }
       ]
@@ -11848,7 +11860,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 86,
+          "line": 87,
           "column": 44
         }
       ]
@@ -14566,7 +14578,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 76,
+          "line": 77,
           "column": 12
         }
       ]
@@ -16537,7 +16549,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 63,
+          "line": 64,
           "column": 14
         },
         {
@@ -16609,7 +16621,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 65,
+          "line": 66,
           "column": 12
         }
       ]
@@ -16770,7 +16782,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 41,
+          "line": 42,
           "column": 30
         }
       ]
@@ -16830,12 +16842,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 91,
+          "line": 92,
           "column": 62
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 96,
+          "line": 97,
           "column": 20
         }
       ]
@@ -17073,12 +17085,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 85,
+          "line": 86,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 85,
+          "line": 86,
           "column": 55
         }
       ]
@@ -17921,12 +17933,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 84,
+          "line": 85,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 84,
+          "line": 85,
           "column": 55
         }
       ]
@@ -18675,7 +18687,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 43,
+          "line": 44,
           "column": 29
         }
       ]
@@ -19438,12 +19450,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 88,
+          "line": 89,
           "column": 33
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 118,
+          "line": 119,
           "column": 30
         }
       ]

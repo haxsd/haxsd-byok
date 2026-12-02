@@ -602,6 +602,7 @@ impl ConversationOutput {
                             &state.cause,
                             CommitCause::InitialMessages
                                 | CommitCause::Compaction { .. }
+                                | CommitCause::ToolPrune
                                 | CommitCause::RuntimeEvent { .. }
                         ) {
                             self.turn_steps.invalidate();
@@ -726,6 +727,36 @@ impl ConversationOutput {
                                     compaction_checkpoint = Some(checkpoint);
                                     state.barrier.complete(Ok(()));
                                 }
+                                Err(error) => {
+                                    state.barrier.complete(Err(error.to_string()));
+                                    return Err(error);
+                                }
+                            }
+                            continue;
+                        }
+                        if matches!(&state.cause, CommitCause::ToolPrune) {
+                            if !state.barrier.is_required() {
+                                return Err(Error::Protocol(
+                                    "tool-prune state has no completion barrier".into(),
+                                ));
+                            }
+                            let (ready, published) = oneshot::channel();
+                            worker
+                                .jobs
+                                .send(CheckpointJob {
+                                    kind: CheckpointKind::ToolPrune(state.checkpoint_id),
+                                    presentation: presentation.take(),
+                                    context_tokens: None,
+                                    ready: Some(ready),
+                                })
+                                .await
+                                .map_err(|_| Error::Protocol("checkpoint worker closed".into()))?;
+                            let result = published
+                                .await
+                                .map_err(|_| Error::Protocol("checkpoint worker stopped".into()))?
+                                .map_err(Error::Protocol);
+                            match result {
+                                Ok(()) => state.barrier.complete(Ok(())),
                                 Err(error) => {
                                     state.barrier.complete(Err(error.to_string()));
                                     return Err(error);

@@ -144,6 +144,68 @@ impl CheckpointBuilder {
             .await
     }
 
+    /// 轻量微压缩（`tool-prune`）替换历史中的旧工具结果正文后重锚定 Cursor 根列表。
+    ///
+    /// 与 `compacted` 不同，这里不写入摘要槽或归档，也不清空 `file_states`；同时重置
+    /// `measure_cache` 并更新 `token_details` 与 `self.base`，保证后续增量提交继续走 append。
+    pub async fn pruned(
+        &mut self,
+        messages: &[CanonicalMessage],
+        mode: i32,
+        presentation: &PendingSteps,
+    ) -> Result<pb::ConversationStateStructure> {
+        self.record_background_subagents(presentation);
+        self.apply_subagent_completions().await?;
+        let root_ids = self.replace_roots(messages).await?;
+        let turn_ids = self.project_turns(mode, presentation).await?;
+        let (todo_ids, plan_id) = self.build_derived_state(messages).await?;
+        self.base.todos = todo_ids.iter().map(|id| id.as_bytes().to_vec()).collect();
+        self.base.plan = plan_id.as_ref().map(|id| id.as_bytes().to_vec());
+        let communicate_update_states_by_parent_tool_call_id = self
+            .parent_tool_call_id
+            .as_ref()
+            .and_then(|parent| {
+                derived::update_current_step_state(messages).map(|state| (parent.clone(), state))
+            })
+            .into_iter()
+            .collect();
+
+        for path in &presentation.read_paths {
+            if !self.base.read_paths.contains(path) {
+                self.base.read_paths.push(path.clone());
+            }
+        }
+        self.base.root_prompt_messages_json =
+            root_ids.iter().map(|id| id.as_bytes().to_vec()).collect();
+        self.base.turns = turn_ids.iter().map(|id| id.as_bytes().to_vec()).collect();
+        self.base.pending_tool_calls.clear();
+        self.base.mode = Some(mode);
+        self.base.communicate_update_states_by_parent_tool_call_id =
+            communicate_update_states_by_parent_tool_call_id;
+        // `tool-prune` 就地修改了历史消息里的 ToolResult 正文，按 message_id 缓存的量测失效。
+        self.measure_cache = Default::default();
+        let projected = crate::model::project_messages(messages)?;
+        let prompt = crate::model::PromptSpec {
+            instructions: self.instructions.clone(),
+            tools: self.tool_definitions.clone(),
+        };
+        self.record_context_tokens(Some(crate::model::estimate_context_tokens(
+            &prompt, &projected,
+        )));
+        let statics = self.static_measures()?;
+        if let Some(details) = self.base.token_details.as_mut() {
+            details.breakdown = Some(crate::cursor::services::usage::breakdown(
+                details.used_tokens,
+                details.max_tokens,
+                details.breakdown.as_ref(),
+                statics,
+                messages,
+                &mut self.measure_cache,
+            )?);
+        }
+        Ok(self.base.clone())
+    }
+
     pub async fn staged_tool_round(
         &mut self,
         stable_messages: &[CanonicalMessage],

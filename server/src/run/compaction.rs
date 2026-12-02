@@ -1551,6 +1551,189 @@ fn truncate_chars_middle(text: &str, limit: usize) -> String {
     format!("{head}…{tail}")
 }
 
+/// 超过该字节数的旧工具结果才纳入零模型轻量裁剪（太小保留全文更有价值）。
+const TOOL_PRUNE_MIN_BYTES: usize = 4 * 1024;
+/// 始终原样保留最新的 N 条工具结果，保证正在推进的局部上下文完整。
+const TOOL_PRUNE_RECENT_RESULTS: usize = 4;
+/// 至少要替本次预算腾出 15% 才提交裁剪（否则直接进完整摘要压缩，避免反复重建根链）。
+const TOOL_PRUNE_MIN_SAVED_PERCENT: u64 = 15;
+/// 裁剪后总输入必须回落到预算 75% 以下，留足后续工具轮增长空间。
+const TOOL_PRUNE_TARGET_MAX_PERCENT: u64 = 75;
+/// 轻量裁剪占位符统一前缀，用于识别并跳过已裁剪的结果。
+const TOOL_PRUNE_MARKER: &str = "[pruned old tool result:";
+
+/// 阶段 0 零模型微压缩的产物。
+pub(super) struct ToolPruneResult {
+    pub messages: Vec<CanonicalMessage>,
+    pub pruned_count: usize,
+    pub freed_tokens: u64,
+    pub resulting_tokens: u64,
+}
+
+/// 在调用摘要模型之前，先尝试用溢写路径的 1 行占位符替换旧的大体积工具结果。
+///
+/// 仅当释放空间达到预算 `15%` 且裁剪后降到预算 `75%` 以下时返回 `Some`；未达标时
+/// 返回 `Ok(None)` 且不向磁盘写任何新溢写文件，直接回落到现有的 `auto_compact`。
+pub(super) fn try_prune_old_tool_results(
+    prepared: &PreparedRun,
+    messages: &[CanonicalMessage],
+    calibration: f64,
+    settings: &crate::store::CompactionSettings,
+) -> crate::Result<Option<ToolPruneResult>> {
+    try_prune_old_tool_results_with(
+        prepared,
+        messages,
+        calibration,
+        settings,
+        |call_id, name, content| {
+            crate::model::spill_tool_result(call_id, name, content)
+                .map(|path| path.display().to_string())
+        },
+    )
+}
+
+fn try_prune_old_tool_results_with<F>(
+    prepared: &PreparedRun,
+    messages: &[CanonicalMessage],
+    calibration: f64,
+    settings: &crate::store::CompactionSettings,
+    mut spill: F,
+) -> crate::Result<Option<ToolPruneResult>>
+where
+    F: FnMut(&str, &str, &str) -> Option<String>,
+{
+    let Some(budget) = input_budget(prepared, settings) else {
+        return Ok(None);
+    };
+    let calibrated_budget = calibrate_budget(budget, calibration);
+    if calibrated_budget == 0 {
+        return Ok(None);
+    }
+
+    let tool_indices = messages
+        .iter()
+        .enumerate()
+        .filter_map(|(index, message)| {
+            matches!(message.content, MessageContent::ToolResult(_)).then_some(index)
+        })
+        .collect::<Vec<_>>();
+    if tool_indices.len() <= TOOL_PRUNE_RECENT_RESULTS {
+        return Ok(None);
+    }
+
+    let cutoff = tool_indices.len() - TOOL_PRUNE_RECENT_RESULTS;
+    let candidates = tool_indices[..cutoff]
+        .iter()
+        .copied()
+        .filter(|&index| match &messages[index].content {
+            MessageContent::ToolResult(result) => {
+                result.content.len() > TOOL_PRUNE_MIN_BYTES
+                    && !result.content.starts_with(TOOL_PRUNE_MARKER)
+            }
+            _ => false,
+        })
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+
+    let before_projected = project_messages(messages)?;
+    let before_tokens = estimate_context_tokens(&prepared.prompt, &before_projected);
+
+    // 先做无副作用试算：未达到收益阈值前绝不写新溢写文件。
+    let mut preview = messages.to_vec();
+    for &index in &candidates {
+        if let MessageContent::ToolResult(result) = &mut preview[index].content {
+            let preview_path = existing_spill_path(&result.content)
+                .map(str::to_string)
+                .or_else(|| Some(format!("tool-results/preview-{}.txt", result.call_id)));
+            result.content = format_pruned_stub(
+                &result.name,
+                &result.call_id,
+                result.content.len(),
+                result.is_error,
+                preview_path.as_deref(),
+            );
+        }
+    }
+    let preview_projected = project_messages(&preview)?;
+    let preview_tokens = estimate_context_tokens(&prepared.prompt, &preview_projected);
+    let preview_saved = before_tokens.saturating_sub(preview_tokens);
+    if !meets_prune_thresholds(preview_saved, preview_tokens, calibrated_budget) {
+        return Ok(None);
+    }
+
+    // 确认收益达标后再真正落盘溢写（若原文本已带有 spill 路径则直接复用，绝不覆盖原完整文件）。
+    let mut pruned = messages.to_vec();
+    for &index in &candidates {
+        let message = &mut pruned[index];
+        // `messages` 表按 `(conversation_id, message_id)` 内容寻址，改写工具结果正文时必须换用新 message_id。
+        message.message_id = format!("{}:pruned", message.message_id);
+        if let MessageContent::ToolResult(result) = &mut message.content {
+            let spill_path = existing_spill_path(&result.content)
+                .map(str::to_string)
+                .or_else(|| spill(&result.call_id, &result.name, &result.content));
+            result.content = format_pruned_stub(
+                &result.name,
+                &result.call_id,
+                result.content.len(),
+                result.is_error,
+                spill_path.as_deref(),
+            );
+        }
+    }
+    let projected_after = project_messages(&pruned)?;
+    let resulting_tokens = estimate_context_tokens(&prepared.prompt, &projected_after);
+    let freed_tokens = before_tokens.saturating_sub(resulting_tokens);
+    if !meets_prune_thresholds(freed_tokens, resulting_tokens, calibrated_budget)
+        || validate_compacted(prepared, &projected_after, calibration, settings).is_err()
+    {
+        return Ok(None);
+    }
+
+    Ok(Some(ToolPruneResult {
+        messages: pruned,
+        pruned_count: candidates.len(),
+        freed_tokens,
+        resulting_tokens,
+    }))
+}
+
+fn meets_prune_thresholds(saved_tokens: u64, after_tokens: u64, calibrated_budget: u64) -> bool {
+    saved_tokens.saturating_mul(100)
+        >= calibrated_budget.saturating_mul(TOOL_PRUNE_MIN_SAVED_PERCENT)
+        && after_tokens.saturating_mul(100)
+            < calibrated_budget.saturating_mul(TOOL_PRUNE_TARGET_MAX_PERCENT)
+}
+
+/// 从既有截断提示里提取完整结果文件路径，避免微压缩时覆盖原完整溢写文件。
+fn existing_spill_path(content: &str) -> Option<&str> {
+    const MARKER: &str = "full result stored at: ";
+    let start = content.find(MARKER)? + MARKER.len();
+    let rest = &content[start..];
+    let end = rest.find([']', '\r', '\n']).unwrap_or(rest.len());
+    let path = rest[..end].trim();
+    (!path.is_empty()).then_some(path)
+}
+
+fn format_pruned_stub(
+    name: &str,
+    call_id: &str,
+    original_bytes: usize,
+    is_error: bool,
+    spill_path: Option<&str>,
+) -> String {
+    let err_tag = if is_error { ", error" } else { "" };
+    match spill_path {
+        Some(path) => format!(
+            "{TOOL_PRUNE_MARKER} {name} (call_id={call_id}, {original_bytes} bytes{err_tag}); full output stored at: {path}]"
+        ),
+        None => format!(
+            "{TOOL_PRUNE_MARKER} {name} (call_id={call_id}, {original_bytes} bytes{err_tag})]"
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3239,5 +3422,160 @@ mod tests {
             !already_present.contains("- command: cargo test --lib"),
             "a command already quoted by the summary must not be duplicated"
         );
+    }
+
+    fn tool_round_messages(
+        count: usize,
+        payload_bytes: usize,
+        with_existing_spill: bool,
+    ) -> Vec<CanonicalMessage> {
+        let mut messages = vec![CanonicalMessage::text(
+            "u-start",
+            Role::User,
+            Origin::User,
+            "inspect the files",
+        )];
+        for index in 0..count {
+            let call_id = format!("call-{index}");
+            messages.push(CanonicalMessage {
+                message_id: format!("a-{index}"),
+                role: Role::Assistant,
+                origin: Origin::Assistant,
+                content: MessageContent::Assistant {
+                    text: String::new(),
+                    thinking: String::new(),
+                    tool_round_id: Some(crate::model::ToolRoundId::new(format!("r-{index}"))),
+                    replay_state: None,
+                    tool_calls: vec![ToolCallContent {
+                        index: 0,
+                        call_id: call_id.clone(),
+                        name: "Read".into(),
+                        arguments: serde_json::json!({"path": format!("src/file_{index}.rs")}),
+                    }],
+                },
+                runtime_event_id: None,
+            });
+            let mut content = "x".repeat(payload_bytes);
+            if with_existing_spill && index == 0 {
+                content = format!(
+                    "{}\n\n[truncated: Read result exceeded 65536 bytes; showing 4000 of {payload_bytes} bytes; full result stored at: /tmp/original-{index}.txt]",
+                    "y".repeat(payload_bytes)
+                );
+            }
+            messages.push(CanonicalMessage {
+                message_id: format!("t-{index}"),
+                role: Role::Tool,
+                origin: Origin::Tool,
+                content: MessageContent::ToolResult(ToolResultContent {
+                    call_id,
+                    name: "Read".into(),
+                    content,
+                    is_error: false,
+                    image: None,
+                    provider_parts: Vec::new(),
+                }),
+                runtime_event_id: None,
+            });
+        }
+        messages
+    }
+
+    #[test]
+    fn tool_prune_keeps_recent_four_verbatim_preserves_existing_spill_and_is_idempotent() {
+        let prepared = prepared(20_000);
+        let settings = crate::store::CompactionSettings::default();
+        let messages = tool_round_messages(8, 12 * 1024, true);
+
+        let mut newly_spilled = Vec::new();
+        let pruned = try_prune_old_tool_results_with(
+            &prepared,
+            &messages,
+            1.0,
+            &settings,
+            |call_id, name, _| {
+                newly_spilled.push((call_id.to_string(), name.to_string()));
+                Some(format!("spilled/{call_id}.txt"))
+            },
+        )
+        .unwrap()
+        .expect("pruning 4 large older tool results should free well over 15% and drop under 75%");
+
+        assert_eq!(pruned.pruned_count, 4);
+        assert!(pruned.freed_tokens > 0);
+        assert_eq!(
+            newly_spilled,
+            vec![
+                ("call-1".into(), "Read".into()),
+                ("call-2".into(), "Read".into()),
+                ("call-3".into(), "Read".into()),
+            ],
+            "call-0 already carried full result stored at path and must not overwrite its spill file"
+        );
+
+        let tool_contents = pruned
+            .messages
+            .iter()
+            .filter_map(|message| match &message.content {
+                MessageContent::ToolResult(result) => {
+                    Some((result.call_id.as_str(), result.content.as_str()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(tool_contents[0]
+            .1
+            .starts_with("[pruned old tool result: Read (call_id=call-0,"));
+        assert!(tool_contents[0]
+            .1
+            .contains("full output stored at: /tmp/original-0.txt]"));
+        assert!(tool_contents[1]
+            .1
+            .contains("full output stored at: spilled/call-1.txt]"));
+        for recent in &tool_contents[4..] {
+            assert!(!recent.1.starts_with(TOOL_PRUNE_MARKER));
+            assert_eq!(recent.1.len(), 12 * 1024);
+        }
+
+        // Idempotent when called again on already-pruned messages: no new candidates exist.
+        let second = try_prune_old_tool_results_with(
+            &prepared,
+            &pruned.messages,
+            1.0,
+            &settings,
+            |_, _, _| panic!("idempotent second pass must not spill"),
+        )
+        .unwrap();
+        assert!(second.is_none());
+    }
+
+    #[test]
+    fn tool_prune_skips_when_savings_or_resulting_headroom_misses_thresholds() {
+        let settings = crate::store::CompactionSettings::default();
+
+        // Case A: small savings (< 15%) -> returns None without spilling.
+        let large_window = prepared(100_000);
+        let small_savings_messages = tool_round_messages(6, 5 * 1024, false);
+        let skipped_small = try_prune_old_tool_results_with(
+            &large_window,
+            &small_savings_messages,
+            1.0,
+            &settings,
+            |_, _, _| panic!("threshold miss must not write spill files"),
+        )
+        .unwrap();
+        assert!(skipped_small.is_none());
+
+        // Case B: recent 4 tool results alone already keep total >= 75% of budget -> returns None without spilling.
+        let tight_window = prepared(12_000);
+        let heavy_recent_messages = tool_round_messages(6, 12 * 1024, false);
+        let skipped_heavy_tail = try_prune_old_tool_results_with(
+            &tight_window,
+            &heavy_recent_messages,
+            1.0,
+            &settings,
+            |_, _, _| panic!("headroom miss must not write spill files"),
+        )
+        .unwrap();
+        assert!(skipped_heavy_tail.is_none());
     }
 }

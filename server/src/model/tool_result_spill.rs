@@ -125,7 +125,7 @@ fn archive_body(messages: &[CanonicalMessage]) -> Option<String> {
 
 /// Best-effort spill of one full tool result. Returns the path only when the
 /// bytes were actually written.
-pub(super) fn spill_tool_result(call_id: &str, name: &str, content: &str) -> Option<PathBuf> {
+pub(crate) fn spill_tool_result(call_id: &str, name: &str, content: &str) -> Option<PathBuf> {
     let directory = config::managed_data_dir().ok()?.join(SPILL_DIR);
     write_spill(&directory, call_id, name, content)
 }

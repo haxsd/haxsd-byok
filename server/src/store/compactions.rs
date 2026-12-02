@@ -13,7 +13,7 @@ pub struct CompactionEvent {
     pub conversation_id: String,
     pub run_id: String,
     pub checkpoint_id: i64,
-    /// `preflight`（主动压力检查）、`context-overflow`（上游拒绝后补救）或 `explicit`。
+    /// `tool-prune`（零模型调用的旧工具结果轻量裁剪）、`preflight`（主动压力检查）、`context-overflow`（上游拒绝后补救）或 `explicit`。
     pub trigger: String,
     /// `window`（保留最近几轮）或 `none`（只留摘要）。
     pub retention: String,
@@ -84,6 +84,26 @@ impl Store {
              LIMIT 1",
         )
         .bind(run_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(from_row))
+    }
+
+    /// 某个会话最近一次压缩记录，供按会话追踪或集成测试验证触发类型。
+    pub async fn compaction_event_for_conversation(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Option<CompactionEvent>> {
+        let row = sqlx::query(
+            "SELECT conversation_id, run_id, checkpoint_id, trigger, retention,
+                    estimated_tokens, calibration, compactable_messages,
+                    replacement_messages, summary_chars, archive_path, created_at_ms
+             FROM compaction_events
+             WHERE conversation_id = ?
+             ORDER BY created_at_ms DESC, id DESC
+             LIMIT 1",
+        )
+        .bind(conversation_id)
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(from_row))

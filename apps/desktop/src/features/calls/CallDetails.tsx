@@ -38,6 +38,7 @@ function ProtocolSummary({ call, body }: { call: LlmCall; body: unknown }) {
 /// 压缩触发方式的可读标签；未知值原样显示，后端加新触发方式时界面不会变成空白。
 function compactionTriggerLabel(trigger: string) {
   switch (trigger) {
+    case "tool-prune": return t("轻量裁剪旧工具结果");
     case "preflight": return t("主动预检");
     case "context-overflow": return t("上游拒绝后补救");
     case "explicit": return t("手动压缩");

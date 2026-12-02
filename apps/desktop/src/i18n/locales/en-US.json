@@ -636,6 +636,7 @@
   "681fadfa3d5d8229": "Copy curl example",
   "683e8f7d94f563a0": "Takeover only replaces the model route; it does not change Codex sign-in or interface mode. If you are signed out, Work mode may be unable to create tasks, so signing in first is recommended.",
   "68ad603fafe4e0d6": "Import legacy configuration",
+  "68cb28fe760aafd3": "Light prune old tool results",
   "68ea5dd4d7af20e6": "Settings",
   "6974c7a6e72c7220": "{mode} mode is selected; use the button on the right to apply. Changing the selection does not modify the system.",
   "69791be4fd0bf9a3": "Could not open the browser automatically. Please open the authorization link manually: {error}",

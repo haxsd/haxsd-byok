@@ -527,6 +527,7 @@ impl RunEngine {
         let mut manual_summary_detail_retry = false;
         let mut manual_short_summary: Option<String> = None;
         let mut auto_continues = 0_u32;
+        let mut tool_pruned_since_success = false;
         'model: loop {
             if cancellation.is_cancelled() {
                 return (RunOutcome::Cancelled, usage);
@@ -560,6 +561,95 @@ impl RunEngine {
                 .is_err()
                 {
                     return (client_failure(), usage);
+                }
+                if !tool_pruned_since_success {
+                    match super::compaction::try_prune_old_tool_results(
+                        &compaction_run,
+                        &messages,
+                        estimate.calibration,
+                        &compaction_settings,
+                    ) {
+                        Ok(Some(pruned)) => {
+                            checkpoint = match self
+                                .store
+                                .replace_checkpoint(
+                                    &prepared.conversation_id,
+                                    &prepared.run_id,
+                                    checkpoint,
+                                    &pruned.messages,
+                                )
+                                .await
+                            {
+                                Ok(checkpoint) => checkpoint,
+                                Err(error) => return (RunOutcome::Failed(error.into()), usage),
+                            };
+                            let run_id = prepared.run_id.to_string();
+                            if let Err(error) = self
+                                .store
+                                .record_compaction_event(&crate::store::NewCompactionEvent {
+                                    conversation_id: prepared.conversation_id.as_str(),
+                                    run_id: &run_id,
+                                    checkpoint_id: checkpoint.0,
+                                    trigger: "tool-prune",
+                                    retention: "window",
+                                    estimated_tokens: Some(estimate.tokens as i64),
+                                    calibration: Some(estimate.calibration),
+                                    compactable_messages: pruned.pruned_count as i64,
+                                    replacement_messages: pruned.messages.len() as i64,
+                                    summary_chars: 0,
+                                    archive_path: None,
+                                })
+                                .await
+                            {
+                                tracing::warn!(
+                                    %error,
+                                    "failed to record the tool-prune event; the pruned checkpoint is committed"
+                                );
+                            }
+                            tracing::info!(
+                                run_id = %prepared.run_id,
+                                trigger = "tool-prune",
+                                pruned_count = pruned.pruned_count,
+                                freed_tokens = pruned.freed_tokens,
+                                resulting_tokens = pruned.resulting_tokens,
+                                "zero-llm tool result micro-compaction committed"
+                            );
+                            let (barrier, ready) = CommitBarrier::before_continue();
+                            if emit(
+                                client,
+                                RunEvent::MessagesCommitted(MessagesCommitted {
+                                    checkpoint_id: checkpoint,
+                                    tool_round_version: 0,
+                                    cause: CommitCause::ToolPrune,
+                                    barrier,
+                                }),
+                            )
+                            .await
+                            .is_err()
+                            {
+                                return (client_failure(), usage);
+                            }
+                            if let Err(outcome) = wait_for_state_ready(ready, cancellation).await {
+                                return (outcome, usage);
+                            }
+                            if emit(
+                                client,
+                                RunEvent::UsageSnapshot(context_usage_snapshot(
+                                    pruned.resulting_tokens,
+                                )),
+                            )
+                            .await
+                            .is_err()
+                            {
+                                return (client_failure(), usage);
+                            }
+                            context_usage_anchor = None;
+                            tool_pruned_since_success = true;
+                            continue 'model;
+                        }
+                        Ok(None) => {}
+                        Err(error) => return (RunOutcome::Failed(error.into()), usage),
+                    }
                 }
                 match self
                     .auto_compact(CompactionRequest {
@@ -845,6 +935,7 @@ impl RunEngine {
                         // 这一轮模型调用成了：当前溢出 episode 到此结束，阶梯计数回到
                         // 起点（`OverflowEpisode::model_call_succeeded`）。
                         overflow.model_call_succeeded();
+                        tool_pruned_since_success = false;
                         if prepared.action == RunAction::Compact
                             && cycle.calls.is_empty()
                             && !manual_summary_detail_retry

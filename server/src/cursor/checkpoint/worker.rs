@@ -36,6 +36,7 @@ pub(crate) enum CheckpointKind {
         summary_message_id: String,
         result: oneshot::Sender<Result<pb::ConversationStateStructure>>,
     },
+    ToolPrune(CheckpointId),
 }
 
 pub(crate) struct FinalCheckpoints {
@@ -125,6 +126,17 @@ impl CheckpointWorker {
                         let _ = result.send(checkpoint);
                         Ok(())
                     }
+                    CheckpointKind::ToolPrune(checkpoint_id) => {
+                        publish_pruned(
+                            &store,
+                            &mut builder,
+                            &handle,
+                            mode,
+                            checkpoint_id,
+                            &presentation,
+                        )
+                        .await
+                    }
                 };
 
                 if let Err(error) = result {
@@ -170,6 +182,19 @@ async fn publish_settled(
 ) -> Result<()> {
     let messages = store.load_checkpoint_messages(checkpoint_id).await?;
     let checkpoint = builder.settled(&messages, mode, presentation).await?;
+    builder.publish(handle, &checkpoint).await
+}
+
+async fn publish_pruned(
+    store: &Store,
+    builder: &mut CheckpointBuilder,
+    handle: &TransportHandle,
+    mode: i32,
+    checkpoint_id: CheckpointId,
+    presentation: &PendingSteps,
+) -> Result<()> {
+    let messages = store.load_checkpoint_messages(checkpoint_id).await?;
+    let checkpoint = builder.pruned(&messages, mode, presentation).await?;
     builder.publish(handle, &checkpoint).await
 }
 

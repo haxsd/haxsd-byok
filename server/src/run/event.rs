@@ -235,6 +235,7 @@ pub enum CommitCause {
         summary: String,
         summary_message_id: String,
     },
+    ToolPrune,
     RuntimeEvent {
         event_id: String,
     },

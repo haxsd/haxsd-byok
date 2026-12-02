@@ -2126,3 +2126,220 @@ async fn raising_the_reserve_percent_makes_the_same_history_compact() {
         "a 50% reserve compacts the same history"
     );
 }
+
+#[tokio::test]
+async fn preflight_prunes_old_tool_results_without_a_summary_model_call() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let model = store
+        .create_model(&windowed_model("prune-model", Some(65_000)))
+        .await
+        .unwrap();
+    let provider = fake_provider::FakeProvider::default();
+
+    // 一次工具轮放出 8 个 Read 工具调用：单次 Read 返回 26_000 字节（~7.1K tokens），
+    // 8 项合计 ~56.8K + 系统提示 ~11K ≈ 67.8K，越过 65K * 90% = 58.5K 预检线；
+    // 阶段 0 `tool-prune` 保留最新 4 项、裁剪前 4 项后释放 ~28.4K（>15% 预算），总量降至 ~39.4K（<75%）。
+    let mut tool_events = vec![ModelEvent::Start {
+        model_call_id: "prune-call-0".into(),
+    }];
+    for index in 0..8_usize {
+        tool_events.push(ModelEvent::ToolCallStart {
+            index,
+            call_id: format!("prune-read-{index}"),
+            name: "Read".into(),
+        });
+        tool_events.push(ModelEvent::ToolCallArgumentsDelta {
+            index,
+            delta: format!(r#"{{"path":"/tmp/prune_{index}.txt"}}"#),
+        });
+        tool_events.push(ModelEvent::ToolCallEnd { index });
+    }
+    tool_events.push(ModelEvent::Done(FinishReason::ToolUse));
+    provider.push(tool_events);
+    provider.push(text_response("pruned ok", 38_000, 16));
+    provider.push(text_response("follow-up ok", 39_000, 12));
+
+    let registry = registry(store.clone(), &provider);
+    let handle = registry.get_or_create("tool-prune-req-1").await.unwrap();
+    let mut receiver = handle.subscribe();
+    handle
+        .command(TransportCommand::Append {
+            seqno: 0,
+            message: Box::new(user_request(
+                "tool-prune-conv",
+                "tool-prune-u1",
+                "read all 8 files",
+                &model.model_hash,
+                None,
+            )),
+        })
+        .await
+        .unwrap();
+
+    let mut append_seqno = 1;
+    let mut first_output = Output::default();
+    let end_payload;
+    let payload_body = "R".repeat(26_000);
+    loop {
+        let frame = tokio::time::timeout(Duration::from_secs(10), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+        if flags & connect::END_STREAM_FLAG != 0 {
+            end_payload = String::from_utf8_lossy(&payload).into_owned();
+            break;
+        }
+        let server = pb::AgentServerMessage::decode(payload).unwrap();
+        match server.message {
+            Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
+                if let Some(pb::kv_server_message::Message::SetBlobArgs(set)) = kv.message {
+                    first_output.blobs.insert(set.blob_id, set.blob_data);
+                }
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(kv_ack(kv.id)),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+            }
+            Some(pb::agent_server_message::Message::ExecServerMessage(exec)) => {
+                let exec_id = exec.id;
+                let path = match exec.message {
+                    Some(pb::exec_server_message::Message::ReadArgs(args)) => args.path,
+                    other => panic!("unexpected exec message: {other:?}"),
+                };
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(pb::AgentClientMessage {
+                            message: Some(pb::agent_client_message::Message::ExecClientMessage(
+                                pb::ExecClientMessage {
+                                    id: exec_id,
+                                    exec_id: String::new(),
+                                    message: Some(pb::exec_client_message::Message::ReadResult(
+                                        pb::ReadResult {
+                                            result: Some(pb::read_result::Result::Success(
+                                                pb::ReadSuccess {
+                                                    path,
+                                                    total_lines: 1,
+                                                    file_size: payload_body.len() as i64,
+                                                    output: Some(
+                                                        pb::read_success::Output::Content(
+                                                            payload_body.clone(),
+                                                        ),
+                                                    ),
+                                                    ..Default::default()
+                                                },
+                                            )),
+                                        },
+                                    )),
+                                    ..Default::default()
+                                },
+                            )),
+                        }),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+                handle
+                    .command(TransportCommand::Append {
+                        seqno: append_seqno,
+                        message: Box::new(pb::AgentClientMessage {
+                            message: Some(
+                                pb::agent_client_message::Message::ExecClientControlMessage(
+                                    pb::ExecClientControlMessage {
+                                        message: Some(
+                                            pb::exec_client_control_message::Message::StreamClose(
+                                                pb::ExecClientStreamClose { id: exec_id },
+                                            ),
+                                        ),
+                                    },
+                                ),
+                            ),
+                        }),
+                    })
+                    .await
+                    .unwrap();
+                append_seqno += 1;
+            }
+            Some(pb::agent_server_message::Message::ConversationCheckpointUpdate(state)) => {
+                first_output.checkpoints.push(state)
+            }
+            Some(pb::agent_server_message::Message::InteractionUpdate(update)) => {
+                match update.message {
+                    Some(pb::interaction_update::Message::SummaryStarted(_)) => {
+                        first_output.summary_started += 1;
+                    }
+                    Some(pb::interaction_update::Message::TurnEnded(_)) => {
+                        first_output.turn_ended += 1;
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    assert_eq!(
+        first_output.summary_started, 0,
+        "stage 0 must not trigger LLM compaction"
+    );
+    assert_eq!(
+        first_output.turn_ended,
+        1,
+        "end_payload={end_payload}, requests={}",
+        provider.requests().len()
+    );
+
+    let event = store
+        .compaction_event_for_conversation("tool-prune-conv")
+        .await
+        .unwrap()
+        .expect("tool-prune compaction event must be recorded");
+    assert_eq!(event.trigger, "tool-prune");
+    assert_eq!(event.summary_chars, 0);
+    assert_eq!(event.compactable_messages, 4);
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2, "only the main chat calls ran");
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.prompt.tools.is_empty()),
+        "zero summary calls with empty tool list"
+    );
+    let second_tool_results = requests[1]
+        .history
+        .iter()
+        .filter_map(|message| match &message.content {
+            ProjectedContent::ToolResult(result) => Some(result.content.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(second_tool_results.len(), 8);
+    for old in &second_tool_results[..4] {
+        assert!(old.starts_with("[pruned old tool result: Read"), "{old}");
+    }
+    for recent in &second_tool_results[4..] {
+        assert_eq!(recent.len(), 26_000);
+    }
+
+    // 下一轮携带 tool-prune 更新后的 Cursor checkpoint，能无缝继续对话。
+    let follow_up = run(
+        &registry,
+        "tool-prune-req-2",
+        user_request(
+            "tool-prune-conv",
+            "tool-prune-u2",
+            "next step",
+            &model.model_hash,
+            first_output.checkpoints.last().cloned(),
+        ),
+    )
+    .await;
+    assert_eq!(follow_up.turn_ended, 1);
+    assert_eq!(provider.requests().len(), 3);
+}
