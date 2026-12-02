@@ -9,7 +9,7 @@ use crate::{Error, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
-const PREFIX: &str = "haxsd-codex-replay-v1:";
+pub(crate) const PREFIX: &str = "haxsd-codex-replay-v1:";
 const MAX_ENCODED: usize = 4 * 1024 * 1024;
 
 fn protocol(format: UpstreamFormat) -> &'static str {
@@ -20,7 +20,15 @@ fn protocol(format: UpstreamFormat) -> &'static str {
 }
 
 pub(super) fn encode(format: UpstreamFormat, owner: &str, state: &Value) -> Result<String> {
-    let payload = json!({"protocol": protocol(format), "owner": owner, "state": state});
+    encode_with_protocol(protocol(format), owner, state)
+}
+
+pub(crate) fn encode_responses(owner: &str, encrypted_content: &str) -> Result<String> {
+    encode_with_protocol("responses", owner, &Value::String(encrypted_content.into()))
+}
+
+fn encode_with_protocol(protocol_name: &str, owner: &str, state: &Value) -> Result<String> {
+    let payload = json!({"protocol": protocol_name, "owner": owner, "state": state});
     Ok(format!(
         "{PREFIX}{}",
         STANDARD.encode(serde_json::to_vec(&payload)?)
@@ -34,6 +42,20 @@ pub(super) fn encode(format: UpstreamFormat, owner: &str, state: &Value) -> Resu
 /// 可选项：退回可见摘要比整轮 400 好。结构坏掉（base64、JSON、缺 state）才是
 /// 我们自己的数据被改坏，照旧报错。
 pub(super) fn decode(item: &Value, format: UpstreamFormat, owner: &str) -> Result<Option<Value>> {
+    decode_with_protocol(item, protocol(format), owner)
+}
+
+pub(crate) fn decode_responses(item: &Value, owner: &str) -> Result<Option<String>> {
+    match decode_with_protocol(item, "responses", owner)? {
+        Some(Value::String(text)) => Ok((!text.trim().is_empty()).then_some(text)),
+        Some(_) => Err(Error::Protocol(
+            "Codex responses reasoning state must be a string".into(),
+        )),
+        None => Ok(None),
+    }
+}
+
+fn decode_with_protocol(item: &Value, protocol_name: &str, owner: &str) -> Result<Option<Value>> {
     let Some(raw) = item
         .get("encrypted_content")
         .and_then(Value::as_str)
@@ -56,7 +78,7 @@ pub(super) fn decode(item: &Value, format: UpstreamFormat, owner: &str) -> Resul
     let payload: Value = serde_json::from_slice(&bytes).map_err(|_| {
         Error::Protocol("Codex reasoning state is not valid JSON; start a new Codex conversation with this model".into())
     })?;
-    if payload.get("protocol").and_then(Value::as_str) != Some(protocol(format))
+    if payload.get("protocol").and_then(Value::as_str) != Some(protocol_name)
         || payload.get("owner").and_then(Value::as_str) != Some(owner)
     {
         return Ok(None);

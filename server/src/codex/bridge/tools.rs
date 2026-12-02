@@ -7,13 +7,13 @@ use sha2::{Digest, Sha256};
 const UPSTREAM_NAME_MAX: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ToolKind {
+pub(crate) enum ToolKind {
     Function,
     Custom,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct ToolSpec {
+pub(crate) struct ToolSpec {
     /// Codex 声明的原始工具名。
     pub name: String,
     /// `namespace` 工具展开出的命名空间。
@@ -32,7 +32,7 @@ pub struct ToolMap {
 }
 
 impl ToolMap {
-    pub(super) fn parse(tools: Option<&Value>) -> Result<Self> {
+    pub(crate) fn parse(tools: Option<&Value>) -> Result<Self> {
         let mut map = Self::default();
         if let Some(tools) = tools {
             let tools = tools
@@ -144,12 +144,38 @@ impl ToolMap {
             .collect()
     }
 
+    /// 本次请求是否包含 custom 或 namespace 工具（第三方 Responses 端点需要展开与包装）。
+    pub(crate) fn has_custom_or_namespaced_tools(&self) -> bool {
+        self.specs
+            .iter()
+            .any(|spec| spec.kind == ToolKind::Custom || spec.namespace.is_some())
+    }
+
+    /// Responses API 工具声明：扁平顶层 `{type: "function", name, description, parameters}`。
+    pub(crate) fn responses_definitions(&self) -> Vec<Value> {
+        self.specs
+            .iter()
+            .zip(&self.names)
+            .map(|(spec, name)| {
+                let schema = match spec.kind {
+                    ToolKind::Custom => custom_schema(),
+                    ToolKind::Function => spec.schema.clone(),
+                };
+                let mut tool = json!({"type": "function", "name": name, "parameters": schema});
+                if let Some(description) = &spec.description {
+                    tool["description"] = json!(description);
+                }
+                tool
+            })
+            .collect()
+    }
+
     /// 本次请求是否声明了某个 Codex 工具（按原始名，不管命名空间）。
-    pub(super) fn declares(&self, name: &str) -> bool {
+    pub(crate) fn declares(&self, name: &str) -> bool {
         self.specs.iter().any(|spec| spec.name == name)
     }
 
-    pub(super) fn spec_for(&self, upstream_name: &str) -> Option<&ToolSpec> {
+    pub(crate) fn spec_for(&self, upstream_name: &str) -> Option<&ToolSpec> {
         if let Some(index) = self.names.iter().position(|name| name == upstream_name) {
             return Some(&self.specs[index]);
         }
@@ -166,7 +192,7 @@ impl ToolMap {
     }
 
     /// 历史条目与 tool_choice 使用同一套上游名：已声明就取分配名，未声明就按同一规则扁平化。
-    pub(super) fn upstream_name(&self, name: &str, namespace: Option<&str>) -> String {
+    pub(crate) fn upstream_name(&self, name: &str, namespace: Option<&str>) -> String {
         if let Some(index) = self.find_index(name, namespace) {
             return self.names[index].clone();
         }
@@ -198,7 +224,7 @@ impl ToolMap {
     }
 
     /// 强制选择必须落在已声明的工具上，否则上游会直接拒绝整个请求。
-    pub(super) fn upstream_name_for_tool_choice(&self, tool_choice: &Value) -> Result<String> {
+    pub(crate) fn upstream_name_for_tool_choice(&self, tool_choice: &Value) -> Result<String> {
         let name = tool_choice
             .get("name")
             .and_then(Value::as_str)
@@ -219,7 +245,7 @@ impl ToolMap {
     }
 
     /// 上游只能返回本请求声明的工具；参数与 call_id 必须完整。
-    pub(super) fn restore_call(
+    pub(crate) fn restore_call(
         &self,
         upstream_name: &str,
         call_id: &str,

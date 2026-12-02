@@ -725,6 +725,16 @@ async fn responses(State(gateway): State<CodexGateway>, request: Request<Body>) 
         };
         return official_response(response, active, cancellation);
     }
+    let thread_id = header_value(
+        &headers,
+        &[
+            "thread-id",
+            "x-codex-thread-id",
+            "session-id",
+            "x-codex-session-id",
+        ],
+    );
+    let subagent = header_value(&headers, &["x-openai-subagent"]);
     let model = model.expect("local model was resolved above");
     super::upstream::respond(
         gateway.inner.store.clone(),
@@ -735,10 +745,23 @@ async fn responses(State(gateway): State<CodexGateway>, request: Request<Body>) 
             timeout: gateway.inner.request_timeout,
             idle: gateway.inner.idle_timeout,
             cancellation,
+            thread_id,
+            subagent,
         },
         active,
     )
     .await
+}
+
+fn header_value(headers: &axum::http::HeaderMap, names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| {
+        headers
+            .get(*name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    })
 }
 
 const MAX_CODEX_DECODED_BYTES: usize = 32 * 1024 * 1024;
@@ -839,6 +862,17 @@ pub(super) fn protocol_failure(
     error: &Error,
     reference: Option<&str>,
 ) -> Response {
+    protocol_failure_with_meta(status, error, reference, None, None, None)
+}
+
+pub(super) fn protocol_failure_with_meta(
+    status: StatusCode,
+    error: &Error,
+    reference: Option<&str>,
+    error_code: Option<&str>,
+    error_type: Option<&str>,
+    retry_after: Option<u64>,
+) -> Response {
     let message = match reference {
         Some(reference) => error.public_message_with_reference(reference),
         None => error.public_message(),
@@ -849,7 +883,28 @@ pub(super) fn protocol_failure(
         detail = %error.diagnostic_message(),
         "Codex request failed; the client receives the stable code and summary only"
     );
-    protocol_error(status, message)
+    let kind = error_type
+        .filter(|value| is_safe_error_token(value))
+        .unwrap_or("invalid_request_error");
+    let mut err = serde_json::json!({"type": kind, "message": message});
+    if let Some(code) = error_code.filter(|value| is_safe_error_token(value)) {
+        err["code"] = serde_json::json!(code);
+    }
+    let mut response = (status, Json(serde_json::json!({"error": err}))).into_response();
+    if let Some(seconds) = retry_after.filter(|seconds| (1..=3600).contains(seconds)) {
+        if let Ok(value) = HeaderValue::from_str(&seconds.to_string()) {
+            response.headers_mut().insert(header::RETRY_AFTER, value);
+        }
+    }
+    response
+}
+
+fn is_safe_error_token(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 #[cfg(test)]
@@ -1086,6 +1141,54 @@ mod tests {
         assert!(message.contains("codex:call-1"), "{message}");
         assert!(!message.contains("sk-codex-secret"), "{message}");
         assert!(!message.contains("gateway said no"), "{message}");
+        assert_eq!(value["error"]["type"], "invalid_request_error");
+    }
+
+    #[tokio::test]
+    async fn protocol_failure_with_meta_preserves_safe_codes_and_retry_after() {
+        let error = Error::UpstreamRejected {
+            label: "upstream HTTP".into(),
+            status: 429,
+            body: "raw upstream prose".into(),
+        };
+        let response = protocol_failure_with_meta(
+            StatusCode::TOO_MANY_REQUESTS,
+            &error,
+            Some("codex:call-2"),
+            Some("rate_limit_exceeded"),
+            Some("rate_limit_error"),
+            Some(12),
+        );
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok()),
+            Some("12")
+        );
+        let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], "rate_limit_exceeded");
+        assert_eq!(value["error"]["type"], "rate_limit_error");
+        let message = value["error"]["message"].as_str().unwrap();
+        assert!(!message.contains("raw upstream prose"), "{message}");
+
+        // 含空格或特殊字符的不安全枚举值必须被过滤。
+        let unsafe_response = protocol_failure_with_meta(
+            StatusCode::BAD_REQUEST,
+            &error,
+            None,
+            Some("bad code with spaces"),
+            Some("bad-type!"),
+            Some(9999),
+        );
+        assert!(unsafe_response.headers().get(header::RETRY_AFTER).is_none());
+        let body = to_bytes(unsafe_response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(value["error"].get("code").is_none());
         assert_eq!(value["error"]["type"], "invalid_request_error");
     }
 }

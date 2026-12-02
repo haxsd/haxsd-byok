@@ -427,6 +427,7 @@ fn parallel_tool_results_stay_grouped_in_one_anthropic_user_turn() {
 fn instruction_messages_between_parallel_tool_results_preserve_complete_history() {
     for role in ["developer", "system"] {
         let source = json!({
+            "instructions": "stable-prefix",
             "input": [
                 {"role": "user", "content": "inspect images"},
                 {"type": "function_call", "call_id": "a", "name": "f", "arguments": "{}"},
@@ -443,23 +444,36 @@ fn instruction_messages_between_parallel_tool_results_preserve_complete_history(
             let messages = mapped.body["messages"].as_array().unwrap();
             match format {
                 UpstreamFormat::Chat => {
-                    assert!(messages[0]["content"]
-                        .as_str()
-                        .unwrap()
-                        .contains("was resized"));
+                    assert_eq!(
+                        messages[0],
+                        json!({"role": "system", "content": "stable-prefix"})
+                    );
                     assert_eq!(messages[2]["tool_calls"].as_array().unwrap().len(), 2);
                     assert_eq!(messages[3]["tool_call_id"], "a");
                     assert_eq!(messages[3]["content"], "first image");
                     assert_eq!(messages[4]["tool_call_id"], "b");
                     assert_eq!(messages[4]["content"], "second image");
+                    assert_eq!(messages[5]["role"], "user");
+                    assert!(messages[5]["content"]
+                        .as_str()
+                        .unwrap()
+                        .contains("was resized"));
                 }
                 UpstreamFormat::Anthropic => {
-                    assert!(mapped.body["system"].to_string().contains("was resized"));
+                    assert!(!mapped.body["system"].to_string().contains("was resized"));
                     assert_eq!(messages[1]["content"].as_array().unwrap().len(), 2);
                     assert_eq!(messages[2]["content"][0]["tool_use_id"], "a");
                     assert_eq!(messages[2]["content"][0]["content"], "first image");
                     assert_eq!(messages[2]["content"][1]["tool_use_id"], "b");
                     assert_eq!(messages[2]["content"][1]["content"], "second image");
+                    assert!(messages[2]["content"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|block| block["type"] == "text"
+                            && block["text"]
+                                .as_str()
+                                .is_some_and(|t| t.contains("was resized"))));
                 }
             }
         }
@@ -876,8 +890,9 @@ fn anthropic_thinking_budget_follows_reasoning_effort() {
     .unwrap();
     assert_eq!(
         high.body["thinking"],
-        json!({"type": "enabled", "budget_tokens": 16384})
+        json!({"type": "adaptive", "display": "summarized"})
     );
+    assert_eq!(high.body["output_config"], json!({"effort": "high"}));
     let medium = translate_request(
         &source("medium"),
         UpstreamFormat::Anthropic,
@@ -885,9 +900,14 @@ fn anthropic_thinking_budget_follows_reasoning_effort() {
         65_536,
     )
     .unwrap();
-    assert_eq!(medium.body["thinking"]["budget_tokens"], 8192);
+    assert_eq!(
+        medium.body["thinking"],
+        json!({"type": "adaptive", "display": "summarized"})
+    );
+    assert_eq!(medium.body["output_config"], json!({"effort": "medium"}));
     let off = anthropic(json!({"input": "x", "reasoning": {"effort": "none"}, "temperature": 0.7}));
     assert!(off.body.get("thinking").is_none());
+    assert!(off.body.get("output_config").is_none());
     assert_eq!(
         off.body["temperature"], 0.7,
         "关掉 thinking 时采样参数照常发送"
@@ -899,20 +919,15 @@ fn anthropic_thinking_budget_follows_reasoning_effort() {
 }
 
 #[test]
-fn anthropic_thinking_budget_is_capped_by_max_tokens() {
+fn anthropic_thinking_adaptive_effort_is_not_truncated_by_small_max_tokens() {
     let source = json!({"input": "x", "reasoning": {"effort": "high"}});
     let mapped =
         translate_request(&source, UpstreamFormat::Anthropic, "claude-vendor", 4096).unwrap();
     assert_eq!(
         mapped.body["thinking"],
-        json!({"type": "enabled", "budget_tokens": 2048})
+        json!({"type": "adaptive", "display": "summarized"})
     );
-    let tiny =
-        translate_request(&source, UpstreamFormat::Anthropic, "claude-vendor", 1024).unwrap();
-    assert!(
-        tiny.body.get("thinking").is_none(),
-        "预算不足 1024 时不应假装开启 extended thinking"
-    );
+    assert_eq!(mapped.body["output_config"], json!({"effort": "high"}));
 }
 
 #[test]
@@ -1514,9 +1529,10 @@ fn signed_anthropic_thinking_round_trips_into_the_next_request() {
     assert_eq!(messages[1]["content"][1]["id"], "toolu_9");
     assert_eq!(
         next.body["thinking"],
-        json!({"type": "enabled", "budget_tokens": 2048}),
-        "签名 thinking 可以续轮，预算必须低于 max_tokens 4096"
+        json!({"type": "adaptive", "display": "summarized"}),
+        "签名 thinking 可以续轮，并对齐 adaptive + output_config.effort"
     );
+    assert_eq!(next.body["output_config"], json!({"effort": "high"}));
 }
 
 #[test]

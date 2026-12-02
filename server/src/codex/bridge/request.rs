@@ -22,7 +22,7 @@ pub fn translate_request(
     model: &str,
     max_tokens: u64,
 ) -> Result<BridgeRequest> {
-    translate_request_owned(source, format, model, Some(max_tokens), model)
+    translate_request_owned(source, format, model, Some(max_tokens), None, model)
 }
 
 pub(crate) fn translate_request_owned(
@@ -30,6 +30,7 @@ pub(crate) fn translate_request_owned(
     format: UpstreamFormat,
     model: &str,
     configured_max_tokens: Option<u64>,
+    thinking_budget_tokens: Option<u64>,
     owner: &str,
 ) -> Result<BridgeRequest> {
     let source = source
@@ -39,6 +40,13 @@ pub(crate) fn translate_request_owned(
     let tools = ToolMap::parse(source.get("tools"))?;
     let items = input_items(source)?;
     validate_tool_history(&items)?;
+    let anthropic_fallback_max = if format == UpstreamFormat::Anthropic
+        && thinking_requested(source, thinking_budget_tokens)
+    {
+        16_384
+    } else {
+        DEFAULT_ANTHROPIC_MAX_TOKENS
+    };
     // 客户端可以要求更小的输出上限，但不能超过模型配置；模型没配上限时，客户端的
     // 要求原样发出——以前这里凭空按 4096 夹取，配置留空的模型连客户端更大的请求
     // 都被压低，长回答在 4096 处被截断，而目录里没有任何地方说过这个上限。
@@ -57,8 +65,9 @@ pub(crate) fn translate_request_owned(
             source,
             &items,
             model,
-            max_tokens.unwrap_or(DEFAULT_ANTHROPIC_MAX_TOKENS),
+            max_tokens.unwrap_or(anthropic_fallback_max),
             &tools,
+            thinking_budget_tokens,
             owner,
         )?,
     };
@@ -101,8 +110,25 @@ fn input_items(source: &Map<String, Value>) -> Result<Vec<Value>> {
     }
 }
 
-/// 模型指令：`instructions` 加历史里的 system/developer 消息，按出现顺序拼接。
-fn system_parts(source: &Map<String, Value>, items: &[Value]) -> Result<Vec<String>> {
+fn is_leading_system_item(item: &Value) -> bool {
+    item_type(item) == "message"
+        && (is_internal_context(item)
+            || matches!(
+                item.get("role").and_then(Value::as_str),
+                Some("system" | "developer")
+            ))
+}
+
+fn leading_system_count(items: &[Value]) -> usize {
+    items
+        .iter()
+        .take_while(|item| is_leading_system_item(item))
+        .count()
+}
+
+/// 顶层模型指令：只合并 `instructions` 与开头的连续 system/developer 消息；
+/// 中段出现的 developer/internal_context 留在历史相对位置以保持 Prefix Cache 稳定。
+fn system_parts(source: &Map<String, Value>, items: &[Value]) -> Result<(Vec<String>, usize)> {
     let mut parts = Vec::new();
     if let Some(text) = source
         .get("instructions")
@@ -112,35 +138,33 @@ fn system_parts(source: &Map<String, Value>, items: &[Value]) -> Result<Vec<Stri
     {
         parts.push(text.to_string());
     }
-    for item in items {
-        if item_type(item) == "message"
-            && (is_internal_context(item)
-                || matches!(
-                    item.get("role").and_then(Value::as_str),
-                    Some("system" | "developer")
-                ))
-        {
-            let text = message_text(item)?.trim().to_string();
-            if !text.is_empty() {
-                parts.push(text);
-            }
+    let leading = leading_system_count(items);
+    for item in &items[..leading] {
+        let text = message_text(item)?.trim().to_string();
+        if !text.is_empty() {
+            parts.push(text);
         }
     }
-    Ok(parts)
+    Ok((parts, leading))
 }
 
 /// 系统指令按工具声明裁剪：`base.md` 的目录模板会在每个模型上静态提到 `update_plan`，
 /// 但 Codex 在默认模式/压缩后的回合可能不声明这个工具。模型按提示词调用一个不存在的
 /// 工具时，bridge 只能报 “upstream returned undeclared tool”，所以这里先删掉相关段落。
-fn system_text(source: &Map<String, Value>, items: &[Value], tools: &ToolMap) -> Result<String> {
-    let mut text = system_parts(source, items)?.join("\n\n");
+fn system_text(
+    source: &Map<String, Value>,
+    items: &[Value],
+    tools: &ToolMap,
+) -> Result<(String, usize)> {
+    let (parts, leading) = system_parts(source, items)?;
+    let mut text = parts.join("\n\n");
     if !tools.declares("update_plan") {
         text = strip_update_plan_instructions(&text);
     }
-    Ok(text)
+    Ok((text, leading))
 }
 
-fn strip_update_plan_instructions(text: &str) -> String {
+pub(crate) fn strip_update_plan_instructions(text: &str) -> String {
     let mut kept = Vec::new();
     let mut skipping = false;
     for line in text.lines() {
@@ -393,20 +417,31 @@ fn chat_body(
     tools: &ToolMap,
     owner: &str,
 ) -> Result<Value> {
-    let system = system_text(source, items, tools)?;
+    let (system, leading) = system_text(source, items, tools)?;
     let mut messages: Vec<Value> = Vec::new();
     if !system.is_empty() {
         messages.push(json!({"role": "system", "content": system}));
     }
     let mut turn = Turn::default();
     let mut pending_reasoning: Option<String> = None;
-    for item in items {
-        if is_internal_context(item) {
-            continue;
-        }
+    for item in &items[leading..] {
         if let Some(text) = create_thread_input(item) {
             flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
+            flush_chat_reasoning_turn(&mut messages, &mut pending_reasoning);
             messages.push(json!({"role": "user", "content": text}));
+            continue;
+        }
+        if is_leading_system_item(item) {
+            let text = message_text(item)?.trim().to_string();
+            if !text.is_empty() {
+                if turn.calls.is_empty() {
+                    flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
+                    flush_chat_reasoning_turn(&mut messages, &mut pending_reasoning);
+                    messages.push(json!({"role": "user", "content": text}));
+                } else {
+                    turn.incoming.push(text);
+                }
+            }
             continue;
         }
         match item_type(item) {
@@ -414,6 +449,7 @@ fn chat_body(
                 Some("system" | "developer") => {}
                 Some("user") => {
                     flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
+                    flush_chat_reasoning_turn(&mut messages, &mut pending_reasoning);
                     messages.push(json!({"role": "user", "content": chat_content(item)?}));
                 }
                 Some("assistant") => {
@@ -466,9 +502,21 @@ fn chat_body(
                 let text = agent_message_text(item);
                 if turn.calls.is_empty() {
                     flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
+                    flush_chat_reasoning_turn(&mut messages, &mut pending_reasoning);
                     messages.push(json!({"role": "user", "content": text}));
                 } else {
                     turn.incoming.push(text);
+                }
+            }
+            "context_compaction" | "world_state" | "configuration_update" => {
+                if let Some(text) = context_item_text(item) {
+                    if turn.calls.is_empty() {
+                        flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
+                        flush_chat_reasoning_turn(&mut messages, &mut pending_reasoning);
+                        messages.push(json!({"role": "user", "content": text}));
+                    } else {
+                        turn.incoming.push(text);
+                    }
                 }
             }
             other => {
@@ -520,12 +568,72 @@ fn chat_body(
             body["reasoning_effort"] = json!(effort);
         }
     }
+    if let Some(key) = source
+        .get("prompt_cache_key")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+    {
+        body["prompt_cache_key"] = json!(key);
+    }
+    if let Some(format) =
+        chat_response_format(source.get("text").and_then(|text| text.get("format")))
+    {
+        body["response_format"] = format;
+    }
     for key in ["temperature", "top_p", "user"] {
         if let Some(value) = source.get(key).filter(|value| !value.is_null()) {
             body[key] = value.clone();
         }
     }
     Ok(body)
+}
+
+fn flush_chat_reasoning_turn(messages: &mut Vec<Value>, pending_reasoning: &mut Option<String>) {
+    if let Some(reasoning) = pending_reasoning.take() {
+        messages
+            .push(json!({"role": "assistant", "content": null, "reasoning_content": reasoning}));
+    }
+}
+
+fn chat_response_format(format: Option<&Value>) -> Option<Value> {
+    let object = format?.as_object()?;
+    match object.get("type").and_then(Value::as_str) {
+        Some("json_object") => Some(json!({"type": "json_object"})),
+        Some("json_schema") => {
+            let mut schema = serde_json::Map::new();
+            for key in ["name", "description", "schema", "strict"] {
+                if let Some(value) = object.get(key) {
+                    schema.insert(key.into(), value.clone());
+                }
+            }
+            Some(json!({"type": "json_schema", "json_schema": Value::Object(schema)}))
+        }
+        _ => None,
+    }
+}
+
+fn context_item_text(item: &Value) -> Option<String> {
+    if let Some(text) = summary_text(item) {
+        return Some(text);
+    }
+    if let Some(text) = item
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        return Some(text.to_string());
+    }
+    if item.get("content").is_some() {
+        if let Ok(text) = message_text(item) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn flush_chat(
@@ -666,18 +774,17 @@ fn anthropic_body(
     model: &str,
     max_tokens: u64,
     tools: &ToolMap,
+    thinking_budget_tokens: Option<u64>,
     owner: &str,
 ) -> Result<Value> {
-    let system = system_text(source, items, tools)?;
+    let (system, leading) = system_text(source, items, tools)?;
     let mut messages: Vec<Value> = Vec::new();
     let mut turn = Turn::default();
     let mut pending_thinking: Vec<Value> = Vec::new();
-    for item in items {
-        if is_internal_context(item) {
-            continue;
-        }
+    for item in &items[leading..] {
         if let Some(text) = create_thread_input(item) {
             flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+            flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
             push_anthropic(
                 &mut messages,
                 "user",
@@ -685,11 +792,29 @@ fn anthropic_body(
             );
             continue;
         }
+        if is_leading_system_item(item) {
+            let text = message_text(item)?.trim().to_string();
+            if !text.is_empty() {
+                if turn.calls.is_empty() {
+                    flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+                    flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
+                    push_anthropic(
+                        &mut messages,
+                        "user",
+                        vec![json!({"type": "text", "text": text})],
+                    );
+                } else {
+                    turn.incoming.push(text);
+                }
+            }
+            continue;
+        }
         match item_type(item) {
             "message" => match item.get("role").and_then(Value::as_str) {
                 Some("system" | "developer") => {}
                 Some("user") => {
                     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+                    flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
                     let blocks = anthropic_blocks(item)?;
                     push_anthropic(&mut messages, "user", blocks);
                 }
@@ -726,6 +851,7 @@ fn anthropic_body(
                 let text = agent_message_text(item);
                 if turn.calls.is_empty() {
                     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+                    flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
                     push_anthropic(
                         &mut messages,
                         "user",
@@ -733,6 +859,21 @@ fn anthropic_body(
                     );
                 } else {
                     turn.incoming.push(text);
+                }
+            }
+            "context_compaction" | "world_state" | "configuration_update" => {
+                if let Some(text) = context_item_text(item) {
+                    if turn.calls.is_empty() {
+                        flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
+                        flush_anthropic_thinking_turn(&mut messages, &mut pending_thinking);
+                        push_anthropic(
+                            &mut messages,
+                            "user",
+                            vec![json!({"type": "text", "text": text})],
+                        );
+                    } else {
+                        turn.incoming.push(text);
+                    }
                 }
             }
             other => {
@@ -773,9 +914,20 @@ fn anthropic_body(
     if let Some(choice) = tool_choice {
         body["tool_choice"] = choice;
     }
-    let thinking = thinking_config(source, max_tokens, &body["messages"], forced_choice);
+    let (thinking, output_config) = thinking_and_effort_config(
+        source,
+        max_tokens,
+        &body["messages"],
+        forced_choice,
+        thinking_budget_tokens,
+    );
     match &thinking {
-        Some(thinking) => body["thinking"] = thinking.clone(),
+        Some(thinking) => {
+            body["thinking"] = thinking.clone();
+            if let Some(output_config) = output_config {
+                body["output_config"] = output_config;
+            }
+        }
         None => {
             // thinking 与采样参数互斥：只有不开启 thinking 时才发 temperature/top_p。
             for key in ["temperature", "top_p"] {
@@ -787,6 +939,12 @@ fn anthropic_body(
     }
     crate::provider::wire::anthropic::mark_request_cache_breakpoints(&mut body);
     Ok(body)
+}
+
+fn flush_anthropic_thinking_turn(messages: &mut Vec<Value>, pending_thinking: &mut Vec<Value>) {
+    if !pending_thinking.is_empty() {
+        push_anthropic(messages, "assistant", std::mem::take(pending_thinking));
+    }
 }
 
 /// 把累积的一个回合写进 Anthropic 消息序列。
@@ -926,39 +1084,63 @@ fn anthropic_tool_choice(value: &Value, tools: &ToolMap) -> Result<Value> {
 
 // ===================== Anthropic thinking 决策 =====================
 
-fn thinking_config(
+fn requested_effort(source: &Map<String, Value>) -> Option<String> {
+    source
+        .get("reasoning")
+        .and_then(|reasoning| reasoning.get("effort"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|effort| !matches!(*effort, "" | "none" | "off" | "disabled"))
+        .map(|effort| effort.to_ascii_lowercase())
+}
+
+fn thinking_requested(source: &Map<String, Value>, thinking_budget_tokens: Option<u64>) -> bool {
+    let explicit_off = source
+        .get("reasoning")
+        .and_then(|reasoning| reasoning.get("effort"))
+        .and_then(Value::as_str)
+        .is_some_and(|effort| matches!(effort.trim(), "" | "none" | "off" | "disabled"));
+    if explicit_off {
+        return false;
+    }
+    requested_effort(source).is_some() || thinking_budget_tokens.is_some()
+}
+
+fn thinking_and_effort_config(
     source: &Map<String, Value>,
     max_tokens: u64,
     messages: &Value,
     forced_choice: bool,
-) -> Option<Value> {
-    if forced_choice {
-        // Anthropic 拒绝在 thinking 开启时强制 tool_choice；保留调用方的强制语义，关掉 thinking。
-        return None;
+    thinking_budget_tokens: Option<u64>,
+) -> (Option<Value>, Option<Value>) {
+    if forced_choice || !thinking_requested(source, thinking_budget_tokens) {
+        return (None, None);
     }
-    let effort = source
-        .get("reasoning")
-        .and_then(|reasoning| reasoning.get("effort"))
-        .and_then(Value::as_str)?;
-    let mut budget = effort_to_thinking_budget(effort)?;
     if !trailing_turn_supports_thinking(messages) {
-        return None;
+        return (None, None);
     }
-    budget = budget.min(max_tokens / 2);
-    if budget < 1024 {
-        return None;
+    if let Some(configured) = thinking_budget_tokens {
+        return match crate::provider::wire::anthropic::thinking_budget(Some(configured), max_tokens)
+        {
+            Some(budget) => (
+                Some(json!({"type": "enabled", "budget_tokens": budget})),
+                None,
+            ),
+            None => (
+                Some(json!({"type": "adaptive", "display": "summarized"})),
+                None,
+            ),
+        };
     }
-    Some(json!({"type": "enabled", "budget_tokens": budget}))
-}
-
-fn effort_to_thinking_budget(effort: &str) -> Option<u64> {
-    match effort.trim().to_ascii_lowercase().as_str() {
-        "minimal" | "low" => Some(2048),
-        "medium" => Some(8192),
-        "high" => Some(16384),
-        "xhigh" | "max" | "ultra" => Some(24576),
-        _ => None,
-    }
+    let effort = requested_effort(source).map(|effort| match effort.as_str() {
+        "minimal" => "low".to_string(),
+        "ultra" => "max".to_string(),
+        _ => effort,
+    });
+    (
+        Some(json!({"type": "adaptive", "display": "summarized"})),
+        effort.map(|effort| json!({"effort": effort})),
+    )
 }
 
 /// Anthropic 要求工具续轮里回放上一条 assistant 的签名 thinking；
@@ -1216,7 +1398,7 @@ mod tests {
         configured: Option<u64>,
         model: &str,
     ) -> Value {
-        translate_request_owned(&source, format, model, configured, "owner")
+        translate_request_owned(&source, format, model, configured, None, "owner")
             .unwrap()
             .body
     }
@@ -1302,21 +1484,22 @@ mod tests {
 
         let source = json!({"instructions": text});
         let tools = ToolMap::parse(Some(&json!([]))).unwrap();
-        let system = system_text(source.as_object().unwrap(), &[], &tools).unwrap();
+        let (system, _) = system_text(source.as_object().unwrap(), &[], &tools).unwrap();
         assert!(!system.contains("update_plan"), "{system}");
 
         let tools = ToolMap::parse(Some(&json!([
             {"type": "function", "name": "update_plan"}
         ])))
         .unwrap();
-        let system = system_text(source.as_object().unwrap(), &[], &tools).unwrap();
+        let (system, _) = system_text(source.as_object().unwrap(), &[], &tools).unwrap();
         assert!(system.contains("update_plan"), "{system}");
     }
     /// Goal 在工具调用未拿到结果时插入 `<codex_internal_context …>`；它不能算新的一轮，
-    /// 否则整段历史被判成“工具调用缺结果”，会话直接卡死。
+    /// 也不能挪到顶层 system 破坏 Prefix Cache，而是留在工具结果之后以 user 注入。
     #[test]
     fn goal_internal_context_does_not_break_a_pending_tool_call() {
         let source = json!({
+            "instructions": "stable-prefix",
             "input": [
                 {"type": "message", "role": "user", "content": "跑一下"},
                 {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": "{}"},
@@ -1325,21 +1508,27 @@ mod tests {
             ]
         });
         let body = mapped(UpstreamFormat::Chat, source, None);
-        let text = body.to_string();
-        assert!(text.contains("ok"), "工具结果必须留在历史里");
-        let users: Vec<String> = body["messages"]
+        let messages = body["messages"]
             .as_array()
-            .expect("chat body carries messages")
-            .iter()
-            .filter(|message| message["role"] == "user")
-            .map(|message| message.to_string())
-            .collect();
-        assert!(
-            users
-                .iter()
-                .all(|text| !text.contains("<codex_internal_context")),
-            "内部上下文消息只能进 system 指令，不能当用户消息重放"
+            .expect("chat body carries messages");
+        assert_eq!(
+            messages[0],
+            json!({"role": "system", "content": "stable-prefix"})
         );
+        let tool_pos = messages
+            .iter()
+            .position(|message| message["role"] == "tool")
+            .expect("工具结果必须留在历史里");
+        let goal_pos = messages
+            .iter()
+            .position(|message| {
+                message["role"] == "user"
+                    && message["content"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("<codex_internal_context"))
+            })
+            .expect("中段内部上下文应留在工具结果之后而不污染顶层 system");
+        assert!(goal_pos > tool_pos, "{messages:?}");
     }
 
     /// 思考模式下用工具但那一轮没有思考文本：必须补空 `reasoning_content`，
@@ -1444,5 +1633,101 @@ mod tests {
             call_message.get("reasoning_content").is_none(),
             "非 DeepSeek 上游不应收到 DeepSeek 专有字段: {call_message}"
         );
+    }
+
+    #[test]
+    fn anthropic_budget_only_config_enables_thinking_and_raises_default_max_tokens() {
+        let source = json!({"input": "solve"});
+        let translated = translate_request_owned(
+            &source,
+            UpstreamFormat::Anthropic,
+            "claude-sonnet",
+            None,
+            Some(8_192),
+            "owner",
+        )
+        .unwrap();
+        assert_eq!(translated.body["max_tokens"], json!(16_384));
+        assert_eq!(
+            translated.body["thinking"],
+            json!({"type": "enabled", "budget_tokens": 8_192})
+        );
+        assert!(translated.body.get("output_config").is_none());
+    }
+
+    #[test]
+    fn pure_reasoning_truncation_keeps_order_before_continuation_user_turn() {
+        let encrypted_chat = super::super::replay::encode(
+            UpstreamFormat::Chat,
+            "owner",
+            &json!("long prior thought"),
+        )
+        .unwrap();
+        let chat_source = json!({
+            "input": [
+                {"type": "message", "role": "user", "content": "start"},
+                {"type": "reasoning", "summary": [], "encrypted_content": encrypted_chat},
+                {"type": "message", "role": "user", "content": "continue"}
+            ]
+        });
+        let chat = mapped(UpstreamFormat::Chat, chat_source, None);
+        let chat_msgs = chat["messages"].as_array().unwrap();
+        assert_eq!(chat_msgs.len(), 3, "{chat_msgs:?}");
+        assert_eq!(chat_msgs[0]["role"], "user");
+        assert_eq!(chat_msgs[1]["role"], "assistant");
+        assert_eq!(chat_msgs[1]["reasoning_content"], "long prior thought");
+        assert_eq!(chat_msgs[2]["role"], "user");
+        assert_eq!(chat_msgs[2]["content"], "continue");
+
+        let encrypted_anthropic = super::super::replay::encode(
+            UpstreamFormat::Anthropic,
+            "owner",
+            &json!([{"type": "thinking", "thinking": "prior", "signature": "sig-p"}]),
+        )
+        .unwrap();
+        let anthropic_source = json!({
+            "reasoning": {"effort": "high"},
+            "input": [
+                {"type": "message", "role": "user", "content": "start"},
+                {"type": "reasoning", "summary": [], "encrypted_content": encrypted_anthropic},
+                {"type": "message", "role": "user", "content": "continue"}
+            ]
+        });
+        let ant = mapped(UpstreamFormat::Anthropic, anthropic_source, Some(32_000));
+        let ant_msgs = ant["messages"].as_array().unwrap();
+        assert_eq!(ant_msgs.len(), 3, "{ant_msgs:?}");
+        assert_eq!(ant_msgs[1]["role"], "assistant");
+        assert_eq!(ant_msgs[1]["content"][0]["signature"], "sig-p");
+        assert_eq!(ant_msgs[2]["role"], "user");
+    }
+
+    #[test]
+    fn chat_forwards_prompt_cache_key_response_format_and_benign_context_items() {
+        let source = json!({
+            "prompt_cache_key": "thread-cache-1",
+            "text": {
+                "format": {
+                    "type": "json_schema",
+                    "name": "answer",
+                    "strict": true,
+                    "schema": {"type": "object"}
+                }
+            },
+            "input": [
+                {"type": "message", "role": "user", "content": "hi"},
+                {"type": "world_state", "summary": "workspace clean"},
+                {"type": "configuration_update"}
+            ]
+        });
+        let chat = mapped(UpstreamFormat::Chat, source, None);
+        assert_eq!(chat["prompt_cache_key"], "thread-cache-1");
+        assert_eq!(chat["response_format"]["type"], "json_schema");
+        assert_eq!(chat["response_format"]["json_schema"]["name"], "answer");
+        assert_eq!(chat["response_format"]["json_schema"]["strict"], true);
+        assert!(chat["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|msg| msg["content"] == "workspace clean"));
     }
 }

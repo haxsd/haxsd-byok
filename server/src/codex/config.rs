@@ -863,7 +863,10 @@ pub fn apply_with_force(
     doc["model_providers"][PROVIDER]["base_url"] = value(route.base_url.as_str());
     doc["model_providers"][PROVIDER]["wire_api"] = value("responses");
     doc["model_providers"][PROVIDER]["supports_websockets"] = value(false);
+    // 对齐网关 1800s 空闲超时，避免长思考模型在 Codex 默认 300s 处被客户端判定断流。
+    doc["model_providers"][PROVIDER]["stream_idle_timeout_ms"] = value(1_800_000_i64);
     doc["model_providers"][PROVIDER]["capabilities"]["remote_compaction"] = value("unsupported");
+    doc["model_providers"][PROVIDER]["capabilities"]["external_web_access"] = value(false);
     let provider = doc["model_providers"][PROVIDER]
         .as_table_like_mut()
         .ok_or_else(|| Error::Config("Codex provider config is not a table".into()))?;
@@ -1770,5 +1773,25 @@ mod tests {
         );
         assert!(pending.is_dir(), "未知目录不能被递归删除");
         assert!(pending.join("unknown.txt").exists());
+    }
+
+    #[test]
+    fn provider_config_declares_long_idle_timeout_and_disables_hosted_capabilities() {
+        let directory = applied_home(None);
+        let doc =
+            parse(&fs::read_to_string(directory.path().join("config.toml")).unwrap()).unwrap();
+        let provider = &doc["model_providers"][PROVIDER];
+        assert_eq!(
+            provider["stream_idle_timeout_ms"].as_integer(),
+            Some(1_800_000)
+        );
+        assert_eq!(
+            provider["capabilities"]["remote_compaction"].as_str(),
+            Some("unsupported")
+        );
+        assert_eq!(
+            provider["capabilities"]["external_web_access"].as_bool(),
+            Some(false)
+        );
     }
 }

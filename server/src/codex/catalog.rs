@@ -107,8 +107,8 @@ pub(crate) fn replay_owner(model: &ModelConfig) -> Result<String> {
     }))
 }
 
-/// 模型配置的思考强度：Anthropic 类型取 `anthropic_thinking_effort`（与
-/// `upstream.rs` 的取值口径一致），其余取 `reasoning_effort`。只有落在宣告档位里
+/// 模型配置的思考强度：Anthropic 类型取 `anthropic_thinking_effort`（或按
+/// `thinking_budget_tokens` 映射），其余取 `reasoning_effort`。只有落在宣告档位里
 /// 的值才拿来宣告；没配（或配了别的值）就维持空档位，不替用户猜一组上游可能拒绝
 /// 的值。
 fn configured_reasoning_level(model: &ModelConfig) -> Option<&str> {
@@ -116,9 +116,22 @@ fn configured_reasoning_level(model: &ModelConfig) -> Option<&str> {
         model.anthropic_thinking_effort.as_deref()
     } else {
         model.reasoning_effort.as_deref()
-    }?;
-    let effort = effort.trim();
-    REASONING_LEVELS.contains(&effort).then_some(effort)
+    };
+    if let Some(effort) = effort {
+        let effort = effort.trim();
+        return REASONING_LEVELS.contains(&effort).then_some(effort);
+    }
+    if model.provider_type() == ProviderType::Anthropic {
+        if let Some(budget) = model.thinking_budget_tokens.filter(|budget| *budget > 0) {
+            return Some(match budget {
+                0..=4_096 => "low",
+                4_097..=12_288 => "medium",
+                12_289..=20_480 => "high",
+                _ => "xhigh",
+            });
+        }
+    }
+    None
 }
 
 /// 引擎把这份说明显示在思考强度选择器里；只说这一档在做什么，不承诺效果。
@@ -180,18 +193,19 @@ fn build_local_catalog(models: &[ModelConfig], priority_offset: usize) -> Result
             "shell_type":"unified_exec","visibility":"list","supported_in_api":true,"priority":priority_offset + index,
             "availability_nux":null,"upgrade":null,"additional_speed_tiers":[],"service_tiers":[],
             "model_messages":model_messages(),
-            "include_skills_usage_instructions":false,"include_apps_usage_instructions":false,"include_plugin_usage_instructions":false,
-            "supports_reasoning_summary_parameter":false,"default_reasoning_summary":"none",
+            "include_skills_usage_instructions":true,"include_apps_usage_instructions":true,"include_plugin_usage_instructions":true,
+            "supports_reasoning_summaries":true,"supports_reasoning_summary_parameter":true,
+            "default_reasoning_summary":if reasoning.is_some() { "auto" } else { "none" },
             "support_verbosity":true,"default_verbosity":"low",
             // `tool_mode` 必须显式写 `direct`。缺省时客户端会回落到 feature 开关，而
             // `code_mode` / `code_mode_only` 现在是 UnderDevelopment + 默认关闭；官方一旦
             // 改默认值，工具面就会从 exec_command/apply_patch 静默换成 freeform 的 exec/wait，
             // 我们的 bridge 只能按标准工具循环转译上游。
             "tool_mode":"direct","apply_patch_tool_type":"freeform",
-            "web_search_tool_type":"text","truncation_policy":{"mode":"tokens","limit":10000},
+            "truncation_policy":{"mode":"tokens","limit":10000},
             "context_window":context,"max_context_window":context,"auto_compact_token_limit":context*4/5,
             "effective_context_window_percent":95,
-            "experimental_supported_tools":["send_user_message_async","clock"],
+            "experimental_supported_tools":["send_message_to_user_async","clock"],
             "input_modalities":input_modalities,"supports_image_detail_original":model.supports_images,
             "supports_search_tool":false,"supports_experimental_context":false,"use_responses_lite":false,
             "prefer_websockets":false,"supports_parallel_tool_calls":true,
@@ -419,15 +433,35 @@ mod tests {
         assert_eq!(published["supports_reasoning_effort_updates"], true);
         assert_eq!(published["multi_agent_version"], "v2");
         assert_eq!(published["effective_context_window_percent"], 95);
+        assert_eq!(published["supports_reasoning_summaries"], true);
+        assert_eq!(published["supports_reasoning_summary_parameter"], true);
+        assert_eq!(published["default_reasoning_summary"], "auto");
+        assert_eq!(published["include_skills_usage_instructions"], true);
+        assert_eq!(published["include_apps_usage_instructions"], true);
+        assert_eq!(published["include_plugin_usage_instructions"], true);
         assert_eq!(
             published["experimental_supported_tools"],
-            json!(["send_user_message_async", "clock"])
+            json!(["send_message_to_user_async", "clock"])
         );
         // 服务商托管的能力与改请求形状的开关仍然不宣告。
+        assert!(published.get("web_search_tool_type").is_none());
         assert_eq!(published["supports_search_tool"], false);
         assert_eq!(published["use_responses_lite"], false);
         // `tool_mode` 固定为 direct：不能让客户端回落到可能开启的 code mode。
         assert_eq!(published["tool_mode"], "direct");
+    }
+
+    #[test]
+    fn anthropic_budget_only_configuration_declares_reasoning_levels() {
+        let mut entry = model(ModelType::Anthropic, None, None);
+        entry.thinking_budget_tokens = Some(16_384);
+        let catalog = build_catalog(&[entry]).unwrap();
+        let published = &catalog["models"][0];
+        assert_eq!(published["default_reasoning_level"], "high");
+        assert_eq!(published["default_reasoning_summary"], "auto");
+        assert!(published["supported_reasoning_levels"]
+            .as_array()
+            .is_some_and(|levels| !levels.is_empty()));
     }
 
     /// 持久模式、多代理这些功能靠 `model_messages` 里的段落才会出现。

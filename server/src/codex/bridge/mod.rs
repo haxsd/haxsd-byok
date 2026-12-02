@@ -10,9 +10,11 @@ mod request;
 mod response;
 mod tools;
 
+pub(crate) use replay::{decode_responses, encode_responses, PREFIX as REPLAY_PREFIX};
 pub use request::translate_request;
-pub(crate) use request::translate_request_owned;
+pub(crate) use request::{strip_update_plan_instructions, translate_request_owned};
 pub use response::BridgeStream;
+pub(crate) use tools::ToolKind;
 pub use tools::ToolMap;
 
 /// 桥接目标上游使用的协议。

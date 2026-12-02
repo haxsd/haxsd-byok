@@ -1,7 +1,10 @@
 //! Codex 请求出网与观测；原生 Responses 不经过共享消息投影。
 use super::{
-    bridge::{translate_request_owned, BridgeStream, UpstreamFormat},
-    gateway::{protocol_failure, ActiveRequest},
+    bridge::{
+        decode_responses, encode_responses, strip_update_plan_instructions,
+        translate_request_owned, BridgeStream, ToolKind, ToolMap, UpstreamFormat, REPLAY_PREFIX,
+    },
+    gateway::{protocol_failure, protocol_failure_with_meta, ActiveRequest},
 };
 use crate::{
     model::{CallClient, ModelConfig, NewLlmCall, ProviderType, Usage},
@@ -65,6 +68,8 @@ pub(super) struct RequestContext {
     pub timeout: Duration,
     pub idle: Duration,
     pub cancellation: tokio_util::sync::CancellationToken,
+    pub thread_id: Option<String>,
+    pub subagent: Option<String>,
 }
 
 pub(super) async fn respond(
@@ -102,13 +107,21 @@ async fn prepare(
         timeout,
         idle,
         cancellation,
+        thread_id,
+        subagent,
     } = context;
     if !source.is_object() {
         return Err(Error::Protocol("Codex request must be an object".into()));
     }
+    let is_auxiliary_subagent = matches!(
+        subagent.as_deref().map(str::trim),
+        Some("compact" | "memory_consolidation")
+    );
     normalize_reasoning(
         &mut source,
-        if model.provider_type() == ProviderType::Anthropic {
+        if is_auxiliary_subagent {
+            None
+        } else if model.provider_type() == ProviderType::Anthropic {
             model.anthropic_thinking_effort.as_deref()
         } else {
             model.reasoning_effort.as_deref()
@@ -136,27 +149,32 @@ async fn prepare(
             ))
         }
     };
-    // 桥接始终读取上游 SSE，非流式客户端只在最终 response 就绪后返回。
-    // 模型没配输出上限时不替用户发明一个：Chat 干脆不写这个字段，Anthropic 是必填
-    // 字段，用与 provider 路径同一份兜底（见 `DEFAULT_ANTHROPIC_MAX_TOKENS`）。
+    let url = model.request_url()?;
     let max_tokens = model.max_output_tokens();
-    let (mut body, bridge) = if let Some(format) = format {
-        let owner = super::catalog::replay_owner(&model)?;
-        let translated =
-            translate_request_owned(&source, format, &model.model_id, max_tokens, &owner)?;
+    let thinking_budget = (!is_auxiliary_subagent)
+        .then_some(model.thinking_budget_tokens)
+        .flatten();
+    let owner = super::catalog::replay_owner(&model)?;
+    let (mut body, bridge, mut responses_adapter) = if let Some(format) = format {
+        let translated = translate_request_owned(
+            &source,
+            format,
+            &model.model_id,
+            max_tokens,
+            thinking_budget,
+            &owner,
+        )?;
         (
             translated.body,
             Some(
                 BridgeStream::new(format, model.model_id.clone(), translated.tools)
                     .with_replay_owner(owner),
             ),
+            None,
         )
     } else {
-        let mut body = source.clone();
-        body.as_object_mut()
-            .ok_or_else(|| Error::Protocol("Codex request must be an object".into()))?
-            .insert("model".into(), json!(model.model_id));
-        (body, None)
+        let (body, adapter) = prepare_responses_request(&source, &url, &model.model_id, owner)?;
+        (body, None, Some(adapter))
     };
     for (key, value) in model
         .extra_params()
@@ -199,15 +217,37 @@ async fn prepare(
     if format.is_some() {
         body["stream"] = json!(true);
     }
-    let url = model.request_url()?;
+    let conversation_id = thread_id
+        .as_deref()
+        .or_else(|| {
+            source
+                .get("prompt_cache_key")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .or_else(|| {
+            source
+                .pointer("/client_metadata/x-codex-thread-id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or(&call_id)
+        .to_string();
+    let purpose = if is_auxiliary_subagent {
+        crate::model::CallPurpose::CompactionSummary
+    } else {
+        crate::model::CallPurpose::Chat
+    };
     let recorder = CallRecorder::start(
         store,
         NewLlmCall {
-            purpose: crate::model::CallPurpose::Chat,
+            purpose,
             client_source: CallClient::Codex,
             call_id: call_id.clone(),
             run_id: call_id.clone(),
-            conversation_id: call_id,
+            conversation_id,
             provider_call_index: 0,
             model_hash: model.model_hash.clone(),
             provider_type,
@@ -250,7 +290,6 @@ async fn prepare(
     let effort_field = match provider_type {
         ProviderType::OpenAiChat => effort_fallback::EffortField::Chat,
         ProviderType::OpenAiResponses => effort_fallback::EffortField::Responses,
-        // The budget-based Anthropic bridge sends no effort string, so adaptation stays inactive.
         ProviderType::Anthropic | ProviderType::Plugin => effort_fallback::EffortField::Anthropic,
     };
     let sent = upstream::send_json(
@@ -286,6 +325,7 @@ async fn prepare(
             return Err(Error::Cancelled);
         }
         Err(error) => {
+            let (error_code, error_type, retry_after) = extract_upstream_error_meta(&error);
             let error = error.conversation(&recorder.call_id());
             if let Err(record_error) = recorder.failed(&error).await {
                 tracing::warn!(%record_error, "failed to record the model error");
@@ -294,7 +334,14 @@ async fn prepare(
                 .upstream_status()
                 .and_then(|status| StatusCode::from_u16(status).ok())
             {
-                return Ok(protocol_failure(status, &error, None));
+                return Ok(protocol_failure_with_meta(
+                    status,
+                    &error,
+                    None,
+                    error_code.as_deref(),
+                    error_type.as_deref(),
+                    retry_after,
+                ));
             }
             return Err(error);
         }
@@ -326,6 +373,9 @@ async fn prepare(
         )
         .await?;
         if !normalize_failure_event(&mut value, &recorder, &model.api_key).await {
+            if let Some(adapter) = &mut responses_adapter {
+                record_result(adapter.rewrite_response(&mut value), &recorder).await?;
+            }
             record_response(&recorder, &value, provider_type).await?;
         }
         drop(active);
@@ -376,7 +426,17 @@ async fn prepare(
             let failed_event = normalize_failure_event(&mut value, &recorder, &model.api_key).await;
             let raw = format!("event: {}\ndata: {}\n\n", event.event, value);
             recorder.response_chunk(raw.as_bytes()).await?;
-            let generated = if let Some(bridge) = &mut bridge { bridge.push(&value)? } else { vec![value] };
+            let generated = if let Some(bridge) = &mut bridge {
+                bridge.push(&value)?
+            } else if let Some(adapter) = &mut responses_adapter {
+                if failed_event {
+                    vec![value]
+                } else {
+                    adapter.rewrite_event(value)?
+                }
+            } else {
+                vec![value]
+            };
             for value in generated {
                 if !failed_event { record_event(&recorder, &value).await?; }
                 if let Some(response) = terminal_response(&value) {
@@ -404,19 +464,34 @@ async fn prepare(
         }
     };
     if streaming {
-        // 把流内错误转为明确的 Responses failed 事件；Body 丢弃仍触发 guard 取消。
+        // 把流内错误转为明确的 Responses failed 事件；长思考静默期间每 30s 发 SSE 注释心跳；
+        // Body 丢弃仍触发 guard 取消。
         let mut output = Box::pin(output);
         let stream = async_stream::stream! {
             let _guard = guard;
-            let mut sequence=0;
-            while let Some(item) = output.next().await {
+            let mut sequence = 0;
+            let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
+            heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            heartbeat.tick().await;
+            loop {
+                let next = tokio::select! {
+                    item = output.next() => item,
+                    _ = heartbeat.tick() => {
+                        yield Ok::<_, std::convert::Infallible>(bytes::Bytes::from_static(b": keepalive\n\n"));
+                        continue;
+                    }
+                };
+                let Some(item) = next else {
+                    break;
+                };
+                heartbeat.reset();
                 match item {
                     Ok(bytes) => {
-                        if let Ok(raw)=std::str::from_utf8(&bytes) {
-                            if let Some(data)=raw.lines().find_map(|line|line.strip_prefix("data: ")) {
-                                if let Ok(event)=serde_json::from_str::<Value>(data) {
-                                    if let Some(id)=event.pointer("/response/id").and_then(Value::as_str) { failed_id=id.into(); }
-                                    if let Some(last)=event.get("sequence_number").and_then(Value::as_u64) { sequence=last.saturating_add(1); }
+                        if let Ok(raw) = std::str::from_utf8(&bytes) {
+                            if let Some(data) = raw.lines().find_map(|line| line.strip_prefix("data: ")) {
+                                if let Ok(event) = serde_json::from_str::<Value>(data) {
+                                    if let Some(id) = event.pointer("/response/id").and_then(Value::as_str) { failed_id = id.into(); }
+                                    if let Some(last) = event.get("sequence_number").and_then(Value::as_u64) { sequence = last.saturating_add(1); }
                                 }
                             }
                         }
@@ -518,6 +593,527 @@ fn normalize_reasoning(source: &mut Value, configured: Option<&str>) -> Result<(
         }
     }
     Ok(())
+}
+
+struct SynthesizedReasoningSummary {
+    output_index: u64,
+    text: String,
+    closed: bool,
+}
+
+struct ResponsesAdapter {
+    owner: String,
+    tools: Option<ToolMap>,
+    custom_items: std::collections::HashSet<String>,
+    project_reasoning_summary: bool,
+    native_summary_items: std::collections::HashSet<String>,
+    synthesized_summaries: std::collections::HashMap<String, SynthesizedReasoningSummary>,
+}
+
+impl ResponsesAdapter {
+    fn rewrite_event(&mut self, mut event: Value) -> Result<Vec<Value>> {
+        match event.get("type").and_then(Value::as_str) {
+            Some("response.output_item.added") => {
+                if let Some(item) = event.get_mut("item") {
+                    if let Some(tools) = &self.tools {
+                        rewrite_added_responses_tool_item(item, tools, &mut self.custom_items)?;
+                    }
+                }
+                Ok(vec![event])
+            }
+            Some(
+                "response.reasoning_summary_part.added"
+                | "response.reasoning_summary_text.delta"
+                | "response.reasoning_summary_text.done"
+                | "response.reasoning_summary_part.done",
+            ) => {
+                if self.project_reasoning_summary {
+                    if let Some(item_id) = event
+                        .get("item_id")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|id| !id.is_empty())
+                    {
+                        self.native_summary_items.insert(item_id.to_owned());
+                    }
+                }
+                Ok(vec![event])
+            }
+            Some("response.reasoning_text.delta") => {
+                if !self.project_reasoning_summary {
+                    return Ok(vec![event]);
+                }
+                let item_id = event
+                    .get("item_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or("rs_synth")
+                    .to_owned();
+                let output_index = event
+                    .get("output_index")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                let delta = event
+                    .get("delta")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let mut out = Vec::with_capacity(3);
+                if !self.native_summary_items.contains(&item_id) && !delta.is_empty() {
+                    if !self.synthesized_summaries.contains_key(&item_id) {
+                        self.synthesized_summaries.insert(
+                            item_id.clone(),
+                            SynthesizedReasoningSummary {
+                                output_index,
+                                text: String::new(),
+                                closed: false,
+                            },
+                        );
+                        out.push(json!({
+                            "type": "response.reasoning_summary_part.added",
+                            "item_id": item_id,
+                            "output_index": output_index,
+                            "summary_index": 0,
+                            "part": {"type": "summary_text", "text": ""},
+                        }));
+                    }
+                    if let Some(entry) = self.synthesized_summaries.get_mut(&item_id) {
+                        entry.text.push_str(&delta);
+                    }
+                    out.push(json!({
+                        "type": "response.reasoning_summary_text.delta",
+                        "item_id": item_id,
+                        "output_index": output_index,
+                        "summary_index": 0,
+                        "delta": delta,
+                    }));
+                }
+                out.push(event);
+                Ok(out)
+            }
+            Some("response.reasoning_text.done") => {
+                if !self.project_reasoning_summary {
+                    return Ok(vec![event]);
+                }
+                let item_id = event
+                    .get("item_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or("rs_synth")
+                    .to_owned();
+                let final_text = event.get("text").and_then(Value::as_str).map(str::to_owned);
+                let mut out = Vec::with_capacity(3);
+                if !self.native_summary_items.contains(&item_id) {
+                    if let Some(entry) = self.synthesized_summaries.get_mut(&item_id) {
+                        if !entry.closed {
+                            if let Some(text) = final_text.filter(|text| !text.is_empty()) {
+                                entry.text = text;
+                            }
+                            entry.closed = true;
+                            let output_index = entry.output_index;
+                            let summary_text = entry.text.clone();
+                            out.push(json!({
+                                "type": "response.reasoning_summary_text.done",
+                                "item_id": item_id,
+                                "output_index": output_index,
+                                "summary_index": 0,
+                                "text": summary_text,
+                            }));
+                            out.push(json!({
+                                "type": "response.reasoning_summary_part.done",
+                                "item_id": item_id,
+                                "output_index": output_index,
+                                "summary_index": 0,
+                                "part": {"type": "summary_text", "text": entry.text},
+                            }));
+                        }
+                    }
+                }
+                out.push(event);
+                Ok(out)
+            }
+            Some(
+                "response.function_call_arguments.delta" | "response.function_call_arguments.done",
+            ) => {
+                if event
+                    .get("item_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| self.custom_items.contains(id))
+                {
+                    return Ok(Vec::new());
+                }
+                Ok(vec![event])
+            }
+            Some("response.output_item.done") => {
+                let mut out = Vec::with_capacity(3);
+                let mut custom_done = None;
+                if let Some(item) = event.get_mut("item") {
+                    if self.project_reasoning_summary
+                        && item.get("type").and_then(Value::as_str) == Some("reasoning")
+                    {
+                        let item_id = item
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|id| !id.is_empty())
+                            .unwrap_or("")
+                            .to_owned();
+                        if !item_id.is_empty() && !self.native_summary_items.contains(&item_id) {
+                            if let Some(entry) = self.synthesized_summaries.get_mut(&item_id) {
+                                if !entry.closed {
+                                    entry.closed = true;
+                                    let output_index = entry.output_index;
+                                    out.push(json!({
+                                        "type": "response.reasoning_summary_text.done",
+                                        "item_id": item_id,
+                                        "output_index": output_index,
+                                        "summary_index": 0,
+                                        "text": entry.text,
+                                    }));
+                                    out.push(json!({
+                                        "type": "response.reasoning_summary_part.done",
+                                        "item_id": item_id,
+                                        "output_index": output_index,
+                                        "summary_index": 0,
+                                        "part": {"type": "summary_text", "text": entry.text},
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                    if let Some((item_id, input)) = self.rewrite_output_item(item)? {
+                        let mut done = json!({
+                            "type": "response.custom_tool_call_input.done",
+                            "item_id": item_id,
+                            "input": input,
+                        });
+                        if let Some(index) = event.get("output_index") {
+                            done["output_index"] = index.clone();
+                        }
+                        custom_done = Some(done);
+                    }
+                }
+                if let Some(done) = custom_done {
+                    out.push(done);
+                }
+                out.push(event);
+                Ok(out)
+            }
+            Some("response.completed" | "response.incomplete") => {
+                if let Some(response) = event.get_mut("response") {
+                    self.rewrite_response(response)?;
+                }
+                Ok(vec![event])
+            }
+            _ => Ok(vec![event]),
+        }
+    }
+
+    fn rewrite_response(&self, response: &mut Value) -> Result<()> {
+        if let Some(output) = response.get_mut("output").and_then(Value::as_array_mut) {
+            for item in output {
+                let _ = self.rewrite_output_item(item)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn rewrite_output_item(&self, item: &mut Value) -> Result<Option<(String, String)>> {
+        match item.get("type").and_then(Value::as_str) {
+            Some("reasoning") => {
+                if self.project_reasoning_summary {
+                    let missing_summary = item
+                        .get("summary")
+                        .and_then(Value::as_array)
+                        .is_none_or(Vec::is_empty);
+                    if missing_summary {
+                        let synthesized = item
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .and_then(|id| self.synthesized_summaries.get(id))
+                            .map(|entry| entry.text.clone())
+                            .filter(|text| !text.is_empty())
+                            .or_else(|| reasoning_text_from_content(item));
+                        if let Some(text) = synthesized {
+                            item["summary"] = json!([{"type": "summary_text", "text": text}]);
+                        }
+                    }
+                }
+                if let Some(raw) = item
+                    .get("encrypted_content")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|raw| !raw.is_empty())
+                    .map(str::to_string)
+                {
+                    if !raw.starts_with(REPLAY_PREFIX) {
+                        item["encrypted_content"] = json!(encode_responses(&self.owner, &raw)?);
+                    }
+                }
+                Ok(None)
+            }
+            Some("function_call") => {
+                let Some(tools) = &self.tools else {
+                    return Ok(None);
+                };
+                let Some(name) = item.get("name").and_then(Value::as_str) else {
+                    return Ok(None);
+                };
+                if tools.spec_for(name).is_none() {
+                    return Ok(None);
+                }
+                let call_id = item.get("call_id").and_then(Value::as_str).unwrap_or("");
+                let arguments = item
+                    .get("arguments")
+                    .and_then(Value::as_str)
+                    .unwrap_or("{}");
+                let item_id = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("fc_restored");
+                let restored = tools.restore_call(name, call_id, arguments, item_id)?;
+                let custom_done =
+                    if restored.get("type").and_then(Value::as_str) == Some("custom_tool_call") {
+                        Some((
+                            item_id.to_string(),
+                            restored
+                                .get("input")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        ))
+                    } else {
+                        None
+                    };
+                *item = restored;
+                Ok(custom_done)
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+fn reasoning_text_from_content(item: &Value) -> Option<String> {
+    let parts = item.get("content")?.as_array()?;
+    let combined = parts
+        .iter()
+        .filter(|part| part.get("type").and_then(Value::as_str) == Some("reasoning_text"))
+        .filter_map(|part| part.get("text").and_then(Value::as_str))
+        .collect::<String>();
+    (!combined.is_empty()).then_some(combined)
+}
+
+fn rewrite_added_responses_tool_item(
+    item: &mut Value,
+    tools: &ToolMap,
+    custom_items: &mut std::collections::HashSet<String>,
+) -> Result<()> {
+    if item.get("type").and_then(Value::as_str) != Some("function_call") {
+        return Ok(());
+    }
+    let Some(name) = item.get("name").and_then(Value::as_str).map(str::to_string) else {
+        return Ok(());
+    };
+    let Some(spec) = tools.spec_for(&name) else {
+        return Ok(());
+    };
+    if spec.kind == ToolKind::Custom {
+        let item_id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if !item_id.is_empty() {
+            custom_items.insert(item_id);
+        }
+        item["type"] = json!("custom_tool_call");
+        item["name"] = json!(spec.name);
+        if let Some(object) = item.as_object_mut() {
+            object.remove("arguments");
+            object.insert("input".into(), json!(""));
+            if let Some(namespace) = &spec.namespace {
+                object.insert("namespace".into(), json!(namespace));
+            }
+        }
+    } else {
+        item["name"] = json!(spec.name);
+        if let Some(namespace) = &spec.namespace {
+            item["namespace"] = json!(namespace);
+        }
+    }
+    Ok(())
+}
+
+fn is_official_openai_responses_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    host == "api.openai.com"
+        || host == "chatgpt.com"
+        || host.ends_with(".openai.com")
+        || host.ends_with(".chatgpt.com")
+}
+
+fn prepare_responses_request(
+    source: &Value,
+    url: &str,
+    model_id: &str,
+    owner: String,
+) -> Result<(Value, ResponsesAdapter)> {
+    let mut body = source.clone();
+    let object = body
+        .as_object_mut()
+        .ok_or_else(|| Error::Protocol("Codex request must be an object".into()))?;
+    object.insert("model".into(), json!(model_id));
+    let official = is_official_openai_responses_url(url);
+
+    let tools_for_rewrite = if !official {
+        for key in ["client_metadata", "stream_options", "access_programs"] {
+            object.remove(key);
+        }
+        if let Some(Value::Object(text)) = object.get_mut("text") {
+            text.remove("verbosity");
+            if text.is_empty() {
+                object.remove("text");
+            }
+        }
+        if let Some(Value::Array(include)) = object.get_mut("include") {
+            include.retain(|value| value.as_str() != Some("output.encrypted_content"));
+        }
+        let tools = ToolMap::parse(object.get("tools"))?;
+        if !tools.declares("update_plan") {
+            if let Some(instructions) = object.get("instructions").and_then(Value::as_str) {
+                let stripped = strip_update_plan_instructions(instructions);
+                object.insert("instructions".into(), json!(stripped));
+            }
+        }
+        if tools.has_custom_or_namespaced_tools() {
+            object.insert("tools".into(), json!(tools.responses_definitions()));
+            if let Some(choice) = object.get("tool_choice").and_then(Value::as_object) {
+                if matches!(
+                    choice.get("type").and_then(Value::as_str),
+                    Some("function" | "custom")
+                ) {
+                    let choice_val = Value::Object(choice.clone());
+                    let mapped = tools.upstream_name_for_tool_choice(&choice_val)?;
+                    object.insert(
+                        "tool_choice".into(),
+                        json!({"type": "function", "name": mapped}),
+                    );
+                }
+            }
+            Some(tools)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if let Some(Value::Array(items)) = object.get_mut("input") {
+        for item in items {
+            let kind = item
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("message")
+                .to_string();
+            match kind.as_str() {
+                "reasoning" => {
+                    if let Some(original) = decode_responses(item, &owner)? {
+                        item["encrypted_content"] = json!(original);
+                    } else if item
+                        .get("encrypted_content")
+                        .and_then(Value::as_str)
+                        .is_some_and(|raw| !raw.trim().is_empty())
+                    {
+                        let raw = item["encrypted_content"].as_str().unwrap_or("");
+                        if raw.trim_start().starts_with(REPLAY_PREFIX) || !official {
+                            if let Some(item_obj) = item.as_object_mut() {
+                                item_obj.remove("encrypted_content");
+                            }
+                        }
+                    }
+                }
+                "custom_tool_call" => {
+                    if let Some(tools) = &tools_for_rewrite {
+                        let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+                        let ns = item.get("namespace").and_then(Value::as_str);
+                        let upstream = tools.upstream_name(name, ns);
+                        let input_text = item.get("input").and_then(Value::as_str).unwrap_or("");
+                        let arguments = serde_json::to_string(&json!({"input": input_text}))?;
+                        if let Some(item_obj) = item.as_object_mut() {
+                            item_obj.insert("type".into(), json!("function_call"));
+                            item_obj.insert("name".into(), json!(upstream));
+                            item_obj.insert("arguments".into(), json!(arguments));
+                            item_obj.remove("input");
+                            item_obj.remove("namespace");
+                        }
+                    }
+                }
+                "custom_tool_call_output" if tools_for_rewrite.is_some() => {
+                    item["type"] = json!("function_call_output");
+                }
+                "function_call" => {
+                    if let Some(tools) = &tools_for_rewrite {
+                        if let Some(name) = item.get("name").and_then(Value::as_str) {
+                            let ns = item.get("namespace").and_then(Value::as_str);
+                            let upstream = tools.upstream_name(name, ns);
+                            if let Some(item_obj) = item.as_object_mut() {
+                                item_obj.insert("name".into(), json!(upstream));
+                                item_obj.remove("namespace");
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    Ok((
+        body,
+        ResponsesAdapter {
+            owner,
+            tools: tools_for_rewrite,
+            custom_items: std::collections::HashSet::new(),
+            project_reasoning_summary: !official,
+            native_summary_items: std::collections::HashSet::new(),
+            synthesized_summaries: std::collections::HashMap::new(),
+        },
+    ))
+}
+
+fn extract_upstream_error_meta(error: &Error) -> (Option<String>, Option<String>, Option<u64>) {
+    let Error::UpstreamRejected { body, .. } = error else {
+        return (None, None, None);
+    };
+    let Ok(value) = serde_json::from_str::<Value>(body) else {
+        return (None, None, None);
+    };
+    let detail = value.get("error").unwrap_or(&value);
+    let error_code = detail
+        .get("code")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let error_type = detail
+        .get("type")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let retry_after = detail
+        .get("retry_after")
+        .or_else(|| value.get("retry_after"))
+        .and_then(|value| {
+            value
+                .as_u64()
+                .or_else(|| value.as_f64().filter(|n| *n > 0.0).map(|n| n.ceil() as u64))
+        });
+    (error_code, error_type, retry_after)
 }
 
 /// Keep the provider's response identity and envelope, but replace externally controlled error text.
@@ -654,6 +1250,17 @@ async fn record_event(recorder: &CallRecorder, event: &Value) -> Result<()> {
         Some("response.output_text.delta") => {
             recorder
                 .event(&ModelEvent::TextDelta(
+                    event
+                        .get("delta")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .into(),
+                ))
+                .await?
+        }
+        Some("response.reasoning_summary_text.delta" | "response.reasoning_text.delta") => {
+            recorder
+                .event(&ModelEvent::ThinkingDelta(
                     event
                         .get("delta")
                         .and_then(Value::as_str)
@@ -813,5 +1420,316 @@ mod tests {
         assert_eq!(body, b"1234");
         take_chunk(&mut body, b"5", 5).unwrap();
         assert_eq!(body, b"12345");
+    }
+
+    #[test]
+    fn third_party_responses_request_cleans_private_fields_rewrites_tools_and_isolates_reasoning() {
+        let own_cipher = encode_responses("owner-a", "raw-upstream-cipher").unwrap();
+        let other_cipher = encode_responses("owner-b", "wrong-owner-cipher").unwrap();
+        let source = json!({
+            "client_metadata": {"x-codex-turn": "1"},
+            "stream_options": {"reasoning_summary_delivery": "auto"},
+            "access_programs": ["codex"],
+            "include": ["reasoning.encrypted_content", "output.encrypted_content"],
+            "text": {"verbosity": "low", "format": {"type": "json_object"}},
+            "instructions": "Base.\n\n## Planning\nUse update_plan.\n\n## Keep\nStay accurate.",
+            "tools": [
+                {"type": "custom", "name": "apply_patch", "description": "Patch files"},
+                {"type": "namespace", "name": "ns", "tools": [{"type": "function", "name": "ping", "parameters": {"type": "object"}}]}
+            ],
+            "tool_choice": {"type": "custom", "name": "apply_patch"},
+            "input": [
+                {"type": "reasoning", "summary": [], "encrypted_content": own_cipher},
+                {"type": "reasoning", "summary": [], "encrypted_content": other_cipher},
+                {"type": "reasoning", "summary": [], "encrypted_content": "gAAAAAB-foreign-official"},
+                {"type": "custom_tool_call", "call_id": "c1", "name": "apply_patch", "input": "*** Begin Patch"},
+                {"type": "custom_tool_call_output", "call_id": "c1", "output": "ok"}
+            ]
+        });
+
+        let (body, mut adapter) = prepare_responses_request(
+            &source,
+            "https://api.deepseek.com/v1/responses",
+            "deepseek-chat",
+            "owner-a".into(),
+        )
+        .unwrap();
+
+        assert!(body.get("client_metadata").is_none());
+        assert!(body.get("stream_options").is_none());
+        assert!(body.get("access_programs").is_none());
+        assert_eq!(body["text"], json!({"format": {"type": "json_object"}}));
+        assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
+        assert!(!body["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("update_plan"));
+        assert!(body["instructions"].as_str().unwrap().contains("## Keep"));
+        assert_eq!(
+            body["tools"],
+            json!([
+                {
+                    "type": "function",
+                    "name": "apply_patch",
+                    "description": "Patch files",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "input": {"type": "string", "description": "Exact raw string input for the original Codex custom tool. Preserve the payload byte for byte."}
+                        },
+                        "required": ["input"]
+                    }
+                },
+                {
+                    "type": "function",
+                    "name": "ns__ping",
+                    "parameters": {"type": "object"}
+                }
+            ])
+        );
+        assert_eq!(
+            body["tool_choice"],
+            json!({"type": "function", "name": "apply_patch"})
+        );
+        let input = body["input"].as_array().unwrap();
+        assert_eq!(input[0]["encrypted_content"], "raw-upstream-cipher");
+        assert!(input[1].get("encrypted_content").is_none());
+        assert!(input[2].get("encrypted_content").is_none());
+        assert_eq!(input[3]["type"], "function_call");
+        assert_eq!(input[3]["name"], "apply_patch");
+        assert_eq!(input[4]["type"], "function_call_output");
+
+        let added = adapter
+            .rewrite_event(json!({
+                "type": "response.output_item.added",
+                "output_index": 0,
+                "item": {"id": "fc_1", "type": "function_call", "status": "in_progress", "call_id": "c2", "name": "apply_patch", "arguments": ""}
+            }))
+            .unwrap();
+        assert_eq!(added[0]["item"]["type"], "custom_tool_call");
+        let suppressed_delta = adapter
+            .rewrite_event(json!({
+                "type": "response.function_call_arguments.delta",
+                "item_id": "fc_1",
+                "delta": "{\"input\":\"hi\"}"
+            }))
+            .unwrap();
+        assert!(suppressed_delta.is_empty());
+
+        let done_events = adapter
+            .rewrite_event(json!({
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {"id": "fc_1", "type": "function_call", "status": "completed", "call_id": "c2", "name": "apply_patch", "arguments": "{\"input\":\"*** End Patch\"}"}
+            }))
+            .unwrap();
+        assert_eq!(
+            done_events[0]["type"],
+            "response.custom_tool_call_input.done"
+        );
+        assert_eq!(done_events[0]["input"], "*** End Patch");
+        assert_eq!(done_events[1]["item"]["type"], "custom_tool_call");
+        assert_eq!(done_events[1]["item"]["input"], "*** End Patch");
+
+        let mut completed = json!({
+            "type": "response.completed",
+            "response": {
+                "id": "resp_1",
+                "status": "completed",
+                "output": [
+                    {"id": "rs_1", "type": "reasoning", "summary": [], "encrypted_content": "new-upstream-cipher"},
+                    {"id": "fc_2", "type": "function_call", "status": "completed", "call_id": "c3", "name": "ns__ping", "arguments": "{}"}
+                ]
+            }
+        });
+        completed = adapter.rewrite_event(completed).unwrap().pop().unwrap();
+        let encoded_back = completed["response"]["output"][0]["encrypted_content"]
+            .as_str()
+            .unwrap();
+        assert!(encoded_back.starts_with(REPLAY_PREFIX));
+        assert_eq!(
+            decode_responses(&completed["response"]["output"][0], "owner-a").unwrap(),
+            Some("new-upstream-cipher".into())
+        );
+        assert_eq!(completed["response"]["output"][1]["name"], "ping");
+        assert_eq!(completed["response"]["output"][1]["namespace"], "ns");
+    }
+
+    #[test]
+    fn official_openai_responses_url_preserves_native_tools_and_unprefixed_reasoning() {
+        let source = json!({
+            "client_metadata": {"x": "1"},
+            "tools": [{"type": "custom", "name": "apply_patch"}],
+            "input": [{"type": "reasoning", "summary": [], "encrypted_content": "gAAAAAB-official"}]
+        });
+        let (body, adapter) = prepare_responses_request(
+            &source,
+            "https://api.openai.com/v1/responses",
+            "gpt-6.2-sol",
+            "owner-official".into(),
+        )
+        .unwrap();
+        assert!(adapter.tools.is_none());
+        assert_eq!(body["client_metadata"], json!({"x": "1"}));
+        assert_eq!(body["tools"], source["tools"]);
+        assert_eq!(body["input"][0]["encrypted_content"], "gAAAAAB-official");
+    }
+
+    #[test]
+    fn extract_upstream_error_meta_reads_code_type_and_retry_after() {
+        let error = Error::UpstreamRejected {
+            label: "Codex Responses".into(),
+            status: 429,
+            body: r#"{"error":{"message":"slow down","type":"rate_limit_error","code":"rate_limit_exceeded","retry_after":4.2}}"#.into(),
+        };
+        let (code, kind, retry_after) = extract_upstream_error_meta(&error);
+        assert_eq!(code.as_deref(), Some("rate_limit_exceeded"));
+        assert_eq!(kind.as_deref(), Some("rate_limit_error"));
+        assert_eq!(retry_after, Some(5));
+    }
+
+    #[test]
+    fn third_party_responses_reasoning_text_projects_summary_events_and_item_summary() {
+        let source = json!({"input": "solve puzzle"});
+        let (_body, mut adapter) = prepare_responses_request(
+            &source,
+            "https://api.deepseek.com/v1/responses",
+            "deepseek-chat",
+            "owner-ds".into(),
+        )
+        .unwrap();
+
+        let delta1 = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_text.delta",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "content_index": 0,
+                "delta": "step 1 "
+            }))
+            .unwrap();
+        assert_eq!(delta1.len(), 3);
+        assert_eq!(delta1[0]["type"], "response.reasoning_summary_part.added");
+        assert_eq!(delta1[1]["type"], "response.reasoning_summary_text.delta");
+        assert_eq!(delta1[1]["delta"], "step 1 ");
+        assert_eq!(delta1[2]["type"], "response.reasoning_text.delta");
+
+        let delta2 = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_text.delta",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "content_index": 0,
+                "delta": "step 2"
+            }))
+            .unwrap();
+        assert_eq!(delta2.len(), 2);
+        assert_eq!(delta2[0]["type"], "response.reasoning_summary_text.delta");
+        assert_eq!(delta2[0]["delta"], "step 2");
+        assert_eq!(delta2[1]["type"], "response.reasoning_text.delta");
+
+        let done = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_text.done",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "content_index": 0,
+                "text": "step 1 step 2"
+            }))
+            .unwrap();
+        assert_eq!(done.len(), 3);
+        assert_eq!(done[0]["type"], "response.reasoning_summary_text.done");
+        assert_eq!(done[0]["text"], "step 1 step 2");
+        assert_eq!(done[1]["type"], "response.reasoning_summary_part.done");
+        assert_eq!(done[2]["type"], "response.reasoning_text.done");
+
+        let item_done = adapter
+            .rewrite_event(json!({
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {"id": "rs_1", "type": "reasoning", "summary": [], "content": [{"type": "reasoning_text", "text": "step 1 step 2"}]}
+            }))
+            .unwrap();
+        assert_eq!(item_done.len(), 1);
+        assert_eq!(
+            item_done[0]["item"]["summary"],
+            json!([{"type": "summary_text", "text": "step 1 step 2"}])
+        );
+
+        let completed = adapter
+            .rewrite_event(json!({
+                "type": "response.completed",
+                "response": {
+                    "id": "resp_ds",
+                    "status": "completed",
+                    "output": [
+                        {"id": "rs_1", "type": "reasoning", "summary": []}
+                    ]
+                }
+            }))
+            .unwrap();
+        assert_eq!(
+            completed[0]["response"]["output"][0]["summary"],
+            json!([{"type": "summary_text", "text": "step 1 step 2"}])
+        );
+    }
+
+    #[test]
+    fn third_party_responses_with_native_summary_do_not_duplicate_synthesized_events() {
+        let source = json!({"input": "solve"});
+        let (_body, mut adapter) = prepare_responses_request(
+            &source,
+            "https://api.deepseek.com/v1/responses",
+            "deepseek-chat",
+            "owner-ds".into(),
+        )
+        .unwrap();
+
+        let native = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_summary_text.delta",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "summary_index": 0,
+                "delta": "native summary"
+            }))
+            .unwrap();
+        assert_eq!(native.len(), 1);
+
+        let raw = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_text.delta",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "content_index": 0,
+                "delta": "raw reasoning"
+            }))
+            .unwrap();
+        assert_eq!(raw.len(), 1);
+        assert_eq!(raw[0]["type"], "response.reasoning_text.delta");
+    }
+
+    #[test]
+    fn official_openai_responses_url_does_not_synthesize_summary_events() {
+        let source = json!({"input": "solve"});
+        let (_body, mut adapter) = prepare_responses_request(
+            &source,
+            "https://api.openai.com/v1/responses",
+            "gpt-6.2-sol",
+            "owner-official".into(),
+        )
+        .unwrap();
+
+        let raw = adapter
+            .rewrite_event(json!({
+                "type": "response.reasoning_text.delta",
+                "item_id": "rs_1",
+                "output_index": 0,
+                "content_index": 0,
+                "delta": "raw"
+            }))
+            .unwrap();
+        assert_eq!(raw.len(), 1);
+        assert_eq!(raw[0]["type"], "response.reasoning_text.delta");
     }
 }

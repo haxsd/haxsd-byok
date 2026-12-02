@@ -467,25 +467,56 @@ impl BridgeStream {
                 }
                 slot
             }
-            "tool_use" => self.push_slot(Slot::Tool {
-                id: self.new_id("fc"),
-                call_id: block
+            "tool_use" => {
+                let call_id = block
                     .get("id")
                     .and_then(Value::as_str)
                     .unwrap_or("")
-                    .to_string(),
-                name: block
+                    .to_string();
+                let name = block
                     .get("name")
                     .and_then(Value::as_str)
                     .unwrap_or("")
-                    .to_string(),
-                arguments: String::new(),
-                initial: block
+                    .to_string();
+                let initial = block
                     .get("input")
                     .cloned()
-                    .filter(|input| input.as_object().is_some_and(|object| !object.is_empty())),
-                added: false,
-            }),
+                    .filter(|input| input.as_object().is_some_and(|object| !object.is_empty()));
+                let id = self.new_id("fc");
+                let custom = self
+                    .tools
+                    .spec_for(&name)
+                    .is_some_and(|spec| spec.kind == ToolKind::Custom);
+                let mut added_now = false;
+                let restored_on_start = if !call_id.trim().is_empty()
+                    && !custom
+                    && self.tools.spec_for(&name).is_some()
+                {
+                    let mut item = self.tools.restore_call(&name, &call_id, "{}", &id)?;
+                    item["status"] = json!("in_progress");
+                    item["arguments"] = json!("");
+                    added_now = true;
+                    Some(item)
+                } else {
+                    None
+                };
+                let slot = self.push_slot(Slot::Tool {
+                    id,
+                    call_id,
+                    name,
+                    arguments: String::new(),
+                    initial,
+                    added: added_now,
+                });
+                if let Some(item) = restored_on_start {
+                    out.push(json!({
+                        "type": "response.output_item.added",
+                        "output_index": slot,
+                        "item": item,
+                    }));
+                }
+                slot
+            }
             other => {
                 return Err(Error::Protocol(format!(
                     "unsupported Anthropic response block: {other}"
@@ -516,13 +547,34 @@ impl BridgeStream {
                     .get("partial_json")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                match self.slots.get_mut(slot) {
-                    Some(Slot::Tool { arguments, .. }) => arguments.push_str(partial),
+                let emit_delta = match self.slots.get_mut(slot) {
+                    Some(Slot::Tool {
+                        id,
+                        name,
+                        arguments,
+                        added,
+                        ..
+                    }) => {
+                        arguments.push_str(partial);
+                        let custom = self
+                            .tools
+                            .spec_for(name)
+                            .is_some_and(|spec| spec.kind == ToolKind::Custom);
+                        (*added && !custom && !partial.is_empty()).then(|| id.clone())
+                    }
                     _ => {
                         return Err(Error::Protocol(
                             "Anthropic tool arguments target a non-tool block".into(),
                         ))
                     }
+                };
+                if let Some(item_id) = emit_delta {
+                    out.push(json!({
+                        "type": "response.function_call_arguments.delta",
+                        "item_id": item_id,
+                        "output_index": slot,
+                        "delta": partial,
+                    }));
                 }
             }
             Some("thinking_delta") => {
@@ -752,10 +804,12 @@ impl BridgeStream {
         let terminal = self.terminal.clone().ok_or_else(|| {
             Error::Provider("Codex upstream stream ended without a terminal marker".into())
         })?;
+        let is_incomplete = matches!(terminal, Terminal::Incomplete(_));
         let mut events = Vec::new();
         let mut output = Vec::new();
         let slots = std::mem::take(&mut self.slots);
         let mut skipped_plan = false;
+        let mut skipped_truncated_tool = false;
         for (index, slot) in slots.into_iter().enumerate() {
             match slot {
                 Slot::Text { id, text, added } => {
@@ -827,6 +881,10 @@ impl BridgeStream {
                     added,
                 } => {
                     if name.trim().is_empty() || call_id.trim().is_empty() {
+                        if is_incomplete {
+                            skipped_truncated_tool = true;
+                            continue;
+                        }
                         return Err(Error::Protocol(
                             "upstream tool call is missing its name or call_id".into(),
                         ));
@@ -845,7 +903,15 @@ impl BridgeStream {
                         skipped_plan = true;
                         continue;
                     }
-                    let item = self.tools.restore_call(&name, &call_id, &arguments, &id)?;
+                    let item = match self.tools.restore_call(&name, &call_id, &arguments, &id) {
+                        Ok(item) => item,
+                        Err(_) if is_incomplete => {
+                            // 撞输出上限截断在半个工具 JSON 里时保留同轮已完成输出并上报 incomplete。
+                            skipped_truncated_tool = true;
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                    };
                     let custom = item["type"] == "custom_tool_call";
                     if !added {
                         let mut provisional = item.clone();
@@ -874,7 +940,7 @@ impl BridgeStream {
                 }
             }
         }
-        if output.is_empty() && !skipped_plan {
+        if output.is_empty() && !skipped_plan && !skipped_truncated_tool {
             return Err(Error::Provider(
                 "Codex upstream finished the turn without any usable output".into(),
             ));
@@ -1151,5 +1217,87 @@ mod tests {
             .iter()
             .any(|event| event["type"] == "response.completed"));
         assert!(bridge.output().is_empty());
+    }
+
+    #[test]
+    fn anthropic_tool_use_streams_added_and_argument_deltas_incrementally() {
+        let mut bridge =
+            BridgeStream::new(UpstreamFormat::Anthropic, "claude".into(), shell_tools());
+        let first = bridge
+            .push(&json!({
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "tool_use", "id": "toolu_1", "name": "shell", "input": {}}
+            }))
+            .unwrap();
+        assert!(
+            first.iter().any(|event| {
+                event["type"] == "response.output_item.added"
+                    && event["item"]["call_id"] == "toolu_1"
+                    && event["item"]["status"] == "in_progress"
+            }),
+            "Anthropic tool_use start 应立即发出 output_item.added: {first:?}"
+        );
+        let second = bridge
+            .push(&json!({
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": "{\"cmd\":\"ls\"}"}
+            }))
+            .unwrap();
+        assert!(
+            second.iter().any(|event| {
+                event["type"] == "response.function_call_arguments.delta"
+                    && event["delta"] == "{\"cmd\":\"ls\"}"
+            }),
+            "Anthropic input_json_delta 应实时转为 function_call_arguments.delta: {second:?}"
+        );
+        let mut events = first;
+        events.extend(second);
+        events.extend(
+            bridge
+                .push(&json!({
+                    "type": "message_delta",
+                    "delta": {"stop_reason": "tool_use"}
+                }))
+                .unwrap(),
+        );
+        events.extend(bridge.push(&json!({"type": "message_stop"})).unwrap());
+        assert_eq!(
+            added_calls(&events),
+            vec![("toolu_1".into(), "shell".into())]
+        );
+        assert_eq!(bridge.output()[0]["arguments"], "{\"cmd\":\"ls\"}");
+    }
+
+    #[test]
+    fn incomplete_turn_skips_truncated_tool_call_and_preserves_completed_items() {
+        let mut bridge = BridgeStream::new(UpstreamFormat::Chat, "vendor".into(), shell_tools());
+        bridge
+            .push(&chat_chunk(
+                json!({"reasoning_content": "step 1", "content": "partial answer"}),
+                Value::Null,
+            ))
+            .unwrap();
+        bridge
+            .push(&chat_chunk(
+                json!({"tool_calls": [{"index": 0, "id": "call_cut", "type": "function",
+                    "function": {"name": "shell", "arguments": "{\"cmd\":\"ls"}}]}),
+                json!("length"),
+            ))
+            .unwrap();
+        let events = bridge.finish().unwrap();
+        let terminal = events
+            .iter()
+            .find(|event| event["type"] == "response.incomplete")
+            .expect("应发射 response.incomplete 而非因半截工具失败");
+        assert_eq!(
+            terminal["response"]["incomplete_details"]["reason"],
+            "max_output_tokens"
+        );
+        let output = bridge.output();
+        assert!(output.iter().any(|item| item["type"] == "message"));
+        assert!(output.iter().any(|item| item["type"] == "reasoning"));
+        assert!(!output.iter().any(|item| item["type"] == "function_call"));
     }
 }

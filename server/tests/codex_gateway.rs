@@ -535,7 +535,11 @@ async fn native_responses_preserve_custom_items_and_inject_only_vendor_credentia
     assert_eq!(upstream["model"], "vendor-model");
     assert_eq!(upstream["reasoning"]["effort"], "high");
     assert_eq!(upstream["max_output_tokens"], 4096);
-    assert_eq!(upstream["tools"], body["tools"]);
+    assert_eq!(upstream["tools"][0]["type"], "function");
+    assert_eq!(upstream["tools"][0]["name"], "apply_patch");
+    assert!(upstream["tools"][0]["parameters"]["properties"]
+        .get("input")
+        .is_some());
     assert_eq!(upstream["input"], body["input"]);
     drop(guard);
     let calls = store.llm_calls(10).await.unwrap();
