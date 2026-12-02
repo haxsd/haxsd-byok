@@ -40,6 +40,9 @@ pub const PING_INTERVAL: Duration = Duration::from_secs(10);
 /// 用户说的，而是客户端插入的操作方提醒。
 const OPERATOR_NOTE: &str = "[operator note from the client]";
 
+const RESPONSES_REPLAY_PREFIX: &str = "haxsd-openai-responses:";
+const CHAT_REPLAY_PREFIX: &str = "haxsd-openai-chat:";
+
 pub struct PreparedRequest {
     pub invocation: ModelInvocation,
     /// 回给客户端的 `message.model`：原样回显它请求的 ID（缺省时用解析出的哈希）。
@@ -112,7 +115,9 @@ async fn build(
 ) -> Result<(ModelInvocation, String), ApiError> {
     let requested = object.get("model").and_then(Value::as_str).unwrap_or("");
     let model = models::resolve(store, settings, requested).await?;
-    let (history, leading_system) = history(object.get("messages"), clients, fetch_images).await?;
+    let (mut history, leading_system) =
+        history(object.get("messages"), clients, fetch_images).await?;
+    replay_thinking(&mut history, &model);
     let prompt_instructions_tail = leading_system.clone();
     // 对话开头的 system 消息属于顶层 system：它们比 `system` 参数晚出现，接在后面
     // 保持时间顺序。
@@ -139,6 +144,18 @@ async fn build(
     spec.stop_sequences = stop_sequences;
     apply_thinking(object.get("thinking"), &mut spec)?;
     apply_client_options(object, &mut spec)?;
+    let thinking_explicitly_disabled = object
+        .get("thinking")
+        .and_then(|value| value.get("type"))
+        .and_then(Value::as_str)
+        == Some("disabled");
+    if thinking_explicitly_disabled {
+        spec.reasoning.enabled = Some(false);
+        spec.reasoning.effort = None;
+        spec.reasoning.thinking_budget_tokens = None;
+    } else if spec.reasoning.effort.is_some() && spec.reasoning.enabled == Some(false) {
+        spec.reasoning.enabled = Some(true);
+    }
     if let Some(mut blocks) = cached_system_blocks(object.get("system")) {
         // 对话开头的 system 消息照旧接在顶层 system 之后（不带断点）。
         for text in leading_system_texts(&prompt_instructions_tail) {
@@ -677,6 +694,7 @@ fn assistant_message(
     let mut thinking = String::new();
     let mut calls = Vec::new();
     let mut replay_blocks = Vec::new();
+    let mut explicit_replay = None;
     for block in blocks {
         match block.get("type").and_then(Value::as_str) {
             Some("text") => {
@@ -702,9 +720,14 @@ fn assistant_message(
                 }
             }
             Some("redacted_thinking") => {
-                // 数据不透明，原样回放；没有 data 的块无法重组，丢掉。
-                if block.get("data").and_then(Value::as_str).is_some() {
-                    replay_blocks.push(block.clone());
+                // 跨协议不透明推理状态由网关打成 base64 存进 redacted_thinking.data；
+                // 原生 Anthropic 块则保留供直接回放。
+                if let Some(data) = block.get("data").and_then(Value::as_str) {
+                    if let Some(state) = decode_cross_provider_replay(data) {
+                        explicit_replay = Some(state);
+                    } else {
+                        replay_blocks.push(block.clone());
+                    }
                 }
             }
             Some("tool_use") => {
@@ -736,23 +759,90 @@ fn assistant_message(
             Some(_) | None => {}
         }
     }
-    if text.is_empty() && thinking.is_empty() && calls.is_empty() && replay_blocks.is_empty() {
+    if text.is_empty()
+        && thinking.is_empty()
+        && calls.is_empty()
+        && replay_blocks.is_empty()
+        && explicit_replay.is_none()
+    {
         return Ok(());
     }
+    let replay_state = explicit_replay.or_else(|| {
+        (!replay_blocks.is_empty()).then(|| ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: json!({"blocks": replay_blocks}),
+        })
+    });
     history.push(ProjectedMessage {
         message_id: message_id(index, 0),
         role: Role::Assistant,
         content: ProjectedContent::Assistant {
             text,
             thinking,
-            replay_state: (!replay_blocks.is_empty()).then(|| ProviderReplayState {
-                provider_kind: "anthropic".into(),
-                value: json!({"blocks": replay_blocks}),
-            }),
+            replay_state,
             calls,
         },
     });
     Ok(())
+}
+
+fn encode_cross_provider_replay(state: &ProviderReplayState) -> Option<String> {
+    let prefix = match state.provider_kind.as_str() {
+        "openai_responses" => RESPONSES_REPLAY_PREFIX,
+        "openai_chat" => CHAT_REPLAY_PREFIX,
+        _ => return None,
+    };
+    let encoded_json = serde_json::to_string(&state.value).ok()?;
+    let mut payload = String::with_capacity(prefix.len() + encoded_json.len());
+    payload.push_str(prefix);
+    payload.push_str(&encoded_json);
+    Some(STANDARD.encode(payload.as_bytes()))
+}
+
+fn decode_cross_provider_replay(data: &str) -> Option<ProviderReplayState> {
+    let raw = STANDARD.decode(data).ok()?;
+    let text = String::from_utf8(raw).ok()?;
+    let (provider_kind, rest) = if let Some(rest) = text.strip_prefix(RESPONSES_REPLAY_PREFIX) {
+        ("openai_responses", rest)
+    } else {
+        let rest = text.strip_prefix(CHAT_REPLAY_PREFIX)?;
+        ("openai_chat", rest)
+    };
+    let value = serde_json::from_str::<Value>(rest).ok()?;
+    Some(ProviderReplayState {
+        provider_kind: provider_kind.into(),
+        value,
+    })
+}
+
+fn replay_thinking(history: &mut [ProjectedMessage], model: &crate::model::ModelConfig) {
+    if model.model_type != crate::model::ModelType::OpenAi
+        || model.openai_endpoint.as_str() != crate::model::OPENAI_CHAT_ENDPOINT
+    {
+        return;
+    }
+    for message in history.iter_mut() {
+        let ProjectedContent::Assistant {
+            thinking,
+            replay_state,
+            ..
+        } = &mut message.content
+        else {
+            continue;
+        };
+        if replay_state
+            .as_ref()
+            .is_some_and(|state| state.provider_kind == "openai_chat")
+        {
+            continue;
+        }
+        if !thinking.is_empty() {
+            *replay_state = Some(ProviderReplayState {
+                provider_kind: "openai_chat".into(),
+                value: json!({ "reasoning_content": thinking }),
+            });
+        }
+    }
 }
 
 async fn tool_result_message(
@@ -1463,6 +1553,23 @@ impl ResponseTranslator {
 
     fn redacted_blocks(&mut self, out: &mut Vec<Value>, state: ProviderReplayState) {
         if state.provider_kind != "anthropic" {
+            if let Some(encoded) = encode_cross_provider_replay(&state) {
+                let index = self.next_index;
+                self.next_index += 1;
+                self.close(out);
+                out.push(json!({
+                    "type": "content_block_start",
+                    "index": index,
+                    "content_block": {
+                        "type": "redacted_thinking",
+                        "data": encoded,
+                    },
+                }));
+                out.push(json!({
+                    "type": "content_block_stop",
+                    "index": index,
+                }));
+            }
             return;
         }
         let Some(blocks) = state.value.get("blocks").and_then(Value::as_array) else {
@@ -2753,5 +2860,118 @@ mod tests {
             .map(|value| value["delta"]["text"].as_str().unwrap())
             .collect::<String>();
         assert_eq!(text, "almost ST");
+    }
+
+    #[tokio::test]
+    async fn cross_provider_replay_state_round_trips_through_redacted_thinking() {
+        let responses_state = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "items": [{
+                    "type": "reasoning",
+                    "id": "rs-1",
+                    "encrypted_content": "opaque-enc"
+                }],
+                "owner": {"upstream": "https://api.deepseek.com", "model": "deepseek-flash"}
+            }),
+        };
+        let chat_state = ProviderReplayState {
+            provider_kind: "openai_chat".into(),
+            value: json!({"reasoning_content": "step by step"}),
+        };
+
+        for expected in [&responses_state, &chat_state] {
+            let output = collect(vec![
+                ModelEvent::ThinkingStart,
+                ModelEvent::ThinkingDelta("plan".into()),
+                ModelEvent::ThinkingEnd,
+                ModelEvent::ProviderReplayState(expected.clone()),
+                ModelEvent::TextStart,
+                ModelEvent::TextDelta("ok".into()),
+                ModelEvent::TextEnd,
+                ModelEvent::Done(FinishReason::Stop),
+            ]);
+            let mut assembler = MessageAssembler::new();
+            for event in &output {
+                assembler.push(event).unwrap();
+            }
+            let assembled = assembler.finish().unwrap();
+            let mut parsed = Vec::new();
+            assistant_message(0, &assembled["content"], &mut parsed).unwrap();
+            assert_eq!(parsed.len(), 1);
+            match &parsed[0].content {
+                ProjectedContent::Assistant { replay_state, .. } => {
+                    assert_eq!(replay_state.as_ref(), Some(expected));
+                }
+                other => panic!("expected assistant, got {other:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn openai_chat_thinking_text_without_signature_reconstructs_replay_state() {
+        let (_dir, store, mut settings) = fixture().await;
+        let chat_model = store
+            .create_model(&ModelConfigInput {
+                sort_order: 1,
+                display_name: "DeepSeek".into(),
+                group_name: None,
+                model_type: ModelType::OpenAi,
+                base_url: "https://api.deepseek.com".into(),
+                use_full_url: false,
+                api_key: "key".into(),
+                tooltip_data: "DeepSeek".into(),
+                model_id: "deepseek-flash".into(),
+                reasoning_effort: Some("max".into()),
+                openai_endpoint: crate::model::OPENAI_CHAT_ENDPOINT.into(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: json!({}),
+                custom_headers_enabled: false,
+                custom_headers: json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: json!({}),
+                context_window_tokens: Some(128_000),
+                max_completion_tokens: None,
+                anthropic_max_tokens: None,
+                anthropic_thinking_effort: None,
+                thinking_budget_tokens: None,
+            })
+            .await
+            .unwrap();
+        settings.default_model_hash = Some(chat_model.model_hash.clone());
+        let body = json!({
+            "model": format!("claude-{}", chat_model.model_hash),
+            "max_tokens": 4096,
+            "thinking": {"type": "disabled"},
+            "output_config": {"effort": "max"},
+            "messages": [
+                {"role": "user", "content": "hi"},
+                {"role": "assistant", "content": [
+                    {"type": "thinking", "thinking": "previous thought"},
+                    {"type": "text", "text": "calling tool"}
+                ]},
+                {"role": "user", "content": "continue"}
+            ]
+        });
+        let prepared = prepare(&store, &settings, &body, &clients(&store))
+            .await
+            .unwrap();
+        assert_eq!(
+            prepared.invocation.request.model.reasoning.enabled,
+            Some(false)
+        );
+        assert!(prepared.invocation.request.model.reasoning.effort.is_none());
+        match &prepared.invocation.request.history[1].content {
+            ProjectedContent::Assistant { replay_state, .. } => {
+                assert_eq!(
+                    replay_state.as_ref(),
+                    Some(&ProviderReplayState {
+                        provider_kind: "openai_chat".into(),
+                        value: json!({"reasoning_content": "previous thought"}),
+                    })
+                );
+            }
+            other => panic!("expected assistant, got {other:?}"),
+        }
     }
 }

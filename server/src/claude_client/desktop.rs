@@ -25,6 +25,9 @@ use crate::anthropic::models::{discovery_hash, discovery_id};
 const RECEIPT_FILE: &str = "desktop.json";
 const ENTRIES_KEY: &str = "entries";
 const APPLIED_ID_KEY: &str = "appliedId";
+/// Claude Desktop 3P Gateway 会把该字段转成 Claude Code 的
+/// `CLAUDE_STREAM_IDLE_TIMEOUT_MS`（上限 1800s），否则 Bun `fetch` 在 300s 断开。
+pub const STREAM_IDLE_TIMEOUT_SEC: u64 = 1800;
 
 /// 测试专用的确定性阻塞点：在写前日志落盘后、profile 替换前触发。
 ///
@@ -916,6 +919,15 @@ fn profile_value(route: &DesktopRoute) -> Result<Value> {
                     Value::String(tier.tier().to_owned()),
                 );
             }
+            entry.insert(
+                "behavesAs".to_owned(),
+                Value::String(
+                    model
+                        .tier
+                        .map_or(super::DEFAULT_BEHAVES_AS, Family::behaves_as)
+                        .to_owned(),
+                ),
+            );
             // Desktop 只支持 200K 默认窗口或 1M 变体；真实窗口由 Claude Code
             // 的 autoCompactWindow 控制，见 code_settings。没有真实大窗口的模型
             // 不能声明 1M，否则会诱使客户端按 1M 发送。
@@ -935,6 +947,7 @@ fn profile_value(route: &DesktopRoute) -> Result<Value> {
         "inferenceGatewayBaseUrl": route.base_url.clone(),
         "inferenceGatewayApiKey": route.token.clone(),
         "inferenceGatewayAuthScheme": "bearer",
+        "inferenceStreamIdleTimeoutSec": STREAM_IDLE_TIMEOUT_SEC,
         "inferenceModels": models,
         "modelDiscoveryEnabled": false,
         "disableDeploymentModeChooser": true,
@@ -1020,6 +1033,10 @@ fn profile_points_at(text: &str, gateway: &GatewayValues) -> bool {
             .get("inferenceGatewayApiKey")
             .and_then(Value::as_str)
             != Some(gateway.token)
+        || profile
+            .get("inferenceStreamIdleTimeoutSec")
+            .and_then(Value::as_u64)
+            != Some(STREAM_IDLE_TIMEOUT_SEC)
     {
         return false;
     }
@@ -1195,6 +1212,10 @@ mod tests {
         assert_eq!(profile["inferenceGatewayBaseUrl"], "http://127.0.0.1:43121");
         assert_eq!(profile["inferenceGatewayApiKey"], "local-test-token");
         assert_eq!(profile["inferenceGatewayAuthScheme"], "bearer");
+        assert_eq!(
+            profile["inferenceStreamIdleTimeoutSec"],
+            STREAM_IDLE_TIMEOUT_SEC
+        );
         assert_eq!(profile["modelDiscoveryEnabled"], false);
         assert_eq!(profile["disableDeploymentModeChooser"], true);
         assert_eq!(profile["isClaudeCodeForDesktopEnabled"], true);
@@ -1204,8 +1225,25 @@ mod tests {
         assert_eq!(models[0]["name"], "claude-sonnet-hash");
         assert_eq!(models[0]["labelOverride"], "Claude Sonnet");
         assert_eq!(models[0]["anthropicFamilyTier"], "sonnet");
+        assert_eq!(models[0]["behavesAs"], "claude-sonnet-5");
         assert_eq!(models[1]["name"], "claude-opus-hash");
         assert_eq!(models[1]["anthropicFamilyTier"], "opus");
+        assert_eq!(models[1]["behavesAs"], "claude-opus-4-8");
+    }
+
+    #[test]
+    fn non_family_models_receive_the_default_behaves_as_profile() {
+        let fixture = Fixture::installed();
+        fixture.apply(vec![
+            model("deepseek-hash", "deepseek-flash", None),
+            model("haiku-hash", "Claude Haiku", Some(Family::Haiku)),
+        ]);
+
+        let profile = fixture.profile(&fixture.applied_uuid());
+        let models = profile["inferenceModels"].as_array().unwrap();
+        assert!(models[0].get("anthropicFamilyTier").is_none());
+        assert_eq!(models[0]["behavesAs"], "claude-opus-4-8");
+        assert_eq!(models[1]["behavesAs"], "claude-haiku-5-5");
     }
 
     #[test]
@@ -1776,6 +1814,47 @@ mod tests {
             .conflicts
             .iter()
             .any(|conflict| conflict.code == "takeover_stale"));
+    }
+
+    #[test]
+    fn a_profile_without_stream_idle_timeout_is_marked_stale() {
+        let fixture = Fixture::installed();
+        fixture.apply(two_models());
+        let uuid = fixture.applied_uuid();
+        let profile_path = fixture.paths.profile(&uuid);
+        let mut legacy_profile = fixture.profile(&uuid);
+        legacy_profile
+            .as_object_mut()
+            .unwrap()
+            .remove("inferenceStreamIdleTimeoutSec");
+        let legacy_text = pretty(&legacy_profile).unwrap();
+        fs::write(&profile_path, &legacy_text).unwrap();
+
+        let receipt_path = fixture.state.path().join(RECEIPT_FILE);
+        let mut receipt = read_receipt(fixture.state.path()).unwrap().unwrap();
+        receipt.applied_profile_hash = content_hash(&legacy_text);
+        receipt.applied_profile_keyless_hash = profile_keyless_hash(&legacy_profile).unwrap();
+        atomic_write(
+            &receipt_path,
+            pretty(&serde_json::to_value(&receipt).unwrap())
+                .unwrap()
+                .as_bytes(),
+        )
+        .unwrap();
+
+        let models = model_hashes(&["sonnet-hash", "opus-hash"]);
+        let gateway = GatewayValues {
+            base_url: "http://127.0.0.1:43121",
+            token: "local-test-token",
+            available: true,
+            model_hashes: &models,
+        };
+        let status = inspect_with_gateway(&fixture, Some(&gateway));
+        assert_eq!(status.state, TakeoverState::Stale);
+        assert!(status
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.code == "takeover_stale" && !conflict.blocking));
     }
 
     /// 写前日志：任何一次 apply 都必须先落这份日志，再改客户端文件。

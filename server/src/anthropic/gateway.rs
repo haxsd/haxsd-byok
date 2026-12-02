@@ -410,6 +410,7 @@ async fn streamed(
             return provider_failure(gateway, &error);
         }
     };
+    gateway.record_error(None);
 
     let message_id = format!("msg-{}", uuid::Uuid::new_v4());
     let error_gateway = gateway.clone();
@@ -537,6 +538,7 @@ async fn collected(
             Ok(message) => message,
             Err(error) => return error.into_response(),
         };
+        gateway.record_error(None);
         let mut response = Json(message).into_response();
         set_request_id(&mut response, &request_id);
         return response;
@@ -1195,5 +1197,48 @@ mod tests {
             0,
             "请求结束后计数必须归零"
         );
+    }
+
+    #[tokio::test]
+    async fn successful_streaming_and_collected_requests_clear_stale_last_error() {
+        use tower::ServiceExt;
+
+        let (_stream_dir, _stream_store, stream_gateway, stream_token) = gateway().await;
+        stream_gateway.record_error(Some("stale network error".into()));
+        assert_eq!(
+            stream_gateway.status().await.unwrap().last_error.as_deref(),
+            Some("stale network error")
+        );
+
+        let response = stream_gateway
+            .router()
+            .oneshot(request(&stream_token))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let _ = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        assert_eq!(stream_gateway.status().await.unwrap().last_error, None);
+
+        let (_collected_dir, _collected_store, collected_gateway, collected_token) =
+            gateway().await;
+        collected_gateway.record_error(Some("another stale error".into()));
+        assert_eq!(
+            collected_gateway
+                .status()
+                .await
+                .unwrap()
+                .last_error
+                .as_deref(),
+            Some("another stale error")
+        );
+
+        let response = collected_gateway
+            .router()
+            .oneshot(non_stream_request(&collected_token))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let _ = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+        assert_eq!(collected_gateway.status().await.unwrap().last_error, None);
     }
 }

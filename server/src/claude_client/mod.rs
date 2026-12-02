@@ -24,7 +24,9 @@ pub const RECEIPT_VERSION: u32 = 1;
 /// `_meta.json` 里我们的条目名。
 pub const DESKTOP_ENTRY_NAME: &str = "haxsd byok";
 
-/// 模型家族：只用于 Desktop profile 的 `anthropicFamilyTier`。
+/// 模型家族：只用于 Desktop profile 的 `anthropicFamilyTier` 与 `behavesAs`。
+pub const DEFAULT_BEHAVES_AS: &str = "claude-opus-4-8";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Family {
     Sonnet,
@@ -40,6 +42,14 @@ impl Family {
             Self::Sonnet => "sonnet",
             Self::Opus => "opus",
             Self::Haiku => "haiku",
+        }
+    }
+
+    pub const fn behaves_as(self) -> &'static str {
+        match self {
+            Self::Opus => "claude-opus-4-8",
+            Self::Sonnet => "claude-sonnet-5",
+            Self::Haiku => "claude-haiku-5-5",
         }
     }
 
