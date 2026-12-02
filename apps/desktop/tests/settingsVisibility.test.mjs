@@ -80,6 +80,7 @@ test("the fetch gate keeps invisible cards from issuing any request", async () =
     ],
     "可见时每张卡各发自己的那几条",
   );
+  assert.equal(backend.requestsFor("GET", `${API_ROOT}/llm-calls`)[0].search, "?limit=200&per_client=true");
 });
 
 test("one failing read does not swallow the other on the same card", async () => {

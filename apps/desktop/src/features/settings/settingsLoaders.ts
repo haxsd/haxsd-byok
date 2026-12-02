@@ -33,7 +33,7 @@ export function loadCompactionSettings(): Promise<CompactionSettings> {
   return api.compactionSettings();
 }
 
-/** 最近调用记录，用于开发者模式四端 Harness 健康诊断。 */
+/** 按四端各自最近 200 条调用拉取样本，用于开发者模式四端 Harness 健康诊断。 */
 export function loadHarnessHealthCalls(signal?: AbortSignal): Promise<LlmCall[]> {
-  return api.calls(signal);
+  return api.harnessCalls(signal);
 }

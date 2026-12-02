@@ -1641,6 +1641,7 @@ export const api = {
   },
   setCursorMode: (mode: CursorMode, force = false) => request<CursorHarnessStatus>("/harness/cursor/mode", { method: "PUT", body: JSON.stringify({ mode, force }) }),
   calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
+  harnessCalls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200&per_client=true", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   /**
    * 一次调用的完整记录。
    *

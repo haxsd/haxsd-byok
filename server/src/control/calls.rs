@@ -13,13 +13,20 @@ use super::{CallDetail, CallSummary, ControlService};
 pub struct CallQuery {
     #[serde(default = "default_limit")]
     limit: i64,
+    #[serde(default)]
+    per_client: bool,
 }
 
 pub async fn list(
     State(service): State<ControlService>,
     Query(query): Query<CallQuery>,
 ) -> Result<Json<Vec<CallSummary>>> {
-    Ok(Json(service.calls(query.limit).await?))
+    let calls = if query.per_client {
+        service.calls_per_client(query.limit).await?
+    } else {
+        service.calls(query.limit).await?
+    };
+    Ok(Json(calls))
 }
 
 pub async fn detail(

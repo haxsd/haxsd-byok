@@ -89,7 +89,7 @@ export interface HarnessMarkdownLabels {
   callRef?: (callId: string) => string;
 }
 
-const MAX_RECENT_SESSIONS = 12;
+export const MAX_RECENT_SESSIONS = 12;
 const AUXILIARY_INPUT_CEILING = 64;
 const AUXILIARY_OUTPUT_CEILING = 1;
 const CACHE_SAMPLE_MIN_INPUT = 1_000;
@@ -501,7 +501,6 @@ export function analyzeHarnessHealth(
   });
 
   analyzedSessions.sort((a, b) => b.latestAtMs - a.latestAtMs);
-  const sessions = analyzedSessions.slice(0, MAX_RECENT_SESSIONS);
 
   let overallTone: StatusTone = "idle";
   for (const summary of clients) {
@@ -511,7 +510,7 @@ export function analyzeHarnessHealth(
   return {
     analyzedCalls: scoped.length,
     clients,
-    sessions,
+    sessions: analyzedSessions,
     overallTone,
   };
 }

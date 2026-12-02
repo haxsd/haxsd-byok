@@ -17,6 +17,7 @@ import {
   analyzeHarnessHealth,
   formatHarnessHealthMarkdown,
   HARNESS_CLIENTS,
+  MAX_RECENT_SESSIONS,
   type HarnessClient,
   type HarnessIssueCode,
   type HarnessTimeWindow,
@@ -132,7 +133,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     [calls, windowRange, nowMs],
   );
   const filteredSessions = useMemo(
-    () => (filter === "all" ? report.sessions : report.sessions.filter((session) => session.client === filter)),
+    () => (filter === "all" ? report.sessions : report.sessions.filter((session) => session.client === filter)).slice(0, MAX_RECENT_SESSIONS),
     [filter, report.sessions],
   );
 
@@ -148,7 +149,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
     () => [
       { value: "6h" as const, label: t("最近 6 小时") },
       { value: "24h" as const, label: t("最近 24 小时") },
-      { value: "all" as const, label: t("最近 200 条") },
+      { value: "all" as const, label: t("每端最近 200 条") },
     ],
     [locale],
   );
@@ -199,7 +200,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
 
   return <TitledCard
     title={t("四端 Harness 健康诊断")}
-    description={t("基于最近 200 条调用汇总缓存命中、推理回放与断流风险")}
+    description={t("按四端各取最近 200 条调用，汇总缓存命中、推理回放与断流风险")}
     icon={activityIcon}
     badge={<StatusPill tone={report.overallTone}>{toneLabel(report.overallTone)}</StatusPill>}
     collapsible

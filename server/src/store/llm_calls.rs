@@ -371,6 +371,31 @@ impl Store {
         rows.into_iter().map(summary_from_row).collect()
     }
 
+    /// 按指定客户端分别拉取各自最近 `limit_per_client` 条调用，借助复合索引 `llm_calls_client_source_created` 直接范围扫描。
+    pub async fn llm_calls_per_client(
+        &self,
+        clients: &[crate::model::CallClient],
+        limit_per_client: i64,
+    ) -> Result<Vec<LlmCallSummary>> {
+        let per_client = limit_per_client.clamp(1, 500);
+        let sql = format!(
+            "SELECT {CALL_COLUMNS} FROM llm_calls WHERE client_source = ? ORDER BY created_at_ms DESC LIMIT ?"
+        );
+        let mut calls = Vec::new();
+        for &client in clients {
+            let rows = sqlx::query(&sql)
+                .bind(client.as_str())
+                .bind(per_client)
+                .fetch_all(&self.pool)
+                .await?;
+            for row in rows {
+                calls.push(summary_from_row(row)?);
+            }
+        }
+        calls.sort_by_key(|call| std::cmp::Reverse(call.created_at_ms));
+        Ok(calls)
+    }
+
     /// Every call the Devin gateway produced, which is how the Devin page knows
     /// whether a real conversation has travelled through the gateway yet. Counting
     /// the whole table keeps that answer stable once other traffic outgrows the
@@ -988,5 +1013,85 @@ mod tests {
             purpose, "chat",
             "rows written before 0023 read as chat turns"
         );
+    }
+
+    #[tokio::test]
+    async fn llm_calls_per_client_isolates_each_harness_client_from_other_traffic() {
+        use std::collections::HashMap;
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+
+        let mut next_ts = 1_000_i64;
+        let mut insert_call = |call_id: String, client_source: crate::model::CallClient| {
+            let ts = next_ts;
+            next_ts += 10;
+            let pool = store.pool().clone();
+            let store = store.clone();
+            async move {
+                let mut call = new_call(&call_id);
+                call.client_source = client_source;
+                store.start_llm_call(&call).await.unwrap();
+                sqlx::query("UPDATE llm_calls SET created_at_ms = ? WHERE call_id = ?")
+                    .bind(ts)
+                    .bind(&call_id)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+
+        for idx in 0..2 {
+            insert_call(format!("cursor-{idx}"), crate::model::CallClient::Cursor).await;
+        }
+        for idx in 0..2 {
+            insert_call(format!("devin-{idx}"), crate::model::CallClient::Devin).await;
+        }
+        insert_call("codex-0".into(), crate::model::CallClient::Codex).await;
+        for idx in 0..2 {
+            insert_call(
+                format!("external-{idx}"),
+                crate::model::CallClient::ExternalApi,
+            )
+            .await;
+        }
+        for idx in 0..210 {
+            insert_call(format!("claude-{idx}"), crate::model::CallClient::Claude).await;
+        }
+
+        let global = store.llm_calls(200).await.unwrap();
+        assert_eq!(global.len(), 200);
+        assert!(global.iter().all(|c| c.client_source == "claude"));
+
+        let per_client = store
+            .llm_calls_per_client(
+                &[
+                    crate::model::CallClient::Cursor,
+                    crate::model::CallClient::Claude,
+                    crate::model::CallClient::Devin,
+                    crate::model::CallClient::Codex,
+                ],
+                200,
+            )
+            .await
+            .unwrap();
+        assert_eq!(per_client.len(), 205);
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for call in &per_client {
+            *counts.entry(call.client_source.clone()).or_default() += 1;
+        }
+        assert_eq!(counts.get("claude").copied(), Some(200));
+        assert_eq!(counts.get("cursor").copied(), Some(2));
+        assert_eq!(counts.get("devin").copied(), Some(2));
+        assert_eq!(counts.get("codex").copied(), Some(1));
+        assert_eq!(counts.get("external_api").copied(), None);
+        assert!(per_client
+            .windows(2)
+            .all(|pair| pair[0].created_at_ms >= pair[1].created_at_ms));
     }
 }

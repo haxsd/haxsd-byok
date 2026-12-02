@@ -3,7 +3,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 use crate::{
-    model::{CursorRunTraceArtifact, CursorRunTraceSummary, LlmCallSummary, Overview},
+    model::{CallClient, CursorRunTraceArtifact, CursorRunTraceSummary, LlmCallSummary, Overview},
     Error, Result,
 };
 
@@ -11,6 +11,13 @@ use super::{
     CallDetail, CallSummary, ControlService, CursorTraceArtifactDetail, CursorTraceDetail,
     ObservabilitySettings,
 };
+
+const HARNESS_CLIENTS: [CallClient; 4] = [
+    CallClient::Cursor,
+    CallClient::Claude,
+    CallClient::Devin,
+    CallClient::Codex,
+];
 
 impl ControlService {
     pub async fn overview(
@@ -47,6 +54,21 @@ impl ControlService {
         calls.sort_by_key(|call| std::cmp::Reverse(call.call.created_at_ms));
         calls.truncate(limit.clamp(1, 500) as usize);
         Ok(calls)
+    }
+
+    /// 四端 Harness 诊断按客户端各取最近 `limit_per_client` 条，避免活跃端把其余端挤出视野。
+    pub async fn calls_per_client(&self, limit_per_client: i64) -> Result<Vec<CallSummary>> {
+        Ok(self
+            .store
+            .llm_calls_per_client(&HARNESS_CLIENTS, limit_per_client)
+            .await?
+            .into_iter()
+            .map(|call| CallSummary {
+                call,
+                call_kind: "provider_llm",
+                route: "local_byok",
+            })
+            .collect())
     }
 
     pub async fn call(&self, call_id: &str) -> Result<CallDetail> {

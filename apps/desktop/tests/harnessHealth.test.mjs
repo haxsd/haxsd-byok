@@ -391,3 +391,30 @@ test("uses context_input_tokens for Anthropic cache hit ratio and guards model s
   assert.match(md, /### Recent Sessions/);
   assert.match(md, /\| Client \| Status \|/);
 });
+
+test("keeps all client sessions so filtering by an older client is not hidden behind 12 newer sessions", async () => {
+  const { analyzeHarnessHealth, MAX_RECENT_SESSIONS } = await loadAnalyzer();
+  const calls = [];
+  for (let i = 0; i < 15; i += 1) {
+    calls.push(makeCall({
+      client_source: "claude",
+      conversation_id: `claude-conv-${i}`,
+      call_id: `claude-${i}`,
+      created_at_ms: 1_000_000 + i * 1_000,
+    }));
+  }
+  for (let i = 0; i < 2; i += 1) {
+    calls.push(makeCall({
+      client_source: "devin",
+      conversation_id: `devin-conv-${i}`,
+      call_id: `devin-${i}`,
+      created_at_ms: 500_000 + i * 1_000,
+    }));
+  }
+
+  const report = analyzeHarnessHealth(calls);
+  assert.equal(MAX_RECENT_SESSIONS, 12);
+  assert.equal(report.sessions.length, 17);
+  const devinSessions = report.sessions.filter((session) => session.client === "devin");
+  assert.equal(devinSessions.length, 2);
+});
