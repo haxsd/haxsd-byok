@@ -1276,8 +1276,10 @@ async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
             .as_path(),
     )
     .unwrap();
-    let mut policy = cursor_server::run::BackgroundWaitPolicy::default();
-    policy.heartbeat = std::time::Duration::from_millis(35);
+    let policy = cursor_server::run::BackgroundWaitPolicy {
+        heartbeat: std::time::Duration::from_millis(35),
+        ..Default::default()
+    };
     let registry = TransportRegistry::with_background_wait(
         store,
         Arc::new(provider.clone()),
@@ -1349,12 +1351,10 @@ async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
                 if matches!(
                     update.message,
                     Some(pb::interaction_update::Message::Heartbeat(_))
-                ) =>
+                ) && !saw_heartbeat =>
             {
-                if !saw_heartbeat {
-                    saw_heartbeat = true;
-                    ready.notify_one();
-                }
+                saw_heartbeat = true;
+                ready.notify_one();
             }
             _ => {}
         }

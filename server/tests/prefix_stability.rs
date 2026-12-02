@@ -194,7 +194,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "98bb57a9ade7f1a572c5c5fe77a905a129d28ecfd42b8d318250f6486b09e1ec",
+        "c32f928c75541e9299db6a4139b24a68264035ce33590fbddc3f775423313310",
     );
     assert_mode(
         &assets,
@@ -216,7 +216,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "9a7e0f9e0bd8ef0af01032fa311686f72c42ec260e3057f6fae5e68f5ed36fb8",
+        "647577349477d76feffe87317814288aba5257d8045a808f7cf0c5b9d0da5377",
     );
     assert_mode(
         &assets,
@@ -240,7 +240,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "98bb57a9ade7f1a572c5c5fe77a905a129d28ecfd42b8d318250f6486b09e1ec",
+        "c32f928c75541e9299db6a4139b24a68264035ce33590fbddc3f775423313310",
     );
     assert_mode(
         &assets,
@@ -266,7 +266,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "976b309dd91e314d4916439ebb9da8995751d011532e39934a1da7593dc78ccb",
+        "b8f3305c584ed1a34d961bcbf19d4315a48607d81be56012f4b7a6d926de5b5b",
     );
     assert_mode(
         &assets,
@@ -303,7 +303,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
     );
     assert_eq!(
         schema_digest(&assets.mode(Mode::Agent).tools),
-        "282a1dff7957090d0a75eac4a46474ac7cffa1b0937bdf97354544e729bb15c2"
+        "2a4dc182c4b977d72c5b19efa8cd743ea397259096b343da6932c531fc25a746"
     );
     let task = assets
         .mode(Mode::Agent)
@@ -674,6 +674,18 @@ fn local_cursor_prompts_have_tool_discipline_without_cloud_dead_instructions() {
                 "{mode:?} still contains dead instruction: {removed}"
             );
         }
+    }
+    // 工具定义与 instructions 一样会随每个请求下发；只查 instructions 会漏掉
+    // Task 描述里残留的云端指令。
+    let tools_text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("prompt/cursor/tools.json"),
+    )
+    .unwrap();
+    for removed in ["bc-id#changes", "Try Live"] {
+        assert!(
+            !tools_text.contains(removed),
+            "tool definitions still contain dead instruction: {removed}"
+        );
     }
 }
 

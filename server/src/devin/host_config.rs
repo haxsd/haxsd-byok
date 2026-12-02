@@ -1352,7 +1352,7 @@ mod tests {
             fs::write(cli_dir.join(name), b"test").unwrap();
         }
 
-        let removed = clear_cli_catalog_caches_in_dirs(&[cli_dir.clone()]);
+        let removed = clear_cli_catalog_caches_in_dirs(std::slice::from_ref(&cli_dir));
         assert_eq!(removed, expected_removed.len());
         for name in expected_removed {
             assert!(!cli_dir.join(name).exists(), "{name} should be removed");

@@ -761,6 +761,9 @@ pub fn apply_with_force(
     let original = read(&path)?;
     let mut doc = parse(original.as_deref().unwrap_or(""))?;
     let mut rebased_original = None;
+    // 存量接管缺少新受管字段时会走完整重写；这条路径仍是我们自己的 provider，
+    // 不能被 `external()` 当成外部路由拒绝。
+    let mut upgrading_owned_provider = false;
     let existing_receipt = receipt(home)?;
     let first_takeover = existing_receipt.is_none();
     if existing_receipt.is_none() && pending_receipt(home)?.is_some() {
@@ -795,12 +798,30 @@ pub fn apply_with_force(
                     "restore the existing Codex route before changing it".into(),
                 ));
             }
-            if !route_changed && !force {
+            // 受管 provider 字段会随版本增加：旧收据的路由比较覆盖不到新字段，
+            // 只比较路由会让升级前的接管永远缺这些字段。缺失或值过期时继续走完整
+            // 重写（保留旧收据的原值基线）。
+            let managed_provider_stale = desired_provider
+                .get("stream_idle_timeout_ms")
+                .and_then(Item::as_integer)
+                != Some(1_800_000)
+                || desired_provider
+                    .get("capabilities")
+                    .and_then(|capabilities| capabilities.get("external_web_access"))
+                    .and_then(Item::as_bool)
+                    != Some(false)
+                || desired_provider
+                    .get("capabilities")
+                    .and_then(|capabilities| capabilities.get("remote_compaction"))
+                    .and_then(Item::as_str)
+                    != Some("unsupported");
+            if !route_changed && !force && !managed_provider_stale {
                 // 旧版本把默认模型的窗口写成了全局覆盖：这里顺手清掉，让已接管的用户
                 // 不必先撤销再应用就能拿到逐模型的窗口。
                 drop_global_limits(home)?;
                 return inspect(home, requirements);
             }
+            upgrading_owned_provider = managed_provider_stale && !route_changed;
             // 强制接管要更新路由，但撤销基线必须仍是接管前的受管字段原值。
             rebased_original = Some(rebase_original(
                 original.as_deref().unwrap_or(""),
@@ -836,7 +857,7 @@ pub fn apply_with_force(
         // 旧收据保留到新收据成功写入：后面的 external 检查、并发修改检查或备份写入
         // 都可能拒绝这次应用；先删收据会让一次无副作用的拒绝丢掉撤销基线。
     }
-    if !force && external(&doc) {
+    if !force && external(&doc) && !upgrading_owned_provider {
         return Err(Error::Config(
             "Codex already selects another provider, base URL or profile; refusing to overwrite"
                 .into(),
@@ -1773,6 +1794,48 @@ mod tests {
         );
         assert!(pending.is_dir(), "未知目录不能被递归删除");
         assert!(pending.join("unknown.txt").exists());
+    }
+
+    #[test]
+    fn existing_takeover_with_missing_managed_provider_fields_is_upgraded() {
+        let directory = applied_home(None);
+        let home = directory.path();
+        let path = home.join("config.toml");
+        let mut doc = parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        doc["model_providers"][PROVIDER]
+            .as_table_like_mut()
+            .unwrap()
+            .remove("stream_idle_timeout_ms");
+        doc["model_providers"][PROVIDER]["capabilities"]
+            .as_table_like_mut()
+            .unwrap()
+            .remove("external_web_access");
+        let downgraded = doc.to_string();
+        fs::write(&path, &downgraded).unwrap();
+        // 模拟旧版本写下的最终收据：applied 与旧配置一致，不含新增字段。
+        let receipt_path = home.join(RECEIPT);
+        let mut receipt: Receipt =
+            serde_json::from_slice(&fs::read(&receipt_path).unwrap()).unwrap();
+        receipt.applied = downgraded;
+        fs::write(&receipt_path, serde_json::to_vec(&receipt).unwrap()).unwrap();
+        assert!(inspect(home).unwrap().applied, "旧接管仍应被视为已生效");
+
+        let status = apply(home, &route(home)).unwrap();
+        assert!(status.applied);
+        let upgraded = parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        let provider = &upgraded["model_providers"][PROVIDER];
+        assert_eq!(
+            provider["stream_idle_timeout_ms"].as_integer(),
+            Some(1_800_000)
+        );
+        assert_eq!(
+            provider["capabilities"]["external_web_access"].as_bool(),
+            Some(false)
+        );
+        assert_eq!(
+            provider["capabilities"]["remote_compaction"].as_str(),
+            Some("unsupported")
+        );
     }
 
     #[test]
