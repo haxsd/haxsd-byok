@@ -251,7 +251,28 @@ impl Provider for OpenAiResponsesProvider {
                             tool.ended = true;
                             yield ModelEvent::ToolCallEnd { index: *index };
                         }
+                        if reasoning_items.is_empty() {
+                            if let Some(items) = value.pointer("/response/output").and_then(Value::as_array) {
+                                reasoning_items.extend(
+                                    items
+                                        .iter()
+                                        .filter(|item| item.get("type").and_then(Value::as_str) == Some("reasoning"))
+                                        .cloned(),
+                                );
+                            }
+                        }
                         terminal = true;
+                        if !reasoning_items.is_empty() {
+                            yield ModelEvent::ProviderReplayState(
+                                crate::model::ProviderReplayState {
+                                    provider_kind: "openai_responses".into(),
+                                    value: json!({
+                                        "items": std::mem::take(&mut reasoning_items),
+                                        "owner": owner.clone(),
+                                    }),
+                                },
+                            );
+                        }
                         yield ModelEvent::Done(FinishReason::Length);
                     }
                     _ => {}
@@ -412,7 +433,9 @@ fn apply_model(
     if let Some(max) = model.max_output_tokens.or(route_max_output_tokens) {
         object.insert("max_output_tokens".into(), json!(max));
     }
-    if model.reasoning.is_enabled() || model.reasoning.effort.is_some() {
+    if model.reasoning.enabled != Some(false)
+        && (model.reasoning.is_enabled() || model.reasoning.effort.is_some())
+    {
         let mut reasoning = Map::new();
         reasoning.insert("summary".into(), json!("auto"));
         if let Some(effort) = &model.reasoning.effort {
@@ -509,11 +532,7 @@ fn responses_input(messages: &[ProjectedMessage], owner: &Value) -> Result<Vec<V
                 push_responses_parts(&mut input, &message.role, parts)?
             }
             ProjectedContent::ToolResult(result) => {
-                let output = if result.provider_parts.is_empty() {
-                    Value::String(result.content.clone())
-                } else {
-                    Value::Array(responses_content(&result.provider_parts, "input_text")?)
-                };
+                let output = responses_tool_output(result)?;
                 input.push(json!({
                     "type": "function_call_output",
                     "call_id": result.call_id,
@@ -566,6 +585,56 @@ fn responses_input(messages: &[ProjectedMessage], owner: &Value) -> Result<Vec<V
         }
     }
     Ok(input)
+}
+
+fn format_tool_result_text(content: &str, is_error: bool) -> String {
+    if !is_error {
+        return content.to_owned();
+    }
+    if content.is_empty() {
+        return "[Tool Error]".to_owned();
+    }
+    if content.starts_with("[Tool Error]") {
+        content.to_owned()
+    } else {
+        format!("[Tool Error]\n{content}")
+    }
+}
+
+fn responses_tool_output(result: &crate::model::ToolResultContent) -> Result<Value> {
+    if result.provider_parts.is_empty() {
+        return Ok(Value::String(format_tool_result_text(
+            &result.content,
+            result.is_error,
+        )));
+    }
+    let has_text_part = result
+        .provider_parts
+        .iter()
+        .any(|part| matches!(part, ContentPart::Text { text } if !text.is_empty()));
+    let mut parts = Vec::with_capacity(result.provider_parts.len() + 1);
+    if !has_text_part && !result.content.is_empty() {
+        parts.push(ContentPart::Text {
+            text: result.content.clone(),
+        });
+    }
+    parts.extend(result.provider_parts.iter().cloned());
+    if result.is_error {
+        if let Some(ContentPart::Text { text }) = parts
+            .iter_mut()
+            .find(|part| matches!(part, ContentPart::Text { text } if !text.is_empty()))
+        {
+            *text = format_tool_result_text(text, true);
+        } else {
+            parts.insert(
+                0,
+                ContentPart::Text {
+                    text: "[Tool Error]".into(),
+                },
+            );
+        }
+    }
+    Ok(Value::Array(responses_content(&parts, "input_text")?))
 }
 
 fn response_reasoning_input(item: &Value) -> Result<Value> {
@@ -977,5 +1046,101 @@ mod tests {
                 "encrypted_content": "opaque"
             })]
         );
+    }
+
+    #[tokio::test]
+    async fn incomplete_response_preserves_reasoning_replay_state() {
+        let url = testing::sse_upstream(
+            "/v1/responses",
+            vec![json!({
+                "type": "response.incomplete",
+                "response": {
+                    "output": [{
+                        "type": "reasoning",
+                        "id": "rs-1",
+                        "summary": [{"type": "summary_text", "text": "partial"}],
+                        "encrypted_content": "opaque-incomplete"
+                    }],
+                    "usage": {"input_tokens": 10, "output_tokens": 128000}
+                }
+            })],
+        )
+        .await;
+        let provider = OpenAiResponsesProvider::new(
+            crate::network::OutboundClient::fixed(reqwest::Client::new()),
+            testing::provider_config(crate::config::ProviderKind::OpenAiResponses, url),
+        );
+
+        let events = testing::drain(provider.stream(
+            testing::invocation("deepseek-flash"),
+            tokio_util::sync::CancellationToken::new(),
+        ))
+        .await
+        .expect("response.incomplete should finish cleanly");
+
+        assert_eq!(testing::finish_of(&events), Some(FinishReason::Length));
+        let replay = events.iter().find_map(|event| match event {
+            ModelEvent::ProviderReplayState(state) => Some(state),
+            _ => None,
+        });
+        let replay =
+            replay.expect("incomplete response with reasoning item must emit replay state");
+        assert_eq!(replay.provider_kind, "openai_responses");
+        assert_eq!(
+            replay.value["items"][0]["encrypted_content"],
+            json!("opaque-incomplete")
+        );
+    }
+
+    #[test]
+    fn tool_result_keeps_content_text_with_images_and_marks_errors() {
+        let owner = json!({"upstream": "https://api.openai.com", "model": "gpt-5.1"});
+        let messages = [
+            ProjectedMessage {
+                message_id: "tool-img".into(),
+                role: Role::Tool,
+                content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                    call_id: "c1".into(),
+                    name: "read".into(),
+                    content: "image caption".into(),
+                    is_error: false,
+                    image: None,
+                    provider_parts: vec![ContentPart::Image {
+                        mime_type: "image/png".into(),
+                        data: vec![1, 2, 3],
+                    }],
+                }),
+            },
+            ProjectedMessage {
+                message_id: "tool-err".into(),
+                role: Role::Tool,
+                content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                    call_id: "c2".into(),
+                    name: "bash".into(),
+                    content: "exit code 1".into(),
+                    is_error: true,
+                    image: None,
+                    provider_parts: Vec::new(),
+                }),
+            },
+        ];
+
+        let projected = responses_input(&messages, &owner).unwrap();
+        assert_eq!(
+            projected[0]["output"][0],
+            json!({"type": "input_text", "text": "image caption"})
+        );
+        assert_eq!(projected[0]["output"][1]["type"], json!("input_image"));
+        assert_eq!(projected[1]["output"], json!("[Tool Error]\nexit code 1"));
+    }
+
+    #[test]
+    fn explicit_disabled_reasoning_suppresses_effort_field() {
+        let mut model = crate::model::ModelSpec::new("deepseek-flash");
+        model.reasoning.enabled = Some(false);
+        model.reasoning.effort = Some("max".into());
+        let mut body = json!({});
+        apply_model(&mut body, &model, None).unwrap();
+        assert!(body.get("reasoning").is_none());
     }
 }

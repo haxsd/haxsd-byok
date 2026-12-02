@@ -278,8 +278,10 @@ fn apply_model(
     if let Some(max) = model.max_output_tokens.or(route_max_output_tokens) {
         object.insert("max_completion_tokens".into(), json!(max));
     }
-    if let Some(effort) = &model.reasoning.effort {
-        object.insert("reasoning_effort".into(), json!(effort));
+    if model.reasoning.enabled != Some(false) {
+        if let Some(effort) = &model.reasoning.effort {
+            object.insert("reasoning_effort".into(), json!(effort));
+        }
     }
     if model.latency == ModelLatency::Fast {
         object.insert("service_tier".into(), json!("priority"));
@@ -387,17 +389,31 @@ fn openai_chat_messages(
                     .filter(|part| matches!(part, ContentPart::Image { .. }))
                     .cloned()
                     .collect();
-                let text = if result.provider_parts.is_empty() {
+                let raw_text = if result.provider_parts.is_empty() {
                     result.content.clone()
                 } else {
-                    result
+                    let parts_text = result
                         .provider_parts
                         .iter()
                         .filter_map(|part| match part {
                             ContentPart::Text { text } => Some(text.as_str()),
                             ContentPart::Image { .. } | ContentPart::Document { .. } => None,
                         })
-                        .collect::<String>()
+                        .collect::<String>();
+                    if parts_text.is_empty() && !result.content.is_empty() {
+                        result.content.clone()
+                    } else {
+                        parts_text
+                    }
+                };
+                let text = if !result.is_error {
+                    raw_text
+                } else if raw_text.is_empty() {
+                    "[Tool Error]".to_owned()
+                } else if raw_text.starts_with("[Tool Error]") {
+                    raw_text
+                } else {
+                    format!("[Tool Error]\n{raw_text}")
                 };
                 value.insert("content".into(), Value::String(text));
                 value.insert("tool_call_id".into(), Value::String(result.call_id.clone()));
@@ -1064,5 +1080,43 @@ mod tests {
             r#"{"todos":[{"content":"x","status":"pending"}]}"#
         );
         serde_json::from_str::<Value>(&tools[&0].arguments).expect("嵌套参数拼出来必须是合法 JSON");
+    }
+
+    #[test]
+    fn devin_image_tool_result_keeps_text_and_marks_is_error() {
+        let messages = [ProjectedMessage {
+            message_id: "tool-img".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                call_id: "c1".into(),
+                name: "read".into(),
+                content: "stdout before screenshot".into(),
+                is_error: true,
+                image: None,
+                provider_parts: vec![ContentPart::Image {
+                    mime_type: "image/png".into(),
+                    data: vec![1, 2, 3],
+                }],
+            }),
+        }];
+        let out = openai_chat_messages("", &messages, false).unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0]["role"], json!("tool"));
+        assert_eq!(
+            out[0]["content"],
+            json!("[Tool Error]\nstdout before screenshot")
+        );
+        assert_eq!(out[1]["role"], json!("user"));
+        assert_eq!(out[1]["content"][0]["type"], json!("image_url"));
+    }
+
+    #[test]
+    fn explicit_disabled_reasoning_suppresses_chat_effort() {
+        let mut model = crate::model::ModelSpec::new("deepseek-flash");
+        model.reasoning.enabled = Some(false);
+        model.reasoning.effort = Some("max".into());
+        let mut body = json!({});
+        apply_model(&mut body, &model, None).unwrap();
+        assert!(body.get("reasoning_effort").is_none());
     }
 }
