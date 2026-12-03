@@ -53,7 +53,11 @@ struct Inner {
 ///
 /// 读体发生在全局配置锁之外（见 `responses`），所以时限是唯一的兜底：没有它，
 /// 一个连上却不发正文的客户端会让这次请求一直挂到连接消失。
-const MAX_REQUEST_BODY: usize = 24 * 1024 * 1024;
+///
+/// Codex 每轮都会带上完整历史与 base64 图片，正常长会话就能到 20 MiB 以上；
+/// 24 MiB 会在用户没有做错任何事的情况下把下一轮顶成 413。这里与 Cursor 入口
+/// 保持同一档 64 MiB，仍然是一个防止失控请求吃光内存的硬上限。
+const MAX_REQUEST_BODY: usize = 64 * 1024 * 1024;
 const MAX_REQUEST_BODY_TIMEOUT: Duration = Duration::from_secs(30);
 struct Running {
     port: u16,
@@ -579,8 +583,17 @@ async fn responses(State(gateway): State<CodexGateway>, request: Request<Body>) 
     .await
     {
         Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => {
-            return protocol_error(StatusCode::PAYLOAD_TOO_LARGE, "Codex request is too large")
+        Ok(Err(error)) => {
+            tracing::warn!(
+                limit = MAX_REQUEST_BODY,
+                content_length = headers
+                    .get(header::CONTENT_LENGTH)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("unknown"),
+                %error,
+                "Codex request body could not be read within the size limit"
+            );
+            return protocol_error(StatusCode::PAYLOAD_TOO_LARGE, "Codex request is too large");
         }
         Err(_) => {
             return protocol_error(
@@ -771,7 +784,7 @@ fn header_value(headers: &axum::http::HeaderMap, names: &[&str]) -> Option<Strin
     })
 }
 
-const MAX_CODEX_DECODED_BYTES: usize = 32 * 1024 * 1024;
+const MAX_CODEX_DECODED_BYTES: usize = 64 * 1024 * 1024;
 
 /// Codex 混合模式可能按官方客户端的行为发 zstd 请求体。解压后再解析模型 slug；
 /// 转发给官方时不再带 `content-encoding`，避免官方后端重复解压。
@@ -921,6 +934,12 @@ mod tests {
     use crate::store::{ProxyMode, ProxySettingsInput};
     use std::pin::Pin;
     use std::task::{Context, Poll};
+
+    #[test]
+    fn the_request_body_limit_stays_at_64_mib() {
+        assert_eq!(MAX_REQUEST_BODY, 64 * 1024 * 1024);
+        assert_eq!(MAX_CODEX_DECODED_BYTES, 64 * 1024 * 1024);
+    }
 
     /// 一个只连上、不发正文的客户端：第一次被读时通知测试，然后永远 Pending，
     /// 也不注册唤醒——正是"连接还在，正文不再前进"的形态。
