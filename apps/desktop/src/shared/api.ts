@@ -921,6 +921,7 @@ export interface LlmCall {
   usage?: { context_input_tokens?: number | null } | null;
   message_count: number;
   tool_count: number;
+  request_bytes?: number | null;
   http_status: number | null;
   error_kind: string | null;
   error_message: string | null;

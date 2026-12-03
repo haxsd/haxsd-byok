@@ -33,6 +33,8 @@ export interface SessionHealth {
   auxiliaryCount: number;
   okCount: number;
   errorCount: number;
+  /** 失败后同一请求重试成功的次数；这些失败不应再把整个会话判成“异常”。 */
+  recoveredErrorCount: number;
   cancelledCount: number;
   truncatedCount: number;
   totalDurationMs: number;
@@ -54,6 +56,7 @@ export interface ClientHealthSummary {
   auxiliaryCalls: number;
   okCalls: number;
   errorCalls: number;
+  recoveredErrorCalls: number;
   cancelledCalls: number;
   truncatedCalls: number;
   successRate: number | null;
@@ -102,6 +105,8 @@ const REASONING_REPLAY_GROWTH_TOLERANCE = 500;
 const REASONING_REPLAY_DROP_RATIO = 0.85;
 const IDLE_CANCEL_MIN_MS = 290_000;
 const IDLE_CANCEL_MAX_MS = 370_000;
+/** 同一请求的重试通常在几十秒内完成；超过这个窗口的相同形状调用按新的轮次处理。 */
+const RETRY_RECOVERY_WINDOW_MS = 10 * 60 * 1_000;
 const WINDOW_DURATION_MS: Record<Exclude<HarnessTimeWindow, "all">, number> = {
   "6h": 6 * 60 * 60 * 1_000,
   "24h": 24 * 60 * 60 * 1_000,
@@ -179,12 +184,45 @@ export function effectiveInputTokens(
 }
 
 export function isAuxiliaryCall(
-  call: Pick<LlmCall, "purpose" | "provider_type" | "input_tokens" | "context_input_tokens" | "cache_read_tokens" | "cache_write_tokens" | "usage" | "output_tokens">,
+  call: Pick<LlmCall, "purpose" | "provider_type" | "status" | "input_tokens" | "context_input_tokens" | "cache_read_tokens" | "cache_write_tokens" | "usage" | "output_tokens">,
 ): boolean {
   if (call.purpose !== "chat") return true;
+  // 失败/取消的调用没有 usage，不能因此被当成“辅助小调用”而从轮次里消失。
+  if (!isSuccessStatus(call.status)) return false;
   const input = effectiveInputTokens(call) ?? 0;
   return (call.output_tokens ?? 0) <= AUXILIARY_OUTPUT_CEILING
     && input <= AUXILIARY_INPUT_CEILING;
+}
+
+/** 同一请求重试的稳定指纹：同一会话、同一模型、同样的消息数和请求体大小。 */
+function retrySignature(call: LlmCall): string | null {
+  if (call.message_count <= 0 || call.request_bytes === null || call.request_bytes === undefined) {
+    return null;
+  }
+  return `${call.provider_type}\u0000${call.model_id}\u0000${call.message_count}\u0000${call.request_bytes}`;
+}
+
+/**
+ * 网络断流后客户端会重发完全相同的请求。把这些失败标成“已重试恢复”，
+ * 否则同一个成功轮次会被同时记成一次成功和一次失败，面板看起来像丢了很多轮。
+ */
+function recoveredErrorIds(calls: readonly LlmCall[]): Set<string> {
+  const successes = calls
+    .filter((call) => isSuccessStatus(call.status))
+    .map((call) => ({ signature: retrySignature(call), at: call.created_at_ms }))
+    .filter((success): success is { signature: string; at: number } => success.signature !== null);
+  const recovered = new Set<string>();
+  for (const call of calls) {
+    if (!isErrorStatus(call.status)) continue;
+    const signature = retrySignature(call);
+    if (signature === null) continue;
+    if (successes.some((success) => success.signature === signature
+      && success.at >= call.created_at_ms
+      && success.at - call.created_at_ms <= RETRY_RECOVERY_WINDOW_MS)) {
+      recovered.add(call.call_id);
+    }
+  }
+  return recovered;
 }
 
 function clampHitRatio(cacheReadTokens: number, inputTokens: number): number {
@@ -212,9 +250,15 @@ function compareCallsChronologically(a: LlmCall, b: LlmCall): number {
   return a.call_id.localeCompare(b.call_id);
 }
 
-function sessionTone(errorCount: number, cancelledCount: number, issues: readonly HarnessIssue[]): StatusTone {
-  if (errorCount > 0 || issues.some((issue) => issue.severity === "bad")) return "bad";
-  if (cancelledCount > 0 || issues.length > 0) return "warn";
+function sessionTone(
+  errorCount: number,
+  recoveredErrorCount: number,
+  cancelledCount: number,
+  issues: readonly HarnessIssue[],
+): StatusTone {
+  const unrecoveredErrors = Math.max(0, errorCount - recoveredErrorCount);
+  if (unrecoveredErrors > 0 || issues.some((issue) => issue.severity === "bad")) return "bad";
+  if (cancelledCount > 0 || recoveredErrorCount > 0 || issues.length > 0) return "warn";
   return "ok";
 }
 
@@ -229,11 +273,13 @@ function analyzeSession(
   maxToolsInSession: number;
 } {
   const calls = [...rawCalls].sort(compareCallsChronologically);
+  const recoveredErrors = recoveredErrorIds(calls);
   const issueMap = new Map<HarnessIssueCode, HarnessIssue>();
   const addIssue = (code: HarnessIssueCode, severity: HarnessIssueSeverity, callId: string, detail: string) => {
     const existing = issueMap.get(code);
     if (existing) {
       existing.count += 1;
+      existing.severity = existing.severity === "bad" || severity === "bad" ? "bad" : "warn";
       existing.callId = callId;
       existing.detail = detail;
     } else {
@@ -243,6 +289,7 @@ function analyzeSession(
 
   let okCount = 0;
   let errorCount = 0;
+  let recoveredErrorCount = 0;
   let cancelledCount = 0;
   let truncatedCount = 0;
   let auxiliaryCount = 0;
@@ -255,8 +302,10 @@ function analyzeSession(
 
   for (const call of calls) {
     if (isSuccessStatus(call.status)) okCount += 1;
-    else if (isErrorStatus(call.status)) errorCount += 1;
-    else if (call.status === "cancelled") cancelledCount += 1;
+    else if (isErrorStatus(call.status)) {
+      errorCount += 1;
+      if (recoveredErrors.has(call.call_id)) recoveredErrorCount += 1;
+    } else if (call.status === "cancelled") cancelledCount += 1;
 
     if (call.duration_ms !== null && Number.isFinite(call.duration_ms)) {
       totalDurationMs += call.duration_ms;
@@ -284,12 +333,20 @@ function analyzeSession(
       isErrorStatus(call.status)
       && (call.error_kind === "BYOK-NETWORK" || NETWORK_ERROR_PATTERN.test(call.error_message ?? ""))
     ) {
-      addIssue("network_drop", "bad", call.call_id, call.error_kind ?? "network");
+      const recovered = recoveredErrors.has(call.call_id);
+      addIssue(
+        "network_drop",
+        recovered ? "warn" : "bad",
+        call.call_id,
+        recovered
+          ? `${call.error_kind ?? "network"} · retried successfully`
+          : call.error_kind ?? "network",
+      );
     }
 
     if (isAuxiliaryCall(call)) {
       auxiliaryCount += 1;
-    } else {
+    } else if (!recoveredErrors.has(call.call_id)) {
       chatCalls.push(call);
       const effectiveInput = effectiveInputTokens(call);
       if (effectiveInput !== null) {
@@ -409,6 +466,7 @@ function analyzeSession(
       auxiliaryCount,
       okCount,
       errorCount,
+      recoveredErrorCount,
       cancelledCount,
       truncatedCount,
       totalDurationMs,
@@ -418,7 +476,7 @@ function analyzeSession(
       avgFollowupCacheHit,
       peakCacheHit,
       minFollowupCacheHit,
-      tone: sessionTone(errorCount, cancelledCount, issues),
+      tone: sessionTone(errorCount, recoveredErrorCount, cancelledCount, issues),
       issues,
     },
     followupHits,
@@ -481,6 +539,7 @@ export function analyzeHarnessHealth(
     let auxiliaryCalls = 0;
     let okCalls = 0;
     let errorCalls = 0;
+    let recoveredErrorCalls = 0;
     let cancelledCalls = 0;
     let truncatedCalls = 0;
     let peakCacheHit: number | null = null;
@@ -490,6 +549,7 @@ export function analyzeHarnessHealth(
       auxiliaryCalls += session.auxiliaryCount;
       okCalls += session.okCount;
       errorCalls += session.errorCount;
+      recoveredErrorCalls += session.recoveredErrorCount;
       cancelledCalls += session.cancelledCount;
       truncatedCalls += session.truncatedCount;
       if (session.peakCacheHit !== null) {
@@ -519,6 +579,7 @@ export function analyzeHarnessHealth(
       auxiliaryCalls,
       okCalls,
       errorCalls,
+      recoveredErrorCalls,
       cancelledCalls,
       truncatedCalls,
       successRate: totalCalls > 0 ? okCalls / totalCalls : null,
@@ -577,8 +638,11 @@ export function formatHarnessHealthMarkdown(
       .filter((code) => client.issueCounts[code] > 0)
       .map((code) => `${issueName(code)}×${client.issueCounts[code]}`)
       .join(", ");
+    const recovered = client.recoveredErrorCalls > 0
+      ? `（重试恢复 ${client.recoveredErrorCalls}）`
+      : "";
     lines.push(
-      `| ${clientName(client.client)} | ${toneName(client.tone)} | ${client.okCalls}/${client.totalCalls} | ${client.errorCalls}/${client.cancelledCalls} | ${formatRatio(client.avgFollowupCacheHit)} | ${formatRatio(client.peakCacheHit)} | ${client.maxToolCount} | ${activeIssues || "-"} |`,
+      `| ${clientName(client.client)} | ${toneName(client.tone)} | ${client.okCalls}/${client.totalCalls} | ${client.errorCalls}${recovered}/${client.cancelledCalls} | ${formatRatio(client.avgFollowupCacheHit)} | ${formatRatio(client.peakCacheHit)} | ${client.maxToolCount} | ${activeIssues || "-"} |`,
     );
   }
 
@@ -588,7 +652,7 @@ export function formatHarnessHealthMarkdown(
     lines.push("", recentHeading);
     for (const session of sampleSessions) {
       const issueText = session.issues.length > 0
-        ? session.issues.map((issue) => `${issueName(issue.code)}×${issue.count}`).join(", ")
+        ? `${session.issues.map((issue) => `${issueName(issue.code)}×${issue.count}`).join(", ")}${session.recoveredErrorCount > 0 ? `（重试恢复 ${session.recoveredErrorCount}）` : ""}`
         : toneName(session.tone);
       lines.push(
         `- [${clientName(session.client)}] ${session.modelLabel} · ${formatTurns(session.turnCount)} · KV ${formatRatio(session.avgFollowupCacheHit)} / peak ${formatRatio(session.peakCacheHit)} · ${issueText} (${formatCallRef(session.latestCallId)})`,

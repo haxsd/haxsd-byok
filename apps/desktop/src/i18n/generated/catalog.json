@@ -2767,7 +2767,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 306,
+          "line": 309,
           "column": 44
         }
       ]
@@ -3271,7 +3271,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 290,
+          "line": 293,
           "column": 17
         }
       ]
@@ -3427,7 +3427,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 338,
+          "line": 344,
           "column": 22
         }
       ]
@@ -6077,7 +6077,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 289,
+          "line": 292,
           "column": 18
         }
       ]
@@ -7643,7 +7643,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 327,
+          "line": 330,
           "column": 20
         }
       ]
@@ -8083,7 +8083,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 323,
+          "line": 326,
           "column": 16
         }
       ]
@@ -8777,22 +8777,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1057,
+          "line": 1058,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1225,
+          "line": 1226,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1250,
+          "line": 1251,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1368,
+          "line": 1369,
           "column": 29
         }
       ]
@@ -9115,6 +9115,20 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 67,
           "column": 6
+        }
+      ]
+    },
+    "65a637e73382b106": {
+      "source": "{count} 次失败已重试成功",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 336,
+          "column": 22
         }
       ]
     },
@@ -9526,22 +9540,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1065,
+          "line": 1066,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1225,
+          "line": 1226,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1250,
+          "line": 1251,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1368,
+          "line": 1369,
           "column": 41
         }
       ]
@@ -9818,7 +9832,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1627,
+          "line": 1628,
           "column": 23
         }
       ]
@@ -10507,7 +10521,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1614,
+          "line": 1615,
           "column": 43
         }
       ]
@@ -11056,7 +11070,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 997,
+          "line": 998,
           "column": 11
         },
         {
@@ -11857,7 +11871,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 336,
+          "line": 342,
           "column": 20
         }
       ]
@@ -12004,7 +12018,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1565,
+          "line": 1566,
           "column": 23
         }
       ]
@@ -12071,7 +12085,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 301,
+          "line": 304,
           "column": 24
         }
       ]
@@ -13139,7 +13153,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1010,
+          "line": 1011,
           "column": 11
         }
       ]
@@ -14611,7 +14625,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 300,
+          "line": 303,
           "column": 18
         }
       ]
@@ -16436,7 +16450,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1638,
+          "line": 1639,
           "column": 43
         }
       ]
@@ -16455,6 +16469,20 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 179,
           "column": 47
+        }
+      ]
+    },
+    "bced60920087aeeb": {
+      "source": "重试恢复 ×{count}",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 284,
+          "column": 18
         }
       ]
     },
@@ -20440,7 +20468,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 315,
+          "line": 318,
           "column": 22
         }
       ]
@@ -21101,7 +21129,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 332,
+          "line": 338,
           "column": 20
         }
       ]

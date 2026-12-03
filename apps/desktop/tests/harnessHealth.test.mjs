@@ -414,8 +414,9 @@ test("keeps a valid high cache-hit sample after a long gap", async () => {
 test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat, and excludes auxiliary calls", async () => {
   const { analyzeHarnessHealth, isAuxiliaryCall, formatHarnessHealthMarkdown } = await loadAnalyzer();
   assert.equal(isAuxiliaryCall({ purpose: "compaction-summary", input_tokens: 20_000, output_tokens: 800 }), true);
-  assert.equal(isAuxiliaryCall({ purpose: "chat", input_tokens: 20, output_tokens: 1 }), true);
-  assert.equal(isAuxiliaryCall({ purpose: "chat", input_tokens: 5_000, output_tokens: 100 }), false);
+  assert.equal(isAuxiliaryCall({ purpose: "chat", status: "completed", input_tokens: 20, output_tokens: 1 }), true);
+  assert.equal(isAuxiliaryCall({ purpose: "chat", status: "completed", input_tokens: 5_000, output_tokens: 100 }), false);
+  assert.equal(isAuxiliaryCall({ purpose: "chat", status: "error", input_tokens: 0, output_tokens: 0 }), false);
 
   const report = analyzeHarnessHealth([
     // Probe call should not distort firstTurnTools or followup cache.
@@ -484,6 +485,81 @@ test("attributes network drops, ~5m idle timeouts, length truncation, tool bloat
   assert.match(md, /Grok Build/);
   assert.match(md, /call `m-2`/);
   assert.match(md, /call `n-1`/);
+});
+
+test("counts retried network failures as recovered instead of failed turns", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const signature = { request_bytes: 123_456, message_count: 7 };
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-retry",
+      call_id: "retry-1",
+      created_at_ms: 1_000,
+      status: "error",
+      error_kind: "BYOK-NETWORK",
+      input_tokens: 0,
+      output_tokens: 0,
+      ...signature,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-retry",
+      call_id: "retry-2",
+      created_at_ms: 2_000,
+      status: "error",
+      error_kind: "BYOK-NETWORK",
+      input_tokens: 0,
+      output_tokens: 0,
+      ...signature,
+    }),
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-retry",
+      call_id: "retry-ok",
+      created_at_ms: 3_000,
+      input_tokens: 18_000,
+      output_tokens: 900,
+      ...signature,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-retry");
+  assert.equal(session.turnCount, 1, "两次失败是同一个轮次的重试，不应算成三轮");
+  assert.equal(session.okCount, 1);
+  assert.equal(session.errorCount, 2);
+  assert.equal(session.recoveredErrorCount, 2);
+  assert.equal(session.tone, "warn", "已恢复的断流不应把会话判成异常");
+  assert.equal(session.issues.find((i) => i.code === "network_drop").severity, "warn");
+
+  const claude = report.clients.find((c) => c.client === "claude");
+  assert.equal(claude.errorCalls, 2);
+  assert.equal(claude.recoveredErrorCalls, 2);
+  assert.equal(claude.tone, "warn");
+});
+
+test("keeps an unrecovered failure as a failed turn and a bad session", async () => {
+  const { analyzeHarnessHealth } = await loadAnalyzer();
+  const report = analyzeHarnessHealth([
+    makeCall({
+      client_source: "claude",
+      conversation_id: "claude-unrecovered",
+      call_id: "fail-only",
+      created_at_ms: 1_000,
+      status: "error",
+      error_kind: "BYOK-NETWORK",
+      input_tokens: 0,
+      output_tokens: 0,
+      request_bytes: 9_999,
+      message_count: 3,
+    }),
+  ]);
+
+  const session = report.sessions.find((s) => s.conversationId === "claude-unrecovered");
+  assert.equal(session.turnCount, 1, "未恢复的失败仍是一轮");
+  assert.equal(session.recoveredErrorCount, 0);
+  assert.equal(session.tone, "bad");
+  assert.equal(session.issues.find((i) => i.code === "network_drop").severity, "bad");
 });
 
 test("uses latest session tone for client card, filters by time window, and raises Claude tool threshold to 180", async () => {

@@ -276,10 +276,16 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
             {activeIssues.length > 0 && <div className={styles.tileIssues}>
               {activeIssues.map((code) => <StatusPill
                 key={code}
-                tone={code === "network_drop" || code === "idle_timeout_cancel" ? "bad" : "warn"}
+                tone={code === "idle_timeout_cancel"
+                  || (code === "network_drop" && summary.recoveredErrorCalls < summary.errorCalls)
+                  ? "bad"
+                  : "warn"}
               >
                 {`${issueLabel(code)} ×${summary.issueCounts[code]}`}
               </StatusPill>)}
+              {summary.recoveredErrorCalls > 0 && <StatusPill tone="warn">
+                {t("重试恢复 ×{count}", { count: summary.recoveredErrorCalls })}
+              </StatusPill>}
             </div>}
           </button>;
         })}
@@ -329,6 +335,9 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
               err: session.errorCount,
               cancel: session.cancelledCount,
             })}</span>
+            {session.recoveredErrorCount > 0 && (
+              <span>{t("{count} 次失败已重试成功", { count: session.recoveredErrorCount })}</span>
+            )}
             <span>{t("续轮缓存：{avg}（峰值 {peak}）", {
               avg: formatPercent(session.avgFollowupCacheHit),
               peak: formatPercent(session.peakCacheHit),
