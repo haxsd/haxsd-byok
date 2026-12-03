@@ -87,6 +87,7 @@ impl SearchSource {
 }
 
 pub struct DispatchedTool {
+    pub call_id: String,
     pub messages: Vec<pb::AgentServerMessage>,
     pub completion: Option<ToolCompletion>,
 }
@@ -247,6 +248,7 @@ impl ToolDispatcher {
         .await?;
         messages.extend(started.messages);
         Ok(DispatchedTool {
+            call_id: call.call_id.clone(),
             messages,
             completion: started.completion,
         })
@@ -312,6 +314,7 @@ impl ToolDispatcher {
 
 fn validation_failure(call: &ToolCall, message: String) -> DispatchedTool {
     DispatchedTool {
+        call_id: call.call_id.clone(),
         messages: Vec::new(),
         completion: Some(compat::failure_with_message(call, message)),
     }
@@ -489,6 +492,42 @@ mod tests {
             )),
             ..Default::default()
         }
+    }
+
+    /// 回归(M1)：编辑超时后不会再有客户端结果。output.rs 在收到 interrupted 提交时
+    /// 必须主动释放同文件队列，否则后面每次编辑同一文件都停在“执行中”直到 run 结束。
+    /// 这里模拟那次释放：不提交第一个编辑的结果，直接放行第二个。
+    #[tokio::test]
+    async fn a_timed_out_edit_releases_the_file_queue_without_a_client_result() {
+        let runtime = CursorToolRuntime::default();
+        let dispatcher = ToolDispatcher::new(runtime);
+        let context = ExecContext::default();
+        let completed = HashSet::new();
+        let calls = vec![
+            write_call("call-1", "src/a.ts", "first"),
+            write_call("call-2", "src/a.ts", "second"),
+        ];
+
+        let dispatched = dispatcher
+            .start_batch(
+                &calls,
+                batch_state(&completed),
+                0,
+                &BTreeMap::new(),
+                &context,
+            )
+            .await
+            .unwrap();
+        assert_eq!(dispatched.len(), 1);
+
+        let next = dispatcher
+            .continue_after("call-1")
+            .await
+            .unwrap()
+            .expect("超时收尾后排队编辑必须被派发，而不是继续等一个不会到的结果");
+        assert_eq!(next.call_id, "call-2");
+        // 第二个编辑必须得到自己的执行往返，而不是继续等一个不会到的结果。
+        read_request_id(&next.messages, "src/a.ts");
     }
 
     /// 编辑串行化的整条链路:同一批里对同一个文件(两种写法)的两个编辑,第二个先挂起,

@@ -17,17 +17,18 @@ use super::{
     RunOutcome, RunPort,
 };
 
-/// 快速本地只读/编辑工具的超时上限（2 分钟）。
+/// 快速本地只读工具的超时上限（2 分钟）。
 const FAST_LOCAL_TOOL_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 /// 联网搜索/抓取、生图与 MCP 工具的超时上限（5 分钟）。
 const NETWORK_AND_MCP_TOOL_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// Shell / Subagent / 交互确认与未知工具的兜底上限（30 分钟）。
+/// Shell / Subagent / 需要用户确认的写入类工具与未知工具的兜底上限（30 分钟）。
 const LONG_TOOL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 /// 按工具类型分档返回执行超时上限：
-/// - 快速本地工具（2m）：Read / Write / StrReplace / Edit / PatchEdit* / Glob / Grep / Semble 等
+/// - 快速本地只读工具（2m）：Read / Glob / Grep / Semble / TodoWrite / UpdateCurrentStep
 /// - 网络与 MCP 工具（5m）：WebSearch / WebFetch / GenerateImage / CallMcpTool / mcp_* 等
-/// - 长时间/交互/兜底工具（30m）：Shell / Bash / Task / AskQuestion / CreatePlan 等
+/// - 长时间/交互/兜底工具（30m）：Shell / Bash / Task / AskQuestion / CreatePlan，
+///   以及 Write / StrReplace / Edit / Delete / SwitchMode 等需要用户在客户端确认的工具
 pub(crate) fn tool_timeout(name: &str) -> Duration {
     let trimmed = name.trim();
     let lower = trimmed.to_ascii_lowercase();
@@ -38,10 +39,8 @@ pub(crate) fn tool_timeout(name: &str) -> Duration {
         .flat_map(char::to_lowercase)
         .collect();
     match compact.as_str() {
-        "read" | "write" | "strreplace" | "edit" | "patchedit" | "patcheditlines"
-        | "patcheditspan" | "editnotebook" | "delete" | "glob" | "grep" | "readlints"
-        | "todowrite" | "updatecurrentstep" | "switchmode" | "semblesearch"
-        | "semblefindrelated" => FAST_LOCAL_TOOL_TIMEOUT,
+        "read" | "glob" | "grep" | "readlints" | "todowrite" | "updatecurrentstep"
+        | "semblesearch" | "semblefindrelated" => FAST_LOCAL_TOOL_TIMEOUT,
         "websearch" | "webfetch" | "generateimage" | "callmcptool" | "fetchmcpresource"
         | "readmcpresource" | "listmcpresources" | "getmcptools" => NETWORK_AND_MCP_TOOL_TIMEOUT,
         _ if lower.starts_with("mcp_") || lower.contains("__") => NETWORK_AND_MCP_TOOL_TIMEOUT,
@@ -140,13 +139,7 @@ async fn execute_with_timeouts(
     let mut pending_insertions = insertions;
     let mut break_messages = None;
     let round_started = tokio::time::Instant::now();
-    let call_deadlines = calls
-        .iter()
-        .map(|call| {
-            let timeout = timeout_for(&call.name);
-            (round_started + timeout, timeout)
-        })
-        .collect::<Vec<_>>();
+    let tool_starts = client.tool_starts.clone();
     // 工具结果由客户端回传，链路卡住时这里会按各自档位静默等待。每 30 秒留一条
     // "还在等谁"的日志：出问题时能立刻从应用日志看出是哪个工具没有回报，而不是只能
     // 等超时后再猜。
@@ -155,9 +148,11 @@ async fn execute_with_timeouts(
     while remaining > 0 {
         let next_deadline = calls
             .iter()
-            .zip(&call_deadlines)
-            .filter(|(call, _)| !completed_call_ids.contains(&call.call_id))
-            .map(|(_, (deadline, _))| *deadline)
+            .filter(|call| !completed_call_ids.contains(&call.call_id))
+            .map(|call| {
+                let started = tool_starts.get(&call.call_id).unwrap_or(round_started);
+                started + timeout_for(&call.name)
+            })
             .min()
             .expect("remaining > 0 implies at least one incomplete call");
         let command = tokio::select! {
@@ -165,8 +160,15 @@ async fn execute_with_timeouts(
             _ = cancellation.cancelled() => return Err(RunOutcome::Cancelled),
             _ = tokio::time::sleep_until(next_deadline) => {
                 let now = tokio::time::Instant::now().max(next_deadline);
-                for (call, (deadline, timeout)) in calls.iter().zip(&call_deadlines) {
-                    if completed_call_ids.contains(&call.call_id) || *deadline > now {
+                for call in &calls {
+                    if completed_call_ids.contains(&call.call_id) {
+                        continue;
+                    }
+                    // 重新按“实际派发时刻”算一遍：等待期间排队的编辑可能刚被放行，
+                    // 它的窗口应从出队时刻起算，而不是整轮开始时刻。
+                    let timeout = timeout_for(&call.name);
+                    let started = tool_starts.get(&call.call_id).unwrap_or(round_started);
+                    if started + timeout > now {
                         continue;
                     }
                     tracing::warn!(
@@ -464,21 +466,11 @@ mod tests {
     fn tool_timeout_classifies_local_network_mcp_and_long_tools() {
         for fast in [
             "Read",
-            "Write",
-            "StrReplace",
-            "str_replace",
-            "Edit",
-            "PatchEdit",
-            "PatchEditLines",
-            "PatchEditSpan",
-            "EditNotebook",
-            "Delete",
             "Glob",
             "Grep",
             "ReadLints",
             "TodoWrite",
             "UpdateCurrentStep",
-            "SwitchMode",
             "SembleSearch",
             "SembleFindRelated",
         ] {
@@ -510,6 +502,16 @@ mod tests {
             "Task",
             "AskQuestion",
             "CreatePlan",
+            "Write",
+            "StrReplace",
+            "str_replace",
+            "Edit",
+            "PatchEdit",
+            "PatchEditLines",
+            "PatchEditSpan",
+            "EditNotebook",
+            "Delete",
+            "SwitchMode",
             "Other",
         ] {
             assert_eq!(tool_timeout(long), LONG_TOOL_TIMEOUT, "{long}");
@@ -662,5 +664,171 @@ mod tests {
         let shell_result = results.iter().find(|r| r.call_id == "call-shell").unwrap();
         assert!(!shell_result.is_error);
         assert_eq!(shell_result.content, "shell finished");
+    }
+
+    /// 回归(M2)：同一文件的编辑在服务端串行，第二个调用在前一个结算后才真正派发。
+    /// 它的超时窗口必须从派发时刻起算，而不是整轮开始时刻；否则自己只跑了 600ms
+    /// 也会被整轮截止时间误判超时。
+    #[tokio::test]
+    async fn a_serialized_second_edit_gets_its_own_timeout_window() {
+        fn edit_timeouts(name: &str) -> Duration {
+            match name {
+                "Edit" => Duration::from_secs(1),
+                _ => Duration::from_secs(5),
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let conversation_id = crate::model::ConversationId::new("serialized-timeout-conv");
+        let root_checkpoint_id = store.ensure_conversation(&conversation_id).await.unwrap();
+        let run_id = crate::model::RunId::new("serialized-timeout-run");
+        let prepared = PreparedRun {
+            run_id: run_id.clone(),
+            cursor_request_id: None,
+            conversation_id,
+            kind: crate::model::RunKind::Root,
+            model: crate::model::ModelSpec::new("test-model"),
+            prompt: crate::model::PromptSpec {
+                instructions: String::new(),
+                tools: Vec::new(),
+            },
+            initial_messages: Vec::new(),
+            action: crate::model::RunAction::Start,
+            base_checkpoint_id: root_checkpoint_id,
+        };
+        let base_checkpoint_id = store.claim_run(&prepared).await.unwrap().head_checkpoint_id;
+        let (mut port, mut session, handle) = super::super::channel(run_id, 32);
+
+        let calls = ["edit-1", "edit-2"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, call_id)| ToolCall {
+                index,
+                call_id: call_id.into(),
+                model_call_id: "m0".into(),
+                name: "Edit".into(),
+                arguments_text: "{}".into(),
+                arguments: serde_json::json!({}),
+                argument_error: None,
+            })
+            .collect();
+        let round = ToolRound {
+            id: ToolRoundId::new("round-1"),
+            assistant: ToolRoundAssistant {
+                model_call_id: "m0".into(),
+                text: String::new(),
+                thinking: String::new(),
+                replay_state: None,
+            },
+            calls,
+            recovered_started_at_ms: None,
+        };
+
+        let store_task = store.clone();
+        let cancel = CancellationToken::new();
+        let driver = tokio::spawn(async move {
+            let mut dispatched_first = false;
+            let mut completed_first = false;
+            while let Some(event) = session.events.recv().await {
+                match event {
+                    RunEvent::ExecuteToolRound { .. } => {
+                        assert!(!dispatched_first);
+                        dispatched_first = true;
+                        // 第一个编辑先执行 600ms。
+                        let handle = handle.clone();
+                        tokio::spawn(async move {
+                            tokio::time::sleep(Duration::from_millis(600)).await;
+                            handle
+                                .tool_result(ToolResult {
+                                    call_id: "edit-1".into(),
+                                    content: "first edit finished".into(),
+                                    is_error: false,
+                                    image: None,
+                                })
+                                .await;
+                        });
+                    }
+                    RunEvent::MessagesCommitted(committed) => {
+                        let is_last = committed.barrier.is_required();
+                        if let CommitCause::ToolResult {
+                            call_id,
+                            interrupted,
+                            settled,
+                        } = &committed.cause
+                        {
+                            if call_id == "edit-1" {
+                                assert!(!interrupted);
+                                assert!(!settled, "第二个编辑还在排队");
+                                completed_first = true;
+                                // 生产路径由 output.rs 在第一个编辑结算后派发第二个；
+                                // 这里显式标记它的实际派发时刻。
+                                handle.tool_started("edit-2");
+                                let handle = handle.clone();
+                                tokio::spawn(async move {
+                                    tokio::time::sleep(Duration::from_millis(600)).await;
+                                    handle
+                                        .tool_result(ToolResult {
+                                            call_id: "edit-2".into(),
+                                            content: "second edit finished".into(),
+                                            is_error: false,
+                                            image: None,
+                                        })
+                                        .await;
+                                });
+                            } else if call_id == "edit-2" {
+                                assert!(
+                                    !interrupted,
+                                    "第二个编辑自己只用了 600ms，不能被整轮截止时间误杀"
+                                );
+                                assert!(settled);
+                            }
+                        }
+                        committed.barrier.complete(Ok(()));
+                        if is_last {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            assert!(dispatched_first);
+            assert!(completed_first);
+        });
+
+        let mut accounted = HashSet::new();
+        let final_checkpoint = execute_with_timeouts(
+            &store_task,
+            &prepared,
+            &mut port,
+            &cancel,
+            base_checkpoint_id,
+            round,
+            Vec::new(),
+            &mut accounted,
+            edit_timeouts,
+        )
+        .await
+        .unwrap();
+        driver.await.unwrap();
+
+        let history = store
+            .load_checkpoint_messages(final_checkpoint)
+            .await
+            .unwrap();
+        let results: Vec<_> = history
+            .iter()
+            .filter_map(|message| match &message.content {
+                crate::model::MessageContent::ToolResult(result) => Some(result),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|result| !result.is_error));
     }
 }

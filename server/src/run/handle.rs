@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::model::{CanonicalMessage, RunId, ToolResult};
 
-use super::{CommandResult, MessageBatch, RunCommand};
+use super::{CommandResult, MessageBatch, RunCommand, ToolStartTimes};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunPhase {
@@ -61,6 +61,7 @@ pub struct RunHandle {
     run_id: RunId,
     phase: RunPhaseControl,
     commands: mpsc::UnboundedSender<RunCommand>,
+    tool_starts: ToolStartTimes,
     cancellation: CancellationToken,
 }
 
@@ -69,14 +70,21 @@ impl RunHandle {
         run_id: RunId,
         phase: RunPhaseControl,
         commands: mpsc::UnboundedSender<RunCommand>,
+        tool_starts: ToolStartTimes,
         cancellation: CancellationToken,
     ) -> Self {
         Self {
             run_id,
             phase,
             commands,
+            tool_starts,
             cancellation,
         }
+    }
+
+    /// 标记一个工具调用已真正派发给客户端，工具轮的超时窗口从此刻起算。
+    pub fn tool_started(&self, call_id: &str) {
+        self.tool_starts.mark(call_id);
     }
 
     pub fn run_id(&self) -> &RunId {

@@ -582,6 +582,7 @@ impl ConversationOutput {
                             )
                             .await?
                         {
+                            self.run.tool_started(&dispatched.call_id);
                             for message in dispatched.messages {
                                 self.handle.emit(&message)?;
                             }
@@ -691,6 +692,20 @@ impl ConversationOutput {
                                 self.handle
                                     .emit(&codec::tool_completed(call, &completion))?;
                                 presentation.tool_completed(&completion);
+                                // 超时的编辑在 EditSchedule 里仍占着同文件队列的 active 位；
+                                // 客户端不会为它再回一个结果，等到迟到的结果才释放会让同一
+                                // run 里后续对同一文件的编辑永远发不出去。这里按“服务端
+                                // 已收尾”处理：立即出队并派发下一个排队编辑。
+                                if let Some(dispatched) = self.tools.continue_after(call_id).await?
+                                {
+                                    self.run.tool_started(&dispatched.call_id);
+                                    for message in dispatched.messages {
+                                        self.handle.emit(&message)?;
+                                    }
+                                    if let Some(completion) = dispatched.completion {
+                                        ready.push_back(completion);
+                                    }
+                                }
                             }
                             completed.insert(call_id.clone());
                             if let Some(waiting) = self.pending_cancel.as_mut() {
@@ -1029,6 +1044,7 @@ impl ConversationOutput {
         let Some(dispatched) = self.tools.continue_after(&result.call_id).await? else {
             return Ok(None);
         };
+        self.run.tool_started(&dispatched.call_id);
         for message in dispatched.messages {
             self.handle.emit(&message)?;
         }

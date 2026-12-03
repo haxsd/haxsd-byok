@@ -64,6 +64,7 @@ npm --prefix apps/desktop run dev:web
 
 - 前端改动：保存后由 Vite 热更新，不需要重新构建安装包。
 - Rust 改动：重启 `dev:web` 即可，不需要覆盖安装。
+- `HAXSD_BYOK_DATA_DIR` 会整体禁用 Cursor 接管：接管和撤回都会跳过，避免开发服务改到真实的 Cursor 配置。需要验证 Cursor 时不要设置这个变量，并先退出安装版，避免和安装版抢回环端口与数据目录锁。
 - 需要真实统计或设置数据时，用 SQLite backup 把正式库复制到开发目录，不要直接复制正在写入的 `.db`、`-wal`、`-shm` 文件。
 - 开发副本如果启用了 Devin、Codex 或 Claude 网关，要先关闭这些网关，避免和正在运行的安装版抢回环端口。
 - 只有阶段完成、需要通过安装包验收或发布时才执行 `tauri:build` 并覆盖安装，不要每改一处就重建。

@@ -219,8 +219,7 @@ pub fn restore(receipt: &HostReceipt) -> Result<()> {
     {
         return Err(Error::Config(format!(
             "Devin settings changed after this application configured them; restore refused; \
-             the previous file is kept at {}; restore backup: {}",
-            receipt.backup_path.display(),
+             the previous file is kept at {}",
             receipt.backup_path.display()
         )));
     }
@@ -325,11 +324,9 @@ fn host_read_error(path: &Path, error: &std::io::Error) -> Error {
     let backup = backup_path(path);
     let hint = backup.is_file().then(|| {
         format!(
-            "; a previous file is kept at {}; copy it over {} after closing Devin; restore \
-             backup: {}",
+            "; a previous file is kept at {}; copy it over {} after closing Devin",
             backup.display(),
-            path.display(),
-            backup.display()
+            path.display()
         )
     });
     Error::Config(format!(
