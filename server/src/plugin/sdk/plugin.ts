@@ -39,6 +39,12 @@ export type PluginContext = {
     fetch(url: string, init?: NetworkRequestInit): Promise<NetworkResponse>;
     stream(url: string, init?: NetworkRequestInit): Promise<NetworkEventStream>;
   };
+  /**
+   * 调用宿主声明的集成能力。插件只提交结构化输入，文件写入、端口和凭据均由宿主负责。
+   */
+  integrations: {
+    call(integrationId: string, actionId: string, input?: JsonValue): Promise<JsonValue>;
+  };
   signal: AbortSignal;
 };
 
@@ -49,6 +55,25 @@ export type PluginContext = {
 export type ProviderPluginDefinition = {
   providers: ProviderSupport[];
   resources?: ResourceSupport[];
+  /**
+   * 宿主内建集成的声明。插件只描述入口与动作，具体权限和副作用由宿主执行；
+   * 这样插件不需要拿到客户端配置的写权限。
+   */
+  integrations?: IntegrationSupport[];
+};
+
+export type IntegrationAction = {
+  id: string;
+  displayName: LocalizedText;
+  description?: LocalizedText;
+  destructive?: boolean;
+};
+
+export type IntegrationSupport = {
+  id: string;
+  displayName: LocalizedText;
+  description?: LocalizedText;
+  actions: IntegrationAction[];
 };
 
 let registered: ProviderPluginDefinition | undefined;
@@ -109,6 +134,17 @@ export function __descriptor(definition: ProviderPluginDefinition) {
       })),
       canRefresh: resource.refresh !== undefined,
       canRemove: resource.remove !== undefined,
+    })),
+    integrations: (definition.integrations ?? []).map((integration) => ({
+      id: integration.id,
+      displayName: integration.displayName,
+      description: integration.description ?? null,
+      actions: integration.actions.map((action) => ({
+        id: action.id,
+        displayName: action.displayName,
+        description: action.description ?? null,
+        destructive: action.destructive ?? false,
+      })),
     })),
   };
 }

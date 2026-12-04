@@ -1,5 +1,6 @@
 //! Persists application settings.
 
+mod antigravity;
 mod capabilities;
 mod commit;
 mod compaction;

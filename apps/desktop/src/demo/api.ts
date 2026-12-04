@@ -244,6 +244,68 @@ let storage: StatisticsStorage = {
   compaction_failed: false,
 };
 
+let antigravityEnabled = false;
+let antigravityTakeoverApplied = false;
+
+const orchestratorPlusIcon = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#2563eb'/><circle cx='20' cy='20' r='6' fill='white'/><circle cx='44' cy='20' r='6' fill='white' opacity='.8'/><circle cx='32' cy='44' r='6' fill='white' opacity='.9'/><path d='M20 20h24M20 20l9 18M44 20l-9 18' stroke='white' stroke-width='2.5' stroke-linecap='round' fill='none' opacity='.7'/></svg>",
+)}`;
+
+const demoPlugins = [{
+  id: "dev.cursorbyok.plugins.orchestrator-plus",
+  name: "Orchestrator++",
+  version: "0.1.0",
+  author: "haxsd",
+  icon: orchestratorPlusIcon,
+  providers: [],
+  resources: [],
+  integrations: [{
+    id: "antigravity",
+    displayName: {
+      "zh-CN": "Antigravity 接入",
+      "en-US": "Antigravity integration",
+      "ru-RU": "Интеграция с Antigravity",
+    },
+    description: null,
+    actions: [{
+      id: "manage",
+      displayName: { "zh-CN": "打开设置", "en-US": "Open settings", "ru-RU": "Открыть настройки" },
+      description: null,
+      destructive: false,
+    }],
+  }],
+}];
+
+function antigravityStatus() {
+  return {
+    enabled: antigravityEnabled,
+    port: 43_122,
+    listening: antigravityEnabled,
+    error: null,
+    hubExe: antigravityEnabled ? "C:\\Users\\demo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe" : null,
+    models: models.map((model) => ({
+      modelHash: model.model_hash,
+      displayName: model.display_name,
+      enabled: antigravityEnabled,
+      orchestrator: true,
+      executor: true,
+    })),
+  };
+}
+
+function antigravityTakeover() {
+  const client = (path: string) => ({
+    path,
+    exists: true,
+    applied: antigravityTakeoverApplied,
+    detail: null,
+  });
+  return {
+    ide: client("C:\\Users\\demo\\AppData\\Roaming\\Antigravity IDE\\User\\settings.json"),
+    cli: client("C:\\Users\\demo\\.gemini\\antigravity-cli\\settings.json"),
+  };
+}
+
 export function installDemoApi() {
   const nativeFetch = window.fetch.bind(window);
 
@@ -257,6 +319,17 @@ export function installDemoApi() {
     const body = await readBody(input, init);
 
     if (path === "/app-info") return json({ version: appVersion, executable_path: "D:\\haxsd-byok\\haxsd-byok-desktop.exe", data_dir: "C:\\Users\\demo\\.haxsd-byok" });
+    if (path === "/antigravity" && method === "GET") return json(antigravityStatus());
+    if (path === "/antigravity" && method === "PUT") {
+      antigravityEnabled = Boolean((body as { enabled?: boolean } | null)?.enabled);
+      return json(antigravityStatus());
+    }
+    if (path === "/antigravity/launch" && method === "POST") return json(antigravityStatus());
+    if (path === "/antigravity/takeover" && method === "GET") return json(antigravityTakeover());
+    if (path === "/antigravity/takeover" && method === "POST") {
+      antigravityTakeoverApplied = ((body as { action?: string } | null)?.action ?? "apply") === "apply";
+      return json(antigravityTakeover());
+    }
     if (path === "/models" && method === "GET") return json(models);
     if (path === "/models" && method === "POST") return json(models);
     if (path === "/models/order") return json(models);
@@ -379,7 +452,7 @@ export function installDemoApi() {
     if (path === "/plugins/runtime") {
       return json({ state: "ready", version: "0.1.0-demo", target: null, phase: null, downloaded_bytes: 0, total_bytes: null, error: null });
     }
-    if (path === "/plugins") return json([]);
+    if (path === "/plugins") return json(demoPlugins);
     if (path === "/settings/commit" && method === "GET") {
       return json({ model_id: "", prompt: "", prompt_locale: "zh-CN", default_prompt: "Write a commit message for the staged changes." });
     }

@@ -22,7 +22,7 @@ use super::{
     definition::{file_url, PluginDefinitionLoader},
     protocol::{HostMessage, WorkerMessage},
 };
-use crate::{provider::CallRecorder, store::Store, Error, Result};
+use crate::{antigravity::AntigravityService, provider::CallRecorder, store::Store, Error, Result};
 
 const INVOCATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// 连续多少次一元调用超时就把 worker 换掉。
@@ -109,6 +109,9 @@ struct HostContext {
     /// 连续超时计数：worker 回结果时清零，`invoke` 超时时累加。
     timeouts: Arc<TimeoutTracker>,
     http: Arc<PluginHttpClient>,
+    antigravity: Option<AntigravityService>,
+    integration_ids: Arc<HashSet<String>>,
+    integration_actions: Arc<HashMap<String, HashSet<String>>>,
 }
 
 /// 插件宿主网络请求共用的客户端。
@@ -179,6 +182,7 @@ impl PluginWorker {
         executable: PathBuf,
         loader: PluginDefinitionLoader,
         store: Store,
+        antigravity: Option<AntigravityService>,
     ) -> Self {
         let plugin_id = plugin.manifest.id.clone();
         Self {
@@ -198,6 +202,33 @@ impl PluginWorker {
                     streams: Arc::new(Mutex::new(HashMap::new())),
                     timeouts: Arc::new(TimeoutTracker::default()),
                     http: Arc::new(PluginHttpClient::new(store)),
+                    antigravity,
+                    integration_ids: Arc::new(
+                        plugin
+                            .manifest
+                            .permissions
+                            .integrations
+                            .iter()
+                            .cloned()
+                            .collect(),
+                    ),
+                    integration_actions: Arc::new(
+                        plugin
+                            .definition
+                            .integrations
+                            .iter()
+                            .map(|integration| {
+                                (
+                                    integration.id.clone(),
+                                    integration
+                                        .actions
+                                        .iter()
+                                        .map(|action| action.id.clone())
+                                        .collect(),
+                                )
+                            })
+                            .collect(),
+                    ),
                 },
                 plugin_id,
                 executable,
@@ -654,8 +685,59 @@ impl HostContext {
                     .remove(required_string(&params, "streamId")?);
                 Ok(serde_json::Value::Null)
             }
+            "integration.call" => self.integration_call(params).await,
             _ => Err(Error::Protocol(format!(
                 "unsupported plugin host method: {method}"
+            ))),
+        }
+    }
+
+    async fn integration_call(&self, params: serde_json::Value) -> Result<serde_json::Value> {
+        let integration_id = required_string(&params, "integrationId")?;
+        let action_id = required_string(&params, "actionId")?;
+        if !self.integration_ids.contains(integration_id) {
+            return Err(Error::Config(format!(
+                "plugin '{}' has not been granted integration '{integration_id}'",
+                self.plugin_id
+            )));
+        }
+        if !self
+            .integration_actions
+            .get(integration_id)
+            .is_some_and(|actions| actions.contains(action_id))
+        {
+            return Err(Error::Config(format!(
+                "plugin '{}' integration '{integration_id}' does not define action '{action_id}'",
+                self.plugin_id
+            )));
+        }
+        if integration_id != "antigravity" {
+            return Err(Error::Config(format!(
+                "unsupported host integration: {integration_id}"
+            )));
+        }
+        let service = self.antigravity.as_ref().ok_or_else(|| {
+            Error::Config("Antigravity integration is not available in this host".into())
+        })?;
+        let input = params
+            .get("input")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        match action_id {
+            "status" => Ok(serde_json::to_value(service.status().await?)?),
+            "configure" => {
+                let settings = serde_json::from_value(input)?;
+                Ok(serde_json::to_value(service.update(settings).await?)?)
+            }
+            "launch" => {
+                service.launch_hub().await?;
+                Ok(serde_json::json!({ "launched": true }))
+            }
+            "takeover-status" => Ok(serde_json::to_value(service.takeover_status().await?)?),
+            "takeover-apply" => Ok(serde_json::to_value(service.apply_takeover().await?)?),
+            "takeover-revert" => Ok(serde_json::to_value(service.revert_takeover().await?)?),
+            _ => Err(Error::Config(format!(
+                "unsupported Antigravity integration action: {action_id}"
             ))),
         }
     }
@@ -1031,6 +1113,9 @@ mod tests {
             streams: Arc::new(Mutex::new(HashMap::new())),
             timeouts: Arc::new(TimeoutTracker::default()),
             http,
+            antigravity: None,
+            integration_ids: Arc::new(HashSet::new()),
+            integration_actions: Arc::new(HashMap::new()),
         }
     }
 
@@ -1046,6 +1131,39 @@ mod tests {
             })
         );
         assert_eq!(body, serde_json::json!({ "model": "test", "stream": true }));
+    }
+
+    #[tokio::test]
+    async fn integration_calls_require_manifest_permission_and_declared_action() {
+        let (_directory, store, recorder) = recorder(false, "integration-permission").await;
+        let mut host = host_with_recorder(store, recorder).await;
+        host.integration_ids = Arc::new(HashSet::from(["antigravity".into()]));
+        host.integration_actions = Arc::new(HashMap::from([(
+            "antigravity".into(),
+            HashSet::from(["status".into()]),
+        )]));
+
+        let denied = host
+            .call(
+                "invocation",
+                "integration.call",
+                serde_json::json!({ "integrationId": "other", "actionId": "status" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(denied.to_string().contains("has not been granted"));
+
+        let unknown_action = host
+            .call(
+                "invocation",
+                "integration.call",
+                serde_json::json!({ "integrationId": "antigravity", "actionId": "launch" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(unknown_action
+            .to_string()
+            .contains("does not define action"));
     }
 
     #[tokio::test]
@@ -1238,7 +1356,7 @@ mod tests {
         let (directory, store, _recorder) = recorder(false, "scripted-worker").await;
         let plugin = scripted_plugin(directory.path());
         let loader = PluginDefinitionLoader::for_test(directory.path()).unwrap();
-        let worker = PluginWorker::new(&plugin, executable, loader, store);
+        let worker = PluginWorker::new(&plugin, executable, loader, store, None);
 
         let result = worker
             .invoke(

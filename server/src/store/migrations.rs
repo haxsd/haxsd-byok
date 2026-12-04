@@ -600,7 +600,7 @@ mod tests {
                 versions,
                 vec![
                     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-                    23, 24, 25, 26, 27, 28, 29
+                    23, 24, 25, 26, 27, 28, 29, 30
                 ]
             );
             assert_eq!(checkpoint_table_exists, 1);
@@ -833,6 +833,50 @@ mod tests {
                 .any(|step| step.contains("llm_calls_client_source")),
             "按来源计数必须继续走索引: {plan:?}"
         );
+    }
+
+    /// 迁移 0030 只放开 `client_source` 的 CHECK：Antigravity 调用必须能落库，
+    /// 未知来源仍然被拒绝。
+    #[tokio::test]
+    async fn the_client_source_check_accepts_antigravity() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        run(&pool, Path::new("client-source-antigravity.db"))
+            .await
+            .unwrap();
+
+        sqlx::query(
+            "INSERT INTO llm_calls(call_id, run_id, conversation_id, provider_call_index, provider_type, provider_url,
+                request_type, request_url, model_id, display_name, status, created_at_ms, message_count, tool_count,
+                detailed, client_source, purpose)
+             VALUES ('antigravity-1', 'run', 'conv', 0, 'openai', 'http://127.0.0.1', 'openai',
+                'http://127.0.0.1/v1/chat/completions', 'm', 'M', 'completed', 1, 2, 1, 0, 'antigravity', 'chat')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let stored: String = sqlx::query_scalar(
+            "SELECT client_source FROM llm_calls WHERE call_id = 'antigravity-1'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, "antigravity");
+
+        let unknown = sqlx::query(
+            "INSERT INTO llm_calls(call_id, run_id, conversation_id, provider_call_index, provider_type,
+                provider_url, request_type, request_url, model_id, display_name, status, created_at_ms,
+                message_count, tool_count, detailed, client_source)
+             VALUES ('bad', 'run', 'conv', 0, 'openai', 'url', 'openai', 'url', 'm', 'M',
+                'completed', 1, 1, 0, 0, 'not-a-client')",
+        )
+        .execute(&pool)
+        .await;
+        assert!(unknown.is_err(), "CHECK 必须继续拒绝未知来源");
     }
 
     /// 迁移 0025 的升级路径：表里已经有调用与两张子表的数据、五个索引也都在，

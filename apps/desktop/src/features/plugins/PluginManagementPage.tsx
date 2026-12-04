@@ -16,6 +16,7 @@ import { StatusPill, type StatusTone } from "../../shared/ui/StatusPill";
 import { useMessage } from "../../shared/ui/message";
 import { alertCircleIcon, downloadIcon, puzzleIcon, uploadIcon } from "../../shared/ui/icons";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
+import { AntigravityPanel } from "./AntigravityPanel";
 import { writeFailureText } from "../harness/harnessErrorText";
 import { importBatches, importSizeProblem, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_TOTAL_BYTES } from "./importLimits";
 import styles from "./PluginManagementPage.module.scss";
@@ -25,7 +26,7 @@ export function PluginManagementPage() {
   const { pluginRuntime, plugins, offline } = useAppStore();
   const [progressOpen, setProgressOpen] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [selected, setSelected] = useState<{ pluginId: string; mode: "add" | "settings" } | null>(null);
+  const [selected, setSelected] = useState<{ pluginId: string; mode: "add" | "settings" | "integration" } | null>(null);
   const [search, setSearch] = useState("");
   const cancelRequested = useRef(false);
   const selectedPlugin = selected ? plugins.find((plugin) => plugin.id === selected.pluginId) ?? null : null;
@@ -110,11 +111,13 @@ export function PluginManagementPage() {
 
   const content = ready
     ? plugins.length === 0
-      ? <EmptyState
-        icon={puzzleIcon}
-        title={t("还没有插件")}
-        description={t("插件运行时已经就绪。已安装的插件及其账号、模型会显示在这里。")}
-      />
+      ? <div className={styles.page}>
+        <EmptyState
+          icon={puzzleIcon}
+          title={t("还没有插件")}
+          description={t("插件运行时已经就绪。已安装的插件及其账号、模型会显示在这里。")}
+        />
+      </div>
       : <div className={styles.page}>
         <Card className={styles.pluginToolbar}>
           <div className={styles.pluginFacts}>
@@ -169,15 +172,18 @@ export function PluginManagementPage() {
     <Modal
       fullHeight
       open={selectedPlugin !== null}
-      title={selected?.mode === "settings"
-        ? t("{name} 账号管理", { name: selectedPlugin?.name ?? "" })
-        : t("添加 {name} 账号", { name: selectedPlugin?.name ?? "" })}
+      title={selected?.mode === "integration"
+        ? t("{name} 集成", { name: selectedPlugin?.name ?? "" })
+        : selected?.mode === "settings"
+          ? t("{name} 账号管理", { name: selectedPlugin?.name ?? "" })
+          : t("添加 {name} 账号", { name: selectedPlugin?.name ?? "" })}
       onClose={() => setSelected(null)}
       onSubmit={() => setSelected(null)}
-      submitLabel={t("确定")}
+      submitLabel={selected?.mode === "integration" ? t("关闭") : t("确定")}
     >
       {selected?.mode === "add" && selectedPlugin && <PluginAddPanel plugin={selectedPlugin} onConfigured={() => setSelected(null)} />}
       {selected?.mode === "settings" && selectedPlugin && <PluginSettingsPanel plugin={selectedPlugin} />}
+      {selected?.mode === "integration" && selectedPlugin && <AntigravityPanel />}
     </Modal>
   </>;
 }
@@ -243,7 +249,7 @@ function RuntimeGate({ status, starting, onInitialize }: { status: PluginRuntime
 function PluginCards({ plugins, searching, onOpen }: {
   plugins: PluginDescriptor[];
   searching: boolean;
-  onOpen: (pluginId: string, mode: "add" | "settings") => void;
+  onOpen: (pluginId: string, mode: "add" | "settings" | "integration") => void;
 }) {
   if (plugins.length === 0) {
     return <EmptyState
@@ -261,7 +267,7 @@ function PluginCards({ plugins, searching, onOpen }: {
 
 function PluginCard({ plugin, onOpen }: {
   plugin: PluginDescriptor;
-  onOpen: (pluginId: string, mode: "add" | "settings") => void;
+  onOpen: (pluginId: string, mode: "add" | "settings" | "integration") => void;
 }) {
   const { locale } = useI18n();
   const message = useMessage();
@@ -269,6 +275,8 @@ function PluginCard({ plugin, onOpen }: {
   const [importing, setImporting] = useState(false);
   const [confirmExport, setConfirmExport] = useState(false);
   const configured = plugin.providers.some((provider) => provider.configured);
+  const integrations = plugin.integrations ?? [];
+  const hasIntegration = integrations.length > 0;
   const accountCount = plugin.resources.reduce((count, resource) => count + resource.resources.length, 0);
   const modelCount = plugin.providers.reduce((count, provider) => count + provider.models.length, 0);
   // 模型总数会把停用的算进去：管理开关的效果要在这里就看得见，不然只能打开弹窗逐个比对。
@@ -276,7 +284,9 @@ function PluginCard({ plugin, onOpen }: {
     (count, provider) => count + provider.models.filter((model) => model.enabled).length,
     0,
   );
-  const subtitle = plugin.providers.map((provider) => pluginText(provider.displayName, locale)).join(" · ") || plugin.id;
+  const subtitle = hasIntegration
+    ? integrations.map((integration) => pluginText(integration.displayName, locale)).join(" · ")
+    : plugin.providers.map((provider) => pluginText(provider.displayName, locale)).join(" · ") || plugin.id;
   const importResource = plugin.resources.find((resource) => resource.import);
   const exportResource = plugin.resources.find((resource) => resource.resources.length > 0);
   const exportUrl = exportResource
@@ -373,20 +383,31 @@ function PluginCard({ plugin, onOpen }: {
             <span className={styles.pluginName}>{plugin.name}</span>
             <span className={styles.pluginId}>{subtitle}</span>
           </div>
-          <StatusPill tone={configured ? "ok" : "idle"}>{configured ? t("已配置") : t("未配置")}</StatusPill>
+          <StatusPill tone={configured || hasIntegration ? "ok" : "idle"}>{configured || hasIntegration ? t("已配置") : t("未配置")}</StatusPill>
         </div>
         <div className={styles.pluginStats}>
-          <span><strong>{accountCount}</strong>{t("个账号")}</span>
-          <span><strong>{modelCount}</strong>{t("个模型")}</span>
-          <span><strong>{enabledModelCount}</strong>{t("个已启用")}</span>
+          {hasIntegration
+            ? <>
+                <span><strong>{integrations.length}</strong>{t("个集成")}</span>
+                <span>{integrations.map((integration) => pluginText(integration.displayName, locale)).join(" · ")}</span>
+              </>
+            : <>
+                <span><strong>{accountCount}</strong>{t("个账号")}</span>
+                <span><strong>{modelCount}</strong>{t("个模型")}</span>
+                <span><strong>{enabledModelCount}</strong>{t("个已启用")}</span>
+              </>}
           {plugin.version && <span className={styles.pluginVersion}>v{plugin.version}</span>}
         </div>
         {plugin.author && <div className={styles.pluginAuthor}>{plugin.author}</div>}
         <div className={styles.cardActions}>
-          <button type="button" className={styles.primaryAction} onClick={() => onOpen(plugin.id, "add")}>
-            <Icon icon={downloadIcon} size="1em" />{t("添加账号")}
-          </button>
-          {configured && <button type="button" className={styles.secondaryAction} onClick={() => onOpen(plugin.id, "settings")}>
+          {hasIntegration
+            ? <button type="button" className={styles.primaryAction} onClick={() => onOpen(plugin.id, "integration")}>
+                <Icon icon={puzzleIcon} size="1em" />{t("打开集成")}
+              </button>
+            : <button type="button" className={styles.primaryAction} onClick={() => onOpen(plugin.id, "add")}>
+                <Icon icon={downloadIcon} size="1em" />{t("添加账号")}
+              </button>}
+          {configured && !hasIntegration && <button type="button" className={styles.secondaryAction} onClick={() => onOpen(plugin.id, "settings")}>
             <Icon icon={uploadIcon} size="1em" />{t("账号管理")}
           </button>}
           {moreItems.length > 0 && <span className={styles.moreAction}>

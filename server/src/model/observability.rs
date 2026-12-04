@@ -105,6 +105,8 @@ pub enum CallClient {
     Cursor,
     Devin,
     Codex,
+    /// Antigravity 客户端经本机 Gemini 网关发起的调用。
+    Antigravity,
     /// Claude 客户端经入站 Anthropic Messages 网关发起的调用。
     Claude,
     /// 外部兼容 API（`/byok/v1/*`）发起的调用。
@@ -118,6 +120,7 @@ impl CallClient {
             Self::Cursor => "cursor",
             Self::Devin => "devin",
             Self::Codex => "codex",
+            Self::Antigravity => "antigravity",
             Self::Claude => "claude",
             Self::ExternalApi => "external_api",
             Self::Internal => "internal",

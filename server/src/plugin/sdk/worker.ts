@@ -59,6 +59,13 @@ function contextFor(requestId: string, signal: AbortSignal): PluginContext {
         };
       },
     },
+    integrations: {
+      call: (integrationId: string, actionId: string, input: JsonValue = null) => hostCall(
+        requestId,
+        "integration.call",
+        { integrationId, actionId, input },
+      ) as Promise<JsonValue>,
+    },
     signal,
   };
 }

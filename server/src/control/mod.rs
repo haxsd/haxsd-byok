@@ -1,4 +1,5 @@
 //! Exposes the local control API.
+mod antigravity;
 mod app_info;
 mod calls;
 pub mod claude;
@@ -151,6 +152,18 @@ async fn prepare_update_exit() -> StatusCode {
 pub fn api_router(service: ControlService) -> Router {
     Router::new()
         .route("/__byok-api__/api/app-info", get(app_info::get))
+        .route(
+            "/__byok-api__/api/antigravity",
+            get(antigravity::status).put(antigravity::update),
+        )
+        .route(
+            "/__byok-api__/api/antigravity/launch",
+            axum::routing::post(antigravity::launch),
+        )
+        .route(
+            "/__byok-api__/api/antigravity/takeover",
+            get(antigravity::takeover_status).post(antigravity::takeover),
+        )
         .route(
             "/__byok-api__/api/app/prepare-update-exit",
             post(prepare_update_exit),

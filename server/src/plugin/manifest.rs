@@ -32,6 +32,9 @@ pub struct PluginManifest {
 pub struct PluginPermissions {
     #[serde(default)]
     pub network: Vec<String>,
+    /// 宿主集成权限只授予清单中明确列出的集成 ID；插件不能自行发现或调用其它宿主能力。
+    #[serde(default)]
+    pub integrations: Vec<String>,
 }
 
 impl PluginManifest {
@@ -58,6 +61,16 @@ impl PluginManifest {
             if !hosts.insert(host.to_ascii_lowercase()) {
                 return Err(Error::Config(format!(
                     "plugin '{}' contains duplicate network host '{host}'",
+                    self.id
+                )));
+            }
+        }
+        let mut integrations = HashSet::new();
+        for integration in &self.permissions.integrations {
+            validate_id(integration, "plugin integration permission")?;
+            if !integrations.insert(integration) {
+                return Err(Error::Config(format!(
+                    "plugin '{}' contains duplicate integration permission '{integration}'",
                     self.id
                 )));
             }

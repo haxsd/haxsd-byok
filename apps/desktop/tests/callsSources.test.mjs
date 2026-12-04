@@ -17,10 +17,11 @@ test("the calls page source filter lists Claude exactly once", async () => {
 
   assert.deepEqual(
     [...callClientSources],
-    ["cursor", "devin", "codex", "claude", "external_api", "internal"],
+    ["cursor", "devin", "codex", "claude", "antigravity", "external_api", "internal"],
     "CallsPage builds its source options from this list",
   );
   assert.equal(callClientLabel("claude"), "Claude", "the filter and the detail panel share one name");
+  assert.equal(callClientLabel("antigravity"), "Antigravity", "Antigravity has its own name");
 });
 
 test("a Claude call keeps its own route label instead of the generic BYOK", async () => {

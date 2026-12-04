@@ -6,6 +6,30 @@ use super::definition::write_if_changed;
 use crate::Result;
 
 /// 随二进制打包的内置插件文件;发布构建没有源码目录,靠这里预装。
+const ORCHESTRATOR_PLUS: &[(&str, &str)] = &[
+    (
+        "plugin.json",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/plugin.json"
+        )),
+    ),
+    (
+        "main.ts",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/main.ts"
+        )),
+    ),
+    (
+        "assets/orchestrator-plus.svg",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/assets/orchestrator-plus.svg"
+        )),
+    ),
+];
+
 const CODEX_AUTH: &[(&str, &str)] = &[
     (
         "plugin.json",
@@ -240,6 +264,7 @@ const PLUGINS: &[(&str, &[(&str, &str)])] = &[
     ("grok-auth", GROK_AUTH),
     ("antigravity-auth", ANTIGRAVITY_AUTH),
     ("claude-code-auth", CLAUDE_CODE_AUTH),
+    ("orchestrator-plus", ORCHESTRATOR_PLUS),
 ];
 
 /// 发布构建只加载随应用签名的内置插件。第三方插件没有独立安装入口，
@@ -258,6 +283,10 @@ pub(super) const BUILTIN_PLUGIN_DIRECTORIES: &[(&str, &str)] = &[
     (
         "claude-code-auth",
         "dev.cursorbyok.plugins.claude-code-auth",
+    ),
+    (
+        "orchestrator-plus",
+        "dev.cursorbyok.plugins.orchestrator-plus",
     ),
 ];
 

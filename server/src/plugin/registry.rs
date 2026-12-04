@@ -53,6 +53,7 @@ struct RegistryInner {
     state: PluginStateStore,
     entries: RwLock<Option<CachedEntries>>,
     workers: Mutex<HashMap<String, Arc<PluginWorker>>>,
+    antigravity: RwLock<Option<crate::antigravity::AntigravityService>>,
     oauth_sessions: Mutex<HashMap<String, OAuthSession>>,
     /// 串行化 `oauth_begin`：它中间要等插件求值、又要绑 loopback 监听，两个并发 begin
     /// 会各自插进一个会话（授权码流程还会多一个监听）。
@@ -160,10 +161,16 @@ impl PluginRegistry {
                 state: PluginStateStore::new(data),
                 entries: RwLock::new(None),
                 workers: Mutex::new(HashMap::new()),
+                antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),
                 oauth_begin: Mutex::new(()),
             }),
         })
+    }
+
+    /// 绑定宿主内建集成。该引用只由宿主注入，插件不能替换服务实现。
+    pub async fn set_antigravity(&self, service: crate::antigravity::AntigravityService) {
+        *self.inner.antigravity.write().await = Some(service);
     }
 
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
@@ -181,6 +188,7 @@ impl PluginRegistry {
                     icon,
                     providers: Vec::new(),
                     resources: Vec::new(),
+                    integrations: Vec::new(),
                 })
                 .collect();
         };
@@ -1114,6 +1122,7 @@ impl PluginRegistry {
             icon: entry.icon.clone(),
             providers,
             resources,
+            integrations: entry.definition.integrations.clone(),
         }
     }
 
@@ -1383,6 +1392,7 @@ impl PluginRegistry {
 
     async fn worker(&self, entry: &PluginEntry, executable: &Path) -> Arc<PluginWorker> {
         let mut workers = self.inner.workers.lock().await;
+        let antigravity = self.inner.antigravity.read().await.clone();
         workers
             .entry(entry.manifest.id.clone())
             .or_insert_with(|| {
@@ -1391,6 +1401,7 @@ impl PluginRegistry {
                     executable.to_path_buf(),
                     self.inner.catalog.loader().clone(),
                     self.inner.store.clone(),
+                    antigravity,
                 ))
             })
             .clone()
@@ -1589,6 +1600,7 @@ mod tests {
                 ),
                 entries: RwLock::new(None),
                 workers: Mutex::new(HashMap::new()),
+                antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),
                 oauth_begin: Mutex::new(()),
             }),

@@ -265,6 +265,7 @@ async fn load_plugin(
     let entry = directory.join(&manifest.entry).canonicalize()?;
     let definition = loader.load(executable, directory, &entry).await?;
     validate_definition(&manifest.id, &definition)?;
+    validate_integration_permissions(&manifest, &definition)?;
     Ok(PluginEntry {
         directory: directory.to_path_buf(),
         entry,
@@ -292,10 +293,32 @@ fn validate_localized_text(value: &serde_json::Value, label: &str) -> Result<()>
     }
 }
 
+/// 宿主集成是高权限能力：声明集成不等于获得调用权限，清单必须逐项授予。
+fn validate_integration_permissions(
+    manifest: &PluginManifest,
+    definition: &PluginModuleDefinition,
+) -> Result<()> {
+    let granted = manifest
+        .permissions
+        .integrations
+        .iter()
+        .map(String::as_str)
+        .collect::<std::collections::HashSet<_>>();
+    for integration in &definition.integrations {
+        if !granted.contains(integration.id.as_str()) {
+            return Err(Error::Config(format!(
+                "plugin '{}' integration '{}' is not granted in plugin.json permissions.integrations",
+                manifest.id, integration.id
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn validate_definition(plugin_id: &str, definition: &PluginModuleDefinition) -> Result<()> {
-    if definition.providers.is_empty() {
+    if definition.providers.is_empty() && definition.integrations.is_empty() {
         return Err(Error::Config(format!(
-            "plugin '{plugin_id}' must define at least one provider"
+            "plugin '{plugin_id}' must define at least one provider or integration"
         )));
     }
     let mut provider_ids = std::collections::HashSet::new();
@@ -397,6 +420,40 @@ fn validate_definition(plugin_id: &str, definition: &PluginModuleDefinition) -> 
             }
         }
     }
+    let mut integration_ids = std::collections::HashSet::new();
+    for integration in &definition.integrations {
+        validate_id(&integration.id, "plugin integration id")?;
+        validate_localized_text(
+            &integration.display_name,
+            &format!(
+                "plugin '{plugin_id}' integration '{}' displayName",
+                integration.id
+            ),
+        )?;
+        if !integration_ids.insert(integration.id.clone()) {
+            return Err(Error::Config(format!(
+                "plugin '{plugin_id}' contains duplicate integration '{}'",
+                integration.id
+            )));
+        }
+        let mut action_ids = std::collections::HashSet::new();
+        for action in &integration.actions {
+            validate_id(&action.id, "plugin integration action id")?;
+            validate_localized_text(
+                &action.display_name,
+                &format!(
+                    "plugin '{plugin_id}' integration '{}' action '{}' displayName",
+                    integration.id, action.id
+                ),
+            )?;
+            if !action_ids.insert(action.id.clone()) {
+                return Err(Error::Config(format!(
+                    "plugin '{plugin_id}' integration '{}' contains duplicate action '{}'",
+                    integration.id, action.id
+                )));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -480,7 +537,60 @@ pub(super) mod tests {
                 can_refresh: true,
                 can_remove: false,
             }],
+            integrations: Vec::new(),
         }
+    }
+
+    #[test]
+    fn integration_permissions_must_grant_each_declared_integration() {
+        let definition: PluginModuleDefinition = serde_json::from_value(serde_json::json!({
+            "providers": [],
+            "resources": [],
+            "integrations": [{
+                "id": "antigravity",
+                "displayName": "Antigravity",
+                "actions": [{ "id": "status", "displayName": "Read status" }]
+            }]
+        }))
+        .unwrap();
+        let manifest: PluginManifest = serde_json::from_value(serde_json::json!({
+            "apiVersion": 1,
+            "id": "plugin",
+            "name": "Plugin",
+            "version": "1.0.0",
+            "icon": "icon.svg",
+            "entry": "main.ts",
+            "permissions": { "integrations": ["antigravity"] }
+        }))
+        .unwrap();
+        validate_integration_permissions(&manifest, &definition).unwrap();
+
+        let denied: PluginManifest = serde_json::from_value(serde_json::json!({
+            "apiVersion": 1,
+            "id": "plugin",
+            "name": "Plugin",
+            "version": "1.0.0",
+            "icon": "icon.svg",
+            "entry": "main.ts"
+        }))
+        .unwrap();
+        let error = validate_integration_permissions(&denied, &definition).unwrap_err();
+        assert!(error.to_string().contains("permissions.integrations"));
+    }
+
+    #[test]
+    fn integration_only_plugins_are_valid() {
+        let definition: PluginModuleDefinition = serde_json::from_value(serde_json::json!({
+            "providers": [],
+            "resources": [],
+            "integrations": [{
+                "id": "antigravity",
+                "displayName": "Antigravity",
+                "actions": [{ "id": "manage", "displayName": "Open settings" }]
+            }]
+        }))
+        .unwrap();
+        validate_definition("plugin", &definition).unwrap();
     }
 
     #[test]

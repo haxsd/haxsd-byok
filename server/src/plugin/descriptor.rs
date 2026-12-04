@@ -10,6 +10,9 @@ pub struct PluginModuleDefinition {
     pub providers: Vec<ProviderDefinition>,
     #[serde(default)]
     pub resources: Vec<ResourceDefinition>,
+    /// 宿主内建集成的声明；由宿主执行，不经过插件 worker。
+    #[serde(default)]
+    pub integrations: Vec<IntegrationDefinition>,
 }
 
 /// 插件提供的显示文本:纯字符串或 locale → 文本映射;核心原样透传,由前端解析。
@@ -100,6 +103,28 @@ pub struct ImportDefinition {
     pub multiple: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IntegrationDefinition {
+    pub id: String,
+    pub display_name: LocalizedText,
+    #[serde(default)]
+    pub description: LocalizedText,
+    #[serde(default)]
+    pub actions: Vec<IntegrationActionDefinition>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IntegrationActionDefinition {
+    pub id: String,
+    pub display_name: LocalizedText,
+    #[serde(default)]
+    pub description: LocalizedText,
+    #[serde(default)]
+    pub destructive: bool,
+}
+
 pub const OAUTH2_ADD_METHOD: &str = "oauth2.0";
 pub const OAUTH2_AUTHORIZATION_CODE_ADD_METHOD: &str = "oauth2.authorization-code";
 
@@ -114,6 +139,7 @@ pub struct PluginDescriptor {
     pub icon: String,
     pub providers: Vec<PluginProviderDescriptor>,
     pub resources: Vec<PluginResourceDescriptor>,
+    pub integrations: Vec<IntegrationDefinition>,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -805,6 +805,20 @@ export interface PluginProviderDescriptor {
   models: PluginModelDescriptor[];
 }
 
+export interface PluginIntegrationAction {
+  id: string;
+  displayName: PluginLocalizedText;
+  description: PluginLocalizedText | null;
+  destructive: boolean;
+}
+
+export interface PluginIntegrationDescriptor {
+  id: string;
+  displayName: PluginLocalizedText;
+  description: PluginLocalizedText | null;
+  actions: PluginIntegrationAction[];
+}
+
 export interface PluginDescriptor {
   id: string;
   name: string;
@@ -813,6 +827,7 @@ export interface PluginDescriptor {
   icon: string;
   providers: PluginProviderDescriptor[];
   resources: PluginResourceDescriptor[];
+  integrations?: PluginIntegrationDescriptor[];
 }
 
 export interface PluginOAuthBegin {
@@ -888,7 +903,7 @@ export interface Overview {
 }
 
 export interface LlmCall {
-  client_source: "cursor" | "devin" | "codex" | "claude" | "external_api" | "internal";
+  client_source: "cursor" | "devin" | "codex" | "claude" | "antigravity" | "external_api" | "internal";
   call_kind: "provider_llm" | "cursor_official";
   route: "local_byok" | "cursor_official";
   call_id: string;
@@ -1514,8 +1529,55 @@ function devinHostBody(path?: string, installRoot?: string, force = false): stri
   return JSON.stringify(body);
 }
 
+export interface AntigravityModelStatus {
+  modelHash: string;
+  displayName: string;
+  enabled: boolean;
+  orchestrator: boolean;
+  executor: boolean;
+}
+
+export interface AntigravityStatus {
+  enabled: boolean;
+  port: number;
+  listening: boolean;
+  error: string | null;
+  hubExe: string | null;
+  models: AntigravityModelStatus[];
+}
+
+export interface AntigravityBinding {
+  modelHash: string;
+  enabled: boolean;
+  orchestrator: boolean;
+  executor: boolean;
+}
+
+export interface AntigravitySettingsInput {
+  enabled: boolean;
+  port: number;
+  bindings: AntigravityBinding[];
+}
+
+export interface AntigravityClientTakeover {
+  path: string | null;
+  exists: boolean;
+  applied: boolean;
+  detail: string | null;
+}
+
+export interface AntigravityTakeover {
+  ide: AntigravityClientTakeover;
+  cli: AntigravityClientTakeover;
+}
+
 export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
+  antigravityStatus: (signal?: AbortSignal) => request<AntigravityStatus>("/antigravity", { signal }),
+  setAntigravity: (settings: AntigravitySettingsInput) => request<AntigravityStatus>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }),
+  launchAntigravity: () => request<AntigravityStatus>("/antigravity/launch", { method: "POST" }),
+  antigravityTakeover: (signal?: AbortSignal) => request<AntigravityTakeover>("/antigravity/takeover", { signal }),
+  setAntigravityTakeover: (action: "apply" | "revert") => request<AntigravityTakeover>("/antigravity/takeover", { method: "POST", body: JSON.stringify({ action }) }),
   models: (signal?: AbortSignal) => request<unknown>("/models", { signal }).then(rows => usableRows<Model>(rows, "model_hash", "模型列表")),
   createModels: (models: ModelInput[]) => request<unknown>("/models", { method: "POST", body: JSON.stringify({ models }) }).then(rows => usableRows<Model>(rows, "model_hash", "模型库")),
   duplicateModel: (hash: string, displayName: string) => request<unknown>(`/models/${encodeURIComponent(hash)}/duplicate`, { method: "POST", body: JSON.stringify({ display_name: displayName }) }).then(row => requireRow<Model>(row, "model_hash", "复制模型")),
