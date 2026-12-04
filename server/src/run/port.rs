@@ -1,6 +1,9 @@
 //! Defines the channel boundary between a Run and its adapter.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
@@ -18,6 +21,7 @@ use super::{RunCommand, RunEvent, RunHandle, RunPhaseControl};
 #[derive(Clone, Default)]
 pub(crate) struct ToolStartTimes {
     starts: Arc<Mutex<HashMap<String, tokio::time::Instant>>>,
+    timed_out: Arc<Mutex<HashSet<String>>>,
 }
 
 impl ToolStartTimes {
@@ -29,6 +33,21 @@ impl ToolStartTimes {
 
     pub(crate) fn get(&self, call_id: &str) -> Option<tokio::time::Instant> {
         self.starts.lock().get(call_id).copied()
+    }
+
+    pub(crate) fn mark_timed_out(&self, call_id: &str) {
+        self.timed_out.lock().insert(call_id.to_owned());
+    }
+
+    pub(crate) fn is_timed_out(&self, call_id: &str) -> bool {
+        self.timed_out.lock().contains(call_id)
+    }
+
+    /// 工具轮的 call_id 只在轮内有效；不清掉上一轮的标记，跨轮复用同一 id 时
+    /// 会拿到过期派发时刻（立刻超时）或把新一轮调用误判为已超时。
+    pub(crate) fn clear(&self) {
+        self.starts.lock().clear();
+        self.timed_out.lock().clear();
     }
 }
 

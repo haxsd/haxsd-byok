@@ -201,7 +201,7 @@ impl AntigravityService {
     }
 
     pub async fn takeover_status(&self) -> Result<TakeoverStatus> {
-        let (endpoint, models) = self.active_catalog().await?;
+        let (endpoint, models) = self.takeover_target().await?;
         Ok(takeover::status(
             &TakeoverPaths::discover(),
             &endpoint,
@@ -215,8 +215,26 @@ impl AntigravityService {
     }
 
     pub async fn revert_takeover(&self) -> Result<TakeoverStatus> {
-        let (endpoint, _) = self.active_catalog().await?;
+        let (endpoint, _) = self.takeover_target().await?;
         takeover::revert(&TakeoverPaths::discover(), &endpoint)
+    }
+
+    /// 接管状态与撤销不依赖网关是否仍在监听：端口被占用/启动失败时，用户仍需要
+    /// 看到已写入客户端配置的状态并把它撤回。这里按“运行中端口优先、否则持久化端口”
+    /// 取端点，只要求模型绑定仍然有效。
+    async fn takeover_target(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
+        let running_port = {
+            let state = self.inner.state.lock().await;
+            state
+                .running
+                .as_ref()
+                .filter(|running| running.alive.load(Ordering::Acquire))
+                .map(|running| running.port)
+        };
+        let settings = self.inner.store.antigravity_settings().await?;
+        let port = running_port.unwrap_or(settings.port);
+        let catalog = self.catalog(&settings).await?;
+        Ok((format!("http://127.0.0.1:{port}"), catalog.models))
     }
 
     /// 受控的插件集成入口：插件只传 JSON，宿主负责权限、设置校验与文件接管。
@@ -497,6 +515,32 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         assert!(released, "关闭设置后端口应释放");
+    }
+
+    #[tokio::test]
+    async fn takeover_target_survives_a_stopped_gateway() {
+        let (_directory, store) = test_store().await;
+        store
+            .create_model(&test_config("ignored", "Model A").config_input("Model A".into(), 0))
+            .await
+            .unwrap();
+        let model_hash = store.models().await.unwrap()[0].model_hash.clone();
+        let port = free_port().await;
+        let service = service(store);
+        service
+            .update(AntigravitySettings {
+                enabled: true,
+                port,
+                bindings: vec![AntigravityBinding::both(model_hash)],
+            })
+            .await
+            .unwrap();
+        service.stop().await;
+        assert!(!service.status().await.unwrap().listening);
+
+        let (endpoint, models) = service.takeover_target().await.unwrap();
+        assert_eq!(endpoint, format!("http://127.0.0.1:{port}"));
+        assert_eq!(models.len(), 1);
     }
 
     #[tokio::test]

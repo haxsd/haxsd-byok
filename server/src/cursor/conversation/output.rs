@@ -698,12 +698,15 @@ impl ConversationOutput {
                                 // 已收尾”处理：立即出队并派发下一个排队编辑。
                                 if let Some(dispatched) = self.tools.continue_after(call_id).await?
                                 {
-                                    self.run.tool_started(&dispatched.call_id);
-                                    for message in dispatched.messages {
-                                        self.handle.emit(&message)?;
-                                    }
-                                    if let Some(completion) = dispatched.completion {
-                                        ready.push_back(completion);
+                                    // 排队期间已被工具轮按超时结算，不能再派发给客户端执行。
+                                    if !self.run.tool_timed_out(&dispatched.call_id) {
+                                        self.run.tool_started(&dispatched.call_id);
+                                        for message in dispatched.messages {
+                                            self.handle.emit(&message)?;
+                                        }
+                                        if let Some(completion) = dispatched.completion {
+                                            ready.push_back(completion);
+                                        }
                                     }
                                 }
                             }
@@ -1044,6 +1047,10 @@ impl ConversationOutput {
         let Some(dispatched) = self.tools.continue_after(&result.call_id).await? else {
             return Ok(None);
         };
+        if self.run.tool_timed_out(&dispatched.call_id) {
+            // 排队期间已被工具轮按超时结算，不能再派发给客户端执行。
+            return Ok(None);
+        }
         self.run.tool_started(&dispatched.call_id);
         for message in dispatched.messages {
             self.handle.emit(&message)?;

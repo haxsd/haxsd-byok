@@ -125,6 +125,9 @@ async fn execute_with_timeouts(
         }),
     )
     .await?;
+    let tool_starts = client.tool_starts.clone();
+    // call_id 只在轮内有效；上一轮的派发/超时标记不能带到新一轮。
+    tool_starts.clear();
     send(
         client,
         RunEvent::ExecuteToolRound {
@@ -139,7 +142,10 @@ async fn execute_with_timeouts(
     let mut pending_insertions = insertions;
     let mut break_messages = None;
     let round_started = tokio::time::Instant::now();
-    let tool_starts = client.tool_starts.clone();
+    // 尚未真正派发的调用（同文件编辑排队）不能按整轮开始时刻起算超时；它们的窗口
+    // 从最近一次进度（结果结算或超时结算）起算，避免排在后面的短任务被前面的长任务
+    // 连坐。每次有调用完成都把这个基准往后推。
+    let mut last_progress = round_started;
     // 工具结果由客户端回传，链路卡住时这里会按各自档位静默等待。每 30 秒留一条
     // "还在等谁"的日志：出问题时能立刻从应用日志看出是哪个工具没有回报，而不是只能
     // 等超时后再猜。
@@ -150,7 +156,7 @@ async fn execute_with_timeouts(
             .iter()
             .filter(|call| !completed_call_ids.contains(&call.call_id))
             .map(|call| {
-                let started = tool_starts.get(&call.call_id).unwrap_or(round_started);
+                let started = tool_starts.get(&call.call_id).unwrap_or(last_progress);
                 started + timeout_for(&call.name)
             })
             .min()
@@ -167,10 +173,13 @@ async fn execute_with_timeouts(
                     // 重新按“实际派发时刻”算一遍：等待期间排队的编辑可能刚被放行，
                     // 它的窗口应从出队时刻起算，而不是整轮开始时刻。
                     let timeout = timeout_for(&call.name);
-                    let started = tool_starts.get(&call.call_id).unwrap_or(round_started);
+                    let started = tool_starts
+                        .get(&call.call_id)
+                        .unwrap_or(last_progress);
                     if started + timeout > now {
                         continue;
                     }
+                    tool_starts.mark_timed_out(&call.call_id);
                     tracing::warn!(
                         round_id = %round_id,
                         call_id = %call.call_id,
@@ -225,6 +234,8 @@ async fn execute_with_timeouts(
                         super::engine::wait_for_state_ready(ready, cancellation).await?;
                     }
                 }
+                // 本轮有调用被结算，排队未派发的调用窗口从此刻重新起算。
+                last_progress = now;
                 continue;
             }
             _ = wait_notice.tick() => {
@@ -280,6 +291,7 @@ async fn execute_with_timeouts(
                 checkpoint = committed.checkpoint_id;
                 completed_call_ids.insert(call_id.clone());
                 accounted.insert(call_id.clone());
+                last_progress = tokio::time::Instant::now();
                 tracing::info!(
                     round_id = %round_id,
                     call_id,
@@ -766,9 +778,9 @@ mod tests {
                                 assert!(!interrupted);
                                 assert!(!settled, "第二个编辑还在排队");
                                 completed_first = true;
-                                // 生产路径由 output.rs 在第一个编辑结算后派发第二个；
-                                // 这里显式标记它的实际派发时刻。
-                                handle.tool_started("edit-2");
+                                // 故意不手工调用 tool_started("edit-2")：这里验证的是
+                                // “排队期间未派发”的兜底——第二个编辑的窗口从最近一次进度
+                                // （第一个编辑结算）起算，而不是整轮开始时刻。
                                 let handle = handle.clone();
                                 tokio::spawn(async move {
                                     tokio::time::sleep(Duration::from_millis(600)).await;

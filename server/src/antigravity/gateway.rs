@@ -18,6 +18,7 @@ use axum::{
         header::{CACHE_CONTROL, CONTENT_TYPE},
         HeaderValue, Method, Request, StatusCode,
     },
+    middleware,
     response::{IntoResponse, Response},
     routing::{any, get},
     Json, Router,
@@ -104,6 +105,9 @@ impl AntigravityGateway {
             .route("/healthz", get(health))
             .fallback(any(dispatch))
             .with_state(self.state.clone())
+            // 与桌面管理面共用同一道来源准入：回环网关没有独立令牌，至少要挡住
+            // 跨站页面与 DNS rebinding（Hub/官方客户端不带 Origin，照常放行）。
+            .layer(middleware::from_fn(crate::control::reject_cross_site))
     }
 
     /// 只绑定回环地址；端口被占用时返回错误，由调用方决定是否禁用该集成。
@@ -617,6 +621,38 @@ mod tests {
             .oneshot(builder.body(Body::from(body.to_owned())).unwrap())
             .await
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn rejects_cross_site_origins_and_non_loopback_hosts() {
+        let gateway = gateway();
+        let request = |headers: &[(&str, &str)]| {
+            let mut builder = Request::builder().method(Method::GET).uri("/healthz");
+            for (name, value) in headers {
+                builder = builder.header(*name, *value);
+            }
+            builder.body(Body::empty()).unwrap()
+        };
+        let cross_site = gateway
+            .router()
+            .oneshot(request(&[("origin", "https://evil.example")]))
+            .await
+            .unwrap();
+        assert_eq!(cross_site.status(), StatusCode::FORBIDDEN);
+
+        let rebinding = gateway
+            .router()
+            .oneshot(request(&[("host", "attacker.example:43122")]))
+            .await
+            .unwrap();
+        assert_eq!(rebinding.status(), StatusCode::FORBIDDEN);
+
+        let official = gateway
+            .router()
+            .oneshot(request(&[("host", "127.0.0.1:43122")]))
+            .await
+            .unwrap();
+        assert_eq!(official.status(), StatusCode::OK);
     }
 
     #[tokio::test]

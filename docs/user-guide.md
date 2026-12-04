@@ -175,6 +175,18 @@ CA 私钥应和 API Key 一样保管。更换证书后需重新打开 Grok Build
 | 改了端口、令牌或模型映射后连不上 | 状态可能显示「配置已过期」，重新应用接管；Desktop 还要先完全退出。轮换令牌时 Desktop 正在运行或已接管要先退出/撤销 |
 | 退出应用后 Desktop 连不上 | 正常退出会撤销 Desktop 接管（未运行时）；Desktop 运行中则保留。下次启动后重新应用接管。强制结束或崩溃后接管文件保留，下次启动通常可以直接继续使用 |
 
+## 接入 Antigravity（内置 Orchestrator++）
+
+Google Antigravity Hub 可以通过内置插件使用模型库里的模型：保留官方 Orchestrator 规划、把执行模型换成自配模型以节省官方额度，也可以整段对话直接使用自配模型。完整步骤、思考档位与上下文说明、已知限制见 [Antigravity 接入](./antigravity-go-live.md)。
+
+简要步骤：
+
+1. 在「插件」页初始化插件运行时，打开 **Orchestrator++（Antigravity 接入）**。
+2. 勾选模型并分配 **Orchestrator / Executor** 角色（想省官方额度就设为 Executor）。
+3. **先完全退出 Antigravity**，再点「应用」；应用会启用本机网关并自动启动 Antigravity。
+4. 在 Antigravity 的模型选择器里选择模型；分组行悬停可切换思考档位。
+5. 不再使用时回到面板点「撤销」，并重新打开 Antigravity。
+
 ## 调用与价值估算
 
 「调用」页显示结果、耗时和 Token。详情记录受系统设置影响，并非永久保存。
@@ -209,6 +221,6 @@ CA 私钥应和 API Key 一样保管。更换证书后需重新打开 Grok Build
 
 ## 插件与反馈
 
-发布版只加载随应用内置的四个插件；「插件配置」页用于初始化运行环境和配置这些内置插件的账号，不支持加载第三方插件。调试构建才允许扫描本地插件目录。
+发布版只加载随应用内置的五个插件（`claude-code-auth`、`codex-auth`、`grok-auth`、`antigravity-auth` 与 `orchestrator-plus`）；「插件配置」页用于初始化运行环境和配置这些内置插件的账号，不支持加载第三方插件。调试构建才允许扫描本地插件目录。
 
 提交 [Issue](https://github.com/haxsd/haxsd-byok/issues) 时提供应用、系统与客户端版本，重现步骤和脱敏错误信息，不要上传 Key、CA 私钥或完整数据库。[开发指南](./development.md)另列构建与验证步骤。

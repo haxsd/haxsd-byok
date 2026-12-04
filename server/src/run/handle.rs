@@ -87,6 +87,12 @@ impl RunHandle {
         self.tool_starts.mark(call_id);
     }
 
+    /// 该调用是否已被工具轮按超时结算。排队中的同文件编辑若已超时，客户端
+    /// 不应再把它派发出去执行。
+    pub(crate) fn tool_timed_out(&self, call_id: &str) -> bool {
+        self.tool_starts.is_timed_out(call_id)
+    }
+
     pub fn run_id(&self) -> &RunId {
         &self.run_id
     }

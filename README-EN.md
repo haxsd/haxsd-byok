@@ -31,6 +31,7 @@ The linked guides are currently Chinese-only.
 | Devin | Optional local gateway + custom models in the native picker | Custom models appear in Devin’s native picker alongside its official catalog; structure-detected endpoint-settings patch with backup/restore and custom installation directories |
 | Codex (ChatGPT client) | Local / mixed mode + local gateway + "Apply to Codex" | Keeps tools, terminal, approvals, sandbox and task loop; only inference is replaced; mixed mode needs a ChatGPT sign-in and lists official and your own models together; over Responses / Chat Completions / Anthropic; rewrites only managed fields in `config.toml` and restores them on undo |
 | Claude Desktop | Local Anthropic gateway + a profile under `%LOCALAPPDATA%\Claude-3p\configLibrary` | Read-only with manual guidance when managed by an organisation policy |
+| Antigravity (built-in plugin) | Built-in Orchestrator++ plugin + local gateway + Orchestrator / Executor role bindings | Keep the official Orchestrator for planning and replace the executor with your own model to save official quota; or use your model for the whole conversation. Models, thinking levels and context come from your library. The plugin page has only **Apply / Revert**. See [Antigravity setup](./docs/antigravity-go-live.md) |
 
 All gateways are off by default and listen on `127.0.0.1` only. Managed settings, port changes and other details are in the [user guide](./docs/user-guide.md) and [Codex setup](./docs/codex-go-live.md).
 
@@ -42,6 +43,7 @@ All gateways are off by default and listen on `127.0.0.1` only. Managed settings
 | Codex | Local Agent / TUI / exec, Plan, tools, approvals, sandbox, multiple sessions, MCP / Skills / Plugins / Hooks, image input | ChatGPT Work, Codex Cloud, Remote Control, hosted web search / image generation / voice |
 | Devin | Cascade, Devin Local, local tools, Rules / Memories / MCP, Checkpoint | Account plans and quota, Tab / Command / embedding, Devin Cloud, remote indexing, Slack / Linear / Jira / Teams / GitHub integrations |
 | Claude | Claude Desktop sessions, local tools, MCP / Skills / Hooks, Checkpoint, model-library routing | Cloud session, Teleport, Ultrareview, cloud schedules, Remote Control, provider-side WebSearch / WebFetch, cloud-account features |
+| Antigravity | Hub model picker and Orchestrator / Executor role bindings, host-model generation and tool calls, IDE / CLI config write-back | Google account, plan and quota; the official Orchestrator's own planning still uses official models; official cloud features such as Cloud Agents; Hub must be launched by this app to receive the integration environment |
 
 Takeover changes only model requests that can be controlled locally. Sign-in, plans, quota and vendor cloud features still belong to each client and are not bypassed.
 
@@ -55,6 +57,7 @@ Takeover changes only model requests that can be controlled locally. Sign-in, pl
 4. **For Devin**: add models from your library (they appear under their own names in Devin’s native picker), then select a default, enable the gateway and save; set a custom installation directory under Advanced if needed. Restart the app, then follow [Devin setup](./docs/devin-go-live.md), click **Apply to Devin**, and verify a request.
 5. **For Codex**: pick models on the **Codex** page, enable the gateway and save, click **Apply to Codex**, then reopen the client or start a new session; see [Codex setup](./docs/codex-go-live.md).
 6. **For Claude**: on the **Claude** page pick the default model, enable the gateway and save, then apply the Claude Desktop takeover; **quit Claude Desktop completely (including the tray) before applying, then start it again**.
+7. **For Antigravity**: initialise the plugin runtime on the **Plugins** page, open the built-in **Orchestrator++**, select models and assign the Orchestrator / Executor roles; **quit Antigravity completely**, then click **Apply** and let this app launch it. See [Antigravity setup](./docs/antigravity-go-live.md).
 
 Full steps for URLs, upgrades, backup and restore are in the [user guide](./docs/user-guide.md).
 
