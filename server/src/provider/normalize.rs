@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use tokio_util::sync::CancellationToken;
 
-use crate::model::{normalize_provider_tool_call_ids, ModelInvocation};
+use crate::model::{drop_dangling_tool_history, normalize_provider_tool_call_ids, ModelInvocation};
 
 use super::{Provider, ProviderStream};
 
@@ -24,6 +24,7 @@ impl Provider for NormalizedProvider {
         cancellation: CancellationToken,
     ) -> ProviderStream {
         normalize_provider_tool_call_ids(&mut invocation.request.history);
+        drop_dangling_tool_history(&mut invocation.request.history);
         self.inner.stream(invocation, cancellation)
     }
 }

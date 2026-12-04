@@ -26,6 +26,21 @@ pub use router::{build as build_provider, ProviderRouter};
 
 pub type ProviderStream = Pin<Box<dyn Stream<Item = Result<ModelEvent>> + Send>>;
 
+/// DeepSeek 家族模型（含官方 URL / 模型名的推断）。
+///
+/// DeepSeek 的思考模式要求按协议把推理内容回传给上游，且不同协议的回传字段不同：
+/// Chat 用 `reasoning_content`，Responses 用 `reasoning` 输入项。配置里的 `model_family`
+/// 是准确来源；历史配置没有 family 时按模型 ID 与上游 URL 兜底推断。
+pub(crate) fn is_deepseek_model(model: &crate::model::ModelSpec, request_url: &str) -> bool {
+    match model.family {
+        crate::model::ModelFamily::DeepSeek => true,
+        crate::model::ModelFamily::Default => [model.model_id.as_str(), request_url]
+            .iter()
+            .any(|value| value.to_ascii_lowercase().contains("deepseek")),
+        _ => false,
+    }
+}
+
 pub trait Provider: Send + Sync {
     fn stream(
         &self,

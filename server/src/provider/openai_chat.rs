@@ -449,13 +449,7 @@ fn openai_chat_messages(
 }
 
 fn is_deepseek_chat(model: &crate::model::ModelSpec, request_url: &str) -> bool {
-    match model.family {
-        crate::model::ModelFamily::DeepSeek => true,
-        crate::model::ModelFamily::Default => [model.model_id.as_str(), request_url]
-            .iter()
-            .any(|value| value.to_ascii_lowercase().contains("deepseek")),
-        _ => false,
-    }
+    super::is_deepseek_model(model, request_url)
 }
 
 fn chat_content(_role: &Role, parts: &[ContentPart]) -> Result<Value> {

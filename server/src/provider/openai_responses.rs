@@ -16,9 +16,9 @@ use crate::{
 };
 
 use super::{
-    apply_openai_prompt_cache_key, effort_fallback, map_sse_error, merge_extra_params,
-    provider_event_error, recorder::recorded_headers, CallRecorder, FinishReason, ModelEvent,
-    Provider, ProviderStream,
+    apply_openai_prompt_cache_key, effort_fallback, is_deepseek_model, map_sse_error,
+    merge_extra_params, provider_event_error, recorder::recorded_headers, CallRecorder,
+    FinishReason, ModelEvent, Provider, ProviderStream,
 };
 use crate::upstream::{self, UpstreamCall};
 
@@ -71,7 +71,9 @@ impl Provider for OpenAiResponsesProvider {
         let owner = replay_owner(&config.request_url, &invocation.request.model.model_id);
         Box::pin(try_stream! {
             let ModelInvocation { call_id, conversation_id, request, .. } = invocation;
-            let input = responses_input(&request.history, &owner)?;
+            let deepseek = is_deepseek_model(&request.model, &config.request_url);
+            let preserve_reasoning = !deepseek || deepseek_preserves_reasoning(&request.history);
+            let input = responses_input_with(&request.history, &owner, deepseek && preserve_reasoning)?;
             let mut body = json!({
                 "model": request.model.model_id, "input": input, "stream": true,
                 "instructions": request.prompt.instructions,
@@ -81,6 +83,7 @@ impl Provider for OpenAiResponsesProvider {
                 body["tools"] = responses_tools(&request.prompt.tools);
             }
             apply_model(&mut body, &request.model, config.max_output_tokens)?;
+            apply_deepseek_reasoning(&mut body, deepseek, preserve_reasoning);
             apply_client_options(&mut body, &request.model.client);
             merge_extra_params(&mut body, &request.model.extra_params)?;
             apply_service_tier(&mut body, &request.model);
@@ -446,6 +449,24 @@ fn apply_model(
     Ok(())
 }
 
+/// DeepSeek 的 Responses API 省略 `reasoning` 时默认开启思考。
+///
+/// 因此关闭思考必须显式发 `effort: none`；当前轮 tool 步骤拿不到 reasoning_text 时，
+/// 也只能把本轮降级为不思考，否则整轮被上游 400 拒绝。
+fn apply_deepseek_reasoning(body: &mut Value, deepseek: bool, preserve: bool) {
+    if !deepseek {
+        return;
+    }
+    if !preserve {
+        tracing::warn!(
+            "deepseek current-turn tool step has no reasoning text; disabling thinking for this request"
+        );
+        body["reasoning"] = json!({ "effort": "none" });
+    } else if body.get("reasoning").is_none() {
+        body["reasoning"] = json!({ "effort": "none" });
+    }
+}
+
 fn apply_service_tier(body: &mut Value, model: &crate::model::ModelSpec) {
     if body.get("service_tier").is_some() {
         return;
@@ -524,9 +545,19 @@ fn replay_owner(request_url: &str, model_id: &str) -> Value {
     json!({ "upstream": upstream, "model": model_id })
 }
 
+#[cfg(test)]
 fn responses_input(messages: &[ProjectedMessage], owner: &Value) -> Result<Vec<Value>> {
+    responses_input_with(messages, owner, false)
+}
+
+fn responses_input_with(
+    messages: &[ProjectedMessage],
+    owner: &Value,
+    deepseek_reasoning: bool,
+) -> Result<Vec<Value>> {
+    let current_turn_start = current_turn_start(messages);
     let mut input = Vec::new();
-    for message in messages {
+    for (index, message) in messages.iter().enumerate() {
         match &message.content {
             ProjectedContent::Parts(parts) => {
                 push_responses_parts(&mut input, &message.role, parts)?
@@ -541,10 +572,23 @@ fn responses_input(messages: &[ProjectedMessage], owner: &Value) -> Result<Vec<V
             }
             ProjectedContent::Assistant {
                 text,
+                thinking,
                 replay_state,
                 calls,
                 ..
             } => {
+                // DeepSeek 只校验当前轮：带 tool call 的步骤必须回传非空 reasoning_text。
+                // Antigravity 把上游思考文本原样回放在历史里，可直接转成 reasoning 输入项。
+                if deepseek_reasoning
+                    && index >= current_turn_start
+                    && !calls.is_empty()
+                    && !thinking.is_empty()
+                {
+                    input.push(json!({
+                        "type": "reasoning",
+                        "content": [{ "type": "reasoning_text", "text": thinking }],
+                    }));
+                }
                 if let Some(state) = replay_state
                     .as_ref()
                     .filter(|state| state.provider_kind == "openai_responses")
@@ -585,6 +629,33 @@ fn responses_input(messages: &[ProjectedMessage], owner: &Value) -> Result<Vec<V
         }
     }
     Ok(input)
+}
+
+/// 当前轮从最后一条用户可见消息之后开始；tool 结果仍属于当前轮的 agent 步骤。
+fn current_turn_start(messages: &[ProjectedMessage]) -> usize {
+    messages
+        .iter()
+        .rposition(|message| {
+            message.role == Role::User && matches!(&message.content, ProjectedContent::Parts(_))
+        })
+        .map(|index| index + 1)
+        .unwrap_or(0)
+}
+
+/// DeepSeek 思考模式只校验当前轮：带 tool call 的步骤必须回传非空 `reasoning_text`。
+///
+/// 历史里拿不到这段思考时（例如客户端没有回放 thought 部分），只能关掉本轮思考，
+/// 否则上游以 `The reasoning_text in the thinking mode must be passed back` 拒绝整轮。
+fn deepseek_preserves_reasoning(messages: &[ProjectedMessage]) -> bool {
+    let start = current_turn_start(messages);
+    messages[start..]
+        .iter()
+        .all(|message| match &message.content {
+            ProjectedContent::Assistant {
+                thinking, calls, ..
+            } => calls.is_empty() || !thinking.is_empty(),
+            _ => true,
+        })
 }
 
 fn format_tool_result_text(content: &str, is_error: bool) -> String {
@@ -1135,6 +1206,25 @@ mod tests {
     }
 
     #[test]
+    fn deepseek_requests_always_state_thinking_mode() {
+        let mut body = json!({});
+        apply_deepseek_reasoning(&mut body, true, true);
+        assert_eq!(body["reasoning"], json!({"effort": "none"}));
+
+        let mut body = json!({"reasoning": {"effort": "high"}});
+        apply_deepseek_reasoning(&mut body, true, true);
+        assert_eq!(body["reasoning"]["effort"], json!("high"));
+
+        let mut body = json!({"reasoning": {"effort": "high"}});
+        apply_deepseek_reasoning(&mut body, true, false);
+        assert_eq!(body["reasoning"], json!({"effort": "none"}));
+
+        let mut body = json!({});
+        apply_deepseek_reasoning(&mut body, false, true);
+        assert!(body.get("reasoning").is_none());
+    }
+
+    #[test]
     fn explicit_disabled_reasoning_suppresses_effort_field() {
         let mut model = crate::model::ModelSpec::new("deepseek-flash");
         model.reasoning.enabled = Some(false);
@@ -1142,5 +1232,205 @@ mod tests {
         let mut body = json!({});
         apply_model(&mut body, &model, None).unwrap();
         assert!(body.get("reasoning").is_none());
+    }
+
+    fn projected_user(text: &str) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "user".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: text.into() }]),
+        }
+    }
+
+    fn projected_assistant(text: &str, thinking: &str, calls: &[(&str, &str)]) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "assistant".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: text.into(),
+                thinking: thinking.into(),
+                replay_state: None,
+                calls: calls
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (call_id, name))| crate::model::ToolCallContent {
+                        index,
+                        call_id: (*call_id).into(),
+                        name: (*name).into(),
+                        arguments: json!({}),
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    fn projected_tool(call_id: &str) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "tool".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(crate::model::ToolResultContent {
+                call_id: call_id.into(),
+                name: "run_command".into(),
+                content: "ok".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn deepseek_reasoning_is_replayed_before_current_turn_tool_calls() {
+        let messages = vec![
+            projected_user("hi"),
+            projected_assistant("", "需要执行命令", &[("fc_1", "run_command")]),
+            projected_tool("fc_1"),
+        ];
+        let input = responses_input_with(&messages, &json!({}), true).unwrap();
+        assert_eq!(input[1]["type"], json!("reasoning"));
+        assert_eq!(input[1]["content"][0]["text"], json!("需要执行命令"));
+        assert_eq!(input[2]["type"], json!("function_call"));
+        assert_eq!(input[3]["type"], json!("function_call_output"));
+
+        let without = responses_input_with(&messages, &json!({}), false).unwrap();
+        assert_eq!(without.len(), 3);
+    }
+
+    #[test]
+    fn deepseek_reasoning_is_only_required_on_the_current_turn() {
+        let messages = vec![
+            projected_user("turn 1"),
+            projected_assistant("", "", &[("fc_old", "run_command")]),
+            projected_tool("fc_old"),
+            projected_user("turn 2"),
+        ];
+        assert!(deepseek_preserves_reasoning(&messages));
+    }
+
+    #[test]
+    fn deepseek_disables_thinking_when_current_turn_tool_step_lost_its_reasoning() {
+        let messages = vec![
+            projected_user("turn 1"),
+            projected_assistant("", "", &[("fc_1", "run_command")]),
+            projected_tool("fc_1"),
+        ];
+        assert!(!deepseek_preserves_reasoning(&messages));
+    }
+
+    /// 复刻 DeepSeek Responses 对 `input` 的严格校验，让下面矩阵不依赖真实上游。
+    fn validate_deepseek_input(
+        input: &[Value],
+        thinking_enabled: bool,
+    ) -> std::result::Result<(), String> {
+        let calls: Vec<&str> = input
+            .iter()
+            .filter(|item| item["type"] == json!("function_call"))
+            .filter_map(|item| item["call_id"].as_str())
+            .collect();
+        let outputs: Vec<&str> = input
+            .iter()
+            .filter(|item| item["type"] == json!("function_call_output"))
+            .filter_map(|item| item["call_id"].as_str())
+            .collect();
+        for call in &calls {
+            if !outputs.contains(call) {
+                return Err(format!("no output for call {call}"));
+            }
+        }
+        for output in &outputs {
+            if !calls.contains(output) {
+                return Err(format!("no call for output {output}"));
+            }
+        }
+        if !thinking_enabled {
+            return Ok(());
+        }
+        let start = input
+            .iter()
+            .rposition(|item| item["type"] == json!("message") && item["role"] == json!("user"))
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let mut reasoning_seen = false;
+        for item in &input[start..] {
+            match item["type"].as_str() {
+                Some("reasoning") => {
+                    let text = item["content"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|part| part["type"] == json!("reasoning_text"))
+                        .filter_map(|part| part["text"].as_str())
+                        .collect::<String>();
+                    reasoning_seen = !text.is_empty();
+                }
+                Some("function_call") if !reasoning_seen => {
+                    return Err("current-turn tool call without reasoning_text".into());
+                }
+                Some("message") if item["role"] == json!("user") => reasoning_seen = false,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn deepseek_request_matrix_passes_strict_upstream_validation() {
+        let histories: Vec<(&str, Vec<ProjectedMessage>)> = vec![
+            (
+                "dangling control-tool call is dropped",
+                vec![
+                    projected_user("hi"),
+                    projected_assistant("", "", &[("call_x", "exit_plan_mode")]),
+                    projected_user("continue"),
+                ],
+            ),
+            (
+                "orphan tool output is dropped",
+                vec![projected_user("hi"), projected_tool("call_orphan")],
+            ),
+            (
+                "current-turn tool call replays reasoning",
+                vec![
+                    projected_user("hi"),
+                    projected_assistant("", "需要先执行命令", &[("fc_1", "run_command")]),
+                    projected_tool("fc_1"),
+                ],
+            ),
+            (
+                "current-turn tool call without reasoning degrades to thinking off",
+                vec![
+                    projected_user("hi"),
+                    projected_assistant("", "", &[("fc_2", "run_command")]),
+                    projected_tool("fc_2"),
+                ],
+            ),
+            (
+                "historical tool call needs no reasoning",
+                vec![
+                    projected_user("turn 1"),
+                    projected_assistant("", "", &[("fc_old", "run_command")]),
+                    projected_tool("fc_old"),
+                    projected_user("turn 2"),
+                ],
+            ),
+            (
+                "multi-round current turn keeps every tool call paired and reasoned",
+                vec![
+                    projected_user("hi"),
+                    projected_assistant("", "第一轮思考", &[("fc_1", "run_command")]),
+                    projected_tool("fc_1"),
+                    projected_assistant("", "第二轮思考", &[("fc_2", "write_file")]),
+                    projected_tool("fc_2"),
+                ],
+            ),
+        ];
+        for (name, mut history) in histories {
+            crate::model::drop_dangling_tool_history(&mut history);
+            let preserve = deepseek_preserves_reasoning(&history);
+            let input = responses_input_with(&history, &json!({}), preserve)
+                .unwrap_or_else(|error| panic!("{name}: input projection failed: {error}"));
+            validate_deepseek_input(&input, preserve)
+                .unwrap_or_else(|error| panic!("{name}: strict validation failed: {error}"));
+        }
     }
 }

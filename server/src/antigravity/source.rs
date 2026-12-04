@@ -105,18 +105,24 @@ impl AntigravityCatalog {
 
 /// 从模型配置推导思考档位。
 ///
-/// 宿主配置只有一个生效档位，没有“可选档位列表”，所以这里最多暴露一个档位：
-/// 模型在 Antigravity 里会带档位后缀，但不会出现子菜单。多档位选择属于插件设置，
-/// 等宿主集成 API 落地后再由设置提供。
+/// 默认档位来自模型库（OpenAI 兼容用 `reasoning_effort`，Claude 用
+/// `anthropic_thinking_effort`）。目录里暴露多个档位时，Antigravity 才显示档位选择；
+/// 宿主只保存一个生效值，所以这里按模型家族给出可尝试的档位集合，客户端选择会经
+/// `@level` 映射回 provider 的 reasoning effort（不支持的档位由 effort fallback 重试）。
 fn thinking_for(config: &ModelConfig) -> Option<ThinkingLevels> {
     let budget = config.thinking_budget_tokens.filter(|budget| *budget > 0);
     match config.model_type {
         ModelType::OpenAi => {
-            let level = enabled_effort(config.reasoning_effort.as_deref())?;
-            Some(ThinkingLevels::new([level], Some(level)))
+            let default = enabled_effort(config.reasoning_effort.as_deref())?;
+            Some(ThinkingLevels::new(
+                thinking_ladder(config.model_family, default),
+                Some(default),
+            ))
         }
         ModelType::Anthropic => {
             if budget.is_some() {
+                // 固定 budget 与“档位”是两套语义，保持单档位，避免客户端改档位后
+                // 预算被静默覆盖。
                 return Some(ThinkingLevels::new(["high"], Some("high")));
             }
             // Anthropic 类型也给中转站用；只有显式归为 Claude 家族的模型才按
@@ -124,10 +130,26 @@ fn thinking_for(config: &ModelConfig) -> Option<ThinkingLevels> {
             if config.model_family != ModelFamily::Claude {
                 return None;
             }
-            let level = enabled_effort(config.anthropic_thinking_effort.as_deref())?;
-            Some(ThinkingLevels::new([level], Some(level)))
+            let default = enabled_effort(config.anthropic_thinking_effort.as_deref())?;
+            Some(ThinkingLevels::new(
+                thinking_ladder(ModelFamily::Claude, default),
+                Some(default),
+            ))
         }
     }
+}
+
+/// 模型家族可暴露给客户端的思考档位；配置里的默认档位不在标准集里时也带上。
+fn thinking_ladder(family: ModelFamily, default: &'static str) -> Vec<&'static str> {
+    let mut levels: Vec<&'static str> = match family {
+        ModelFamily::DeepSeek => vec!["low", "high", "max", "off"],
+        ModelFamily::Claude => vec!["low", "medium", "high", "off"],
+        _ => vec!["low", "medium", "high", "off"],
+    };
+    if !levels.contains(&default) {
+        levels.push(default);
+    }
+    levels
 }
 
 fn enabled_effort(value: Option<&str>) -> Option<&'static str> {
@@ -217,7 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn exposes_openai_reasoning_with_a_single_level() {
+    fn exposes_openai_reasoning_levels_with_the_configured_default() {
         let models = AntigravityCatalog::from_configs(
             &[config(
                 "aaa",
@@ -234,9 +256,21 @@ mod tests {
         assert_eq!(model.wire_id, "aaa");
         assert_eq!(model.max_output_tokens, Some(8_192));
         let thinking = model.thinking.as_ref().expect("reasoning model");
-        assert_eq!(thinking.levels(), ["high"]);
+        assert_eq!(thinking.levels(), ["low", "medium", "high", "off"]);
         assert_eq!(thinking.default(), Some("high"));
+        assert_eq!(model.default_suffix(), Some("high"));
+        assert!(model.exposes_variants());
         assert!(model.orchestrator && model.executor);
+    }
+
+    #[test]
+    fn deepseek_models_expose_its_own_effort_ladder() {
+        let mut deepseek = config("ds", "DeepSeek", ModelType::OpenAi, Some("max"), None, None);
+        deepseek.model_family = ModelFamily::DeepSeek;
+        let models = AntigravityCatalog::from_configs(&[deepseek], &[]);
+        let thinking = models.models[0].thinking.as_ref().expect("reasoning model");
+        assert_eq!(thinking.levels(), ["low", "high", "max", "off"]);
+        assert_eq!(thinking.default(), Some("max"));
     }
 
     #[test]
@@ -302,7 +336,7 @@ mod tests {
                 .as_ref()
                 .expect("claude effort")
                 .levels(),
-            ["xhigh"]
+            ["low", "medium", "high", "xhigh", "off"]
         );
     }
 

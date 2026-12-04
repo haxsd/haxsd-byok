@@ -1,4 +1,6 @@
 //! Defines provider-independent model requests and streaming responses.
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::{ModelSpec, ProjectedContent, ProjectedMessage, ToolDefinition};
@@ -98,8 +100,136 @@ pub(crate) fn normalize_provider_tool_call_ids(history: &mut [ProjectedMessage])
     }
 }
 
+/// 上游只接受成对的 tool call 与 tool output（OpenAI Responses / Anthropic 会直接 400）。
+///
+/// 客户端历史里会合法地出现「单边」调用：Antigravity 的 `exit_plan_mode` 这类控制工具会被
+/// 写进模型内容，但客户端不执行、也不回 `functionResponse`；反过来，被取消的工具也可能只
+/// 留下结果。回放前按 `call_id` 清掉无法配对的调用和结果，避免整轮请求被上游拒绝。
+pub(crate) fn drop_dangling_tool_history(history: &mut Vec<ProjectedMessage>) {
+    let call_ids: HashSet<String> = history
+        .iter()
+        .filter_map(|message| match &message.content {
+            ProjectedContent::Assistant { calls, .. } => {
+                Some(calls.iter().map(|call| call.call_id.clone()))
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let result_ids: HashSet<String> = history
+        .iter()
+        .filter_map(|message| match &message.content {
+            ProjectedContent::ToolResult(result) => Some(result.call_id.clone()),
+            _ => None,
+        })
+        .collect();
+    history.retain_mut(|message| match &mut message.content {
+        ProjectedContent::Assistant {
+            text,
+            thinking,
+            calls,
+            ..
+        } => {
+            calls.retain(|call| result_ids.contains(&call.call_id));
+            !(text.is_empty() && thinking.is_empty() && calls.is_empty())
+        }
+        ProjectedContent::ToolResult(result) => call_ids.contains(&result.call_id),
+        ProjectedContent::Parts(_) => true,
+    });
+}
+
 fn truncate_tool_call_id(call_id: &mut String) {
     if let Some((end, _)) = call_id.char_indices().nth(PROVIDER_TOOL_CALL_ID_MAX_CHARS) {
         call_id.truncate(end);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{ContentPart, Role, ToolCallContent, ToolResultContent};
+    use serde_json::json;
+
+    fn user(text: &str) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "user".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: text.into() }]),
+        }
+    }
+
+    fn assistant(text: &str, calls: &[(&str, &str)]) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "assistant".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: text.into(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: calls
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (call_id, name))| ToolCallContent {
+                        index,
+                        call_id: (*call_id).into(),
+                        name: (*name).into(),
+                        arguments: json!({}),
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    fn tool_result(call_id: &str) -> ProjectedMessage {
+        ProjectedMessage {
+            message_id: "tool".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(ToolResultContent {
+                call_id: call_id.into(),
+                name: "read".into(),
+                content: "ok".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn drops_tool_calls_without_outputs() {
+        let mut history = vec![
+            user("hi"),
+            assistant("", &[("call-1", "exit_plan_mode")]),
+            user("go"),
+            assistant("", &[("call-2", "read")]),
+            tool_result("call-2"),
+            assistant("done", &[]),
+        ];
+        drop_dangling_tool_history(&mut history);
+        assert_eq!(history.len(), 5);
+        assert!(
+            matches!(&history[2].content, ProjectedContent::Assistant { calls, .. } if calls.len() == 1 && calls[0].call_id == "call-2")
+        );
+    }
+
+    #[test]
+    fn drops_tool_results_without_calls() {
+        let mut history = vec![user("hi"), tool_result("call-9"), assistant("done", &[])];
+        drop_dangling_tool_history(&mut history);
+        assert_eq!(history.len(), 2);
+        assert!(matches!(&history[0].content, ProjectedContent::Parts(_)));
+    }
+
+    #[test]
+    fn keeps_paired_calls_and_results() {
+        let mut history = vec![
+            user("hi"),
+            assistant("", &[("call-1", "read"), ("call-2", "write")]),
+            tool_result("call-1"),
+            tool_result("call-2"),
+            assistant("done", &[]),
+        ];
+        drop_dangling_tool_history(&mut history);
+        assert_eq!(history.len(), 5);
     }
 }
