@@ -347,8 +347,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 195,
-          "column": 58
+          "line": 166,
+          "column": 60
         }
       ]
     },
@@ -1409,18 +1409,6 @@
         }
       ]
     },
-    "107ceec79385c54a": {
-      "source": "启动 Antigravity",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 169,
-          "column": 10
-        }
-      ]
-    },
     "10ace2658d21150e": {
       "source": "高级与诊断",
       "kind": "text",
@@ -1553,8 +1541,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 195,
-          "column": 69
+          "line": 166,
+          "column": 71
         }
       ]
     },
@@ -2132,8 +2120,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 122,
-          "column": 41
+          "line": 124,
+          "column": 56
         }
       ]
     },
@@ -2293,6 +2281,11 @@
           "file": "features/models/ModelDiscoveryPicker.tsx",
           "line": 34,
           "column": 18
+        },
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 125,
+          "column": 68
         }
       ]
     },
@@ -6485,6 +6478,18 @@
         }
       ]
     },
+    "47bb08ccb26d061b": {
+      "source": "应用会自动以接入模式启动 Antigravity；如果它已经在运行，请完全退出后重新打开。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 175,
+          "column": 10
+        }
+      ]
+    },
     "47bf236808252789": {
       "source": "Codex 仍指向本机网关，但模型或目录已被改动。",
       "kind": "text",
@@ -7228,18 +7233,6 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 123,
           "column": 50
-        }
-      ]
-    },
-    "4e6fd0e28c55860b": {
-      "source": "停用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 160,
-          "column": 10
         }
       ]
     },
@@ -8815,18 +8808,6 @@
         }
       ]
     },
-    "62e5e4bbfd49d14f": {
-      "source": "网关运行中",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 96,
-          "column": 20
-        }
-      ]
-    },
     "62f99c9a0c50d790": {
       "source": "少",
       "kind": "text",
@@ -8936,6 +8917,11 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 507,
           "column": 46
+        },
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 186,
+          "column": 42
         }
       ]
     },
@@ -9283,6 +9269,18 @@
           "file": "features/models/ModelDiscoveryPicker.tsx",
           "line": 46,
           "column": 68
+        }
+      ]
+    },
+    "6703817002c92361": {
+      "source": "应用中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 186,
+          "column": 30
         }
       ]
     },
@@ -10187,8 +10185,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 116,
-          "column": 10
+          "line": 159,
+          "column": 14
         }
       ]
     },
@@ -10542,8 +10540,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 90,
-          "column": 40
+          "line": 113,
+          "column": 39
         }
       ]
     },
@@ -12301,18 +12299,6 @@
         }
       ]
     },
-    "8e3f6f8772438f92": {
-      "source": "保存并启用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 157,
-          "column": 10
-        }
-      ]
-    },
     "8e71c900add2a6d0": {
       "source": "先选择默认模型。",
       "kind": "text",
@@ -12334,18 +12320,6 @@
           "file": "features/settings/PricingSettingsCard.tsx",
           "line": 161,
           "column": 21
-        }
-      ]
-    },
-    "8f5b96f4810036dd": {
-      "source": "撤销 IDE/CLI",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 185,
-          "column": 10
         }
       ]
     },
@@ -12550,6 +12524,18 @@
           "file": "shell/commandPaletteCommands.ts",
           "line": 61,
           "column": 13
+        }
+      ]
+    },
+    "926a50b98ece2667": {
+      "source": "撤销",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 181,
+          "column": 43
         }
       ]
     },
@@ -13585,18 +13571,6 @@
         }
       ]
     },
-    "9cccf3e2963cf1f7": {
-      "source": "应用到 IDE/CLI",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 177,
-          "column": 10
-        }
-      ]
-    },
     "9d14d6e3fdb685b3": {
       "source": "放弃改动",
       "kind": "text",
@@ -14624,6 +14598,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 176,
           "column": 61
+        }
+      ]
+    },
+    "a7b2ccfd291355f4": {
+      "source": "撤销中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 181,
+          "column": 31
         }
       ]
     },
@@ -17456,18 +17442,6 @@
         }
       ]
     },
-    "c4d346dc288b95e6": {
-      "source": "Hub 需要先完全退出；启动会用网关环境变量打开新进程。IDE settings.json 写回后不保留 JSONC 注释。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 204,
-          "column": 8
-        }
-      ]
-    },
     "c54863655e879b36": {
       "source": "当前系统不支持插件运行时",
       "kind": "text",
@@ -17840,18 +17814,6 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 114,
           "column": 13
-        }
-      ]
-    },
-    "ca7937514d6b01b4": {
-      "source": "未检测到 Antigravity Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 167,
-          "column": 34
         }
       ]
     },
@@ -19757,6 +19719,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 118,
+          "column": 61
+        },
+        {
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 104,
           "column": 121
@@ -20456,18 +20423,6 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 187,
           "column": 15
-        }
-      ]
-    },
-    "e71ac32b544b0ebf": {
-      "source": "端口",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 104,
-          "column": 10
         }
       ]
     },
@@ -21558,8 +21513,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 195,
-          "column": 31
+          "line": 166,
+          "column": 33
         }
       ]
     },
@@ -21693,7 +21648,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 92,
+          "line": 115,
           "column": 12
         }
       ]
@@ -21797,8 +21752,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 96,
-          "column": 33
+          "line": 118,
+          "column": 72
         },
         {
           "file": "features/settings/ProxySettingsCard.tsx",

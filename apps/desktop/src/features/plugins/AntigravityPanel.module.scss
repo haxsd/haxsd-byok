@@ -1,142 +1,180 @@
+@use "../../styles/typography" as type;
+
+/* The panel is a user-facing settings surface inside the plugin detail modal:
+   a short explanation, one model list, and exactly two actions. Technical
+   facts (port, file paths) intentionally stay out of the layout. */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--oa-space-4);
 }
 
 .header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--oa-space-4);
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oa-space-1);
+  min-width: 0;
 }
 
 .title {
-  font-weight: 600;
+  margin: 0;
+  color: var(--vscode-foreground);
+  font-size: type.$font-size-lg;
+  font-weight: type.$font-weight-semibold;
+  line-height: type.$line-height-tight;
+  letter-spacing: type.$letter-spacing-tight;
 }
 
 .hint {
-  color: var(--text-secondary, #8a8a8a);
-  font-size: 12px;
-  line-height: 1.5;
+  margin: 0;
+  max-width: 68ch;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
 }
 
 .error {
-  color: var(--danger, #d9534f);
-  font-size: 12px;
+  margin: 0;
+  padding: var(--oa-space-2) var(--oa-space-3);
+  color: var(--vscode-errorForeground, #f48771);
+  background: color-mix(in srgb, var(--vscode-errorForeground, #f48771) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--vscode-errorForeground, #f48771) 25%, transparent);
+  border-radius: var(--oa-radius-sm);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
   white-space: pre-wrap;
 }
 
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.portLabel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.port {
-  width: 92px;
-}
-
-.models {
+.modelList {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 240px;
-  overflow: auto;
-  padding: 8px;
-  border: 1px solid var(--border-subtle, #e5e5e5);
-  border-radius: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-md);
+  overflow-x: hidden;
 }
 
-.model {
-  display: grid;
-  grid-template-columns: 20px minmax(120px, 1fr) auto;
+.modelRow {
+  display: flex;
   align-items: center;
-  gap: 8px;
-}
+  justify-content: space-between;
+  gap: var(--oa-space-4);
+  min-height: 44px;
+  padding: var(--oa-space-2) var(--oa-space-3);
+  background: var(--oa-surface-sunken);
 
-.modelName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  & + & {
+    border-top: 1px solid var(--oa-border);
+  }
+
+  &[data-enabled] {
+    background: var(--oa-surface-raised);
+  }
 }
 
 .roles {
   display: flex;
-  gap: 10px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: var(--oa-space-2);
+  justify-content: flex-end;
 }
 
-.roles label {
+/* Role toggles read as small filters rather than checkboxes: a model can be
+   both orchestrator and executor, and disabled rows show them plainly off. */
+.role {
+  height: 24px;
+  padding: 0 10px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 1px solid var(--oa-border);
+  border-radius: 999px;
+  font-size: type.$font-size-2xs;
+  font-weight: type.$font-weight-medium;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--oa-transition-fast),
+    background var(--oa-transition-fast),
+    border-color var(--oa-transition-fast);
+
+  &:hover:not(:disabled) {
+    color: var(--vscode-foreground);
+    border-color: var(--oa-border-strong);
+  }
+
+  &[data-active] {
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--vscode-focusBorder) 14%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-focusBorder) 55%, transparent);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: var(--oa-space-2) var(--oa-space-4);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
+}
+
+.clients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oa-space-3);
+}
+
+.client {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.clientName {
+  color: var(--vscode-descriptionForeground);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-3);
+  padding-top: var(--oa-space-3);
+  border-top: 1px solid var(--oa-border);
+}
+
+.note {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.primary,
-.secondary {
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 12px;
-  padding: 6px 12px;
-}
-
-.primary {
-  background: var(--accent, #2563eb);
-  border: 1px solid var(--accent, #2563eb);
-  color: #fff;
-}
-
-.secondary {
-  background: transparent;
-  border: 1px solid var(--border-strong, #cfcfcf);
-  color: inherit;
-}
-
-.primary:disabled,
-.secondary:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.takeover {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.takeoverRow {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-
-.takeoverName {
-  font-weight: 600;
-  min-width: 32px;
-}
-
-.path {
-  color: var(--text-secondary, #8a8a8a);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  max-width: 420px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: var(--oa-space-2);
+  margin-left: auto;
 }
