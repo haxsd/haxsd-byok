@@ -41,7 +41,7 @@ export function commandPaletteCommands(input: {
     // 接入页里可以切换客户端，但常用客户端留在命令面板里直达。
     { id: "page-harness", group: t("页面"), label: t("接入"), icon: navHarnessIcon, run: go("/harness/cursor") },
     { id: "page-models", group: t("页面"), label: t("模型库"), icon: navModelsIcon, run: go("/models") },
-    { id: "page-plugins", group: t("页面"), label: t("插件配置"), icon: navPluginsIcon, run: go("/plugins") },
+    { id: "page-plugins", group: t("页面"), label: t("插件与扩展"), icon: navPluginsIcon, run: go("/plugins") },
     { id: "page-settings", group: t("页面"), label: t("系统设置"), icon: navSettingsIcon, run: go("/settings") },
     { id: "page-tutorial", group: t("页面"), label: t("使用教程"), icon: navTutorialIcon, run: go("/tutorial") },
   ];

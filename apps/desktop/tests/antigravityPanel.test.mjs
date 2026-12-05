@@ -219,16 +219,99 @@ test("every takeover detail the server can return has a localized summary", asyn
 });
 
 test("integration plugin pills are derived from host state, not from the plugin declaration", async () => {
-  const { integrationPill } = await loader.load("/src/features/plugins/integrationPill.ts");
+  const { integrationPill, integrationStatusSummary, integrationModelSummary } = await loader.load("/src/features/plugins/integrationPill.ts");
 
-  assert.deepEqual(integrationPill(null), { tone: "info", label: "含集成" });
+  assert.deepEqual(integrationPill(null), { tone: "info", label: "状态待确认" });
   assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: false }), { tone: "idle", label: "未启用" });
-  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: false }), { tone: "warn", label: "已启用·未接管" });
-  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: true }), { tone: "ok", label: "已启用" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: false }), { tone: "warn", label: "运行中·未接管" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: true }), { tone: "ok", label: "运行中" });
   assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: true }), { tone: "warn", label: "已接管·网关未运行" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: false, clientApplied: false }), { tone: "warn", label: "已启用·未监听" });
+  assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: false, error: "boom" }), { tone: "bad", label: "需要处理" });
+
+  assert.equal(integrationStatusSummary(null), null);
+  assert.deepEqual(
+    integrationStatusSummary({ enabled: true, listening: true, clientApplied: true, port: 43122, ideApplied: true, cliApplied: true }),
+    { gateway: "网关 127.0.0.1:43122 运行中", clients: "IDE 与 CLI 均已接管" },
+  );
+  assert.deepEqual(
+    integrationStatusSummary({ enabled: true, listening: true, clientApplied: false, port: 43122, ideApplied: false, cliApplied: true }),
+    { gateway: "网关 127.0.0.1:43122 运行中", clients: "IDE 未接管 · CLI 已接管" },
+  );
+  assert.equal(
+    integrationStatusSummary({ enabled: false, listening: false, clientApplied: false })?.gateway,
+    "网关未启用",
+  );
+  assert.equal(
+    integrationStatusSummary({ enabled: true, listening: false, clientApplied: false, error: "boom" })?.gateway,
+    "网关状态需要处理",
+  );
+  assert.equal(integrationModelSummary({ enabled: true, listening: true, clientApplied: true, models: 3 }), "3 个模型可用");
+  assert.equal(integrationModelSummary({ enabled: true, listening: false, clientApplied: false, models: 3 }), null);
 
   // 账号类插件的状态不能跟着改：卡片里仍按 configured 显示已配置/未配置。
-  const source = readFileSync(new URL("../src/features/plugins/PluginManagementPage.tsx", import.meta.url), "utf8");
-  assert.ok(!source.includes("configured || hasIntegration"), "集成不再被当作已配置");
-  assert.match(source, /label: configured \? t\("已配置"\) : t\("未配置"\)/);
+  const providerCard = readFileSync(new URL("../src/features/plugins/providers/ProviderPluginCard.tsx", import.meta.url), "utf8");
+  assert.ok(!providerCard.includes("hasIntegration"), "账号卡不再混入集成分支");
+  assert.match(providerCard, /configured \? t\("已配置"\) : t\("未配置"\)/);
+  // 集成卡不使用账号/模型统计，而是展示宿主事实摘要。
+  const integrationCard = readFileSync(new URL("../src/features/plugins/integrations/IntegrationCard.tsx", import.meta.url), "utf8");
+  assert.match(integrationCard, /integrationStatusSummary\(hostState\)/);
+  assert.match(integrationCard, /integrationModelSummary\(hostState\)/);
+});
+
+test("plugin sections separate account plugins from host extensions", async () => {
+  const {
+    partitionPlugins,
+    matchesPluginQuery,
+    pluginAccountCount,
+    pluginModelCounts,
+    isAccountConfigured,
+    accountConfiguredCount,
+    accountModelTotal,
+  } = await loader.load("/src/features/plugins/pluginSections.ts");
+
+  const provider = (configured, models) => ({
+    id: "provider",
+    displayName: { "zh-CN": "Codex 账号" },
+    configured,
+    models,
+  });
+  const account = {
+    id: "dev.test.codex",
+    name: "Codex",
+    author: "me",
+    providers: [provider(true, [{ enabled: true }, { enabled: false }])],
+    resources: [{ displayName: { "zh-CN": "主账号" }, resources: [{}, {}] }],
+    integrations: [],
+  };
+  const extension = {
+    id: "dev.test.orchestrator",
+    name: "Orchestrator++",
+    author: "haxsd",
+    providers: [],
+    resources: [],
+    integrations: [{ id: "antigravity", displayName: { "zh-CN": "Antigravity 接入" }, actions: [] }],
+  };
+  const mixed = {
+    ...account,
+    id: "dev.test.mixed",
+    name: "Mixed",
+    integrations: extension.integrations,
+  };
+
+  const sections = partitionPlugins([account, extension, mixed]);
+  assert.deepEqual(sections.accounts.map((plugin) => plugin.id), [account.id, mixed.id]);
+  assert.deepEqual(sections.integrations.map((plugin) => plugin.id), [extension.id, mixed.id]);
+
+  assert.equal(matchesPluginQuery(account, "codex", "zh-CN"), true);
+  assert.equal(matchesPluginQuery(account, "主账号", "zh-CN"), true, "账号显示名也应可搜索");
+  assert.equal(matchesPluginQuery(extension, "antigravity", "zh-CN"), true, "扩展显示名也应可搜索");
+  assert.equal(matchesPluginQuery(extension, "missing", "zh-CN"), false);
+
+  assert.equal(pluginAccountCount(account), 2);
+  assert.deepEqual(pluginModelCounts(account), { total: 2, enabled: 1 });
+  assert.equal(isAccountConfigured(account), true);
+  assert.equal(accountConfiguredCount([account, extension, mixed]), 2);
+  assert.equal(accountModelTotal([account, extension, mixed]), 2);
+  assert.equal(accountModelTotal([{ ...account, providers: [provider(false, [{ enabled: true }])] }]), 0);
 });

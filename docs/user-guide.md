@@ -155,7 +155,7 @@ CA 私钥应和 API Key 一样保管。更换证书后需重新打开 Grok Build
 
 ### 订阅账号（可选）
 
-在「插件配置」页使用内置插件 `claude-code-auth`，它把 Claude Pro/Max 订阅的 OAuth 授权当作模型来源；登录后模型出现在模型库，可以像普通模型一样绑给 Claude 网关。完整说明与排查表见 [Claude 订阅账号接入](./claude-account.md)。
+在「插件与扩展」页使用内置插件 `claude-code-auth`，它把 Claude Pro/Max 订阅的 OAuth 授权当作模型来源；登录后模型出现在模型库，可以像普通模型一样绑给 Claude 网关。完整说明与排查表见 [Claude 订阅账号接入](./claude-account.md)。
 
 - 优先使用 Anthropic API Key：订阅 OAuth 用于第三方客户端可能违反 Anthropic 的消费者条款，可能被限流或封号，上游也可能直接拒绝。
 - 插件不伪装 Claude Code 的 User-Agent、计费头或设备指纹；登录成功不代表调用一定成功。
@@ -181,7 +181,7 @@ Google Antigravity Hub 可以通过内置插件使用模型库里的模型：保
 
 简要步骤：
 
-1. 在「插件」页初始化插件运行时，打开 **Orchestrator++（Antigravity 接入）**。
+1. 在「插件与扩展」页初始化插件运行时，在「功能扩展」分区打开 **Orchestrator++（Antigravity 接入）**。
 2. 勾选模型并分配 **Orchestrator / Executor** 角色（想省官方额度就设为 Executor）。
 3. **先完全退出 Antigravity**，再点「应用」；应用会启用本机网关并自动启动 Antigravity。
 4. 在 Antigravity 的模型选择器里选择模型；分组行悬停可切换思考档位。
@@ -221,6 +221,6 @@ Google Antigravity Hub 可以通过内置插件使用模型库里的模型：保
 
 ## 插件与反馈
 
-发布版只加载随应用内置的五个插件（`claude-code-auth`、`codex-auth`、`grok-auth`、`antigravity-auth` 与 `orchestrator-plus`）；「插件配置」页用于初始化运行环境和配置这些内置插件的账号，不支持加载第三方插件。调试构建才允许扫描本地插件目录。
+发布版只加载随应用内置的五个插件（`claude-code-auth`、`codex-auth`、`grok-auth`、`antigravity-auth` 与 `orchestrator-plus`）；「插件与扩展」页分为「账号接入」（初始化运行环境、配置第三方账号与模型）和「功能扩展」（宿主提供的本机能力，如 Antigravity 接入）两个分区，不支持加载第三方插件。调试构建才允许扫描本地插件目录。
 
 提交 [Issue](https://github.com/haxsd/haxsd-byok/issues) 时提供应用、系统与客户端版本，重现步骤和脱敏错误信息，不要上传 Key、CA 私钥或完整数据库。[开发指南](./development.md)另列构建与验证步骤。

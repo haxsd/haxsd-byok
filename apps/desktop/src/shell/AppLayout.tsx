@@ -127,7 +127,7 @@ export function AppLayout() {
     { kind: "group", label: t("共享") },
     { kind: "page", path: "/models", label: t("模型库"), icon: navModelsIcon },
     { kind: "group", label: t("设置") },
-    { kind: "page", path: "/plugins", label: t("插件配置"), icon: navPluginsIcon },
+    { kind: "page", path: "/plugins", label: t("插件与扩展"), icon: navPluginsIcon },
     { kind: "page", path: "/settings", label: t("系统设置"), icon: navSettingsIcon },
     { kind: "page", path: "/tutorial", label: t("使用教程"), icon: navTutorialIcon },
   ];

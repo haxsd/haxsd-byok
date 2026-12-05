@@ -17,7 +17,7 @@
 ## 应用步骤
 
 1. 打开 haxsd byok →「插件」页。第一次使用先按提示初始化插件运行时。
-2. 在插件列表找到 **Orchestrator++（Antigravity 接入）**，点「打开集成」。
+2. 在「功能扩展」分区找到 **Orchestrator++（Antigravity 接入）**，点「打开集成」。
 3. 勾选要暴露给 Antigravity 的模型；已勾选的模型会出现 **Orchestrator** 与 **Executor** 两个角色按钮：
    - 想节省官方额度：把模型设为 **Executor**，Orchestrator 保持官方模型；
    - 想让整段对话用自配模型：也可以同时设为 **Orchestrator**，然后在 Antigravity 里选择它；

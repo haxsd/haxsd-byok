@@ -35,9 +35,93 @@
   gap: var(--oa-space-3);
 }
 
-/* 订阅账号不是官方支持的接入方式；这句话要在插件卡片之前出现，不能只藏在某个弹窗里。 */
+/* 账号接入和功能扩展是两种能力：分区标题解释各自的来源，扩展卡单独用更宽的布局。 */
+.pluginSection {
+  min-width: 0;
+  display: grid;
+  gap: var(--oa-space-2);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oa-space-2);
+}
+
+.sectionHeading {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oa-space-3);
+
+  h2 {
+    margin: 0;
+    color: var(--vscode-foreground);
+    font-size: type.$font-size-base;
+    font-weight: type.$font-weight-medium;
+    letter-spacing: type.$letter-spacing-tight;
+  }
+
+  span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-2xs;
+  }
+}
+
+.integrationGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oa-space-3);
+}
+
+.integrationCard {
+  flex: 1 1 420px;
+  max-width: 760px;
+}
+
+.integrationFacts {
+  display: grid;
+  gap: 3px;
+  padding: var(--oa-space-2) 0;
+  border-top: 1px solid var(--oa-border);
+  border-bottom: 1px solid var(--oa-border);
+}
+
+.integrationStatusLine {
+  overflow: hidden;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &[data-tone="ok"] {
+    color: var(--oa-ok);
+  }
+
+  &[data-tone="warn"] {
+    color: var(--oa-warn);
+  }
+
+  &[data-tone="bad"] {
+    color: var(--oa-bad);
+  }
+}
+
+.integrationFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--oa-space-3);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+}
+
+/* 订阅账号不是官方支持的接入方式；这句话只属于账号接入分区，不扩展卡。 */
 .riskNote {
-  margin: calc(var(--oa-space-2) * -1) 0 0;
+  margin: 0;
   color: var(--oa-warn);
   font-size: type.$font-size-2xs;
   line-height: 1.5;
