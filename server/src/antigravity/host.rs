@@ -17,6 +17,9 @@ pub fn detect_install() -> HostInstall {
 }
 
 fn detect_hub() -> Option<PathBuf> {
+    // Windows/macOS 分支才会 push；Linux 上可变绑定只被读取，加注释与按平台豁免，
+    // 避免 `-D unused-mut` 在仅做 workspace 检查的 Linux 任务里误报。
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_mut))]
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     {

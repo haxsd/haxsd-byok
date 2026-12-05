@@ -16,6 +16,7 @@ function context(
       fetch: (url, init) => Promise.resolve(handler(url, init)),
       stream: () => Promise.reject(new Error("stream is not expected")),
     },
+    integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) },
     signal: new AbortController().signal,
   };
 }

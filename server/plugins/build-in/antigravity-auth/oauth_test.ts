@@ -32,6 +32,7 @@ function context(requests: Array<{ url: string; body?: string }>): PluginContext
       },
       stream: () => Promise.reject(new Error("stream is not expected")),
     },
+    integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) },
     signal: new AbortController().signal,
   };
 }

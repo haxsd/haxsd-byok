@@ -37,6 +37,7 @@ function context(handlers: { fetch?: FetchHandler; stream?: StreamHandler }): Pl
         return Promise.resolve(handlers.stream(url, init));
       },
     },
+    integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) },
     signal: new AbortController().signal,
   };
 }

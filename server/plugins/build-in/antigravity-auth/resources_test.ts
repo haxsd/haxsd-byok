@@ -36,7 +36,7 @@ function context(requests: string[]): PluginContext["network"] {
 }
 
 function pluginContext(network: PluginContext["network"]): PluginContext {
-  return { network, signal: new AbortController().signal };
+  return { network, integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) }, signal: new AbortController().signal };
 }
 
 function snapshot(privateData: JsonValue): ResourceSnapshot {

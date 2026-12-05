@@ -23,6 +23,7 @@ function context(fetch: FetchHandler): PluginContext {
         throw new Error("stream was not expected");
       },
     },
+    integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) },
     signal: new AbortController().signal,
   };
 }
