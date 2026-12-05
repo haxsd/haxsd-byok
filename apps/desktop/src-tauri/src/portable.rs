@@ -87,25 +87,19 @@ mod tests {
 
     #[test]
     fn flag_puts_data_next_to_the_executable() {
-        let layout = layout_for(Path::new(r"C:\apps\byok"), true, false, None).unwrap();
-        assert_eq!(layout.data_dir, PathBuf::from(r"C:\apps\byok\data"));
-        assert_eq!(
-            layout.webview2_dir,
-            PathBuf::from(r"C:\apps\byok\data\webview2")
-        );
+        let root = std::env::temp_dir().join("byok");
+        let layout = layout_for(&root, true, false, None).unwrap();
+        assert_eq!(layout.data_dir, root.join("data"));
+        assert_eq!(layout.webview2_dir, root.join("data").join("webview2"));
     }
 
     #[test]
     fn explicit_data_override_wins_and_webview_cache_follows_it() {
-        let layout = layout_for(
-            Path::new(r"C:\apps\byok"),
-            false,
-            true,
-            Some(Path::new(r"D:\byok-data")),
-        )
-        .unwrap();
-        assert_eq!(layout.data_dir, PathBuf::from(r"D:\byok-data"));
-        assert_eq!(layout.webview2_dir, PathBuf::from(r"D:\byok-data\webview2"));
+        let root = std::env::temp_dir().join("byok");
+        let override_dir = std::env::temp_dir().join("byok-data");
+        let layout = layout_for(&root, false, true, Some(&override_dir)).unwrap();
+        assert_eq!(layout.data_dir, override_dir);
+        assert_eq!(layout.webview2_dir, override_dir.join("webview2"));
     }
 
     #[test]
@@ -123,7 +117,8 @@ mod tests {
 
     #[test]
     fn explicit_portable_launch_works_without_the_flag_for_automation() {
-        let layout = layout_for(Path::new(r"C:\apps\byok"), false, true, None).unwrap();
-        assert_eq!(layout.data_dir, PathBuf::from(r"C:\apps\byok\data"));
+        let root = std::env::temp_dir().join("byok");
+        let layout = layout_for(&root, false, true, None).unwrap();
+        assert_eq!(layout.data_dir, root.join("data"));
     }
 }

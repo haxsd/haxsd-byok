@@ -17,7 +17,7 @@ pub fn detect_install() -> HostInstall {
 }
 
 fn detect_hub() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
+    let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
