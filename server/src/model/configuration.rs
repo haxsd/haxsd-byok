@@ -876,6 +876,14 @@ pub struct ClientRequestOptions {
     /// `disable_parallel_tool_use`）。
     #[serde(default)]
     pub tool_choice: Option<serde_json::Value>,
+    /// 客户端要求的结构化输出（目前只有 Antigravity 的 `responseMimeType` /
+    /// `responseSchema` 填写）。
+    ///
+    /// 形状沿用 Responses 的 `text.format`：`{"type":"json_object"}` 或
+    /// `{"type":"json_schema","name":...,"schema":...}`。适配器按各自协议映射；
+    /// 协议无法表达时显式降级并 warn，不静默丢弃。
+    #[serde(default)]
+    pub response_format: Option<serde_json::Value>,
     #[serde(default)]
     pub temperature: Option<f64>,
     /// 客户端请求级 `top_p`；目前由 Anthropic/OpenAI 适配器按各自协议转发。

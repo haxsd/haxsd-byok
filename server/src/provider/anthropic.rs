@@ -501,6 +501,13 @@ fn anthropic_tools(tools: &[ToolDefinition], mark_tools: bool) -> Value {
 }
 
 fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOptions) {
+    // Anthropic 协议没有 response_format / responseSchema 的原生表达。显式降级为普通
+    // 文本并告警，而不是静默丢弃客户端的结构化输出要求。
+    if client.response_format.is_some() {
+        tracing::warn!(
+            "Anthropic protocol cannot express structured output (responseMimeType/responseSchema); degrading to free-form text"
+        );
+    }
     let mut thinking = body.get("thinking").is_some();
     if body.get("tools").is_some() {
         if let Some(choice) = &client.tool_choice {
@@ -878,6 +885,24 @@ mod tests {
         apply_client_options(&mut plain, &client);
         assert_eq!(plain["tool_choice"]["type"], "any");
         assert_eq!(plain["temperature"], 0.3);
+    }
+
+    #[test]
+    fn structured_output_is_explicitly_degraded_on_anthropic() {
+        let client = crate::model::ClientRequestOptions {
+            response_format: Some(json!({
+                "type": "json_schema",
+                "name": "antigravity_response",
+                "schema": { "type": "object" }
+            })),
+            ..Default::default()
+        };
+        let mut body = json!({"messages": []});
+        apply_client_options(&mut body, &client);
+        // Anthropic 没有对应字段：不伪造 response_format / text.format，只按普通文本走。
+        assert!(body.get("response_format").is_none());
+        assert!(body.get("text").is_none());
+        assert!(body.get("output_config").is_none());
     }
 
     #[test]

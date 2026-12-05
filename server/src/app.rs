@@ -287,14 +287,14 @@ impl App {
             tokio::select! {
                 () = &mut maintenance => Ok(()),
                 result = &mut server => {
-                    clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &store).await;
+                    clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &antigravity, &store).await;
                     codex_cleaned = true;
                     result?;
                     Ok(())
                 },
                 () = shutdown.cancelled() => {
                     let clean =
-                        clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &store)
+                        clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &antigravity, &store)
                             .await;
                     // 只有收尾全部成功才写优雅标记：写早了收尾助手会拒绝兜底，失败留下的
                     // 代理配置/账号就没人撤了。
@@ -346,6 +346,7 @@ async fn clean_up_user_files(
     codex_gateway: &CodexGateway,
     harness: &CursorHarness,
     claude_gateway: &ClaudeGateway,
+    antigravity: &crate::antigravity::AntigravityService,
     store: &Store,
 ) -> bool {
     let mut clean = true;
@@ -355,6 +356,8 @@ async fn clean_up_user_files(
     }
     // 必须在 `claude_gateway.shutdown()` 之前：撤销时还要读网关的当前状态判断是否 stale。
     crate::control::claude::shutdown_cleanup(claude_gateway.clone(), store.clone()).await;
+    // Antigravity 的 IDE/CLI 配置同样不能在应用退出后继续指向已停止的网关。
+    antigravity.shutdown_cleanup().await;
     if let Err(error) = harness.disable().await {
         clean = false;
         tracing::warn!(%error, "failed to disable Cursor harness during shutdown");

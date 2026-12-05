@@ -8,8 +8,9 @@ pub(crate) const CATALOG_KEY_PREFIX: &str = "haxsd";
 
 /// 官方模型目录里的思考档位（顺序即展示顺序）。
 ///
-/// `thinkingLevel` 的数值语义仍未证实；这里沿用既有产品的映射只作为目录字段，
-/// 不据此推断上游行为。
+/// 数字必须互不相同：`thinkingLevel` 是客户端读取的档位投影，`xhigh` 与 `max` 同号时
+/// 两档无法区分。`thinkingLevel` 的数值语义仍未证实；这里沿用既有产品的顺序
+/// （low → max 递增、`off` 仍映射为 1），只作为目录字段，不据此推断上游行为。
 const LEVELS: [LevelDefinition; 6] = [
     LevelDefinition {
         suffix: "low",
@@ -34,7 +35,7 @@ const LEVELS: [LevelDefinition; 6] = [
     LevelDefinition {
         suffix: "max",
         display: "Max",
-        number: 4,
+        number: 5,
     },
     LevelDefinition {
         suffix: "off",
@@ -42,6 +43,13 @@ const LEVELS: [LevelDefinition; 6] = [
         number: 1,
     },
 ];
+
+/// 目录可以发布的上下文窗口区间，与 Codex 目录一致。
+///
+/// 未配置或明显失真（0、几百万）的窗口不发布：客户端拿 `maxTokens` 做预算/压缩决策，
+/// 编造一个 200k 默认值再叠加输出预留，会让长会话的压缩时机完全错误。
+pub(crate) const MIN_CONTEXT_WINDOW_TOKENS: u64 = 4096;
+pub(crate) const MAX_CONTEXT_WINDOW_TOKENS: u64 = 10_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LevelDefinition {
@@ -114,6 +122,13 @@ impl ThinkingLevels {
 impl AntigravityModel {
     pub fn catalog_key(&self) -> String {
         format!("{CATALOG_KEY_PREFIX}/{}", self.wire_id)
+    }
+
+    /// 可以写进目录的上下文窗口；缺失或不在合理区间时返回 `None`，调用方跳过该模型。
+    pub(crate) fn publishable_context_window(&self) -> Option<u64> {
+        self.context_window_tokens.filter(|tokens| {
+            (MIN_CONTEXT_WINDOW_TOKENS..=MAX_CONTEXT_WINDOW_TOKENS).contains(tokens)
+        })
     }
 
     pub(crate) fn is_reasoning(&self) -> bool {
@@ -225,5 +240,59 @@ mod tests {
         assert_eq!(no_high.default_suffix(), Some("low"));
 
         assert_eq!(model(None).default_suffix(), None);
+    }
+
+    fn number_of(suffix: &str) -> u32 {
+        LevelDefinition::by_suffix(suffix)
+            .unwrap_or_else(|| panic!("missing level {suffix}"))
+            .number
+    }
+
+    #[test]
+    fn thinking_level_numbers_are_distinct_and_ordered() {
+        assert_eq!(
+            ["low", "medium", "high", "xhigh", "max"].map(number_of),
+            [1, 2, 3, 4, 5]
+        );
+        assert_ne!(
+            number_of("xhigh"),
+            number_of("max"),
+            "xhigh 与 max 同号时客户端无法区分两档"
+        );
+        // `off` 保持真实抓包的既有映射（minimal/off = 1），不因 max 改号而变化。
+        assert_eq!(number_of("off"), 1);
+        assert_eq!(LevelDefinition::normalize("minimal"), Some("low"));
+        assert_eq!(LevelDefinition::normalize("none"), Some("off"));
+    }
+
+    #[test]
+    fn the_standard_four_level_ladder_is_unchanged() {
+        let levels = ThinkingLevels::new(["low", "medium", "high", "off"], Some("high"));
+        assert_eq!(levels.levels(), ["low", "medium", "high", "off"]);
+        assert_eq!(levels.default(), Some("high"));
+        assert_eq!(number_of("high"), 3);
+    }
+
+    #[test]
+    fn publishable_context_window_rejects_missing_or_absurd_values() {
+        let mut model = model(None);
+        assert_eq!(model.publishable_context_window(), Some(200_000));
+
+        model.context_window_tokens = None;
+        assert_eq!(model.publishable_context_window(), None);
+
+        for invalid in [0, 4_095, MAX_CONTEXT_WINDOW_TOKENS + 1] {
+            model.context_window_tokens = Some(invalid);
+            assert_eq!(
+                model.publishable_context_window(),
+                None,
+                "{invalid} 不应发布"
+            );
+        }
+
+        for valid in [MIN_CONTEXT_WINDOW_TOKENS, MAX_CONTEXT_WINDOW_TOKENS] {
+            model.context_window_tokens = Some(valid);
+            assert_eq!(model.publishable_context_window(), Some(valid));
+        }
     }
 }

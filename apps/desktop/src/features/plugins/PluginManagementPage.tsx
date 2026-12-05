@@ -17,6 +17,7 @@ import { useMessage } from "../../shared/ui/message";
 import { alertCircleIcon, downloadIcon, puzzleIcon, uploadIcon } from "../../shared/ui/icons";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
 import { AntigravityPanel } from "./AntigravityPanel";
+import { integrationPill, type IntegrationHostState } from "./integrationPill";
 import { writeFailureText } from "../harness/harnessErrorText";
 import { importBatches, importSizeProblem, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_TOTAL_BYTES } from "./importLimits";
 import styles from "./PluginManagementPage.module.scss";
@@ -28,6 +29,7 @@ export function PluginManagementPage() {
   const [starting, setStarting] = useState(false);
   const [selected, setSelected] = useState<{ pluginId: string; mode: "add" | "settings" | "integration" } | null>(null);
   const [search, setSearch] = useState("");
+  const [integrationHost, setIntegrationHost] = useState<IntegrationHostState | null>(null);
   const cancelRequested = useRef(false);
   const selectedPlugin = selected ? plugins.find((plugin) => plugin.id === selected.pluginId) ?? null : null;
 
@@ -86,6 +88,31 @@ export function PluginManagementPage() {
       .some((field) => field.toLowerCase().includes(query)))
     : plugins, [plugins, query]);
   const ready = pluginRuntime?.state === "ready";
+  const hasIntegration = useMemo(
+    () => plugins.some((plugin) => (plugin.integrations ?? []).length > 0),
+    [plugins],
+  );
+
+  useEffect(() => {
+    // 集成插件的卡片状态来自宿主，而不是“插件声明了集成”：网关开关/监听与两端接管聚合。
+    // 弹窗打开时跳过；关闭后重新读一次，把面板里刚做过的操作反映到卡片上。
+    if (!ready || !hasIntegration || selected !== null) return;
+    let cancelled = false;
+    void Promise.all([api.antigravityStatus(), api.antigravityTakeover()])
+      .then(([status, takeover]) => {
+        if (cancelled) return;
+        setIntegrationHost({
+          enabled: status.enabled,
+          listening: status.listening,
+          clientApplied: takeover.ide.applied || takeover.cli.applied,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setIntegrationHost(null);
+      });
+    return () => { cancelled = true; };
+  }, [ready, hasIntegration, selected]);
+
   const runtimeTone: StatusTone = !pluginRuntime
     ? "idle"
     : pluginRuntime.state === "ready"
@@ -141,7 +168,12 @@ export function PluginManagementPage() {
           </div>
         </Card>
         {visiblePlugins.length > 0 && <p className={styles.riskNote}>{t("订阅账号接入可能违反服务条款，风险由使用者承担。")}</p>}
-        <PluginCards plugins={visiblePlugins} searching={Boolean(query)} onOpen={(pluginId, mode) => setSelected({ pluginId, mode })} />
+        <PluginCards
+          plugins={visiblePlugins}
+          searching={Boolean(query)}
+          integrationHost={integrationHost}
+          onOpen={(pluginId, mode) => setSelected({ pluginId, mode })}
+        />
       </div>
     : offline
       ? <ServiceOfflineState />
@@ -246,9 +278,10 @@ function RuntimeGate({ status, starting, onInitialize }: { status: PluginRuntime
   />;
 }
 
-function PluginCards({ plugins, searching, onOpen }: {
+function PluginCards({ plugins, searching, integrationHost, onOpen }: {
   plugins: PluginDescriptor[];
   searching: boolean;
+  integrationHost: IntegrationHostState | null;
   onOpen: (pluginId: string, mode: "add" | "settings" | "integration") => void;
 }) {
   if (plugins.length === 0) {
@@ -261,12 +294,13 @@ function PluginCards({ plugins, searching, onOpen }: {
     />;
   }
   return <div className={styles.pluginGrid}>
-    {plugins.map((plugin) => <PluginCard key={plugin.id} plugin={plugin} onOpen={onOpen} />)}
+    {plugins.map((plugin) => <PluginCard key={plugin.id} plugin={plugin} integrationHost={integrationHost} onOpen={onOpen} />)}
   </div>;
 }
 
-function PluginCard({ plugin, onOpen }: {
+function PluginCard({ plugin, integrationHost, onOpen }: {
   plugin: PluginDescriptor;
+  integrationHost: IntegrationHostState | null;
   onOpen: (pluginId: string, mode: "add" | "settings" | "integration") => void;
 }) {
   const { locale } = useI18n();
@@ -292,6 +326,10 @@ function PluginCard({ plugin, onOpen }: {
   const exportUrl = exportResource
     ? api.pluginResourceExportUrl(plugin.id, exportResource.type)
     : null;
+  // 账号类插件沿用“已配置/未配置”；集成插件按宿主事实聚合，不再恒绿。
+  const badge: { tone: StatusTone; label: string } = hasIntegration
+    ? integrationPill(integrationHost)
+    : { tone: configured ? "ok" : "idle", label: configured ? t("已配置") : t("未配置") };
 
   const importFiles = async (files: FileList | null) => {
     if (!files?.length || !importResource) return;
@@ -383,7 +421,7 @@ function PluginCard({ plugin, onOpen }: {
             <span className={styles.pluginName}>{plugin.name}</span>
             <span className={styles.pluginId}>{subtitle}</span>
           </div>
-          <StatusPill tone={configured || hasIntegration ? "ok" : "idle"}>{configured || hasIntegration ? t("已配置") : t("未配置")}</StatusPill>
+          <StatusPill tone={badge.tone}>{badge.label}</StatusPill>
         </div>
         <div className={styles.pluginStats}>
           {hasIntegration

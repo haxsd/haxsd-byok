@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use axum::http::StatusCode;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
@@ -187,27 +188,83 @@ impl GeminiResponseState {
     }
 
     fn tool_parts(&self) -> Vec<Part> {
+        // 输出被截断时，最后一条工具调用的参数几乎必然是不完整的半截 JSON；上游
+        // 客户端拿到它只会执行失败并回一段无法配对的工具结果。整轮按 MAX_TOKENS
+        // 结束即可，不把截断的调用发给客户端。
+        if self.finish == FinishReason::Length {
+            return Vec::new();
+        }
         self.tools
             .values()
             .filter(|tool| !tool.name.trim().is_empty())
-            .map(|tool| Part {
-                function_call: Some(FunctionCall {
-                    name: tool.name.clone(),
-                    args: Some(parse_arguments(&tool.arguments)),
-                    id: (!tool.call_id.is_empty()).then(|| tool.call_id.clone()),
-                }),
-                thought_signature: Some(placeholder_signature()),
-                ..Default::default()
+            .filter_map(|tool| {
+                // 参数解析失败（半截 JSON）或不是对象（数组/标量）时丢弃该调用：
+                // Gemini 的 `FunctionCall.args` 是 Struct，伪造 `__invalid_json` 只会
+                // 让客户端把一个必然失败的调用当真执行。
+                let args = parse_arguments(&tool.arguments)?;
+                Some(Part {
+                    function_call: Some(FunctionCall {
+                        name: tool.name.clone(),
+                        args: Some(args),
+                        id: (!tool.call_id.is_empty()).then(|| tool.call_id.clone()),
+                    }),
+                    thought_signature: Some(placeholder_signature()),
+                    ..Default::default()
+                })
             })
             .collect()
     }
 }
 
-fn parse_arguments(raw: &str) -> Value {
-    if raw.trim().is_empty() {
-        return json!({});
+/// 非流式 `generateContent`：把整轮事件折叠成一个完整响应。
+///
+/// 网关在 `ProviderStream` 上收集 `Ok` 事件后调用。非流式协议只有一个 JSON 对象，
+/// 文本/思考/工具/用量都要出现在同一个候选里。
+pub(crate) fn aggregate_events<I>(events: I) -> GenerateContentResponse
+where
+    I: IntoIterator<Item = ModelEvent>,
+{
+    let mut state = GeminiResponseState::new();
+    for event in events {
+        let _ = state.apply(event);
     }
-    serde_json::from_str(raw).unwrap_or_else(|_| json!({ "__invalid_json": raw }))
+    state.into_response()
+}
+
+/// 无 `alt=sse` 的 `streamGenerateContent`：Gemini REST 返回响应对象数组。
+///
+/// 与 SSE 路径同序：每个增量事件一个响应对象，`Done` 之后补收尾对象（工具调用、
+/// 结束原因、用量）。`Done` 之后不再消费事件。
+pub(crate) fn aggregate_chunks<I>(events: I) -> Vec<GenerateContentResponse>
+where
+    I: IntoIterator<Item = ModelEvent>,
+{
+    let mut state = GeminiResponseState::new();
+    let mut chunks = Vec::new();
+    for event in events {
+        let done = matches!(event, ModelEvent::Done(_));
+        chunks.extend(state.apply(event));
+        if done {
+            break;
+        }
+    }
+    chunks.extend(state.finish());
+    chunks
+}
+
+/// 工具参数归一化成 Gemini 的 `Struct`。`None` 表示该调用不可发布。
+///
+/// 空参数与 `null` 都表示"没有参数"，归一成 `{}`；数组、标量和非法 JSON 不是
+/// Struct，不能靠编造字段糊过去，直接丢弃。
+fn parse_arguments(raw: &str) -> Option<Value> {
+    if raw.trim().is_empty() {
+        return Some(json!({}));
+    }
+    match serde_json::from_str(raw).ok()? {
+        Value::Object(fields) => Some(Value::Object(fields)),
+        Value::Null => Some(json!({})),
+        _ => None,
+    }
 }
 
 /// Antigravity 要求工具调用带合法 base64 的 `thoughtSignature`；这是官方接受的占位值。
@@ -239,6 +296,60 @@ fn usage_metadata(usage: &Usage) -> UsageMetadata {
         thoughts_token_count: usage.reasoning_tokens,
         tool_use_prompt_token_count: None,
     }
+}
+
+/// Gemini 错误响应的 HTTP 状态、协议状态名与安全错误体。
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GeminiErrorResponse {
+    pub(crate) status: StatusCode,
+    /// 协议状态名；`body.error.status` 已包含同一份值，保留字段供调用方/测试读取。
+    #[allow(dead_code)]
+    pub(crate) label: &'static str,
+    pub(crate) body: Value,
+}
+
+/// 把 provider 失败分类成 Gemini 错误状态并生成安全错误体。
+///
+/// 分类依据只有真实 HTTP 状态与本地诊断文本：401 → UNAUTHENTICATED、
+/// 429 → RESOURCE_EXHAUSTED、上下文超限 → INVALID_ARGUMENT、其余 → BAD_GATEWAY。
+/// 客户端可见文本只取 `public_message()`，上游正文、请求 URL、密钥和请求头都不外泄。
+pub(crate) fn error_response(error: &crate::Error) -> GeminiErrorResponse {
+    let (status, label) = match error.upstream_status() {
+        Some(401) => (StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
+        Some(429) => (StatusCode::TOO_MANY_REQUESTS, "RESOURCE_EXHAUSTED"),
+        _ if is_context_overflow(error) => (StatusCode::BAD_REQUEST, "INVALID_ARGUMENT"),
+        _ => (StatusCode::BAD_GATEWAY, "BAD_GATEWAY"),
+    };
+    let message = error.public_message();
+    GeminiErrorResponse {
+        status,
+        label,
+        body: json!({
+            "error": {
+                "code": status.as_u16(),
+                "message": message,
+                "status": label,
+            }
+        }),
+    }
+}
+
+/// 上下文超限的本地判定词：provider 用自然语言报告，没有结构化字段可用。
+///
+/// 与 `run::compaction` 的词表保持同源语义；这里只用于错误分类，不参与预算计算。
+fn is_context_overflow(error: &crate::Error) -> bool {
+    const MARKERS: [&str; 8] = [
+        "context_length_exceeded",
+        "maximum context length",
+        "context length exceeded",
+        "context window exceeded",
+        "model_context_window_exceeded",
+        "prompt is too long",
+        "exceeds the maximum context",
+        "maximum context window",
+    ];
+    let message = error.diagnostic_message().to_ascii_lowercase();
+    MARKERS.iter().any(|marker| message.contains(marker))
 }
 
 #[cfg(test)]
@@ -326,5 +437,175 @@ mod tests {
             state.into_response().candidates[0].finish_reason.as_deref(),
             Some("MAX_TOKENS")
         );
+    }
+
+    /// 一轮工具调用：`args` 是每个调用的原始参数增量；`None` 表示没有参数增量。
+    fn tool_events(finish: FinishReason, calls: &[(&str, Option<&str>)]) -> Vec<ModelEvent> {
+        let mut events = Vec::new();
+        for (index, (name, arguments)) in calls.iter().enumerate() {
+            events.push(ModelEvent::ToolCallStart {
+                index,
+                call_id: format!("call-{index}"),
+                name: (*name).into(),
+            });
+            if let Some(arguments) = arguments {
+                events.push(ModelEvent::ToolCallArgumentsDelta {
+                    index,
+                    delta: (*arguments).into(),
+                });
+            }
+        }
+        events.push(ModelEvent::Done(finish));
+        events
+    }
+
+    fn function_calls(response: &GenerateContentResponse) -> Vec<&FunctionCall> {
+        response.candidates[0]
+            .content
+            .as_ref()
+            .unwrap()
+            .parts
+            .iter()
+            .filter_map(|part| part.function_call.as_ref())
+            .collect()
+    }
+
+    #[test]
+    fn drops_every_tool_call_when_the_output_is_truncated() {
+        let events = tool_events(
+            FinishReason::Length,
+            &[
+                ("read", Some("{\"path\":\"a.txt\"}")),
+                ("grep", Some("{\"pattern\":\"half")),
+            ],
+        );
+        let response = aggregate_events(events.clone());
+        assert_eq!(
+            response.candidates[0].finish_reason.as_deref(),
+            Some("MAX_TOKENS")
+        );
+        assert!(
+            function_calls(&response).is_empty(),
+            "截断轮的工具参数不完整，整轮只回 MAX_TOKENS"
+        );
+
+        let mut state = GeminiResponseState::new();
+        for event in events {
+            state.apply(event);
+        }
+        let chunk = state.finish().unwrap();
+        assert!(function_calls(&chunk).is_empty());
+    }
+
+    #[test]
+    fn drops_unparseable_and_non_object_arguments_but_keeps_valid_calls() {
+        let response = aggregate_events(tool_events(
+            FinishReason::ToolUse,
+            &[
+                ("read", Some("{\"path\":\"a.txt\"}")),
+                ("broken", Some("{\"path\":")),
+                ("null_args", Some("null")),
+                ("array_args", Some("[1,2]")),
+            ],
+        ));
+        let calls = function_calls(&response);
+        assert_eq!(
+            calls
+                .iter()
+                .map(|call| call.name.as_str())
+                .collect::<Vec<_>>(),
+            ["read", "null_args"],
+            "半截 JSON 与数组参数不能发布"
+        );
+        assert_eq!(calls[0].args.as_ref().unwrap()["path"], "a.txt");
+        assert_eq!(calls[1].args.as_ref().unwrap(), &json!({}));
+        let serialized = serde_json::to_string(&response).unwrap();
+        assert!(!serialized.contains("__invalid_json"));
+    }
+
+    #[test]
+    fn a_missing_argument_delta_is_published_as_an_empty_object() {
+        let response = aggregate_events(tool_events(FinishReason::ToolUse, &[("no_args", None)]));
+        let calls = function_calls(&response);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].args.as_ref().unwrap(), &json!({}));
+    }
+
+    #[test]
+    fn folds_events_into_one_non_streaming_response() {
+        let response = aggregate_events(text_events());
+        let candidate = &response.candidates[0];
+        assert_eq!(candidate.finish_reason.as_deref(), Some("STOP"));
+        let parts = &candidate.content.as_ref().unwrap().parts;
+        assert_eq!(parts[0].text.as_deref(), Some("why"));
+        assert_eq!(parts[1].text.as_deref(), Some("Hello"));
+        assert_eq!(
+            response.usage_metadata.as_ref().unwrap().total_token_count,
+            Some(16)
+        );
+    }
+
+    #[test]
+    fn collects_events_into_the_json_array_shape_used_without_alt_sse() {
+        let chunks = aggregate_chunks(text_events());
+        assert_eq!(chunks.len(), 4, "3 个增量 chunk + 1 个收尾 chunk");
+        assert!(chunks[..3]
+            .iter()
+            .all(|chunk| chunk.candidates[0].finish_reason.is_none()));
+        let last = &chunks[3];
+        assert_eq!(last.candidates[0].finish_reason.as_deref(), Some("STOP"));
+        assert_eq!(
+            last.usage_metadata.as_ref().unwrap().total_token_count,
+            Some(16)
+        );
+        let serialized = serde_json::to_value(&chunks).unwrap();
+        assert!(serialized.is_array());
+    }
+
+    fn upstream_rejected(status: u16, body: &str) -> crate::Error {
+        crate::Error::UpstreamRejected {
+            label: "Test Provider".into(),
+            status,
+            body: body.into(),
+            retry_after_secs: None,
+        }
+    }
+
+    #[test]
+    fn classifies_provider_failures_into_gemini_error_statuses() {
+        let unauthorized = error_response(&upstream_rejected(401, "bad key"));
+        assert_eq!(unauthorized.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(unauthorized.label, "UNAUTHENTICATED");
+        assert_eq!(unauthorized.body["error"]["code"], 401);
+
+        let limited = error_response(&upstream_rejected(429, "slow down"));
+        assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(limited.label, "RESOURCE_EXHAUSTED");
+
+        let overflow = error_response(&upstream_rejected(
+            400,
+            "This model's maximum context length is 128000 tokens",
+        ));
+        assert_eq!(overflow.status, StatusCode::BAD_REQUEST);
+        assert_eq!(overflow.label, "INVALID_ARGUMENT");
+
+        let broken = error_response(&crate::Error::Provider("boom".into()));
+        assert_eq!(broken.status, StatusCode::BAD_GATEWAY);
+        assert_eq!(broken.label, "BAD_GATEWAY");
+        assert_eq!(broken.body["error"]["code"], 502);
+    }
+
+    #[test]
+    fn provider_error_bodies_expose_no_upstream_body_url_or_secret() {
+        let error = upstream_rejected(
+            401,
+            "invalid key sk-live-secret-123 for https://user:pass@example.com/v1",
+        );
+        let response = error_response(&error);
+        let message = response.body["error"]["message"].as_str().unwrap();
+        assert_eq!(message, error.public_message());
+        for leaked in ["sk-live-secret-123", "https://", "user:pass", "invalid key"] {
+            assert!(!message.contains(leaked), "leaked {leaked}: {message}");
+        }
     }
 }

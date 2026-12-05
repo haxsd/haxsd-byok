@@ -1,27 +1,106 @@
 //! Gemini `generateContent` 请求到宿主 `ModelRequest` 的转换。
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
+use axum::http::StatusCode;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
-use crate::{
-    model::{
-        CallClient, CallPurpose, ContentPart, ModelConfig, ModelInvocation, ModelRequest,
-        ModelSpec, ProjectedContent, ProjectedMessage, PromptSpec, Role, ToolCallContent,
-        ToolDefinition, ToolMetadata, ToolResultContent,
-    },
-    Error, Result,
+use crate::model::{
+    CallClient, CallPurpose, ContentPart, ModelConfig, ModelInvocation, ModelRequest, ModelSpec,
+    ProjectedContent, ProjectedMessage, PromptSpec, Role, ToolCallContent, ToolDefinition,
+    ToolMetadata, ToolResultContent,
 };
 
 use super::model::LevelDefinition;
 use super::wire::{
-    FunctionDeclaration, FunctionResponse, GenerateContentRequest, Part, ThinkingConfig,
+    FileData, FunctionDeclaration, FunctionResponse, GenerateContentRequest, GenerationConfig,
+    Part, ThinkingConfig, ToolConfig,
 };
 
 /// 生成请求体上限；与文件网关的其它入口保持同一数量级。
 pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+/// `fileData` 错误的稳定码；客户端可以按它本地化，而不是把它当成参数格式错误。
+pub(crate) const FILE_DATA_UNSUPPORTED_CODE: &str = "antigravity-file-data-unsupported";
+
+/// 请求层对客户端可见的结构化错误。
+///
+/// 网关按 `http_status()` / `gemini_status()` 生成 Gemini 错误体；`Display` 输出
+/// `code: message`，所以即使调用点暂时只取 `to_string()`，客户端也能拿到稳定码，
+/// 不会把"这项功能本机没有实现"误读成"请求参数不合法"。
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // 网关集成在并行改动中接管；状态/码字段由集成方读取。
+pub(crate) struct RequestError {
+    status: RequestErrorStatus,
+    code: &'static str,
+    message: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RequestErrorStatus {
+    InvalidArgument,
+    Unimplemented,
+}
+
+#[allow(dead_code)] // 网关集成在并行改动中接管；状态/码读取方法由集成方调用。
+impl RequestError {
+    fn invalid(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status: RequestErrorStatus::InvalidArgument,
+            code,
+            message: message.into(),
+        }
+    }
+
+    fn unimplemented(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status: RequestErrorStatus::Unimplemented,
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// Gemini 错误体里应使用的 HTTP 状态：参数问题 400，本机未实现 501。
+    pub(crate) fn http_status(&self) -> StatusCode {
+        match self.status {
+            RequestErrorStatus::InvalidArgument => StatusCode::BAD_REQUEST,
+            RequestErrorStatus::Unimplemented => StatusCode::NOT_IMPLEMENTED,
+        }
+    }
+
+    /// Gemini `error.status` 字符串。
+    pub(crate) fn gemini_status(&self) -> &'static str {
+        match self.status {
+            RequestErrorStatus::InvalidArgument => "INVALID_ARGUMENT",
+            RequestErrorStatus::Unimplemented => "UNIMPLEMENTED",
+        }
+    }
+
+    /// 稳定的机器可读错误码。
+    pub(crate) fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// Gemini 错误体：`code` 是 HTTP 状态号，`status` 是协议状态名，`message` 是
+    /// `稳定码: 回退文案`。稳定码放在 message 里，客户端可据此本地化，不依赖英文正文。
+    pub(crate) fn gemini_body(&self) -> Value {
+        json!({
+            "error": {
+                "code": self.http_status().as_u16(),
+                "message": self.to_string(),
+                "status": self.gemini_status(),
+            }
+        })
+    }
+}
+
+impl std::fmt::Display for RequestError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}: {}", self.code, self.message)
+    }
+}
 
 /// 从目录键或 `wire@level` 里拆出模型 hash 与思考档位。
 ///
@@ -46,24 +125,30 @@ pub fn build_invocation(
     config: &ModelConfig,
     requested_model: &str,
     body: GenerateContentRequest,
-) -> Result<ModelInvocation> {
+) -> std::result::Result<ModelInvocation, RequestError> {
     let (wire, level) = split_level(requested_model);
     if !wire.is_empty() && wire != config.model_hash {
-        return Err(Error::Protocol(format!(
-            "Gemini model '{}' is not the bound model {}",
-            requested_model, config.model_hash
-        )));
+        return Err(RequestError::invalid(
+            "antigravity-model-mismatch",
+            format!(
+                "Gemini model '{}' is not the bound model {}",
+                requested_model, config.model_hash
+            ),
+        ));
     }
 
     let mut spec = ModelSpec::new(config.model_hash.clone());
     config.configure(&mut spec);
     apply_level(&mut spec, level);
     apply_generation_config(&mut spec, body.generation_config.as_ref());
+    apply_tool_config(&mut spec, body.tool_config.as_ref(), !body.tools.is_empty());
+    warn_unsupported_request_fields(&body);
 
     let (instructions, tools, history) = build_request(&body)?;
     if history.is_empty() {
-        return Err(Error::Protocol(
-            "Gemini request contains no user or assistant content".into(),
+        return Err(RequestError::invalid(
+            "antigravity-empty-conversation",
+            "Gemini request contains no user or assistant content",
         ));
     }
 
@@ -87,7 +172,7 @@ pub fn build_invocation(
 }
 
 /// `countTokens` 的近似值；与目录里的预算估算使用同一套共享实现。
-pub fn estimate_tokens(body: &GenerateContentRequest) -> Result<u64> {
+pub fn estimate_tokens(body: &GenerateContentRequest) -> std::result::Result<u64, RequestError> {
     let (instructions, tools, history) = build_request(body)?;
     let prompt = PromptSpec {
         instructions,
@@ -98,14 +183,13 @@ pub fn estimate_tokens(body: &GenerateContentRequest) -> Result<u64> {
 
 fn build_request(
     body: &GenerateContentRequest,
-) -> Result<(String, Vec<ToolDefinition>, Vec<ProjectedMessage>)> {
+) -> std::result::Result<(String, Vec<ToolDefinition>, Vec<ProjectedMessage>), RequestError> {
     let mut instructions = String::new();
     if let Some(system) = &body.system_instruction {
         append_system_text(&mut instructions, &system.parts);
     }
 
-    let mut pending_calls: HashMap<String, VecDeque<String>> = HashMap::new();
-    let mut generated_call = 0usize;
+    let mut call_ids = CallIds::default();
     let mut history = Vec::new();
 
     for (index, content) in body.contents.iter().enumerate() {
@@ -126,14 +210,7 @@ fn build_request(
             let mut results = Vec::new();
             for part in &content.parts {
                 if let Some(call) = &part.function_call {
-                    let call_id = call.id.clone().unwrap_or_else(|| {
-                        generated_call += 1;
-                        format!("call_{generated_call}")
-                    });
-                    pending_calls
-                        .entry(call.name.clone())
-                        .or_default()
-                        .push_back(call_id.clone());
+                    let call_id = call_ids.push_call(call);
                     calls.push(ToolCallContent {
                         index: calls.len(),
                         call_id,
@@ -145,11 +222,7 @@ fn build_request(
                 // Antigravity 会把工具结果单独回放成一条 `role: "model"` 的 content
                 // （与发起调用的 model content 同 id 配对），不能只认 user 角色。
                 if let Some(response) = &part.function_response {
-                    results.push(function_result(
-                        response,
-                        &mut pending_calls,
-                        &mut generated_call,
-                    ));
+                    results.push(function_result(response, &mut call_ids));
                     continue;
                 }
                 if let Some(text_part) = &part.text {
@@ -158,6 +231,9 @@ fn build_request(
                     } else {
                         text.push_str(text_part);
                     }
+                }
+                if let Some(file) = &part.file_data {
+                    return Err(file_data_unsupported(file));
                 }
             }
             if !text.is_empty() || !thinking.is_empty() || !calls.is_empty() {
@@ -186,23 +262,12 @@ fn build_request(
         let mut results = Vec::new();
         for part in &content.parts {
             if let Some(response) = &part.function_response {
-                results.push(function_result(
-                    response,
-                    &mut pending_calls,
-                    &mut generated_call,
-                ));
+                results.push(function_result(response, &mut call_ids));
                 continue;
             }
             if let Some(call) = &part.function_call {
                 // 客户端把调用写在 user 内容里时仍然按 assistant 调用处理。
-                let call_id = call.id.clone().unwrap_or_else(|| {
-                    generated_call += 1;
-                    format!("call_{generated_call}")
-                });
-                pending_calls
-                    .entry(call.name.clone())
-                    .or_default()
-                    .push_back(call_id.clone());
+                let call_id = call_ids.push_call(call);
                 history.push(ProjectedMessage {
                     message_id: format!("{message_id}:call"),
                     role: Role::Assistant,
@@ -231,10 +296,7 @@ fn build_request(
                 continue;
             }
             if let Some(file) = &part.file_data {
-                return Err(Error::Protocol(format!(
-                    "Gemini fileData is not supported for local models: {}",
-                    file.file_uri
-                )));
+                return Err(file_data_unsupported(file));
             }
             // thoughtSignature / 未知空 part 不进入宿主历史。
         }
@@ -274,18 +336,107 @@ fn append_system_text(target: &mut String, parts: &[Part]) {
     }
 }
 
-fn decode_inline_data(mime_type: &str, encoded: &str) -> Result<ContentPart> {
-    let data = STANDARD
-        .decode(encoded)
-        .map_err(|error| Error::Protocol(format!("invalid Gemini inlineData: {error}")))?;
+/// 调用与结果的 id 配对状态。
+///
+/// Antigravity 回放的调用有时没有 id：按 "同名调用 FIFO" 兜底配对。显式 id 也进 FIFO，
+/// 因为同一个调用的结果也可能缺 id；结果显式带 id 时先把队列里的同一 id 移除，避免
+/// 后面的缺 id 结果错配到已经配对过的调用。重复的显式 id 用序号后缀区分，保证 provider
+/// 侧 `tool_call.id` 唯一（OpenAI/Anthropic 都会拒绝重复 id）。
+#[derive(Default)]
+struct CallIds {
+    pending: HashMap<String, VecDeque<String>>,
+    call_occurrences: HashMap<String, usize>,
+    result_occurrences: HashMap<String, usize>,
+    used: HashSet<String>,
+    generated: usize,
+}
+
+impl CallIds {
+    /// 登记一次调用并返回它最终使用的 id；同时按名字入 FIFO 队列。
+    fn push_call(&mut self, call: &super::wire::FunctionCall) -> String {
+        let id = match non_empty(call.id.as_deref()) {
+            Some(raw) => {
+                let occurrence = self.call_occurrences.entry(raw.to_owned()).or_insert(0);
+                *occurrence += 1;
+                let candidate = match *occurrence {
+                    1 => raw.to_owned(),
+                    occurrence => format!("{raw}_{occurrence}"),
+                };
+                if self.used.insert(candidate.clone()) {
+                    candidate
+                } else {
+                    self.generate()
+                }
+            }
+            None => self.generate(),
+        };
+        self.pending
+            .entry(call.name.clone())
+            .or_default()
+            .push_back(id.clone());
+        id
+    }
+
+    /// 解析一次工具结果对应的调用 id。
+    fn resolve_result(&mut self, response: &FunctionResponse) -> String {
+        if let Some(raw) = non_empty(response.id.as_deref()) {
+            let occurrence = self.result_occurrences.entry(raw.to_owned()).or_insert(0);
+            *occurrence += 1;
+            let candidate = match *occurrence {
+                1 => raw.to_owned(),
+                occurrence => format!("{raw}_{occurrence}"),
+            };
+            // 这次结果显式指定了 id：对应调用已经从 FIFO 里完成配对，删掉队列中的
+            // 同 id 条目，后续缺 id 的结果才会落到下一个调用上。
+            for queue in self.pending.values_mut() {
+                queue.retain(|id| id != &candidate);
+            }
+            return candidate;
+        }
+        if let Some(id) = self
+            .pending
+            .get_mut(&response.name)
+            .and_then(VecDeque::pop_front)
+        {
+            return id;
+        }
+        self.generate()
+    }
+
+    fn generate(&mut self) -> String {
+        loop {
+            self.generated += 1;
+            let id = format!("call_{}", self.generated);
+            if self.used.insert(id.clone()) {
+                return id;
+            }
+        }
+    }
+}
+
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+fn decode_inline_data(
+    mime_type: &str,
+    encoded: &str,
+) -> std::result::Result<ContentPart, RequestError> {
+    let data = STANDARD.decode(encoded).map_err(|_| {
+        RequestError::invalid(
+            "antigravity-invalid-inline-data",
+            "Gemini inlineData is not valid base64",
+        )
+    })?;
     let mime_type = mime_type.trim().to_ascii_lowercase();
     if mime_type.starts_with("image/") {
         return Ok(ContentPart::Image { mime_type, data });
     }
     if mime_type.starts_with("video/") || mime_type.starts_with("audio/") {
-        return Err(Error::Protocol(format!(
-            "Gemini inlineData type is not supported: {mime_type}"
-        )));
+        return Err(RequestError::invalid(
+            "antigravity-unsupported-inline-media",
+            format!("Gemini inlineData type is not supported: {mime_type}"),
+        ));
     }
     Ok(ContentPart::Document {
         mime_type,
@@ -295,20 +446,19 @@ fn decode_inline_data(mime_type: &str, encoded: &str) -> Result<ContentPart> {
     })
 }
 
-fn function_result(
-    response: &FunctionResponse,
-    pending_calls: &mut HashMap<String, VecDeque<String>>,
-    generated_call: &mut usize,
-) -> ToolResultContent {
-    let call_id = response.id.clone().unwrap_or_else(|| {
-        pending_calls
-            .get_mut(&response.name)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or_else(|| {
-                *generated_call += 1;
-                format!("call_{generated_call}")
-            })
-    });
+/// `fileData` 走官方 Files API，本机没有上传链路，无法把 URI 变成宿主模型能读的附件。
+///
+/// 返回带稳定码的结构化错误（HTTP 501 / UNIMPLEMENTED），不再伪装成"请求参数不合法"；
+/// 消息里也不回显 `fileUri`，官方把签名令牌放在 URL 里，错误体不应把它带出去。
+fn file_data_unsupported(_file: &FileData) -> RequestError {
+    RequestError::unimplemented(
+        FILE_DATA_UNSUPPORTED_CODE,
+        "Gemini fileData (Files API) attachments are not supported by local BYOK models; attach the media as inlineData instead",
+    )
+}
+
+fn function_result(response: &FunctionResponse, call_ids: &mut CallIds) -> ToolResultContent {
+    let call_id = call_ids.resolve_result(response);
     let content = match &response.response {
         Some(Value::String(text)) => text.clone(),
         // Antigravity 的工具结果统一包在 `{"output": "..."}` 里，交给宿主模型时
@@ -340,17 +490,174 @@ fn tool_definition(declaration: &FunctionDeclaration) -> Option<ToolDefinition> 
     if name.is_empty() {
         return None;
     }
+    // `parameters` 是 Gemini Schema 方言，`parametersJsonSchema` 已是标准 JSON Schema；
+    // 两者都过同一套归一化，保证上游拿到的一定是标准 JSON Schema。
     let parameters = declaration
         .parameters
-        .clone()
-        .or_else(|| declaration.parameters_json_schema.clone())
-        .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+        .as_ref()
+        .filter(|value| !value.is_null())
+        .or_else(|| {
+            declaration
+                .parameters_json_schema
+                .as_ref()
+                .filter(|value| !value.is_null())
+        })
+        .map(normalize_parameters)
+        .unwrap_or_else(default_object_schema);
     Some(ToolDefinition {
         name: name.to_owned(),
         description: declaration.description.clone().unwrap_or_default(),
         parameters,
         metadata: ToolMetadata::default(),
     })
+}
+
+fn default_object_schema() -> Value {
+    json!({ "type": "object", "properties": {} })
+}
+
+/// 工具参数归一化成标准 JSON Schema。
+///
+/// Gemini Schema 用大写 `type`、`propertyOrdering`、`nullable` 等方言；OpenAI/Anthropic
+/// 的上游只认标准 JSON Schema。已经是标准 JSON Schema 的键（小写 `type`、`required`、
+/// `additionalProperties`、`$ref` 等）原样保留，不因归一化被破坏。
+fn normalize_parameters(value: &Value) -> Value {
+    if !value.is_object() {
+        return default_object_schema();
+    }
+    match normalize_schema(value) {
+        Value::Object(fields) if fields.is_empty() => default_object_schema(),
+        normalized => normalized,
+    }
+}
+
+fn normalize_schema(value: &Value) -> Value {
+    let Value::Object(fields) = value else {
+        return value.clone();
+    };
+    let mut normalized = Map::new();
+    let mut nullable = false;
+    for (key, child) in fields {
+        match key.as_str() {
+            "type" => {
+                if let Some(kind) = normalize_schema_type(child) {
+                    normalized.insert("type".into(), kind);
+                }
+            }
+            "nullable" => nullable = child.as_bool().unwrap_or(false),
+            "properties" | "patternProperties" | "definitions" | "$defs" => {
+                normalized.insert(key.clone(), normalize_schema_map(child));
+            }
+            "items" => {
+                let items = match child {
+                    Value::Array(schemas) => {
+                        Value::Array(schemas.iter().map(normalize_schema).collect())
+                    }
+                    other => normalize_schema(other),
+                };
+                normalized.insert("items".into(), items);
+            }
+            "additionalProperties" => {
+                let additional = match child {
+                    Value::Object(_) => normalize_schema(child),
+                    other => other.clone(),
+                };
+                normalized.insert("additionalProperties".into(), additional);
+            }
+            "anyOf" | "oneOf" | "allOf" => {
+                normalized.insert(key.clone(), normalize_schema_list(child));
+            }
+            // 标准 JSON Schema 的安全键：原样保留（枚举值是数据，不做大小写转换）。
+            "required" | "enum" | "format" | "description" | "title" | "default" | "const"
+            | "examples" | "example" | "minimum" | "maximum" | "exclusiveMinimum"
+            | "exclusiveMaximum" | "multipleOf" | "minLength" | "maxLength" | "pattern"
+            | "minItems" | "maxItems" | "uniqueItems" | "minProperties" | "maxProperties"
+            | "$ref" | "$schema" | "$comment" | "readOnly" | "writeOnly" => {
+                normalized.insert(key.clone(), child.clone());
+            }
+            // propertyOrdering 等 Gemini 专有键与未知键：标准 JSON Schema 没有对应
+            // 语义，丢弃比原样传给上游安全。
+            _ => {}
+        }
+    }
+    if nullable {
+        return nullable_schema(Value::Object(normalized));
+    }
+    Value::Object(normalized)
+}
+
+fn normalize_schema_type(value: &Value) -> Option<Value> {
+    match value {
+        Value::String(kind) => normalize_type_name(kind).map(|kind| json!(kind)),
+        Value::Array(kinds) => {
+            let normalized: Vec<Value> = kinds
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(normalize_type_name)
+                .map(|kind| json!(kind))
+                .collect();
+            (!normalized.is_empty()).then_some(Value::Array(normalized))
+        }
+        _ => None,
+    }
+}
+
+/// `type` 的大小写归一：Gemini 发大写枚举（`OBJECT`/`STRING`...），标准 JSON Schema
+/// 用小写；未知类型不猜，直接丢弃。
+fn normalize_type_name(kind: &str) -> Option<&'static str> {
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "object" => Some("object"),
+        "array" => Some("array"),
+        "string" => Some("string"),
+        "number" => Some("number"),
+        "integer" => Some("integer"),
+        "boolean" => Some("boolean"),
+        "null" => Some("null"),
+        _ => None,
+    }
+}
+
+fn normalize_schema_map(value: &Value) -> Value {
+    match value {
+        Value::Object(schemas) => Value::Object(
+            schemas
+                .iter()
+                .map(|(name, schema)| (name.clone(), normalize_schema(schema)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn normalize_schema_list(value: &Value) -> Value {
+    match value {
+        Value::Array(schemas) => Value::Array(schemas.iter().map(normalize_schema).collect()),
+        other => other.clone(),
+    }
+}
+
+/// `nullable: true` 转成标准 JSON Schema 的可空表达：`type` 是字符串时加 `"null"`，
+/// 否则（无 type / 联合类型）用 `anyOf` 包一层，不丢失可空语义。
+fn nullable_schema(schema: Value) -> Value {
+    let Value::Object(mut fields) = schema else {
+        return schema;
+    };
+    match fields.get("type").cloned() {
+        Some(Value::String(kind)) => {
+            fields.insert("type".into(), json!([kind, "null"]));
+            Value::Object(fields)
+        }
+        Some(Value::Array(mut kinds)) => {
+            if !kinds.iter().any(|kind| kind == "null") {
+                kinds.push(json!("null"));
+                fields.insert("type".into(), Value::Array(kinds));
+            }
+            Value::Object(fields)
+        }
+        _ => json!({
+            "anyOf": [Value::Object(fields), { "type": "null" }]
+        }),
+    }
 }
 
 fn apply_level(spec: &mut ModelSpec, level: Option<&str>) {
@@ -366,7 +673,7 @@ fn apply_level(spec: &mut ModelSpec, level: Option<&str>) {
     }
 }
 
-fn apply_generation_config(spec: &mut ModelSpec, config: Option<&super::wire::GenerationConfig>) {
+fn apply_generation_config(spec: &mut ModelSpec, config: Option<&GenerationConfig>) {
     let Some(config) = config else {
         return;
     };
@@ -384,6 +691,137 @@ fn apply_generation_config(spec: &mut ModelSpec, config: Option<&super::wire::Ge
         .map(|value| value as u64);
     if let Some(thinking) = &config.thinking_config {
         apply_thinking_config(spec, thinking);
+        if thinking.include_thoughts == Some(false) {
+            // 宿主 provider 一旦返回思考内容就要按 thought part 回放；这里无法逐请求
+            // 抑制，显式告警而不是静默违背客户端要求。
+            tracing::warn!(
+                "Antigravity includeThoughts=false is not supported; provider thinking parts are still emitted when the upstream returns them"
+            );
+        }
+    }
+    if let Some(candidate_count) = config.candidate_count.filter(|count| *count != 1) {
+        // 宿主模型一次只生成一个候选；不要静默忽略客户端的多候选要求。
+        tracing::warn!(
+            candidate_count,
+            "Antigravity candidateCount != 1 is not supported; returning a single candidate"
+        );
+    }
+    if let Some(mime_type) = config.response_mime_type.as_deref() {
+        apply_response_format(spec, mime_type, config.response_schema.as_ref());
+    } else if config
+        .response_schema
+        .as_ref()
+        .is_some_and(|schema| !schema.is_null())
+    {
+        tracing::warn!(
+            "Antigravity responseSchema is ignored because responseMimeType is not application/json"
+        );
+    }
+}
+
+/// `responseMimeType` / `responseSchema` → 请求级结构化输出要求。
+///
+/// OpenAI Chat / Responses 有原生映射；其它协议由适配器显式降级并 warn。
+fn apply_response_format(spec: &mut ModelSpec, mime_type: &str, schema: Option<&Value>) {
+    let mime_type = mime_type.trim().to_ascii_lowercase();
+    let is_json = mime_type == "application/json" || mime_type.starts_with("application/json;");
+    if !is_json {
+        tracing::warn!(
+            %mime_type,
+            "Antigravity responseMimeType is not supported; falling back to free-form text"
+        );
+        if schema.is_some_and(|schema| !schema.is_null()) {
+            tracing::warn!(
+                "Antigravity responseSchema is ignored because responseMimeType is not application/json"
+            );
+        }
+        return;
+    }
+    let schema = schema.filter(|schema| !schema.is_null());
+    spec.client.response_format = Some(match schema {
+        Some(schema) => json!({
+            "type": "json_schema",
+            "name": "antigravity_response",
+            "schema": normalize_parameters(schema),
+            "strict": false,
+        }),
+        None => json!({ "type": "json_object" }),
+    });
+}
+
+/// `toolConfig.functionCallingConfig` → 请求级 `tool_choice`（Anthropic 形状，适配器各自翻译）。
+fn apply_tool_config(spec: &mut ModelSpec, config: Option<&ToolConfig>, has_tools: bool) {
+    let Some(function_calling) = config.and_then(|config| config.function_calling_config.as_ref())
+    else {
+        return;
+    };
+    if !has_tools {
+        tracing::warn!("Antigravity toolConfig is ignored because the request declares no tools");
+        return;
+    }
+    let allowed: Vec<&str> = function_calling
+        .allowed_function_names
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let mode = function_calling
+        .mode
+        .as_deref()
+        .unwrap_or("AUTO")
+        .trim()
+        .to_ascii_uppercase();
+    let choice = match mode.as_str() {
+        "ANY" => match allowed.as_slice() {
+            [name] => json!({ "type": "tool", "name": name }),
+            [] => json!({ "type": "any" }),
+            _ => {
+                // OpenAI/Anthropic 的 tool_choice 只能指定一个函数名；多名字时退化为
+                // "必须调用工具"（required），而不是静默丢弃调用限制。
+                tracing::warn!(
+                    allowed_function_names = ?allowed,
+                    "Antigravity allowedFunctionNames with multiple names cannot be expressed by upstream tool_choice; falling back to required"
+                );
+                json!({ "type": "any" })
+            }
+        },
+        "AUTO" => {
+            if !allowed.is_empty() {
+                tracing::warn!(
+                    allowed_function_names = ?allowed,
+                    "Antigravity allowedFunctionNames only restricts function calling in ANY mode; ignoring for AUTO"
+                );
+            }
+            json!({ "type": "auto" })
+        }
+        "NONE" => json!({ "type": "none" }),
+        other => {
+            tracing::warn!(
+                mode = other,
+                "unknown Antigravity functionCallingConfig mode; leaving tool choice to the provider"
+            );
+            return;
+        }
+    };
+    spec.client.tool_choice = Some(choice);
+}
+
+/// 无法映射到宿主 provider 的顶层字段：记录告警，避免"客户端以为生效了"。
+fn warn_unsupported_request_fields(body: &GenerateContentRequest) {
+    if body
+        .safety_settings
+        .as_ref()
+        .is_some_and(|settings| !settings.is_null())
+    {
+        tracing::warn!("Antigravity safetySettings are not supported for host models; ignoring");
+    }
+    if body
+        .cached_content
+        .as_deref()
+        .is_some_and(|content| !content.trim().is_empty())
+    {
+        tracing::warn!("Antigravity cachedContent is not supported for host models; ignoring");
     }
 }
 
@@ -577,5 +1015,488 @@ mod tests {
             test_config("abc", "Model A").model_family,
             ModelFamily::OpenAi
         );
+    }
+
+    #[test]
+    fn normalizes_the_gemini_schema_dialect_recursively() {
+        let cases = [
+            (
+                json!({
+                    "type": "OBJECT",
+                    "propertyOrdering": ["path"],
+                    "properties": {
+                        "path": { "type": "STRING", "description": "file path" },
+                        "depth": { "type": "INTEGER", "minimum": 1 },
+                        "force": { "type": "BOOLEAN" },
+                        "ratio": { "type": "NUMBER" }
+                    },
+                    "required": ["path"],
+                    "unknownFlag": true
+                }),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string", "description": "file path" },
+                        "depth": { "type": "integer", "minimum": 1 },
+                        "force": { "type": "boolean" },
+                        "ratio": { "type": "number" }
+                    },
+                    "required": ["path"]
+                }),
+            ),
+            (
+                json!({
+                    "type": "ARRAY",
+                    "items": { "type": "STRING", "enum": ["a", "b"], "format": "enum" },
+                    "minItems": 1
+                }),
+                json!({
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["a", "b"], "format": "enum" },
+                    "minItems": 1
+                }),
+            ),
+            (
+                json!({ "type": "STRING", "nullable": true, "description": "maybe" }),
+                json!({ "type": ["string", "null"], "description": "maybe" }),
+            ),
+            (
+                json!({ "type": "OBJECT", "nullable": true, "properties": {} }),
+                json!({ "type": ["object", "null"], "properties": {} }),
+            ),
+            (
+                json!({ "nullable": true, "properties": {} }),
+                json!({
+                    "anyOf": [{ "properties": {} }, { "type": "null" }]
+                }),
+            ),
+            (
+                json!({
+                    "type": "OBJECT",
+                    "properties": {
+                        "value": {
+                            "oneOf": [
+                                { "type": "STRING" },
+                                { "type": "ARRAY", "items": { "type": "INTEGER" } }
+                            ]
+                        }
+                    },
+                    "additionalProperties": false
+                }),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "value": {
+                            "oneOf": [
+                                { "type": "string" },
+                                { "type": "array", "items": { "type": "integer" } }
+                            ]
+                        }
+                    },
+                    "additionalProperties": false
+                }),
+            ),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(normalize_parameters(&input), expected, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn an_already_standard_json_schema_is_not_rewritten() {
+        let standard = json!({
+            "type": "object",
+            "properties": {
+                "kind": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+                "tags": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "uniqueItems": true
+                }
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+            "$schema": "https://json-schema.org/draft/2020-12/schema"
+        });
+        assert_eq!(normalize_parameters(&standard), standard);
+    }
+
+    #[test]
+    fn tool_declarations_receive_normalized_parameters() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "go" }] }],
+            "tools": [{
+                "functionDeclarations": [
+                    {
+                        "name": "read",
+                        "description": "read a file",
+                        "parameters": {
+                            "type": "OBJECT",
+                            "propertyOrdering": ["path"],
+                            "properties": { "path": { "type": "STRING" } },
+                            "required": ["path"]
+                        }
+                    },
+                    {
+                        "name": "standard",
+                        "parametersJsonSchema": {
+                            "type": "object",
+                            "properties": { "x": { "type": "integer" } }
+                        }
+                    },
+                    { "name": "no_args" }
+                ]
+            }]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        let tools = &invocation.request.prompt.tools;
+        assert_eq!(
+            tools[0].parameters,
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            })
+        );
+        assert_eq!(
+            tools[1].parameters,
+            json!({ "type": "object", "properties": { "x": { "type": "integer" } } })
+        );
+        assert_eq!(
+            tools[2].parameters,
+            json!({ "type": "object", "properties": {} })
+        );
+    }
+
+    fn tool_choice_for(mode: Option<&str>, allowed: &[&str], with_tools: bool) -> Option<Value> {
+        let mut body = json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "go" }] }]
+        });
+        if with_tools {
+            body["tools"] = json!([{ "functionDeclarations": [
+                { "name": "read" }, { "name": "write" }
+            ] }]);
+        }
+        body["toolConfig"] = json!({
+            "functionCallingConfig": match mode {
+                Some(mode) => json!({ "mode": mode, "allowedFunctionNames": allowed }),
+                None => json!({ "allowedFunctionNames": allowed }),
+            }
+        });
+        let request: GenerateContentRequest = serde_json::from_value(body).unwrap();
+        build_invocation(&test_config("abc", "Model A"), "abc", request)
+            .unwrap()
+            .request
+            .model
+            .client
+            .tool_choice
+    }
+
+    #[test]
+    fn maps_function_calling_config_to_tool_choice() {
+        let cases: [(Option<&str>, &[&str], Option<Value>); 8] = [
+            (
+                Some("ANY"),
+                &["read"],
+                Some(json!({ "type": "tool", "name": "read" })),
+            ),
+            (Some("ANY"), &[], Some(json!({ "type": "any" }))),
+            (
+                Some("any"),
+                &["read", "write"],
+                Some(json!({ "type": "any" })),
+            ),
+            (Some("AUTO"), &[], Some(json!({ "type": "auto" }))),
+            (Some("auto"), &[], Some(json!({ "type": "auto" }))),
+            (Some("NONE"), &[], Some(json!({ "type": "none" }))),
+            (None, &[], Some(json!({ "type": "auto" }))),
+            (Some("BOGUS"), &[], None),
+        ];
+        for (mode, allowed, expected) in cases {
+            assert_eq!(
+                tool_choice_for(mode, allowed, true),
+                expected,
+                "mode: {mode:?}, allowed: {allowed:?}"
+            );
+        }
+        assert_eq!(
+            tool_choice_for(Some("ANY"), &["read"], false),
+            None,
+            "没有工具时不能发 tool_choice"
+        );
+    }
+
+    #[test]
+    fn maps_response_mime_type_and_schema_to_structured_output() {
+        let format_for = |generation_config: Value| {
+            let body: GenerateContentRequest = serde_json::from_value(json!({
+                "contents": [{ "role": "user", "parts": [{ "text": "go" }] }],
+                "generationConfig": generation_config
+            }))
+            .unwrap();
+            build_invocation(&test_config("abc", "Model A"), "abc", body)
+                .unwrap()
+                .request
+                .model
+                .client
+                .response_format
+        };
+        assert_eq!(
+            format_for(json!({ "responseMimeType": "application/json" })),
+            Some(json!({ "type": "json_object" }))
+        );
+        assert_eq!(
+            format_for(json!({
+                "responseMimeType": "application/json",
+                "responseSchema": {
+                    "type": "OBJECT",
+                    "properties": { "answer": { "type": "STRING" } },
+                    "required": ["answer"]
+                }
+            })),
+            Some(json!({
+                "type": "json_schema",
+                "name": "antigravity_response",
+                "schema": {
+                    "type": "object",
+                    "properties": { "answer": { "type": "string" } },
+                    "required": ["answer"]
+                },
+                "strict": false
+            }))
+        );
+        assert_eq!(
+            format_for(json!({ "responseMimeType": "text/plain" })),
+            None
+        );
+        assert_eq!(
+            format_for(json!({
+                "responseSchema": { "type": "OBJECT" }
+            })),
+            None,
+            "没有 application/json 时 schema 不能生效"
+        );
+    }
+
+    #[test]
+    fn file_data_returns_a_structured_unimplemented_error() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [
+                { "text": "look" },
+                { "inlineData": { "mimeType": "image/png", "data": "AA==" } },
+                { "fileData": {
+                    "mimeType": "image/png",
+                    "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/secret-token"
+                } }
+            ] }]
+        }))
+        .unwrap();
+        let error = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap_err();
+        assert_eq!(error.http_status(), StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(error.gemini_status(), "UNIMPLEMENTED");
+        assert_eq!(error.code(), FILE_DATA_UNSUPPORTED_CODE);
+        let message = error.to_string();
+        assert!(message.contains(FILE_DATA_UNSUPPORTED_CODE), "{message}");
+        assert!(
+            !message.contains("https://"),
+            "错误体不能回显 fileUri: {message}"
+        );
+        assert!(!message.contains("secret-token"), "{message}");
+        let body = error.gemini_body();
+        assert_eq!(body["error"]["code"], 501);
+        assert_eq!(body["error"]["status"], "UNIMPLEMENTED");
+        assert!(body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains(FILE_DATA_UNSUPPORTED_CODE));
+
+        // inlineData 图片仍然照常解码，不受 fileData 分支影响。
+        let image: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [
+                { "inlineData": { "mimeType": "image/png", "data": "AA==" } }
+            ] }]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", image).unwrap();
+        let ProjectedContent::Parts(parts) = &invocation.request.history[0].content else {
+            panic!("expected parts");
+        };
+        assert!(matches!(&parts[0], ContentPart::Image { .. }));
+    }
+
+    fn call_and_result_ids(body: Value) -> (Vec<String>, Vec<String>) {
+        let request: GenerateContentRequest = serde_json::from_value(body).unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", request).unwrap();
+        let mut calls = Vec::new();
+        let mut results = Vec::new();
+        for message in &invocation.request.history {
+            match &message.content {
+                ProjectedContent::Assistant {
+                    calls: message_calls,
+                    ..
+                } => {
+                    calls.extend(message_calls.iter().map(|call| call.call_id.clone()));
+                }
+                ProjectedContent::ToolResult(result) => {
+                    results.push(result.call_id.clone());
+                }
+                ProjectedContent::Parts(_) => {}
+            }
+        }
+        (calls, results)
+    }
+
+    #[test]
+    fn pairs_calls_and_results_by_id_occurrence_then_name_fifo() {
+        let cases: [(Value, Vec<&str>, Vec<&str>); 6] = [
+            (
+                // 同名多调用、全部缺 id：按 FIFO 依次分配 call_N。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read" } },
+                            { "functionCall": { "name": "read" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read" } },
+                            { "functionResponse": { "name": "read" } }
+                        ] }
+                    ]
+                }),
+                vec!["call_1", "call_2"],
+                vec!["call_1", "call_2"],
+            ),
+            (
+                // 异名多调用、结果顺序与调用相反：各自按名字 FIFO 配对。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read" } },
+                            { "functionCall": { "name": "write" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "write" } },
+                            { "functionResponse": { "name": "read" } }
+                        ] }
+                    ]
+                }),
+                vec!["call_1", "call_2"],
+                vec!["call_2", "call_1"],
+            ),
+            (
+                // 调用带显式 id、结果缺 id：FIFO 兜底到显式 id。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read", "id": "a" } },
+                            { "functionCall": { "name": "read", "id": "b" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read" } },
+                            { "functionResponse": { "name": "read" } }
+                        ] }
+                    ]
+                }),
+                vec!["a", "b"],
+                vec!["a", "b"],
+            ),
+            (
+                // 重复显式 id：调用与结果都按出现次数加后缀，保持唯一且配对。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read", "id": "dup" } },
+                            { "functionCall": { "name": "read", "id": "dup" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read", "id": "dup" } },
+                            { "functionResponse": { "name": "read", "id": "dup" } }
+                        ] }
+                    ]
+                }),
+                vec!["dup", "dup_2"],
+                vec!["dup", "dup_2"],
+            ),
+            (
+                // 显式 id 的结果不能把 FIFO 里的旧条目留到下一次缺 id 结果。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read", "id": "a" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read", "id": "a" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionCall": { "name": "read", "id": "b" } }
+                        ] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read" } }
+                        ] }
+                    ]
+                }),
+                vec!["a", "b"],
+                vec!["a", "b"],
+            ),
+            (
+                // 没有任何待配对调用时，结果回落到 call_N 兜底。
+                json!({
+                    "contents": [
+                        { "role": "user", "parts": [{ "text": "go" }] },
+                        { "role": "model", "parts": [
+                            { "functionResponse": { "name": "read" } }
+                        ] }
+                    ]
+                }),
+                vec![],
+                vec!["call_1"],
+            ),
+        ];
+        for (body, calls, results) in cases {
+            let (actual_calls, actual_results) = call_and_result_ids(body.clone());
+            assert_eq!(actual_calls, calls, "calls for {body}");
+            assert_eq!(actual_results, results, "results for {body}");
+        }
+    }
+
+    #[test]
+    fn duplicate_and_generated_call_ids_are_unique() {
+        let (calls, results) = call_and_result_ids(json!({
+            "contents": [
+                { "role": "user", "parts": [{ "text": "go" }] },
+                { "role": "model", "parts": [
+                    { "functionCall": { "name": "read" } },
+                    { "functionCall": { "name": "read", "id": "call_1" } },
+                    { "functionCall": { "name": "read", "id": "call_1" } }
+                ] },
+                { "role": "model", "parts": [
+                    { "functionResponse": { "name": "read" } },
+                    { "functionResponse": { "name": "read" } },
+                    { "functionResponse": { "name": "read" } }
+                ] }
+            ]
+        }));
+        assert_eq!(calls, ["call_1", "call_2", "call_1_2"]);
+        assert_eq!(results, calls);
+    }
+
+    #[test]
+    fn missing_tool_call_ids_fall_back_to_call_n_without_collisions() {
+        let (calls, _) = call_and_result_ids(json!({
+            "contents": [
+                { "role": "user", "parts": [{ "text": "go" }] },
+                { "role": "model", "parts": [
+                    { "functionCall": { "name": "read", "id": "call_1" } },
+                    { "functionCall": { "name": "read" } }
+                ] }
+            ]
+        }));
+        assert_eq!(calls, ["call_1", "call_2"]);
     }
 }

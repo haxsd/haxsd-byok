@@ -9,7 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ModelConfig, ModelFamily, ModelType};
 
-use super::model::{AntigravityModel, LevelDefinition, ThinkingLevels};
+use super::model::{
+    AntigravityModel, LevelDefinition, ThinkingLevels, MAX_CONTEXT_WINDOW_TOKENS,
+    MIN_CONTEXT_WINDOW_TOKENS,
+};
 
 /// 一个模型是否暴露给 Antigravity，以及它可承担的角色。
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -78,10 +81,22 @@ impl AntigravityCatalog {
             if !orchestrator && !executor {
                 continue;
             }
+            // 上下文窗口是目录 `maxTokens` 的唯一可信来源；缺失或明显失真的模型不发布，
+            // 而不是拿 200k 默认值对外宣称一个编造的预算（与 Codex 目录同区间）。
+            let Some(context_window_tokens) = config.context_window_tokens.filter(|tokens| {
+                (MIN_CONTEXT_WINDOW_TOKENS..=MAX_CONTEXT_WINDOW_TOKENS).contains(tokens)
+            }) else {
+                tracing::warn!(
+                    model = %config.model_hash,
+                    configured = ?config.context_window_tokens,
+                    "skipping Antigravity model without a valid context window (4096..=10000000 tokens)"
+                );
+                continue;
+            };
             let model = AntigravityModel {
                 wire_id: config.model_hash.clone(),
                 display_name: config.display_name.trim().to_owned(),
-                context_window_tokens: config.context_window_tokens,
+                context_window_tokens: Some(context_window_tokens),
                 max_output_tokens: config.max_output_tokens(),
                 supports_images: config.supports_images,
                 supports_video: false,
@@ -383,5 +398,37 @@ mod tests {
             ],
         );
         assert!(models.models.is_empty());
+    }
+
+    #[test]
+    fn models_without_a_trustworthy_context_window_are_not_exposed() {
+        let mut missing = config(
+            "missing",
+            "Missing Window",
+            ModelType::OpenAi,
+            None,
+            None,
+            None,
+        );
+        missing.context_window_tokens = None;
+        let mut too_small = config("small", "Too Small", ModelType::OpenAi, None, None, None);
+        too_small.context_window_tokens = Some(4_095);
+        let mut too_large = config("large", "Too Large", ModelType::OpenAi, None, None, None);
+        too_large.context_window_tokens = Some(10_000_001);
+        let models = AntigravityCatalog::from_configs(&[missing, too_small, too_large], &[]);
+        assert!(
+            models.models.is_empty(),
+            "缺窗口/越界模型不能暴露给 Antigravity"
+        );
+        assert!(models.configs.is_empty());
+    }
+
+    #[test]
+    fn a_configured_context_window_is_carried_verbatim() {
+        let mut model = config("valid", "Valid", ModelType::OpenAi, None, None, None);
+        model.context_window_tokens = Some(286_000);
+        let models = AntigravityCatalog::from_configs(&[model], &[]);
+        assert_eq!(models.models.len(), 1);
+        assert_eq!(models.models[0].context_window_tokens, Some(286_000));
     }
 }

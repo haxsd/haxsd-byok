@@ -420,8 +420,38 @@ fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOp
             body["top_p"] = json!(top_p);
         }
     }
+    if let Some(format) = &client.response_format {
+        if let Some(text) = responses_text_format(format) {
+            body["text"] = text;
+        }
+    }
     if let Some(service_tier) = &client.service_tier {
         body["service_tier"] = json!(service_tier);
+    }
+}
+
+/// 请求级结构化输出 → Responses 的 `text.format`。
+fn responses_text_format(format: &Value) -> Option<Value> {
+    match format.get("type").and_then(Value::as_str)? {
+        "json_object" => Some(json!({ "format": { "type": "json_object" } })),
+        "json_schema" => {
+            let name = format.get("name").and_then(Value::as_str)?;
+            Some(json!({
+                "format": {
+                    "type": "json_schema",
+                    "name": name,
+                    "schema": format
+                        .get("schema")
+                        .cloned()
+                        .unwrap_or_else(|| json!({ "type": "object" })),
+                    "strict": format
+                        .get("strict")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                }
+            }))
+        }
+        _ => None,
     }
 }
 
@@ -949,6 +979,35 @@ mod tests {
         apply_client_options(&mut reasoning, &client);
         assert!(reasoning.get("top_p").is_none(), "推理模型不能用 top_p");
         assert_eq!(reasoning["service_tier"], "priority");
+    }
+
+    #[test]
+    fn structured_output_is_mapped_to_responses_text_format() {
+        let client = crate::model::ClientRequestOptions {
+            response_format: Some(json!({
+                "type": "json_schema",
+                "name": "antigravity_response",
+                "schema": { "type": "object", "properties": { "answer": { "type": "string" } } },
+                "strict": false
+            })),
+            ..Default::default()
+        };
+        let mut body = json!({});
+        apply_client_options(&mut body, &client);
+        assert_eq!(body["text"]["format"]["type"], "json_schema");
+        assert_eq!(
+            body["text"]["format"]["schema"]["properties"]["answer"]["type"],
+            "string"
+        );
+        assert_eq!(body["text"]["format"]["strict"], false);
+
+        let client = crate::model::ClientRequestOptions {
+            response_format: Some(json!({ "type": "json_object" })),
+            ..Default::default()
+        };
+        let mut body = json!({});
+        apply_client_options(&mut body, &client);
+        assert_eq!(body["text"]["format"], json!({ "type": "json_object" }));
     }
 
     #[test]

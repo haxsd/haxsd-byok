@@ -49,7 +49,39 @@
   border-radius: var(--oa-radius-sm);
   font-size: type.$font-size-2xs;
   line-height: type.$line-height-normal;
+}
+
+.errorMessage {
+  margin: 0;
   white-space: pre-wrap;
+}
+
+.errorDetails {
+  margin-top: var(--oa-space-1);
+
+  summary {
+    cursor: pointer;
+    color: var(--vscode-descriptionForeground);
+  }
+}
+
+.errorDetailText {
+  margin: var(--oa-space-1) 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
 }
 
 .modelList {
@@ -130,10 +162,8 @@
 
 .summary {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oa-space-2) var(--oa-space-4);
+  flex-direction: column;
+  gap: var(--oa-space-1);
   color: var(--vscode-descriptionForeground);
   font-size: type.$font-size-2xs;
   line-height: type.$line-height-normal;
@@ -141,11 +171,20 @@
 
 .clients {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--oa-space-3);
+  flex-direction: column;
+  gap: var(--oa-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .client {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clientHead {
   display: inline-flex;
   align-items: center;
   gap: var(--oa-space-2);
@@ -153,6 +192,25 @@
 
 .clientName {
   color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+}
+
+/* 接管 detail 是“这条客户端配置现在能不能安全写回”的说明：注释丢失、解析失败都算警告。 */
+.clientDetail {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
+
+  &[data-tone="warn"] {
+    color: var(--oa-warn);
+  }
+}
+
+.warning {
+  margin: 0;
+  color: var(--oa-warn);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-normal;
 }
 
 .footer {

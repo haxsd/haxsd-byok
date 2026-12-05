@@ -167,7 +167,8 @@ async fn dispatch(State(state): State<Arc<GatewayState>>, request: Request<Body>
     }
     if method == Method::POST {
         if let Some((model, action)) = wire::parse_action_path(&path) {
-            return generate(state, model, action, request).await;
+            let sse = request.uri().query().is_some_and(has_sse_alt);
+            return generate(state, model, action, sse, request).await;
         }
     }
 
@@ -209,6 +210,7 @@ async fn generate(
     state: Arc<GatewayState>,
     model: String,
     action: Action,
+    sse: bool,
     request: Request<Body>,
 ) -> Response {
     let (wire, _) = request::split_level(&model);
@@ -244,12 +246,12 @@ async fn generate(
     if action == Action::CountTokens {
         return match request::estimate_tokens(&parsed) {
             Ok(tokens) => Json(json!({ "totalTokens": tokens.max(1) })).into_response(),
-            Err(error) => gemini_error(StatusCode::BAD_REQUEST, error.to_string()),
+            Err(error) => request_error_response(error),
         };
     }
     let invocation = match request::build_invocation(&config, &model, parsed) {
         Ok(invocation) => invocation,
-        Err(error) => return gemini_error(StatusCode::BAD_REQUEST, error.to_string()),
+        Err(error) => return request_error_response(error),
     };
     let Some(provider) = state.provider.read().clone() else {
         return gemini_error(
@@ -259,17 +261,55 @@ async fn generate(
     };
     let cancellation = CancellationToken::new();
     let provider_stream = provider.stream(invocation, cancellation);
-    if action == Action::Stream {
-        stream_response(provider_stream)
-    } else {
-        collected_response(provider_stream).await
+    match action {
+        // 先等第一个上游事件再决定响应头：鉴权/限流/上下文错误必须能用非 2xx
+        // 状态码表达，而不是先发 200 再塞一个 502 的 SSE 帧。
+        Action::Stream if sse => stream_response(provider_stream).await,
+        // Gemini REST 语义：没有 alt=sse 的流式接口返回 JSON 数组。
+        Action::Stream => collected_stream_response(provider_stream).await,
+        _ => collected_response(provider_stream).await,
     }
 }
 
-fn stream_response(mut provider_stream: crate::provider::ProviderStream) -> Response {
+fn has_sse_alt(query: &str) -> bool {
+    query.split('&').any(|pair| {
+        matches!(
+            pair.split_once('='),
+            Some(("alt", value)) if value.eq_ignore_ascii_case("sse")
+        )
+    })
+}
+
+/// 把 provider 错误映射成 Gemini 客户端能理解的状态码与错误体。
+///
+/// 上游正文可能回显 key/私有地址，不能进客户端；只发 `public_message()`。
+/// 分类与错误体统一由 `response::error_response` 负责，避免网关和学习层两套语义。
+fn provider_error_response(error: &crate::Error) -> Response {
+    let response = super::response::error_response(error);
+    (response.status, Json(response.body)).into_response()
+}
+
+async fn stream_response(mut provider_stream: crate::provider::ProviderStream) -> Response {
+    let first = match provider_stream.next().await {
+        Some(Ok(event)) => event,
+        Some(Err(error)) => return provider_error_response(&error),
+        None => {
+            return provider_error_response(&crate::Error::Provider(
+                "provider stream ended without Done".into(),
+            ))
+        }
+    };
     let stream = async_stream::stream! {
         let mut state = GeminiResponseState::new();
-        while let Some(event) = provider_stream.next().await {
+        let mut next = Some(Ok::<_, crate::Error>(first));
+        loop {
+            let event = match next.take() {
+                Some(event) => event,
+                None => match provider_stream.next().await {
+                    Some(event) => event,
+                    None => break,
+                },
+            };
             match event {
                 Ok(event) => {
                     let done = matches!(event, crate::provider::ModelEvent::Done(_));
@@ -301,17 +341,56 @@ fn stream_response(mut provider_stream: crate::provider::ProviderStream) -> Resp
         .expect("stream response")
 }
 
+fn request_error_response(error: request::RequestError) -> Response {
+    (error.http_status(), Json(error.gemini_body())).into_response()
+}
+
 async fn collected_response(mut provider_stream: crate::provider::ProviderStream) -> Response {
-    let mut state = GeminiResponseState::new();
+    let mut events = Vec::new();
+    let mut saw_done = false;
     while let Some(event) = provider_stream.next().await {
         match event {
             Ok(event) => {
-                let _ = state.apply(event);
+                saw_done |= matches!(event, crate::provider::ModelEvent::Done(_));
+                events.push(event);
+                if saw_done {
+                    break;
+                }
             }
-            Err(error) => return gemini_error(StatusCode::BAD_GATEWAY, error.to_string()),
+            Err(error) => return provider_error_response(&error),
         }
     }
-    Json(state.into_response()).into_response()
+    if !saw_done {
+        return provider_error_response(&crate::Error::Provider(
+            "provider stream ended without Done".into(),
+        ));
+    }
+    Json(super::response::aggregate_events(events)).into_response()
+}
+
+async fn collected_stream_response(
+    mut provider_stream: crate::provider::ProviderStream,
+) -> Response {
+    let mut events = Vec::new();
+    let mut saw_done = false;
+    while let Some(event) = provider_stream.next().await {
+        match event {
+            Ok(event) => {
+                saw_done = matches!(event, crate::provider::ModelEvent::Done(_));
+                events.push(event);
+                if saw_done {
+                    break;
+                }
+            }
+            Err(error) => return provider_error_response(&error),
+        }
+    }
+    if !saw_done {
+        return provider_error_response(&crate::Error::Provider(
+            "provider stream ended without Done".into(),
+        ));
+    }
+    Json(super::response::aggregate_chunks(events)).into_response()
 }
 
 fn sse_chunk(chunk: &wire::GenerateContentResponse) -> Bytes {
@@ -320,13 +399,8 @@ fn sse_chunk(chunk: &wire::GenerateContentResponse) -> Bytes {
 }
 
 fn sse_error(error: &crate::Error) -> Bytes {
-    let payload = json!({
-        "error": {
-            "code": 502,
-            "message": error.to_string(),
-            "status": "BAD_GATEWAY",
-        }
-    });
+    let response = super::response::error_response(error);
+    let payload = response.body;
     Bytes::from(format!("data: {payload}\n\n"))
 }
 
@@ -438,7 +512,7 @@ async fn passthrough(upstream: &Upstream, request: Request<Body>) -> Response {
         }
         Err(error) => gemini_error(
             StatusCode::BAD_GATEWAY,
-            format!("Antigravity upstream request failed: {error}"),
+            crate::error::redact(&format!("Antigravity upstream request failed: {error}")),
         ),
     }
 }
@@ -857,6 +931,40 @@ mod tests {
         }
     }
 
+    /// 按脚本返回事件/错误的假上游，用来覆盖“首个事件前失败”和“流中失败”。
+    struct ScriptedProvider {
+        items: Arc<std::sync::Mutex<Vec<std::result::Result<ModelEvent, crate::Error>>>>,
+    }
+
+    impl Provider for ScriptedProvider {
+        fn stream(
+            &self,
+            _invocation: ModelInvocation,
+            _cancellation: CancellationToken,
+        ) -> ProviderStream {
+            let items = std::mem::take(&mut *self.items.lock().expect("scripted provider"));
+            Box::pin(futures_util::stream::iter(items))
+        }
+    }
+
+    fn scripted_gateway(
+        items: Vec<std::result::Result<ModelEvent, crate::Error>>,
+    ) -> AntigravityGateway {
+        let catalog = AntigravityCatalog::from_configs(&[test_config("abc", "Model A")], &[]);
+        AntigravityGateway::for_test(catalog, OFFLINE).with_provider(Arc::new(ScriptedProvider {
+            items: Arc::new(std::sync::Mutex::new(items)),
+        }))
+    }
+
+    fn upstream_error(status: u16) -> crate::Error {
+        crate::Error::UpstreamRejected {
+            label: "test-upstream".into(),
+            status,
+            body: "secret-body sk-live-should-not-leak".into(),
+            retry_after_secs: None,
+        }
+    }
+
     fn generation_gateway(events: Vec<ModelEvent>) -> AntigravityGateway {
         let catalog = AntigravityCatalog::from_configs(&[test_config("abc", "Model A")], &[]);
         AntigravityGateway::for_test(catalog, OFFLINE)
@@ -942,6 +1050,72 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stream_generate_content_without_alt_returns_a_json_array() {
+        let gateway = generation_gateway(vec![
+            ModelEvent::TextDelta("Hel".into()),
+            ModelEvent::TextDelta("lo".into()),
+            ModelEvent::Done(crate::provider::FinishReason::Stop),
+        ]);
+        let (status, body) = send_json(
+            &gateway,
+            "/v1beta/models/abc:streamGenerateContent",
+            text_request(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let chunks = body.as_array().expect("无 alt=sse 时应返回 JSON 数组");
+        let text = chunks
+            .iter()
+            .filter_map(|chunk| chunk["candidates"][0]["content"]["parts"][0]["text"].as_str())
+            .collect::<String>();
+        assert_eq!(text, "Hello");
+    }
+
+    #[tokio::test]
+    async fn upstream_error_before_the_first_event_keeps_its_status_without_leaking_body() {
+        let gateway = scripted_gateway(vec![Err(upstream_error(429))]);
+        let (status, body) = send_json(
+            &gateway,
+            "/v1beta/models/abc:streamGenerateContent?alt=sse",
+            text_request(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"]["code"], 429);
+        assert_eq!(body["error"]["status"], "RESOURCE_EXHAUSTED");
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            !message.contains("secret-body"),
+            "上游正文不能泄漏: {message}"
+        );
+    }
+
+    #[tokio::test]
+    async fn upstream_error_after_the_first_event_becomes_a_sanitized_sse_error() {
+        let gateway = scripted_gateway(vec![
+            Ok(ModelEvent::TextDelta("Hi".into())),
+            Err(upstream_error(401)),
+        ]);
+        let response = gateway
+            .router()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/v1beta/models/abc:streamGenerateContent?alt=sse")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(text_request().to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("\"code\":401"), "{text}");
+        assert!(!text.contains("secret-body"), "上游正文不能泄漏: {text}");
+    }
+
+    #[tokio::test]
     async fn unknown_models_are_forwarded_and_missing_providers_fail_closed() {
         let gateway = generation_gateway(Vec::new());
         let (status, body) = send_json(
@@ -964,6 +1138,25 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["error"]["code"], 503);
+    }
+
+    #[tokio::test]
+    async fn file_data_references_report_unimplemented_instead_of_invalid_argument() {
+        let gateway = generation_gateway(Vec::new());
+        let body = json!({
+            "contents": [{
+                "role": "user",
+                "parts": [{
+                    "fileData": {
+                        "mimeType": "application/pdf",
+                        "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc"
+                    }
+                }]
+            }]
+        });
+        let (status, body) = send_json(&gateway, "/v1beta/models/abc:generateContent", body).await;
+        assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(body["error"]["status"], "UNIMPLEMENTED");
     }
 
     #[tokio::test]

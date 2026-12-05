@@ -1,4 +1,11 @@
-/** Official Google Antigravity OAuth client configuration. */
+/** Official Google Antigravity OAuth client configuration.
+ *
+ * CLIENT_SECRET is the public "installed application" credential shipped by the
+ * official desktop client, not a secret issued to this project. Google requires
+ * it for the installed-app token exchange; removing it would break sign-in for
+ * every existing user. Risk accepted in the private audit records; do not treat
+ * it as a reusable server-side secret.
+ */
 const _P1 = "1071006060591";
 const _P2 = "tmhssin2h21lcre235vtolojh4g403ep";
 const _P3 = "apps.googleusercontent.com";

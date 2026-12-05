@@ -1459,6 +1459,146 @@ mod tests {
         }
     }
 
+    /// 成功路径用的 Antigravity 替身：`status` / `takeover-status` / `configure` 的
+    /// 拒绝分支都不需要模型真的作答。
+    struct IdleProvider;
+
+    impl crate::provider::Provider for IdleProvider {
+        fn stream(
+            &self,
+            _invocation: crate::model::ModelInvocation,
+            _cancellation: CancellationToken,
+        ) -> crate::provider::ProviderStream {
+            Box::pin(futures_util::stream::empty())
+        }
+    }
+
+    async fn host_with_antigravity(
+        store: Store,
+        recorder: CallRecorder,
+        actions: &[&str],
+    ) -> (HostContext, AntigravityService) {
+        let mut host = host_with_recorder(store.clone(), recorder).await;
+        host.integration_ids = Arc::new(HashSet::from(["antigravity".into()]));
+        host.integration_actions = Arc::new(HashMap::from([(
+            "antigravity".into(),
+            actions.iter().map(|action| (*action).into()).collect(),
+        )]));
+        let service = AntigravityService::new(store, Arc::new(IdleProvider));
+        host.antigravity = Some(service.clone());
+        (host, service)
+    }
+
+    /// `granted + declared` 的 action 必须真正走到 AntigravityService，而不是在权限层被拒。
+    /// 断言返回的就是服务自己的状态（序列化一致），并且默认设置下没有启用副作用。
+    #[tokio::test]
+    async fn integration_status_and_takeover_status_reach_the_real_service() {
+        let (_directory, store, recorder) = recorder(false, "integration-success").await;
+        let (host, service) =
+            host_with_antigravity(store, recorder, &["status", "takeover-status"]).await;
+
+        let expected = service.status().await.unwrap();
+        assert!(
+            !expected.enabled,
+            "默认设置必须保持关闭，成功路径不能偷偷启用网关"
+        );
+        let status = host
+            .call(
+                "invocation",
+                "integration.call",
+                serde_json::json!({ "integrationId": "antigravity", "actionId": "status" }),
+            )
+            .await
+            .expect("已授权且已声明的 status 必须成功");
+        assert_eq!(
+            status,
+            serde_json::to_value(&expected).unwrap(),
+            "host 返回的必须是 AntigravityService::status 的状态"
+        );
+        assert_eq!(status["enabled"], false);
+        assert!(status["models"].is_array());
+
+        let expected = service.takeover_status().await.unwrap();
+        let takeover = host
+            .call(
+                "invocation",
+                "integration.call",
+                serde_json::json!({
+                    "integrationId": "antigravity",
+                    "actionId": "takeover-status",
+                }),
+            )
+            .await
+            .expect("已授权且已声明的 takeover-status 必须成功");
+        assert_eq!(
+            takeover,
+            serde_json::to_value(&expected).unwrap(),
+            "host 返回的必须是 TakeoverStatus，不能退回成 status"
+        );
+        assert!(takeover["ide"]["applied"].is_boolean());
+        assert!(takeover["cli"]["applied"].is_boolean());
+    }
+
+    /// `configure` 的非法 input 必须在落库/启动监听之前被拒绝，已保存设置保持不变。
+    #[tokio::test]
+    async fn integration_configure_rejects_invalid_input_without_side_effects() {
+        let (_directory, store, recorder) = recorder(false, "integration-configure").await;
+        let before = store.antigravity_settings().await.unwrap();
+        let (host, _service) = host_with_antigravity(store.clone(), recorder, &["configure"]).await;
+
+        // 两段拒绝：serde 反序列化失败（类型不对）与服务端校验失败（端口非法）。
+        // 后者证明解析成功但不符合业务约束的 input 同样到不了 store/监听器。
+        for (input, expected_error) in [
+            (serde_json::json!({ "enabled": "yes" }), "invalid type"),
+            (serde_json::json!({ "port": 0 }), "port must be non-zero"),
+        ] {
+            let error = host
+                .call(
+                    "invocation",
+                    "integration.call",
+                    serde_json::json!({
+                        "integrationId": "antigravity",
+                        "actionId": "configure",
+                        "input": input,
+                    }),
+                )
+                .await
+                .expect_err("非法 configure input 不能被接受");
+            assert!(
+                error.to_string().contains(expected_error),
+                "错误要说明拒绝原因（{expected_error}）：{error}"
+            );
+            assert_eq!(
+                store.antigravity_settings().await.unwrap(),
+                before,
+                "被拒绝的 configure 不能改动已保存设置"
+            );
+        }
+    }
+
+    /// 只在插件 definition 里声明了 action、但 manifest 权限没有授权该集成时，
+    /// 调用必须被拒：action 声明不能替代权限授权。
+    #[tokio::test]
+    async fn integration_actions_do_not_replace_a_missing_manifest_grant() {
+        let (_directory, store, recorder) = recorder(false, "integration-ungranted").await;
+        let (mut host, service) = host_with_antigravity(store, recorder, &["status"]).await;
+        host.integration_ids = Arc::new(HashSet::new());
+        host.antigravity = Some(service);
+
+        let error = host
+            .call(
+                "invocation",
+                "integration.call",
+                serde_json::json!({ "integrationId": "antigravity", "actionId": "status" }),
+            )
+            .await
+            .expect_err("manifest 未授权的集成不能因为 definition 里有同名 action 而放行");
+        assert!(
+            error.to_string().contains("has not been granted"),
+            "拒绝原因必须是权限，而不是 action 未知：{error}"
+        );
+    }
+
     /// 宿主网络请求共用一份客户端（连接池、TLS 会话、DNS 缓存都留着）；重建之后必须换成
     /// 新的一份，否则代理中途停掉时重试还是打同一个没人监听的端口。
     #[tokio::test]

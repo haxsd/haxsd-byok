@@ -64,6 +64,8 @@ pub(crate) fn hub_command(exe: &Path, endpoint: &str) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        // 父进程若是 Electron/Node 环境，这个变量会让 Hub 以 Node 模式启动并秒退。
+        .env_remove("ELECTRON_RUN_AS_NODE")
         .env("CLOUD_CODE_URL", endpoint)
         .env("GOOGLE_GEMINI_BASE_URL", endpoint)
         .env("AICODE_ENDPOINT_URL", endpoint)

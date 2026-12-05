@@ -1723,4 +1723,661 @@ mod tests {
             "offline".into()
         )));
     }
+
+    /// 超时释放/守卫用进程内链路：ConversationOutput 主循环、ToolDispatcher/EditSchedule、
+    /// RunHandle/ToolStartTimes、store 与两段式 Cursor Edit 编解码都是生产实现；只有
+    /// RunEngine 那一侧（`core`）由本模块脚本化地发 RunEvent——Edit 的整轮超时固定
+    /// 30 分钟，暂停时钟又会和 SQLite 连接池的等待互相干扰，而引擎侧的超时窗口计算已由
+    /// `run::tool_round` 的用例覆盖。这里要钉住的是 output.rs 自身在"调用已被工具轮按
+    /// 超时结算"时不把排队编辑派发给客户端、以及真正释放时从派发时刻起算新窗口。
+    ///
+    /// 与 transport actor/RunEngine 之间的最后一跳（Cursor 帧 → actor → 引擎）不在本
+    /// 模块内：脚本化的只有 `RunEvent` 的发出方，`tool_started` 的写入、EditSchedule 的
+    /// 串行队列、Exec 读写请求的编解码与 store 落库仍是生产代码走的同一条路。
+    mod timeout_release_guard {
+        use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+        use prost::Message;
+        use tokio::sync::mpsc;
+        use tokio_util::sync::CancellationToken;
+
+        use crate::{
+            cursor::{
+                checkpoint::CheckpointBuilder,
+                compile::CursorRunContext,
+                conversation::{
+                    ConversationOutput, ConversationOutputDependencies, ConversationRegistry,
+                    RunFinish,
+                },
+                prompting::{PromptAssets, PromptCompiler},
+                protocol::{connect, proto::agent::v1 as pb},
+                services::{blob_sync::BlobSynchronizer, observability::CursorTraceService},
+                tools::{
+                    codec::{self, ClientExecEvent},
+                    runtime::{CursorToolRuntime, ExecContext},
+                    tool_call_result::{tool_result_channel, ToolCompletion, ToolResultSender},
+                    ToolDispatcher,
+                },
+                transport::{OutputHub, TransportHandle},
+            },
+            model::{
+                ConversationId, MessageContent, ModelInvocation, ModelSpec, PreparedRun,
+                PromptSpec, RunAction, RunId, RunKind, ToolCall, ToolResult, ToolRoundAssistant,
+                ToolRoundId,
+            },
+            provider::{Provider, ProviderStream},
+            run::{
+                channel, CommitBarrier, CommitCause, MessagesCommitted, RunCommand, RunEvent,
+                RunOutcome, RunPort,
+            },
+            search::WebCache,
+            store::Store,
+        };
+
+        const REQUEST_ID: &str = "serialized-edit-output";
+        const EDIT_PATH: &str = "/tmp/serialized-edit.txt";
+
+        /// `ConversationRegistry` 只用来启动注入投递任务；这些用例不经过注入和模型。
+        struct IdleProvider;
+
+        impl Provider for IdleProvider {
+            fn stream(
+                &self,
+                _invocation: ModelInvocation,
+                _cancellation: CancellationToken,
+            ) -> ProviderStream {
+                Box::pin(futures_util::stream::empty())
+            }
+        }
+
+        fn str_replace_call(index: usize, call_id: &str) -> ToolCall {
+            ToolCall {
+                index,
+                call_id: call_id.into(),
+                model_call_id: "model:0".into(),
+                name: "StrReplace".into(),
+                arguments_text: "{}".into(),
+                arguments: serde_json::json!({
+                    "path": EDIT_PATH,
+                    "old_string": "alpha",
+                    "new_string": "beta",
+                }),
+                argument_error: None,
+            }
+        }
+
+        fn timeout_result(call_id: &str) -> ToolResult {
+            ToolResult {
+                call_id: call_id.into(),
+                content: "Tool StrReplace timed out after 1800s without reporting a result.".into(),
+                is_error: true,
+                image: None,
+            }
+        }
+
+        fn timed_out_error(tool_call: &pb::ToolCall) -> String {
+            match tool_call.tool.as_ref() {
+                Some(pb::tool_call::Tool::McpToolCall(tool)) => match tool
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.result.as_ref())
+                {
+                    Some(pb::mcp_tool_result::Result::Error(error)) => error.error.clone(),
+                    _ => String::new(),
+                },
+                Some(pb::tool_call::Tool::EditToolCall(tool)) => match tool
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.result.as_ref())
+                {
+                    Some(pb::edit_result::Result::Error(error)) => error.error.clone(),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            }
+        }
+
+        struct Harness {
+            _directory: tempfile::TempDir,
+            store: Store,
+            handle: TransportHandle,
+            frames: mpsc::Receiver<bytes::Bytes>,
+            port: RunPort,
+            results: ToolResultSender,
+            runtime: CursorToolRuntime,
+            round_id: ToolRoundId,
+            run_id: RunId,
+            conversation_id: ConversationId,
+            calls: Vec<ToolCall>,
+            run_task: Option<tokio::task::JoinHandle<crate::Result<RunFinish>>>,
+            // 保持这些通道打开：output 主循环把关闭当成协议错误。
+            _runtime_actions: mpsc::UnboundedSender<crate::cursor::compile::RuntimeAction>,
+            _transport_commands: mpsc::Receiver<crate::cursor::TransportCommand>,
+        }
+
+        impl Harness {
+            async fn new() -> Self {
+                let directory = tempfile::tempdir().unwrap();
+                let store = Store::connect(&format!(
+                    "sqlite://{}",
+                    directory.path().join("test.db").display()
+                ))
+                .await
+                .unwrap();
+                let web_cache = WebCache::at(directory.path().join("web")).unwrap();
+                let compiler = PromptCompiler::new(PromptAssets::embedded().unwrap());
+                let registry = ConversationRegistry::new(
+                    store.clone(),
+                    Arc::new(IdleProvider),
+                    compiler.clone(),
+                    web_cache.clone(),
+                    None,
+                );
+
+                let (transport_commands, transport_command_receiver) = mpsc::channel(8);
+                let trace = CursorTraceService::new(store.clone()).recorder(REQUEST_ID);
+                let handle = TransportHandle::new(
+                    REQUEST_ID.into(),
+                    transport_commands,
+                    Arc::new(OutputHub::default()),
+                    trace,
+                );
+                let frames = handle.subscribe();
+                let blob_sync =
+                    BlobSynchronizer::new(REQUEST_ID.into(), store.clone(), handle.clone());
+                let checkpoint =
+                    CheckpointBuilder::new(store.clone(), blob_sync.clone(), None, None);
+                let runtime = CursorToolRuntime::default();
+                let (results, result_receiver) = tool_result_channel();
+                let tools = ToolDispatcher::with_results(
+                    runtime.clone(),
+                    results.clone(),
+                    store.clone(),
+                    web_cache,
+                );
+                let (runtime_actions, runtime_actions_receiver) = mpsc::unbounded_channel();
+
+                let conversation_id = ConversationId::new("serialized-edit-output-conversation");
+                let root_checkpoint = store.ensure_conversation(&conversation_id).await.unwrap();
+                let run_id = RunId::new("serialized-edit-output-run");
+                let prepared = PreparedRun {
+                    run_id: run_id.clone(),
+                    cursor_request_id: Some(REQUEST_ID.into()),
+                    conversation_id: conversation_id.clone(),
+                    kind: RunKind::Root,
+                    model: ModelSpec::new("test-model"),
+                    prompt: PromptSpec {
+                        instructions: String::new(),
+                        tools: Vec::new(),
+                    },
+                    initial_messages: Vec::new(),
+                    action: RunAction::Start,
+                    base_checkpoint_id: root_checkpoint,
+                };
+                let base_checkpoint = store.claim_run(&prepared).await.unwrap().head_checkpoint_id;
+                let calls = vec![str_replace_call(0, "edit-1"), str_replace_call(1, "edit-2")];
+                let round_id = ToolRoundId::new("serialized-edit-round");
+                let assistant = ToolRoundAssistant {
+                    model_call_id: "model:0".into(),
+                    text: String::new(),
+                    thinking: String::new(),
+                    replay_state: None,
+                };
+                store
+                    .create_tool_round(
+                        &round_id,
+                        &run_id,
+                        base_checkpoint,
+                        &assistant,
+                        &calls,
+                        None,
+                    )
+                    .await
+                    .unwrap();
+
+                let (port, session, run_handle) = channel(run_id.clone(), 32);
+                let context = CursorRunContext {
+                    request_id: REQUEST_ID.into(),
+                    mode: pb::AgentMode::Agent as i32,
+                    turn_user: None,
+                    exec: ExecContext {
+                        conversation_id: conversation_id.as_str().to_owned(),
+                        root_conversation_id: conversation_id.as_str().to_owned(),
+                        default_subagent_model: "test-model".into(),
+                        ..Default::default()
+                    },
+                    dynamic_tools: BTreeMap::new(),
+                    checkpoint_prompt: PromptSpec {
+                        instructions: String::new(),
+                        tools: Vec::new(),
+                    },
+                    compacting: false,
+                    background_completion: false,
+                    resolved_tool_calls: Vec::new(),
+                };
+                let output = ConversationOutput::new(
+                    handle.clone(),
+                    store.clone(),
+                    context,
+                    session,
+                    run_handle,
+                    registry,
+                    ConversationOutputDependencies {
+                        superseded: CancellationToken::new(),
+                        tools,
+                        results: result_receiver,
+                        checkpoint,
+                        tool_runtime: runtime.clone(),
+                        runtime_actions: runtime_actions_receiver,
+                        compiler,
+                        blob_sync,
+                        idle_heartbeat: Duration::from_secs(60 * 60),
+                    },
+                );
+                let run_task = tokio::spawn(async move { output.run().await });
+
+                Self {
+                    _directory: directory,
+                    store,
+                    handle,
+                    frames,
+                    port,
+                    results,
+                    runtime,
+                    round_id,
+                    run_id,
+                    conversation_id,
+                    calls,
+                    run_task: Some(run_task),
+                    _runtime_actions: runtime_actions,
+                    _transport_commands: transport_command_receiver,
+                }
+            }
+
+            async fn dispatch_round(&self) {
+                self.port
+                    .events
+                    .send(RunEvent::ExecuteToolRound {
+                        round_id: self.round_id.clone(),
+                        calls: self.calls.clone(),
+                    })
+                    .await
+                    .unwrap();
+            }
+
+            async fn next_message(&mut self) -> pb::AgentServerMessage {
+                let frame = tokio::time::timeout(Duration::from_secs(5), self.frames.recv())
+                    .await
+                    .expect("等待客户端帧超时")
+                    .expect("输出通道已关闭");
+                let (_, payload) = connect::decode_frames(&frame).unwrap().pop().expect("空帧");
+                pb::AgentServerMessage::decode(payload).unwrap()
+            }
+
+            async fn next_run_command(&mut self) -> RunCommand {
+                tokio::time::timeout(Duration::from_secs(5), self.port.commands.recv())
+                    .await
+                    .expect("等待核心命令超时")
+                    .expect("命令通道已关闭")
+            }
+
+            async fn expect_tool_started(&mut self, call_id: &str) {
+                let Some(pb::agent_server_message::Message::InteractionUpdate(update)) =
+                    self.next_message().await.message
+                else {
+                    panic!("期望工具开始帧");
+                };
+                let Some(pb::interaction_update::Message::ToolCallStarted(started)) =
+                    update.message
+                else {
+                    panic!("期望 ToolCallStarted");
+                };
+                let actual = started
+                    .tool_call
+                    .and_then(|call| call.tool_call_id)
+                    .unwrap_or_default();
+                assert_eq!(actual, call_id, "工具派发顺序不符");
+            }
+
+            /// 返回 Cursor 的 Exec id，供两段式编辑的读结果回复。
+            async fn expect_read_request(&mut self, call_id: &str) -> u32 {
+                let Some(pb::agent_server_message::Message::ExecServerMessage(exec)) =
+                    self.next_message().await.message
+                else {
+                    panic!("期望编辑读请求帧");
+                };
+                assert_eq!(exec.exec_id, call_id, "Exec 必须对应被派发的编辑");
+                let Some(pb::exec_server_message::Message::ReadArgs(read)) = exec.message else {
+                    panic!("期望 ReadArgs");
+                };
+                assert_eq!(read.tool_call_id, call_id);
+                assert_eq!(read.path, EDIT_PATH);
+                exec.id
+            }
+
+            async fn expect_write_request(&mut self, call_id: &str) -> (u32, String) {
+                let Some(pb::agent_server_message::Message::ExecServerMessage(exec)) =
+                    self.next_message().await.message
+                else {
+                    panic!("期望编辑写请求帧");
+                };
+                assert_eq!(exec.exec_id, call_id, "Exec 必须对应被派发的编辑");
+                let Some(pb::exec_server_message::Message::WriteArgs(write)) = exec.message else {
+                    panic!("期望 WriteArgs");
+                };
+                assert_eq!(write.tool_call_id, call_id);
+                assert_eq!(write.path, EDIT_PATH);
+                (exec.id, write.file_text)
+            }
+
+            /// 回读结果：生产的两段式编辑在这里由 runtime 换成写请求。
+            async fn answer_read(&mut self, read_id: u32) {
+                let reply = pb::ExecClientMessage {
+                    id: read_id,
+                    exec_id: String::new(),
+                    message: Some(pb::exec_client_message::Message::ReadResult(
+                        pb::ReadResult {
+                            result: Some(pb::read_result::Result::Success(pb::ReadSuccess {
+                                path: EDIT_PATH.into(),
+                                total_lines: 1,
+                                file_size: 6,
+                                output: Some(pb::read_success::Output::Content("alpha\n".into())),
+                                ..Default::default()
+                            })),
+                        },
+                    )),
+                    ..Default::default()
+                };
+                match codec::client_event(&reply, &self.runtime).await.unwrap() {
+                    ClientExecEvent::Message(request) => self.handle.emit(&request).unwrap(),
+                    _ => panic!("读结果必须推进到写请求"),
+                }
+            }
+
+            async fn answer_write(&mut self, write_id: u32) -> ToolCompletion {
+                let reply = pb::ExecClientMessage {
+                    id: write_id,
+                    exec_id: String::new(),
+                    message: Some(pb::exec_client_message::Message::WriteResult(
+                        pb::WriteResult {
+                            result: Some(pb::write_result::Result::Success(pb::WriteSuccess {
+                                path: EDIT_PATH.into(),
+                                ..Default::default()
+                            })),
+                        },
+                    )),
+                    ..Default::default()
+                };
+                match codec::client_event(&reply, &self.runtime).await.unwrap() {
+                    ClientExecEvent::Completed(completion) => *completion,
+                    _ => panic!("写结果必须是终态"),
+                }
+            }
+
+            /// 只通过结果通道把真实 completion 交给 output；核心侧的提交由本方法按
+            /// 生产事件形状补上。`settled` 固定为 false：脚本化核心不跑 checkpoint
+            /// 屏障/blob 发布（那部分不在本用例目标内），本轮是否收尾由 store 断言。
+            async fn commit(&self, result: ToolResult, interrupted: bool) {
+                let committed = self
+                    .store
+                    .commit_tool_result(
+                        &self.conversation_id,
+                        &self.run_id,
+                        &self.round_id,
+                        &result,
+                    )
+                    .await
+                    .unwrap();
+                self.port
+                    .events
+                    .send(RunEvent::MessagesCommitted(MessagesCommitted {
+                        checkpoint_id: committed.checkpoint_id,
+                        tool_round_version: committed.tool_round_version,
+                        cause: CommitCause::ToolResult {
+                            call_id: result.call_id,
+                            interrupted,
+                            settled: false,
+                        },
+                        barrier: CommitBarrier::None,
+                    }))
+                    .await
+                    .unwrap();
+            }
+
+            async fn expect_tool_completed(&mut self, call_id: &str) -> pb::ToolCall {
+                let Some(pb::agent_server_message::Message::InteractionUpdate(update)) =
+                    self.next_message().await.message
+                else {
+                    panic!("期望工具完成帧");
+                };
+                let Some(pb::interaction_update::Message::ToolCallCompleted(completed)) =
+                    update.message
+                else {
+                    panic!("期望 ToolCallCompleted（不能在超时兜底前派发排队编辑）");
+                };
+                assert_eq!(completed.call_id, call_id);
+                completed
+                    .tool_call
+                    .expect("ToolCallCompleted 必须带工具调用")
+            }
+
+            async fn finish_run(&mut self) {
+                self.port
+                    .events
+                    .send(RunEvent::Ended(RunOutcome::Completed))
+                    .await
+                    .unwrap();
+                let task = self.run_task.take().expect("run task 只能收尾一次");
+                let finish = tokio::time::timeout(Duration::from_secs(5), task)
+                    .await
+                    .expect("ConversationOutput 没有收尾")
+                    .expect("ConversationOutput 任务 panic")
+                    .expect("ConversationOutput 返回错误");
+                assert!(matches!(finish, RunFinish::TurnCompleted), "{finish:?}");
+            }
+
+            async fn tool_results(&self) -> Vec<(String, String, bool)> {
+                self.store
+                    .load_current_messages(&self.conversation_id)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .filter_map(|message| match message.content {
+                        MessageContent::ToolResult(result) => {
+                            Some((result.call_id, result.content, result.is_error))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            }
+        }
+
+        /// 同文件两个编辑：第一个在超时前由客户端结算，第二个先在服务端排队。
+        /// 断言第二个的 `tool_started` 由生产代码在第一个结算之后记录（窗口从派发起算，
+        /// 而不是从整轮起点起算），最终两个都成功。
+        #[tokio::test]
+        async fn a_queued_edit_starts_its_timeout_window_after_the_previous_edit_settles() {
+            let mut harness = Harness::new().await;
+            let round_started_at = tokio::time::Instant::now();
+            harness.dispatch_round().await;
+
+            harness.expect_tool_started("edit-1").await;
+            let first_started_at = harness
+                .port
+                .tool_starts
+                .get("edit-1")
+                .expect("第一个编辑派发时必须记录时刻");
+            let read_id = harness.expect_read_request("edit-1").await;
+            harness.answer_read(read_id).await;
+            let (write_id, file_text) = harness.expect_write_request("edit-1").await;
+            assert_eq!(file_text, "beta\n", "写请求必须来自 StrReplace 的计算结果");
+
+            // 第一个编辑还没结算：第二个既没有派发帧，也不能提前占用超时窗口。
+            assert!(
+                harness.port.tool_starts.get("edit-2").is_none(),
+                "排队中的第二个编辑不能提前记录派发时刻"
+            );
+
+            let completion = harness.answer_write(write_id).await;
+            let first_result_submitted_at = tokio::time::Instant::now();
+            harness.results.send(completion);
+
+            harness.expect_tool_started("edit-2").await;
+            let second_started_at = harness
+                .port
+                .tool_starts
+                .get("edit-2")
+                .expect("第二个编辑真正派发后必须记录派发时刻");
+            assert!(second_started_at > first_started_at);
+            assert!(
+                second_started_at >= first_result_submitted_at,
+                "第二个编辑的超时窗口必须从第一个编辑结算之后起算，不能被整轮起点误杀"
+            );
+            assert!(round_started_at < second_started_at);
+
+            let read_id = harness.expect_read_request("edit-2").await;
+            harness.answer_read(read_id).await;
+            let (write_id, _) = harness.expect_write_request("edit-2").await;
+
+            let command = harness.next_run_command().await;
+            let RunCommand::ToolResult(first) = command else {
+                panic!("期望第一个编辑的结果命令");
+            };
+            assert_eq!(first.call_id, "edit-1");
+            harness.commit(first, false).await;
+            harness.expect_tool_completed("edit-1").await;
+
+            let completion = harness.answer_write(write_id).await;
+            harness.results.send(completion);
+            let command = harness.next_run_command().await;
+            let RunCommand::ToolResult(second) = command else {
+                panic!("期望第二个编辑的结果命令");
+            };
+            assert_eq!(second.call_id, "edit-2");
+            harness.commit(second, false).await;
+            harness.expect_tool_completed("edit-2").await;
+
+            harness.finish_run().await;
+            let results = harness.tool_results().await;
+            assert_eq!(results.len(), 2, "两个编辑的结果都必须落库");
+            assert_eq!(results[0].0, "edit-1");
+            assert_eq!(results[1].0, "edit-2");
+            assert!(
+                results.iter().all(|(_, _, is_error)| !is_error),
+                "两个编辑都必须成功：{results:?}"
+            );
+        }
+
+        /// 第一个编辑超时结算时，工具轮已在同一截止时刻把排队的第二个也标记为超时。
+        /// output 的 `tool_timed_out` 守卫此时必须跳过派发：客户端不能再收到第二个编辑的
+        /// 开始帧/Exec 请求，两个调用都以超时终态收场。
+        #[tokio::test]
+        async fn a_queued_edit_already_timed_out_by_the_round_is_not_dispatched() {
+            let mut harness = Harness::new().await;
+            harness.dispatch_round().await;
+            harness.expect_tool_started("edit-1").await;
+            let read_id = harness.expect_read_request("edit-1").await;
+            harness.answer_read(read_id).await;
+            let _ = harness.expect_write_request("edit-1").await;
+            assert!(harness.port.tool_starts.get("edit-2").is_none());
+
+            // 引擎在同一截止时刻结算所有未完成调用（Edit 同档超时、同一基准）。
+            harness.port.tool_starts.mark_timed_out("edit-1");
+            harness.port.tool_starts.mark_timed_out("edit-2");
+            harness.commit(timeout_result("edit-1"), true).await;
+
+            // 第一帧必须是 edit-1 的超时终态；下一帧（若有派发）会被下面的完成断言抓到。
+            let first = harness.expect_tool_completed("edit-1").await;
+            assert!(
+                timed_out_error(&first).contains("timed out"),
+                "客户端必须看到第一个编辑的超时终态：{first:?}"
+            );
+            assert!(
+                harness.port.tool_starts.get("edit-2").is_none(),
+                "已被超时结算的排队编辑不能被标记为已派发"
+            );
+
+            harness.commit(timeout_result("edit-2"), true).await;
+            let second = harness.expect_tool_completed("edit-2").await;
+            assert!(
+                timed_out_error(&second).contains("timed out"),
+                "客户端必须看到第二个编辑的超时终态：{second:?}"
+            );
+            assert!(
+                harness.port.tool_starts.get("edit-2").is_none(),
+                "第二个编辑自始至终不能被派发"
+            );
+
+            harness.finish_run().await;
+            let results = harness.tool_results().await;
+            assert_eq!(results.len(), 2);
+            assert!(
+                results.iter().all(|(_, _, is_error)| *is_error),
+                "两个编辑都必须以超时失败收场：{results:?}"
+            );
+        }
+
+        /// 只有第一个编辑超时时，超时结算会释放同文件队列：第二个编辑必须被真正派发，
+        /// 且它的超时窗口从释放派发时刻重新起算（没有被当作已超时调用跳过）。
+        #[tokio::test]
+        async fn the_queued_edit_is_dispatched_after_the_previous_edit_times_out() {
+            let mut harness = Harness::new().await;
+            harness.dispatch_round().await;
+            harness.expect_tool_started("edit-1").await;
+            let read_id = harness.expect_read_request("edit-1").await;
+            harness.answer_read(read_id).await;
+            let _ = harness.expect_write_request("edit-1").await;
+
+            harness.port.tool_starts.mark_timed_out("edit-1");
+            let timeout_committed_at = tokio::time::Instant::now();
+            harness.commit(timeout_result("edit-1"), true).await;
+            let first = harness.expect_tool_completed("edit-1").await;
+            assert!(
+                timed_out_error(&first).contains("timed out"),
+                "客户端必须看到第一个编辑的超时终态：{first:?}"
+            );
+
+            harness.expect_tool_started("edit-2").await;
+            let started_at = harness
+                .port
+                .tool_starts
+                .get("edit-2")
+                .expect("超时释放后第二个编辑必须被派发");
+            assert!(
+                started_at >= timeout_committed_at,
+                "释放后的派发时刻必须晚于超时结算，窗口从派发起算"
+            );
+            assert!(
+                !harness.port.tool_starts.is_timed_out("edit-2"),
+                "没有超时的第二个编辑不能被当成已结算调用"
+            );
+
+            let read_id = harness.expect_read_request("edit-2").await;
+            harness.answer_read(read_id).await;
+            let (write_id, _) = harness.expect_write_request("edit-2").await;
+            let completion = harness.answer_write(write_id).await;
+            harness.results.send(completion);
+            let command = harness.next_run_command().await;
+            let RunCommand::ToolResult(result) = command else {
+                panic!("期望第二个编辑的结果命令");
+            };
+            assert_eq!(result.call_id, "edit-2");
+            harness.commit(result, false).await;
+            harness.expect_tool_completed("edit-2").await;
+
+            harness.finish_run().await;
+            let results = harness.tool_results().await;
+            assert_eq!(results.len(), 2);
+            let timed_out = results
+                .iter()
+                .find(|(call_id, _, _)| call_id == "edit-1")
+                .expect("第一个编辑必须落库");
+            assert!(timed_out.2, "第一个编辑必须落库为超时失败");
+            let dispatched = results
+                .iter()
+                .find(|(call_id, _, _)| call_id == "edit-2")
+                .expect("第二个编辑必须落库");
+            assert!(!dispatched.2, "超时释放后派发的第二个编辑必须成功");
+        }
+    }
 }

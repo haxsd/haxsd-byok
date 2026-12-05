@@ -7,10 +7,12 @@ use serde_json::{json, Map, Value};
 use super::model::{AntigravityModel, LevelDefinition};
 use super::slots::{slot_name, used_slots, SlotAllocator};
 
-/// 目录 `maxTokens` 里给输出预留的保守下限。
+/// 目录条目里 `maxTokens` 给输出预留的保守下限。
 ///
 /// 官方语义尚未证实（见 `open-questions.md`）；这里沿用既有产品的取值，只影响目录
-/// 展示与客户端预算估算，不改变真实请求。
+/// 展示与客户端预算估算，不改变真实请求。模型没配置输出上限时只按这个下限预留
+/// （`maxOutputTokens` 也取同一值），不再编造 65,536；配置了上限的模型仍按
+/// `context + max(max_output, 下限)` 计算。
 const HOST_OUTPUT_RESERVE: u64 = 40_000;
 
 const ORCHESTRATOR_PLACEHOLDER_KEY: &str = "gemini-pro-orchestrator";
@@ -41,12 +43,22 @@ pub fn inject_models(
     let mut added = Vec::new();
     let mut entries: Vec<(String, Value)> = Vec::new();
     let mut groups: Vec<(String, Value)> = Vec::new();
-    let mut orchestrator: Option<&AntigravityModel> = None;
+    let mut orchestrator: Option<(&AntigravityModel, u64)> = None;
 
     for model in models {
         if model.wire_id.trim().is_empty() || model.display_name.trim().is_empty() {
             continue;
         }
+        // 没有可信的上下文窗口就不注入：`maxTokens` 会被客户端当成预算依据，缺失时
+        // 编造 200k 默认值（再加输出预留）会让压缩时机彻底失真。
+        let Some(context_window_tokens) = model.publishable_context_window() else {
+            tracing::warn!(
+                wire_id = %model.wire_id,
+                configured = ?model.context_window_tokens,
+                "skipping Antigravity catalog model without a valid context window (4096..=10000000 tokens)"
+            );
+            continue;
+        };
         let base_key = model.catalog_key();
         live.insert(base_key.clone());
 
@@ -72,6 +84,7 @@ pub fn inject_models(
                         &display,
                         &format!("{}@{}", model.wire_id, level.suffix),
                         level.number,
+                        context_window_tokens,
                     ),
                 ));
                 if default == Some(level.suffix) {
@@ -98,7 +111,7 @@ pub fn inject_models(
                     }),
                 ));
                 if model.orchestrator && orchestrator.is_none() {
-                    orchestrator = Some(model);
+                    orchestrator = Some((model, context_window_tokens));
                 }
             }
         } else {
@@ -118,16 +131,23 @@ pub fn inject_models(
                 .unwrap_or(1);
             entries.push((
                 base_key.clone(),
-                build_entry(slot, model, &model.display_name, &wire, number),
+                build_entry(
+                    slot,
+                    model,
+                    &model.display_name,
+                    &wire,
+                    number,
+                    context_window_tokens,
+                ),
             ));
             added.push(base_key);
             if model.orchestrator && orchestrator.is_none() {
-                orchestrator = Some(model);
+                orchestrator = Some((model, context_window_tokens));
             }
         }
     }
 
-    if let Some(model) = orchestrator {
+    if let Some((model, context_window_tokens)) = orchestrator {
         let occupied = root
             .get("models")
             .and_then(Value::as_object)
@@ -146,7 +166,14 @@ pub fn inject_models(
                     .and_then(LevelDefinition::by_suffix)
                     .map(|level| level.number)
                     .unwrap_or(1);
-                let mut entry = build_entry(slot, model, "Orchestrator", &wire, number);
+                let mut entry = build_entry(
+                    slot,
+                    model,
+                    "Orchestrator",
+                    &wire,
+                    number,
+                    context_window_tokens,
+                );
                 entry["recommended"] = json!(false);
                 entries.push((ORCHESTRATOR_PLACEHOLDER_KEY.to_owned(), entry));
                 added.push(ORCHESTRATOR_PLACEHOLDER_KEY.to_owned());
@@ -188,10 +215,12 @@ fn build_entry(
     display: &str,
     wire: &str,
     thinking_level: u32,
+    context: u64,
 ) -> Value {
-    let context = model.context_window_tokens.unwrap_or(200_000);
-    let max_output = model.max_output_tokens.unwrap_or(65_536);
-    let catalog_max = context + max_output.max(HOST_OUTPUT_RESERVE);
+    let max_output = model.max_output_tokens;
+    let output_reserve = max_output.unwrap_or(0).max(HOST_OUTPUT_RESERVE);
+    let catalog_max = context + output_reserve;
+    let advertised_output = max_output.unwrap_or(HOST_OUTPUT_RESERVE);
 
     let mut mime = Map::new();
     mime.insert("text/plain".to_owned(), json!(true));
@@ -212,7 +241,7 @@ fn build_entry(
         "displayName": display,
         "modelUrl": format!("gemini-api://{wire}"),
         "maxTokens": catalog_max,
-        "maxOutputTokens": max_output,
+        "maxOutputTokens": advertised_output,
         "recommended": true,
         "supportsThinking": model.is_reasoning(),
         "supportsThoughtCirculation": model.is_reasoning(),
@@ -436,5 +465,55 @@ mod tests {
         let added = inject_models(&mut doc, &[], &mut SlotAllocator::default_range());
         assert!(added.is_empty());
         assert_eq!(doc, before);
+    }
+
+    #[test]
+    fn skips_models_without_a_trustworthy_context_window() {
+        let mut missing = reasoning_model();
+        missing.wire_id = "missing".into();
+        missing.context_window_tokens = None;
+
+        let mut too_small = reasoning_model();
+        too_small.wire_id = "too-small".into();
+        too_small.context_window_tokens = Some(1_000);
+
+        let mut too_large = reasoning_model();
+        too_large.wire_id = "too-large".into();
+        too_large.context_window_tokens =
+            Some(crate::antigravity::model::MAX_CONTEXT_WINDOW_TOKENS + 1);
+
+        let mut doc = json!({ "models": {} });
+        let added = inject_models(
+            &mut doc,
+            &[missing, too_small, too_large],
+            &mut SlotAllocator::default_range(),
+        );
+        assert!(added.is_empty(), "缺窗口/越界模型不能进目录: {added:?}");
+        assert!(doc["models"].as_object().unwrap().is_empty());
+        assert!(doc.get("groupedModels").is_none());
+        assert!(doc.get("agentModelSorts").is_none());
+    }
+
+    #[test]
+    fn max_tokens_follow_context_plus_output_reserve() {
+        let mut doc = json!({ "models": {} });
+        inject_models(
+            &mut doc,
+            &[reasoning_model()],
+            &mut SlotAllocator::default_range(),
+        );
+        let entry = &doc["models"]["haxsd/abc-high"];
+        assert_eq!(entry["maxTokens"], 240_000, "200k 上下文 + 40k 输出下限");
+        assert_eq!(entry["maxOutputTokens"], 8_192);
+
+        let mut unbounded = reasoning_model();
+        unbounded.wire_id = "unbounded".into();
+        unbounded.thinking = None;
+        unbounded.max_output_tokens = None;
+        let mut doc = json!({ "models": {} });
+        inject_models(&mut doc, &[unbounded], &mut SlotAllocator::default_range());
+        let entry = &doc["models"]["haxsd/unbounded"];
+        assert_eq!(entry["maxTokens"], 240_000);
+        assert_eq!(entry["maxOutputTokens"], 40_000);
     }
 }

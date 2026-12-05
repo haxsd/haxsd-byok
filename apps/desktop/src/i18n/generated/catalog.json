@@ -24,7 +24,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 127,
+          "line": 154,
           "column": 28
         }
       ]
@@ -88,6 +88,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 140,
           "column": 6
+        }
+      ]
+    },
+    "00eee9a3f74d39dd": {
+      "source": "模型绑定缺少模型标识。刷新后重新选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 39,
+          "column": 79
         }
       ]
     },
@@ -335,6 +347,18 @@
         }
       ]
     },
+    "046b5a2815bb8b7a": {
+      "source": "CLI 的 settings.json 顶层不是对象。为避免写坏文件，本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 46,
+          "column": 66
+        }
+      ]
+    },
     "04b0607b541d3383": {
       "source": "未应用",
       "kind": "text",
@@ -347,8 +371,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 166,
-          "column": 60
+          "line": 289,
+          "column": 68
         }
       ]
     },
@@ -611,7 +635,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 485,
+          "line": 523,
           "column": 21
         }
       ]
@@ -688,7 +712,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 108,
+          "line": 135,
           "column": 15
         }
       ]
@@ -769,12 +793,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 117,
+          "line": 144,
           "column": 18
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 257,
+          "line": 290,
           "column": 41
         }
       ]
@@ -1270,7 +1294,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 137,
+          "line": 164,
           "column": 28
         }
       ]
@@ -1366,6 +1390,18 @@
         }
       ]
     },
+    "101305939060e37d": {
+      "source": "没有找到 Antigravity Hub。先安装 Antigravity，或手动启动一次再重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 30,
+          "column": 57
+        }
+      ]
+    },
     "1035a973f460033e": {
       "source": "去 Claude 页",
       "kind": "text",
@@ -1389,6 +1425,23 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 180,
           "column": 18
+        }
+      ]
+    },
+    "104f92218d38fe8a": {
+      "source": "设置文件里有类型不对的字段。为避免写坏文件，本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 47,
+          "column": 44
+        },
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 48,
+          "column": 43
         }
       ]
     },
@@ -1452,6 +1505,11 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 98,
           "column": 56
+        },
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 40,
+          "column": 69
         }
       ]
     },
@@ -1541,8 +1599,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 166,
-          "column": 71
+          "line": 289,
+          "column": 79
         }
       ]
     },
@@ -1967,6 +2025,20 @@
         }
       ]
     },
+    "175c840198a092c0": {
+      "source": "已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。",
+      "kind": "template",
+      "placeholders": [
+        "selected"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 273,
+          "column": 22
+        }
+      ]
+    },
     "17aa70be109768a1": {
       "source": "默认（跟随系统代理）",
       "kind": "text",
@@ -2120,8 +2192,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 124,
-          "column": 56
+          "line": 236,
+          "column": 64
         }
       ]
     },
@@ -2195,7 +2267,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 339,
+          "line": 377,
           "column": 23
         }
       ]
@@ -2281,11 +2353,6 @@
           "file": "features/models/ModelDiscoveryPicker.tsx",
           "line": 34,
           "column": 18
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 125,
-          "column": 68
         }
       ]
     },
@@ -3077,12 +3144,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 240,
+          "line": 272,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 469,
+          "line": 507,
           "column": 122
         }
       ]
@@ -3278,7 +3345,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 231,
+          "line": 263,
           "column": 36
         }
       ]
@@ -3292,6 +3359,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 374,
           "column": 27
+        }
+      ]
+    },
+    "274201752ea675cd": {
+      "source": "模型角色",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 249,
+          "column": 76
         }
       ]
     },
@@ -3334,7 +3413,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 303,
+          "line": 341,
           "column": 11
         }
       ]
@@ -3758,7 +3837,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 459,
+          "line": 497,
           "column": 70
         },
         {
@@ -4200,7 +4279,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 126,
+          "line": 153,
           "column": 28
         }
       ]
@@ -4270,6 +4349,18 @@
           "file": "features/tutorial/onboarding.ts",
           "line": 216,
           "column": 75
+        }
+      ]
+    },
+    "320ad4bd01393d75": {
+      "source": "先应用并启用 Antigravity 网关，再启动 Antigravity。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 33,
+          "column": 79
         }
       ]
     },
@@ -4843,7 +4934,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 432,
+          "line": 470,
           "column": 23
         }
       ]
@@ -5040,7 +5131,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 140,
+          "line": 167,
           "column": 46
         }
       ]
@@ -5057,6 +5148,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 187,
           "column": 13
+        }
+      ]
+    },
+    "38192885d4a05aa8": {
+      "source": "无法读取 Antigravity 接入状态",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 224,
+          "column": 20
         }
       ]
     },
@@ -5120,7 +5223,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 414,
+          "line": 452,
           "column": 32
         }
       ]
@@ -5293,7 +5396,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 430,
+          "line": 468,
           "column": 16
         }
       ]
@@ -5394,7 +5497,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 226,
+          "line": 258,
           "column": 25
         }
       ]
@@ -5652,6 +5755,21 @@
         }
       ]
     },
+    "3f0f4ee056e3d0ee": {
+      "source": "CLI 已写入 {applied}/{total} 个模型。",
+      "kind": "template",
+      "placeholders": [
+        "applied",
+        "total"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 133,
+          "column": 13
+        }
+      ]
+    },
     "3f35a6fd43b36a2c": {
       "source": "控制 Grok Build TAB 相关接口的连接方式。",
       "kind": "text",
@@ -5714,12 +5832,12 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 182,
+          "line": 214,
           "column": 55
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 459,
+          "line": 497,
           "column": 80
         },
         {
@@ -5770,7 +5888,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 243,
+          "line": 275,
           "column": 70
         }
       ]
@@ -5944,8 +6062,20 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 176,
+          "line": 208,
           "column": 11
+        }
+      ]
+    },
+    "41f1df1446d04824": {
+      "source": "Antigravity 操作失败，请重试；如果仍然失败，展开详情可以看到服务端原话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 85,
+          "column": 14
         }
       ]
     },
@@ -6221,7 +6351,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 136,
+          "line": 163,
           "column": 26
         }
       ]
@@ -6485,8 +6615,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 175,
-          "column": 10
+          "line": 301,
+          "column": 18
         }
       ]
     },
@@ -6820,7 +6950,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 458,
+          "line": 496,
           "column": 12
         }
       ]
@@ -6858,7 +6988,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 243,
+          "line": 275,
           "column": 48
         }
       ]
@@ -6942,6 +7072,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 40,
           "column": 50
+        }
+      ]
+    },
+    "4be1a077bc4b90b4": {
+      "source": "勾选的模型都没有分配角色：请至少给一个模型打开 Orchestrator 或 Executor，否则应用会没有可用模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 276,
+          "column": 21
         }
       ]
     },
@@ -7157,7 +7299,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 257,
+          "line": 290,
           "column": 26
         }
       ]
@@ -7408,7 +7550,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 395,
+          "line": 433,
           "column": 55
         }
       ]
@@ -7477,7 +7619,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 158,
+          "line": 190,
           "column": 15
         }
       ]
@@ -7670,6 +7812,28 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 599,
           "column": 14
+        }
+      ]
+    },
+    "5376a5ab7351c2c5": {
+      "source": "没有权限改写 IDE/CLI 的设置文件。请完全退出 Antigravity 后重试；仍失败时检查文件权限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 51,
+          "column": 45
+        },
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 52,
+          "column": 44
+        },
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 53,
+          "column": 38
         }
       ]
     },
@@ -8026,6 +8190,18 @@
         }
       ]
     },
+    "59f521875bf9a844": {
+      "source": "没有可用的模型：模型库为空，或勾选的模型都没有可用角色。先在模型页添加模型，再回到这里选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 36,
+          "column": 72
+        }
+      ]
+    },
     "5acb7d61688e3c4f": {
       "source": "确认使用",
       "kind": "text",
@@ -8240,7 +8416,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 451,
+          "line": 489,
           "column": 7
         }
       ]
@@ -8621,7 +8797,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 105,
+          "line": 132,
           "column": 13
         }
       ]
@@ -8711,12 +8887,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 118,
+          "line": 145,
           "column": 24
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 260,
+          "line": 293,
           "column": 11
         }
       ]
@@ -8803,7 +8979,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 439,
+          "line": 477,
           "column": 13
         }
       ]
@@ -8920,8 +9096,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 186,
-          "column": 42
+          "line": 312,
+          "column": 50
         }
       ]
     },
@@ -9279,8 +9455,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 186,
-          "column": 30
+          "line": 312,
+          "column": 38
         }
       ]
     },
@@ -9388,6 +9564,18 @@
           "file": "features/codex/CodexSettingsPage.tsx",
           "line": 236,
           "column": 11
+        }
+      ]
+    },
+    "6889675cf6ebfdf6": {
+      "source": "同一个模型被重复绑定。刷新后重新选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 38,
+          "column": 63
         }
       ]
     },
@@ -9726,7 +9914,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 229,
+          "line": 261,
           "column": 11
         }
       ]
@@ -9943,6 +10131,18 @@
         }
       ]
     },
+    "6e2777e0c6ffb4da": {
+      "source": "Antigravity 网关无法监听本机端口：端口可能被其它程序占用，或系统不允许绑定。关掉占用端口的程序后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 32,
+          "column": 64
+        }
+      ]
+    },
     "6e2d3bfd6e1f9bf1": {
       "source": "让 Devin 用上它",
       "kind": "text",
@@ -10099,7 +10299,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 405,
+          "line": 443,
           "column": 55
         }
       ]
@@ -10173,20 +10373,6 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 155,
           "column": 15
-        }
-      ]
-    },
-    "71fe9f756b49b299": {
-      "source": "已选 {selected} 个模型；未勾选时不会启用。",
-      "kind": "template",
-      "placeholders": [
-        "selected"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 159,
-          "column": 14
         }
       ]
     },
@@ -10540,7 +10726,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 113,
+          "line": 205,
           "column": 39
         }
       ]
@@ -10716,7 +10902,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 396,
+          "line": 434,
           "column": 53
         },
         {
@@ -10757,8 +10943,20 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 484,
+          "line": 522,
           "column": 31
+        }
+      ]
+    },
+    "7c1a1384ddb21063": {
+      "source": "读不到 CLI 的设置文件；写回会中止。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 128,
+          "column": 20
         }
       ]
     },
@@ -10809,6 +11007,18 @@
           "file": "features/settings/PortSettingsCard.tsx",
           "line": 19,
           "column": 16
+        }
+      ]
+    },
+    "7ccb964b4a4c9435": {
+      "source": "找不到 CLI 的设置文件位置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 116,
+          "column": 20
         }
       ]
     },
@@ -11154,8 +11364,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 386,
-          "column": 118
+          "line": 332,
+          "column": 74
         }
       ]
     },
@@ -11219,7 +11429,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 228,
+          "line": 260,
           "column": 27
         }
       ]
@@ -11272,6 +11482,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 37,
           "column": 7
+        }
+      ]
+    },
+    "825cfa17d9cdb472": {
+      "source": "操作失败，请重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 75,
+          "column": 31
         }
       ]
     },
@@ -11427,12 +11649,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 240,
+          "line": 272,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 469,
+          "line": 507,
           "column": 20
         }
       ]
@@ -11857,7 +12079,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 304,
+          "line": 342,
           "column": 11
         }
       ]
@@ -11917,8 +12139,20 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 481,
+          "line": 519,
           "column": 32
+        }
+      ]
+    },
+    "891423fe3eaedfcb": {
+      "source": "先应用并启用 Antigravity 网关，再改写 IDE/CLI 设置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 34,
+          "column": 90
         }
       ]
     },
@@ -12080,6 +12314,18 @@
           "file": "shared/ui/Pagination.tsx",
           "line": 26,
           "column": 92
+        }
+      ]
+    },
+    "8afd0c32571ebadc": {
+      "source": "IDE 已经指向一个外部地址。为避免覆盖原有配置，本次没有改写；请先手动恢复原值。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 44,
+          "column": 88
         }
       ]
     },
@@ -12495,7 +12741,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 408,
+          "line": 446,
           "column": 57
         }
       ]
@@ -12534,8 +12780,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 181,
-          "column": 43
+          "line": 307,
+          "column": 51
         }
       ]
     },
@@ -12766,7 +13012,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 483,
+          "line": 521,
           "column": 31
         }
       ]
@@ -12970,6 +13216,23 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 297,
           "column": 15
+        }
+      ]
+    },
+    "979a332955c855bf": {
+      "source": "详情",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 228,
+          "column": 27
+        },
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 324,
+          "column": 17
         }
       ]
     },
@@ -13350,6 +13613,18 @@
         }
       ]
     },
+    "9b83a9e59fde6060": {
+      "source": "读不到 IDE 的设置文件（权限、文件被占用或路径不存在）。本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 49,
+          "column": 53
+        }
+      ]
+    },
     "9b9bc9cd7c76406f": {
       "source": "打开授权网页",
       "kind": "text",
@@ -13588,6 +13863,18 @@
         }
       ]
     },
+    "9d2f041f823e6128": {
+      "source": "正在加载模型与接管状态…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 218,
+          "column": 75
+        }
+      ]
+    },
     "9d47d5a6d66cbe2c": {
       "source": "模型库",
       "kind": "text",
@@ -13659,12 +13946,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 219,
+          "line": 251,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 453,
+          "line": 491,
           "column": 9
         }
       ]
@@ -13800,7 +14087,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 178,
+          "line": 210,
           "column": 13
         }
       ]
@@ -13824,7 +14111,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 482,
+          "line": 520,
           "column": 30
         }
       ]
@@ -13838,7 +14125,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 341,
+          "line": 379,
           "column": 17
         },
         {
@@ -13893,6 +14180,18 @@
           "file": "features/tutorial/onboarding.ts",
           "line": 88,
           "column": 75
+        }
+      ]
+    },
+    "9ffd0f634651adf6": {
+      "source": "写回会丢失 IDE 设置里的 JSONC 注释。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 104,
+          "column": 20
         }
       ]
     },
@@ -14374,7 +14673,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 232,
+          "line": 264,
           "column": 36
         }
       ]
@@ -14437,7 +14736,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 179,
+          "line": 211,
           "column": 13
         }
       ]
@@ -14608,8 +14907,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 181,
-          "column": 31
+          "line": 307,
+          "column": 39
         }
       ]
     },
@@ -14911,7 +15210,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 101,
+          "line": 128,
           "column": 9
         }
       ]
@@ -15180,7 +15479,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 107,
+          "line": 134,
           "column": 15
         }
       ]
@@ -15442,6 +15741,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 506,
           "column": 84
+        }
+      ]
+    },
+    "b021adad4dddd377": {
+      "source": "Antigravity 模型与角色",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 237,
+          "column": 76
         }
       ]
     },
@@ -15773,7 +16084,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 472,
+          "line": 510,
           "column": 70
         }
       ]
@@ -15951,7 +16262,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 224,
+          "line": 256,
           "column": 15
         }
       ]
@@ -16119,6 +16430,18 @@
         }
       ]
     },
+    "b7c959d76bda47b8": {
+      "source": "还没有勾选模型：勾选并分配角色后才能应用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 277,
+          "column": 21
+        }
+      ]
+    },
     "b82899245ccc836f": {
       "source": "建议先登录再接管；未登录时 Codex 的 Work 界面可能拒绝本地任务，接管不会替你切换界面",
       "kind": "text",
@@ -16220,6 +16543,11 @@
           "column": 38
         },
         {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 232,
+          "column": 49
+        },
+        {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 146,
           "column": 76
@@ -16287,6 +16615,18 @@
         }
       ]
     },
+    "b8b67b9410501ed9": {
+      "source": "启动 Antigravity Hub 失败。请确认 Antigravity 安装完整，并允许本应用启动它。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 31,
+          "column": 57
+        }
+      ]
+    },
     "b928d067d7d75750": {
       "source": "这个路径不是 Devin 的 extension.js。请填写安装目录，或其中的 extension.js。",
       "kind": "text",
@@ -16349,6 +16689,18 @@
         }
       ]
     },
+    "b9810bc7c33133c8": {
+      "source": "含集成",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 22,
+          "column": 45
+        }
+      ]
+    },
     "b9af2de88d903be7": {
       "source": "代理地址",
       "kind": "text",
@@ -16380,6 +16732,18 @@
           "file": "features/cursor/CommitSettingsCard.tsx",
           "line": 267,
           "column": 14
+        }
+      ]
+    },
+    "ba360c1afb43494b": {
+      "source": "IDE 设置无法按 JSONC 解析；写回会中止，文件保持原样。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 119,
+          "column": 20
         }
       ]
     },
@@ -16728,7 +17092,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 243,
+          "line": 275,
           "column": 85
         }
       ]
@@ -16798,7 +17162,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 233,
+          "line": 265,
           "column": 38
         }
       ]
@@ -17028,6 +17392,18 @@
         }
       ]
     },
+    "c0ad70029d583c61": {
+      "source": "CLI 设置不是有效 JSON；写回会中止，文件保持原样。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 125,
+          "column": 20
+        }
+      ]
+    },
     "c0b3fbff51ccc40b": {
       "source": "完成",
       "kind": "text",
@@ -17035,7 +17411,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 459,
+          "line": 497,
           "column": 45
         }
       ]
@@ -17088,7 +17464,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 259,
+          "line": 292,
           "column": 11
         }
       ]
@@ -17319,7 +17695,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 128,
+          "line": 155,
           "column": 28
         }
       ]
@@ -17449,7 +17825,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 221,
+          "line": 253,
           "column": 13
         }
       ]
@@ -17461,7 +17837,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 233,
+          "line": 265,
           "column": 16
         }
       ]
@@ -17561,6 +17937,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 126,
           "column": 13
+        }
+      ]
+    },
+    "c74994801cae34c3": {
+      "source": "CLI 的 settings.json 不是有效 JSON。为避免写坏文件，本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 45,
+          "column": 63
         }
       ]
     },
@@ -18102,7 +18490,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 231,
+          "line": 263,
           "column": 16
         }
       ]
@@ -18381,6 +18769,18 @@
         }
       ]
     },
+    "d121066a23dfd012": {
+      "source": "读不到 CLI 的设置文件（权限、文件被占用或路径不存在）。本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 50,
+          "column": 52
+        }
+      ]
+    },
     "d1251cd752d4ec25": {
       "source": "留空时使用 adaptive thinking。",
       "kind": "text",
@@ -18539,7 +18939,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 370,
+          "line": 408,
           "column": 20
         }
       ]
@@ -18570,6 +18970,18 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 79,
           "column": 14
+        }
+      ]
+    },
+    "d3507c0c96b807b2": {
+      "source": "已启用·未接管",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 25,
+          "column": 51
         }
       ]
     },
@@ -18822,7 +19234,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 391,
+          "line": 429,
           "column": 62
         }
       ]
@@ -18942,7 +19354,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 473,
+          "line": 511,
           "column": 44
         }
       ]
@@ -18986,7 +19398,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
+          "line": 366,
           "column": 15
         }
       ]
@@ -19152,7 +19564,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 232,
+          "line": 264,
           "column": 16
         }
       ]
@@ -19397,6 +19809,18 @@
         }
       ]
     },
+    "dce0140153efe676": {
+      "source": "保存的绑定里有一个模型已经不在模型库中。刷新后重新勾选要暴露的模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 37,
+          "column": 81
+        }
+      ]
+    },
     "dcf2bdc458687145": {
       "source": "正在读取外部 API 设置…",
       "kind": "text",
@@ -19486,6 +19910,18 @@
         }
       ]
     },
+    "dd7fd2672252cb87": {
+      "source": "应用会改写 IDE 的 settings.json，其中的 JSONC 注释不会被保留。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 148,
+          "column": 10
+        }
+      ]
+    },
     "dd83b70c63ec0862": {
       "source": "存储进度读取失败，稍后自动重试。",
       "kind": "text",
@@ -19505,8 +19941,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 386,
-          "column": 107
+          "line": 332,
+          "column": 63
         }
       ]
     },
@@ -19720,13 +20156,30 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 118,
-          "column": 61
+          "line": 212,
+          "column": 65
+        },
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 24,
+          "column": 72
         },
         {
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 104,
           "column": 121
+        }
+      ]
+    },
+    "dfc1e813fbb85b75": {
+      "source": "IDE 的 settings.json 无法解析（JSONC 语法错误）。为避免写坏文件，本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 42,
+          "column": 58
         }
       ]
     },
@@ -19916,6 +20369,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 259,
           "column": 46
+        }
+      ]
+    },
+    "e191f9621c1603e4": {
+      "source": "IDE 的 settings.json 顶层不是对象。为避免写坏文件，本次没有改写。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 43,
+          "column": 66
         }
       ]
     },
@@ -20294,6 +20759,18 @@
         }
       ]
     },
+    "e58b48698230b7db": {
+      "source": "IDE 还指向上一个网关地址；重新应用会改成当前地址。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 107,
+          "column": 20
+        }
+      ]
+    },
     "e59ae97924d62f01": {
       "source": "第一页",
       "kind": "text",
@@ -20504,7 +20981,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 125,
+          "line": 152,
           "column": 28
         }
       ]
@@ -20761,7 +21238,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 143,
+          "line": 170,
           "column": 71
         }
       ]
@@ -20864,7 +21341,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 411,
+          "line": 449,
           "column": 51
         }
       ]
@@ -21139,6 +21616,18 @@
         }
       ]
     },
+    "f02076b374bcc957": {
+      "source": "找不到 IDE 的设置文件位置（可能尚未安装或从未启动）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 113,
+          "column": 20
+        }
+      ]
+    },
     "f037eb94a92aea1e": {
       "source": "换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。",
       "kind": "text",
@@ -21188,6 +21677,18 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 162,
           "column": 44
+        }
+      ]
+    },
+    "f150d4fb02ef0ca0": {
+      "source": "CLI 里还留着上一个网关地址的模型；重新应用会清理。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 110,
+          "column": 20
         }
       ]
     },
@@ -21374,6 +21875,18 @@
         }
       ]
     },
+    "f42903b9ad2a7890": {
+      "source": "读不到 IDE 的设置文件；写回会中止。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 122,
+          "column": 20
+        }
+      ]
+    },
     "f46bda45e2967e54": {
       "source": "读取 Claude 设置失败：{error}",
       "kind": "template",
@@ -21513,8 +22026,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 166,
-          "column": 33
+          "line": 289,
+          "column": 41
         }
       ]
     },
@@ -21549,7 +22062,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 360,
+          "line": 398,
           "column": 32
         }
       ]
@@ -21585,7 +22098,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 156,
+          "line": 188,
           "column": 16
         },
         {
@@ -21648,7 +22161,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 115,
+          "line": 207,
           "column": 12
         }
       ]
@@ -21698,6 +22211,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 143,
           "column": 43
+        }
+      ]
+    },
+    "f8d7b559f0cf2bdf": {
+      "source": "已接管·网关未运行",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 27,
+          "column": 58
         }
       ]
     },
@@ -21752,8 +22277,13 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 118,
-          "column": 72
+          "line": 212,
+          "column": 76
+        },
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 28,
+          "column": 33
         },
         {
           "file": "features/settings/ProxySettingsCard.tsx",
@@ -21862,7 +22392,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 397,
+          "line": 435,
           "column": 60
         }
       ]
@@ -21874,7 +22404,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 182,
+          "line": 214,
           "column": 65
         },
         {
@@ -21891,12 +22421,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 237,
+          "line": 269,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 465,
+          "line": 503,
           "column": 76
         }
       ]
@@ -21946,13 +22476,18 @@
           "column": 36
         },
         {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 211,
+          "column": 36
+        },
+        {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 99,
+          "line": 126,
           "column": 7
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 243,
+          "line": 275,
           "column": 21
         },
         {
@@ -21998,12 +22533,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 217,
+          "line": 249,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 480,
+          "line": 518,
           "column": 29
         }
       ]
@@ -22145,7 +22680,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 360,
+          "line": 398,
           "column": 45
         }
       ]

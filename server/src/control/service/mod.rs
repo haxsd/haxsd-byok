@@ -157,4 +157,11 @@ impl ControlService {
     pub async fn revert_antigravity_takeover(&self) -> Result<crate::antigravity::TakeoverStatus> {
         self.antigravity.revert_takeover().await
     }
+
+    /// 模型库变化后让运行中的 Antigravity 网关重读目录；失败只记日志。
+    pub async fn refresh_antigravity_catalog(&self) {
+        if let Err(error) = self.antigravity.refresh_catalog().await {
+            tracing::warn!(%error, "Antigravity catalog refresh failed");
+        }
+    }
 }

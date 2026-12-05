@@ -22,6 +22,10 @@ use super::{
     takeover::{self, TakeoverPaths, TakeoverStatus},
 };
 
+/// 接管写回涉及用户 IDE/CLI 配置文件；控制 API 与插件 worker 是两个入口，
+/// 必须用同一把进程级锁串行化，避免互相覆盖。
+static TAKEOVER_SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AntigravityStatus {
@@ -107,7 +111,7 @@ impl AntigravityService {
         }
     }
 
-    /// 保存设置并让监听器与之对齐。绑定失败时返回错误，旧监听器保持原状。
+    /// 保存设置并让监听器与之对齐。任何一步失败都保持旧运行态不变。
     pub async fn update(&self, settings: AntigravitySettings) -> Result<AntigravityStatus> {
         let settings = settings.normalized();
         settings.validate()?;
@@ -120,16 +124,20 @@ impl AntigravityService {
         let mut state = self.inner.state.lock().await;
 
         if let Some(catalog) = catalog {
-            if let Some(running) = &state.running {
-                if running.alive.load(Ordering::Acquire) && running.port == settings.port {
+            if state.running.as_ref().is_some_and(|running| {
+                running.alive.load(Ordering::Acquire) && running.port == settings.port
+            }) {
+                // 同端口：先落库，成功后再换内存目录；写库失败时旧目录与旧设置都还在。
+                self.inner.store.set_antigravity_settings(&settings).await?;
+                if let Some(running) = &state.running {
                     running.gateway.set_catalog(catalog);
-                    self.inner.store.set_antigravity_settings(&settings).await?;
-                    state.last_error = None;
-                    drop(state);
-                    return self.status().await;
                 }
+                state.last_error = None;
+                drop(state);
+                return self.status().await;
             }
 
+            // 换端口/新启动：新监听器成功、设置落库成功之后才替换旧监听器。
             let running = match self.start_running(&settings, catalog).await {
                 Ok(running) => running,
                 Err(error) => {
@@ -137,22 +145,21 @@ impl AntigravityService {
                     return Err(error);
                 }
             };
-            if let Some(previous) = state.running.replace(running) {
-                stop_running(previous);
-            }
             if let Err(error) = self.inner.store.set_antigravity_settings(&settings).await {
-                if let Some(running) = state.running.take() {
-                    stop_running(running);
-                }
+                stop_running(running);
                 state.last_error = Some(error.to_string());
                 return Err(error);
             }
+            if let Some(previous) = state.running.replace(running) {
+                stop_running(previous);
+            }
             state.last_error = None;
         } else {
+            // 停用：先落库，成功后再停监听器；写库失败时保持原运行态。
+            self.inner.store.set_antigravity_settings(&settings).await?;
             if let Some(running) = state.running.take() {
                 stop_running(running);
             }
-            self.inner.store.set_antigravity_settings(&settings).await?;
             state.last_error = None;
         }
 
@@ -194,14 +201,38 @@ impl AntigravityService {
             ));
         };
         let endpoint = format!("http://127.0.0.1:{port}");
-        host::hub_command(&exe, &endpoint)
+        let mut child = host::hub_command(&exe, &endpoint)
             .spawn()
             .map_err(|error| Error::Config(format!("cannot launch Antigravity Hub: {error}")))?;
+        // spawn 成功不等于 Hub 真的活着：Electron 继承 ELECTRON_RUN_AS_NODE 等变量时
+        // 会立刻退出。短暂观察退出状态，失败要回报给面板而不是显示“已启动”。
+        for _ in 0..20 {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    return Err(Error::Config(format!(
+                        "Antigravity Hub exited immediately after launch ({status})"
+                    )))
+                }
+                Ok(None) => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
+                Err(error) => {
+                    return Err(Error::Config(format!(
+                        "cannot watch Antigravity Hub: {error}"
+                    )))
+                }
+            }
+        }
         Ok(())
     }
 
     pub async fn takeover_status(&self) -> Result<TakeoverStatus> {
-        let (endpoint, models) = self.takeover_target().await?;
+        let _serial = TAKEOVER_SERIAL.lock().await;
+        let endpoint = self.takeover_endpoint().await?;
+        let settings = self.inner.store.antigravity_settings().await?;
+        let models = self
+            .catalog(&settings)
+            .await
+            .map(|catalog| catalog.models)
+            .unwrap_or_default();
         Ok(takeover::status(
             &TakeoverPaths::discover(),
             &endpoint,
@@ -210,19 +241,59 @@ impl AntigravityService {
     }
 
     pub async fn apply_takeover(&self) -> Result<TakeoverStatus> {
+        let _serial = TAKEOVER_SERIAL.lock().await;
         let (endpoint, models) = self.active_catalog().await?;
         takeover::apply(&TakeoverPaths::discover(), &endpoint, &models)
     }
 
     pub async fn revert_takeover(&self) -> Result<TakeoverStatus> {
-        let (endpoint, _) = self.takeover_target().await?;
+        let _serial = TAKEOVER_SERIAL.lock().await;
+        // 撤销不能要求模型目录有效：用户可能已经删掉被绑定的模型，但 IDE/CLI
+        // 里的配置仍必须能还原。
+        let endpoint = self.takeover_endpoint().await?;
         takeover::revert(&TakeoverPaths::discover(), &endpoint)
     }
 
-    /// 接管状态与撤销不依赖网关是否仍在监听：端口被占用/启动失败时，用户仍需要
-    /// 看到已写入客户端配置的状态并把它撤回。这里按“运行中端口优先、否则持久化端口”
-    /// 取端点，只要求模型绑定仍然有效。
-    async fn takeover_target(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
+    /// 退出收尾：仅当本产品确实写过接管状态时才恢复，避免误删用户自己的配置。
+    pub async fn shutdown_cleanup(&self) {
+        let _serial = TAKEOVER_SERIAL.lock().await;
+        let paths = TakeoverPaths::discover();
+        if !takeover::was_applied(&paths) {
+            return;
+        }
+        match self.takeover_endpoint().await {
+            Ok(endpoint) => {
+                if let Err(error) = takeover::revert(&paths, &endpoint) {
+                    tracing::warn!(%error, "failed to revert Antigravity takeover during shutdown");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cannot resolve Antigravity endpoint for shutdown revert")
+            }
+        }
+    }
+
+    /// 模型库增删改后刷新运行中网关的目录快照；失败只记录，不换监听器。
+    pub async fn refresh_catalog(&self) -> Result<()> {
+        let settings = self.inner.store.antigravity_settings().await?;
+        if !settings.enabled {
+            return Ok(());
+        }
+        let catalog = self.catalog(&settings).await?;
+        let mut state = self.inner.state.lock().await;
+        if let Some(running) = state
+            .running
+            .as_ref()
+            .filter(|running| running.alive.load(Ordering::Acquire))
+        {
+            running.gateway.set_catalog(catalog);
+            state.last_error = None;
+        }
+        Ok(())
+    }
+
+    /// 端点的选择不依赖 listener：运行中端口优先，否则用持久化端口。
+    async fn takeover_endpoint(&self) -> Result<String> {
         let running_port = {
             let state = self.inner.state.lock().await;
             state
@@ -233,39 +304,15 @@ impl AntigravityService {
         };
         let settings = self.inner.store.antigravity_settings().await?;
         let port = running_port.unwrap_or(settings.port);
-        let catalog = self.catalog(&settings).await?;
-        Ok((format!("http://127.0.0.1:{port}"), catalog.models))
+        Ok(format!("http://127.0.0.1:{port}"))
     }
 
-    /// 受控的插件集成入口：插件只传 JSON，宿主负责权限、设置校验与文件接管。
-    pub async fn integration_call(
-        &self,
-        integration_id: &str,
-        action_id: &str,
-        input: serde_json::Value,
-    ) -> Result<serde_json::Value> {
-        if integration_id != "antigravity" {
-            return Err(Error::Config(format!(
-                "unsupported host integration: {integration_id}"
-            )));
-        }
-        match action_id {
-            "status" => Ok(serde_json::to_value(self.status().await?)?),
-            "configure" => {
-                let settings: AntigravitySettings = serde_json::from_value(input)?;
-                Ok(serde_json::to_value(self.update(settings).await?)?)
-            }
-            "launch" => {
-                self.launch_hub().await?;
-                Ok(serde_json::json!({ "launched": true }))
-            }
-            "takeover-status" => Ok(serde_json::to_value(self.takeover_status().await?)?),
-            "takeover-apply" => Ok(serde_json::to_value(self.apply_takeover().await?)?),
-            "takeover-revert" => Ok(serde_json::to_value(self.revert_takeover().await?)?),
-            _ => Err(Error::Config(format!(
-                "unsupported Antigravity integration action: {action_id}"
-            ))),
-        }
+    #[cfg(test)]
+    async fn takeover_target(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
+        let endpoint = self.takeover_endpoint().await?;
+        let settings = self.inner.store.antigravity_settings().await?;
+        let catalog = self.catalog(&settings).await?;
+        Ok((endpoint, catalog.models))
     }
 
     async fn active_catalog(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
@@ -296,18 +343,26 @@ impl AntigravityService {
 
     async fn catalog(&self, settings: &AntigravitySettings) -> Result<AntigravityCatalog> {
         let models = self.inner.store.models().await?;
+        let mut bindings = Vec::with_capacity(settings.bindings.len());
         for binding in &settings.bindings {
-            if !models
+            if models
                 .iter()
                 .any(|model| model.model_hash == binding.model_hash)
             {
-                return Err(Error::Config(format!(
-                    "Antigravity model binding references an unknown model: {}",
-                    binding.model_hash
-                )));
+                bindings.push(binding.clone());
+            } else {
+                tracing::warn!(
+                    model_hash = %binding.model_hash,
+                    "ignoring an Antigravity binding that references a deleted model"
+                );
             }
         }
-        let catalog = AntigravityCatalog::from_configs(&models, &settings.bindings);
+        if !settings.bindings.is_empty() && bindings.is_empty() {
+            return Err(Error::Config(
+                "all Antigravity bindings reference deleted models; re-apply the plugin".into(),
+            ));
+        }
+        let catalog = AntigravityCatalog::from_configs(&models, &bindings);
         if catalog.models.is_empty() {
             return Err(Error::Config(
                 "Antigravity gateway needs at least one model; add a model or select a binding"
@@ -550,9 +605,26 @@ mod tests {
             .create_model(&test_config("ignored", "Model A").config_input("Model A".into(), 0))
             .await
             .unwrap();
+        let valid_hash = store.models().await.unwrap()[0].model_hash.clone();
         let service = service(store);
         let port = free_port().await;
 
+        // 部分绑定失效：过滤掉失效项继续启动，而不是整个网关静默不启动。
+        let status = service
+            .update(AntigravitySettings {
+                enabled: true,
+                port,
+                bindings: vec![
+                    AntigravityBinding::both(valid_hash),
+                    AntigravityBinding::both("missing"),
+                ],
+            })
+            .await
+            .unwrap();
+        assert!(status.listening);
+        assert_eq!(status.models.len(), 1);
+
+        // 全部绑定失效：给出可操作的错误，而不是模糊的 unknown model。
         let error = service
             .update(AntigravitySettings {
                 enabled: true,
@@ -561,8 +633,9 @@ mod tests {
             })
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("unknown model"));
+        assert!(error.to_string().contains("all Antigravity bindings"));
 
+        service.stop().await;
         let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let occupied_port = occupied.local_addr().unwrap().port();
         let error = service

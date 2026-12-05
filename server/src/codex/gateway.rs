@@ -941,6 +941,63 @@ mod tests {
         assert_eq!(MAX_CODEX_DECODED_BYTES, 64 * 1024 * 1024);
     }
 
+    /// 解压后的正文上限不能比线路上限更宽：否则一条压缩请求通过 64 MiB 检查后
+    /// 还能展开成更大的内存占用。
+    #[test]
+    fn the_decoded_body_limit_cannot_be_wider_than_the_wire_limit() {
+        assert_eq!(
+            MAX_CODEX_DECODED_BYTES, MAX_REQUEST_BODY,
+            "解压后上限必须与请求体上限一致"
+        );
+    }
+
+    /// 压缩炸弹：压缩输入很小，解压后越过上限。必须命中"解压后超限"分支，而不是
+    /// 把正文完整展开再判断。这里直接调用解码函数，不经过网络发送 64 MiB 正文。
+    #[test]
+    fn an_oversized_decoded_request_body_is_rejected_at_the_limit() {
+        use std::io::Write as _;
+
+        let mut encoder = zstd::stream::Encoder::new(Vec::new(), 0).unwrap();
+        let chunk = vec![0_u8; 8 * 1024];
+        let mut written = 0_usize;
+        while written <= MAX_CODEX_DECODED_BYTES {
+            encoder.write_all(&chunk).unwrap();
+            written += chunk.len();
+        }
+        let compressed = encoder.finish().unwrap();
+        assert!(
+            compressed.len() < 1024 * 1024,
+            "边界用例的压缩输入必须很小：{}",
+            compressed.len()
+        );
+
+        let error = decode_request_body("zstd", bytes::Bytes::from(compressed))
+            .expect_err("解压后越过 64 MiB 的正文必须被拒绝");
+        assert!(
+            error
+                .to_string()
+                .contains("decoded Codex request body exceeds"),
+            "{error}"
+        );
+    }
+
+    /// 上限之内的压缩正文按原样解开：证明上面的拒绝来自上限判断，而不是 zstd 解码失败。
+    #[test]
+    fn a_compressed_body_within_the_limit_decodes_verbatim() {
+        let plain = br#"{"model":"gpt-5-codex","stream":true}"#;
+        let compressed = zstd::encode_all(&plain[..], 0).unwrap();
+        assert_eq!(
+            decode_request_body("zstd", bytes::Bytes::from(compressed)).unwrap(),
+            bytes::Bytes::from_static(plain)
+        );
+        assert_eq!(
+            decode_request_body("identity", bytes::Bytes::from_static(plain)).unwrap(),
+            bytes::Bytes::from_static(plain)
+        );
+        let error = decode_request_body("br", bytes::Bytes::new()).unwrap_err();
+        assert!(error.to_string().contains("unsupported"), "{error}");
+    }
+
     /// 一个只连上、不发正文的客户端：第一次被读时通知测试，然后永远 Pending，
     /// 也不注册唤醒——正是"连接还在，正文不再前进"的形态。
     struct StalledBody {
