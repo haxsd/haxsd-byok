@@ -51,7 +51,7 @@ Takeover changes only model requests that can be controlled locally. Sign-in, pl
 
 **Requirements:** Windows x64, and a model service you can use (an OpenAI Chat Completions / Responses or Anthropic-compatible endpoint).
 
-1. Download the installer whose name contains `x64-setup.exe` from [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) and install it.
+1. Download the installer whose name contains `x64-setup.exe` from [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) and install it. If you prefer not to install, download `*-portable.zip`, extract it to a writable folder and run it directly; data is kept in `data\` next to the program, and deleting the folder uninstalls it.
 2. On the **Models** page, add the base URL, API key and model ID, pick the protocol, and use **Test** to confirm it works.
 3. **For Grok Build**: on the **Grok Build** page, install the local certificate when prompted, then pick the model source. **Entering or leaving official mode stops a running Grok Build: save your work and reopen it manually**; switching between local and mixed does not require a restart.
 4. **For Devin**: add models from your library (they appear under their own names in Devin’s native picker), then select a default, enable the gateway and save; set a custom installation directory under Advanced if needed. Restart the app, then follow [Devin setup](./docs/devin-go-live.md), click **Apply to Devin**, and verify a request.
@@ -65,7 +65,7 @@ Full steps for URLs, upgrades, backup and restore are in the [user guide](./docs
 
 ## Data, privacy and security
 
-- API keys, settings and call records are stored in the local database at `%USERPROFILE%\.haxsd-byok-devin-v3`; custom-model requests go to your configured providers, while official-model and account requests still go to the corresponding official services. Grok Build official mode writes no Grok Build takeover configuration and records no official Grok Build model calls.
+- API keys, settings and call records are stored in the local database at `%USERPROFILE%\.haxsd-byok-devin-v3` (the portable build uses `data\` next to the program instead); custom-model requests go to your configured providers, while official-model and account requests still go to the corresponding official services. Grok Build official mode writes no Grok Build takeover configuration and records no official Grok Build model calls.
 - The local CA private key stays on this machine and is used for the Grok Build local proxy. Treat backups as sensitive; never share API keys, the CA private key or the full database, or upload them to an issue.
 
 ## Compliance
