@@ -848,10 +848,12 @@ mod tests {
         }
     }
 
-    async fn test_store() -> Store {
+    async fn test_store() -> (tempfile::TempDir, Store) {
         let directory = tempfile::tempdir().unwrap();
         let url = format!("sqlite://{}", directory.path().join("test.db").display());
-        Store::connect(&url).await.unwrap()
+        // 目录必须在用例存续期间保留，否则 SQLite 连接池后续开新连接会 CANTOPEN。
+        let store = Store::connect(&url).await.unwrap();
+        (directory, store)
     }
 
     /// 缓存里已经建好的客户端个数；测试用它观察失效与否。
@@ -942,7 +944,7 @@ mod tests {
     /// 连不上库。暂停后虚拟时间会自动跳到定时器，用例不必真等 30 秒。
     #[tokio::test]
     async fn the_default_client_gives_up_when_the_upstream_never_answers() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -980,7 +982,7 @@ mod tests {
     /// 中间盒接住 TCP 却不回话时,没有上界就是永远挂着,连一条错误日志都不会打。
     #[tokio::test]
     async fn the_cursor_client_gives_up_when_the_upstream_stays_silent() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -1019,7 +1021,7 @@ mod tests {
     /// "连上之后一个字节都不回"必须能自己断开，否则中间盒接住 TCP 就是永远挂着。
     #[tokio::test]
     async fn the_devin_client_gives_up_when_the_upstream_stays_silent() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -1078,7 +1080,7 @@ mod tests {
                     .await;
             }
         });
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         let clients = NetworkClients::new(store.clone());
 
         clients
@@ -1119,7 +1121,7 @@ mod tests {
     /// 用例同时钉住"别把 +1 挪出 `invalidate`"。
     #[tokio::test]
     async fn every_outbound_route_invalidation_bumps_the_generation() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         store
             .set_proxy_settings(system_proxy_store_mode(ProxyMode::Default))
             .await
@@ -1156,7 +1158,7 @@ mod tests {
     /// 用例不该取决于跑测试的机器上有没有代理。
     #[tokio::test]
     async fn an_unreachable_system_proxy_bypasses_itself_until_the_window_expires() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         store
             .set_proxy_settings(system_proxy_store_mode(ProxyMode::Default))
             .await
@@ -1210,7 +1212,7 @@ mod tests {
     /// 全进程白白直连五分钟（公司网络里等于全部 502）。
     #[tokio::test]
     async fn a_connection_failure_without_a_configured_system_proxy_keeps_the_route() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         store
             .set_proxy_settings(system_proxy_store_mode(ProxyMode::Default))
             .await
@@ -1264,7 +1266,7 @@ mod tests {
     /// 与 provider / 官方转发走同一套"连接失败就按当前配置重建"的语义。
     #[tokio::test]
     async fn the_devin_client_is_rebuilt_after_a_connection_failure() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         store
             .set_proxy_settings(proxy_settings_input(
                 ProxyMode::Custom,
@@ -1313,7 +1315,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_system_proxy_change_drops_cached_clients_once() {
-        let clients = NetworkClients::new(test_store().await);
+        let (_directory, store) = test_store().await;
+        let clients = NetworkClients::new(store);
         clients.default_client().await.unwrap();
         assert_eq!(cached_clients(&clients).await, 1);
 
@@ -1345,7 +1348,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_system_proxy_change_keeps_clients_of_other_modes() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         store
             .set_proxy_settings(system_proxy_store_mode(ProxyMode::Custom))
             .await
@@ -1379,7 +1382,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_route_snapshot_notices_system_proxy_and_setting_changes() {
-        let store = test_store().await;
+        let (_directory, store) = test_store().await;
         let clients = NetworkClients::new(store.clone());
         assert!(!clients.outbound_route_changed().await);
 
