@@ -50,7 +50,7 @@
 
 **系统要求**：Windows x64；一个可用的模型服务（OpenAI Chat Completions / Responses 或 Anthropic 兼容接口）。
 
-1. 从 [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) 下载名称含 `x64-setup.exe` 的安装包并安装。
+1. 从 [Releases](https://github.com/haxsd/haxsd-byok/releases/latest) 下载名称含 `x64-setup.exe` 的安装包并安装。不想安装时也可以下载 `*-portable.zip`，解压到可写目录后直接运行，数据保存在同目录的 `data\`，删除整个目录即卸载。
 2. 在「模型」页添加地址、API Key 与模型 ID，选择协议，用「测试」确认可用。
 3. **用 Grok Build**：在「Grok Build」页按提示安装本地证书，再选择模型来源。**进出官方模式会结束正在运行的 Grok Build，先保存工作并手动重新打开**；本地与混合模式之间切换不需要重启。
 4. **用 Devin**：添加模型库里的模型（以原名直接出现在 Devin 原生选择器），再选默认模型、启用网关并保存；自定义安装目录在「高级」填写。重启应用后按 [Devin 接入](./docs/devin-go-live.md) 点「应用到 Devin」并验证。
@@ -64,7 +64,7 @@
 
 ## 数据、隐私与安全
 
-- API Key、设置与调用记录保存在本机数据库 `%USERPROFILE%\.haxsd-byok-devin-v3`；自配模型请求发往你配置的服务商，官方模型与账号相关请求仍发往对应官方服务。Grok Build 官方模式不写 Grok Build 接管配置，也不记录其官方模型调用。
+- API Key、设置与调用记录默认保存在本机数据库 `%USERPROFILE%\.haxsd-byok-devin-v3`；绿色免安装版改为程序目录旁的 `data\`。自配模型请求发往你配置的服务商，官方模型与账号相关请求仍发往对应官方服务。Grok Build 官方模式不写 Grok Build 接管配置，也不记录其官方模型调用。
 - 本地 CA 私钥只在本机，用于 Grok Build 本地代理。备份按敏感文件保管，不要把 API Key、CA 私钥或整个数据库发给别人或上传到 Issue。
 
 ## 合规

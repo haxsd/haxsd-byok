@@ -381,7 +381,7 @@ export function installDemoApi() {
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const body = await readBody(input, init);
 
-    if (path === "/app-info") return json({ version: appVersion, executable_path: "D:\\haxsd-byok\\haxsd-byok-desktop.exe", data_dir: "C:\\Users\\demo\\.haxsd-byok" });
+    if (path === "/app-info") return json({ version: appVersion, executable_path: "D:\\haxsd-byok\\haxsd-byok-desktop.exe", data_dir: "C:\\Users\\demo\\.haxsd-byok", portable: false });
     if (path === "/antigravity" && method === "GET") return json(antigravityStatus());
     if (path === "/antigravity" && method === "PUT") {
       const input = body as Partial<AntigravitySettingsInput> | null;

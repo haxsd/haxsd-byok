@@ -167,6 +167,8 @@ export interface AppInfo {
   version: string;
   executable_path: string;
   data_dir: string;
+  /** 绿色免安装版：没有安装器，数据与 WebView2 缓存都在程序目录旁。 */
+  portable: boolean;
 }
 
 

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { check } from "@tauri-apps/plugin-updater";
+import { api } from "../../shared/api";
 import { classifyUpdateFailure } from "./updateFailure";
 
 /**
@@ -30,6 +31,9 @@ export function useAvailableUpdate(): AvailableUpdate | null {
 
 export async function checkForUpdatesAtStartup() {
   try {
+    // 绿色版没有安装器，应用内更新只会在设置页提示手动覆盖；不要启动时白查一次。
+    const info = await api.appInfo().catch(() => null);
+    if (info?.portable) return;
     const update = await check();
     if (!update) return;
     // 只留版本号，句柄随用随关：真正的下载/安装仍由设置页的更新卡片发起。

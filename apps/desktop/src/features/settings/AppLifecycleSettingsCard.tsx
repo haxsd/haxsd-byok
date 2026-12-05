@@ -8,6 +8,7 @@ import {
   writeDockIconVisibility,
   writeSilentStart,
 } from "../../shared/native/appLifecycle";
+import { api } from "../../shared/api";
 import { clientErrorText } from "../harness/harnessErrorText";
 import { Button } from "../../shared/ui/Button";
 import { Switch } from "../../shared/ui/Switch";
@@ -20,6 +21,7 @@ export function AppLifecycleSettingsCard() {
   const native = hasNativeAppLifecycle();
   const dockVisibilitySetting = hasDockVisibilitySetting();
   const [autostart, setAutostart] = useState(false);
+  const [portable, setPortable] = useState(false);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
   const [silentStart, setSilentStart] = useState(false);
   const [dockIconVisible, setDockIconVisible] = useState(true);
@@ -30,6 +32,9 @@ export function AppLifecycleSettingsCard() {
   useEffect(() => {
     let disposed = false;
     setLoadError(null);
+    void api.appInfo()
+      .then(info => { if (!disposed) setPortable(info.portable); })
+      .catch(() => undefined);
     if (native) {
       setLoadingAutostart(true);
       setLoadingDesktopSettings(true);
@@ -108,13 +113,13 @@ export function AppLifecycleSettingsCard() {
     <div className={styles.row}>
       <div>
         <strong>{t("开机启动")}</strong>
-        <small>{t("登录系统后自动启动 haxsd byok。")}</small>
+        <small>{portable ? t("绿色版不写注册表，不支持开机启动。") : t("登录系统后自动启动 haxsd byok。")}</small>
       </div>
       <Switch
         checked={autostart}
-        disabled={!native || loadingAutostart || Boolean(loadError)}
+        disabled={portable || !native || loadingAutostart || Boolean(loadError)}
         label={t("开机启动")}
-        onChange={(enabled) => void toggleAutostart(enabled)}
+        onChange={(enabled) => { if (!portable) void toggleAutostart(enabled); }}
       />
     </div>
     {autostart && <div className={styles.row}>

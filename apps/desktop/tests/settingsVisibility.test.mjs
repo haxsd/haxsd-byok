@@ -41,7 +41,7 @@ test("the fetch gate keeps invisible cards from issuing any request", async () =
   backend.route("GET", `${API_ROOT}/settings/proxy`, () => ({ body: proxyFixture() }));
   backend.route("GET", `${API_ROOT}/settings/outbound`, () => ({ body: { mode: "direct", proxy: null, checked_at_ms: 0 } }));
   backend.route("GET", `${API_ROOT}/settings/storage/statistics`, () => ({ body: storageFixture() }));
-  backend.route("GET", `${API_ROOT}/app-info`, () => ({ body: { version: "0.0.0", executable_path: "x", data_dir: "C:\\data" } }));
+  backend.route("GET", `${API_ROOT}/app-info`, () => ({ body: { version: "0.0.0", executable_path: "x", data_dir: "C:\\data", portable: false } }));
   backend.route("GET", `${API_ROOT}/llm-calls`, () => ({ body: [{ call_id: "c-1", client_source: "claude" }] }));
 
   loader.invalidateAll();

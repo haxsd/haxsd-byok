@@ -10,6 +10,7 @@ const DATA_DIR_NAME: &str = ".haxsd-byok-devin-v3";
 const DATABASE_FILE_NAME: &str = "haxsd-byok.db";
 const DEV_MODE_FILE_NAME: &str = "dev-mode.json";
 const DATA_DIR_ENV_NAME: &str = "HAXSD_BYOK_DATA_DIR";
+const PORTABLE_ENV_NAME: &str = "HAXSD_BYOK_PORTABLE";
 const DATABASE_URL_ENV_NAME: &str = "HAXSD_BYOK_DATABASE_URL";
 /// 显式允许监听非回环地址的开关（默认关闭）。见 `check_listen_addr`。
 const ALLOW_REMOTE_LISTEN_ENV_NAME: &str = "HAXSD_BYOK_ALLOW_REMOTE_LISTEN";
@@ -31,6 +32,11 @@ pub fn managed_data_dir() -> Result<PathBuf> {
     #[cfg(unix)]
     fs::set_permissions(&data_dir, fs::Permissions::from_mode(0o700))?;
     Ok(data_dir)
+}
+
+/// 是否由桌面外壳以绿色免安装模式启动；单独的 server 进程默认不是。
+pub fn portable_mode() -> bool {
+    env::var_os(PORTABLE_ENV_NAME).is_some()
 }
 
 fn isolated_data_dir(directory: PathBuf) -> Result<PathBuf> {
@@ -282,6 +288,7 @@ mod tests {
         assert_eq!(DATA_DIR_NAME, ".haxsd-byok-devin-v3");
         assert_eq!(DATABASE_FILE_NAME, "haxsd-byok.db");
         assert_eq!(DATA_DIR_ENV_NAME, "HAXSD_BYOK_DATA_DIR");
+        assert_eq!(PORTABLE_ENV_NAME, "HAXSD_BYOK_PORTABLE");
         assert_eq!(DATABASE_URL_ENV_NAME, "HAXSD_BYOK_DATABASE_URL");
 
         let temp = tempfile::tempdir().unwrap();

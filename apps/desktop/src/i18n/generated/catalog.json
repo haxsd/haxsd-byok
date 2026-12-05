@@ -681,7 +681,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 161,
+          "line": 171,
           "column": 27
         }
       ]
@@ -2092,6 +2092,18 @@
         }
       ]
     },
+    "17f3c73af0bd6a58": {
+      "source": "绿色版不写注册表，不支持开机启动。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 116,
+          "column": 28
+        }
+      ]
+    },
     "1813d362a82fd437": {
       "source": "最大化窗口",
       "kind": "text",
@@ -2163,7 +2175,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 205,
           "column": 35
         }
       ]
@@ -2673,8 +2685,8 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 111,
-          "column": 17
+          "line": 116,
+          "column": 53
         }
       ]
     },
@@ -3343,7 +3355,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 125,
+          "line": 135,
           "column": 41
         }
       ]
@@ -4866,7 +4878,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 171,
+          "line": 182,
+          "column": 90
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 197,
           "column": 88
         },
         {
@@ -4990,7 +5007,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 196,
+          "line": 222,
           "column": 13
         }
       ]
@@ -5228,6 +5245,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 187,
           "column": 13
+        }
+      ]
+    },
+    "37d92461d155aff0": {
+      "source": "绿色免安装版",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 185,
+          "column": 18
         }
       ]
     },
@@ -5601,7 +5630,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 99,
+          "line": 104,
           "column": 45
         }
       ]
@@ -6625,7 +6654,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 130,
+          "line": 140,
           "column": 39
         }
       ]
@@ -6707,7 +6736,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 123,
+          "line": 128,
           "column": 17
         }
       ]
@@ -7405,7 +7434,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 175,
+          "line": 201,
           "column": 18
         }
       ]
@@ -8654,7 +8683,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 72,
+          "line": 77,
           "column": 41
         }
       ]
@@ -8907,7 +8936,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 67,
+          "line": 76,
           "column": 43
         }
       ]
@@ -9083,22 +9112,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1073,
+          "line": 1075,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1241,
+          "line": 1243,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1266,
+          "line": 1268,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1384,
+          "line": 1386,
           "column": 29
         }
       ]
@@ -9284,7 +9313,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 195,
+          "line": 221,
           "column": 13
         }
       ]
@@ -9315,7 +9344,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 166,
+          "line": 177,
+          "column": 14
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 192,
           "column": 12
         }
       ]
@@ -9598,12 +9632,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 134,
+          "line": 139,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 140,
+          "line": 145,
           "column": 16
         }
       ]
@@ -9865,7 +9899,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 171,
+          "line": 182,
+          "column": 78
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 197,
           "column": 76
         },
         {
@@ -9875,22 +9914,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1081,
+          "line": 1083,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1241,
+          "line": 1243,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1266,
+          "line": 1268,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1384,
+          "line": 1386,
           "column": 41
         }
       ]
@@ -10167,7 +10206,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1690,
+          "line": 1692,
           "column": 23
         }
       ]
@@ -10647,7 +10686,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 70,
+          "line": 75,
           "column": 23
         }
       ]
@@ -10904,7 +10943,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1677,
+          "line": 1679,
           "column": 43
         }
       ]
@@ -11282,6 +11321,18 @@
         }
       ]
     },
+    "7eb97e5b947ecf33": {
+      "source": "打开发布页",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 178,
+          "column": 110
+        }
+      ]
+    },
     "7ed9f96f513813a4": {
       "source": "外部 API 设置已保存",
       "kind": "text",
@@ -11354,8 +11405,8 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 167,
-          "column": 130
+          "line": 193,
+          "column": 152
         }
       ]
     },
@@ -11501,7 +11552,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1013,
+          "line": 1015,
           "column": 11
         },
         {
@@ -11718,7 +11769,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 170,
+          "line": 181,
+          "column": 18
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 196,
           "column": 16
         }
       ]
@@ -11791,12 +11847,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 110,
+          "line": 115,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 116,
+          "line": 121,
           "column": 16
         }
       ]
@@ -12020,7 +12076,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 86,
+          "line": 91,
           "column": 25
         }
       ]
@@ -12338,7 +12394,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 183,
+          "line": 209,
           "column": 46
         }
       ]
@@ -12497,7 +12553,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1628,
+          "line": 1630,
           "column": 23
         }
       ]
@@ -12547,7 +12603,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 107,
+          "line": 112,
           "column": 29
         },
         {
@@ -13661,7 +13717,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1026,
+          "line": 1028,
           "column": 11
         }
       ]
@@ -14124,7 +14180,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 86,
+          "line": 91,
           "column": 40
         }
       ]
@@ -14437,12 +14493,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 122,
+          "line": 127,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 128,
+          "line": 133,
           "column": 16
         }
       ]
@@ -14875,7 +14931,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 205,
           "column": 73
         }
       ]
@@ -15099,7 +15155,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 183,
+          "line": 209,
           "column": 58
         }
       ]
@@ -15426,7 +15482,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 72,
+          "line": 77,
           "column": 26
         }
       ]
@@ -15474,7 +15530,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 205,
           "column": 85
         }
       ]
@@ -15705,7 +15761,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 135,
+          "line": 140,
           "column": 17
         }
       ]
@@ -16494,7 +16550,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 99,
+          "line": 104,
           "column": 25
         }
       ]
@@ -16700,7 +16756,7 @@
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 146,
+          "line": 151,
           "column": 76
         },
         {
@@ -17097,7 +17153,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1701,
+          "line": 1703,
           "column": 43
         }
       ]
@@ -17109,12 +17165,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 162,
+          "line": 172,
           "column": 32
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 205,
           "column": 47
         }
       ]
@@ -18670,7 +18726,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 193,
+          "line": 219,
           "column": 11
         }
       ]
@@ -18694,7 +18750,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 160,
+          "line": 170,
           "column": 28
         }
       ]
@@ -18785,6 +18841,18 @@
           "file": "features/settings/SettingsPage.tsx",
           "line": 85,
           "column": 75
+        }
+      ]
+    },
+    "cf11ec32329c031b": {
+      "source": "不支持应用内安装更新；下载新版 zip 后解压覆盖，保留同目录 data 文件夹即可。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 186,
+          "column": 17
         }
       ]
     },
@@ -21893,7 +21961,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 162,
+          "line": 172,
           "column": 44
         }
       ]
@@ -22688,8 +22756,8 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 167,
-          "column": 118
+          "line": 193,
+          "column": 140
         },
         {
           "file": "shell/connectionStatus.ts",

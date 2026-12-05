@@ -2,6 +2,7 @@ mod ca_install;
 mod desktop;
 #[cfg(not(dev))]
 mod frontend;
+mod portable;
 mod resource_limits;
 mod startup;
 mod tray;

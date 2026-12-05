@@ -15,6 +15,8 @@ pub struct AppInfo {
     /// 正在运行的这一个可执行文件：更新要生效，安装器必须落到它上面。
     pub executable_path: String,
     pub data_dir: String,
+    /// 绿色免安装版没有安装器，应用内更新与开机启动都要在前端收敛。
+    pub portable: bool,
 }
 
 pub async fn get() -> Result<Json<AppInfo>> {
@@ -25,5 +27,6 @@ pub async fn get() -> Result<Json<AppInfo>> {
             .map(|path| path.display().to_string())
             .unwrap_or_else(|error| format!("unavailable: {error}")),
         data_dir: config::managed_data_dir()?.display().to_string(),
+        portable: config::portable_mode(),
     }))
 }

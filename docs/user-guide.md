@@ -4,6 +4,8 @@
 
 正式安装包在 [Releases](https://github.com/haxsd/haxsd-byok/releases/latest)。Windows x64 下载 `x64-setup.exe`；`.sig` 与 `latest.json` 是更新校验文件，不需要手动打开。
 
+不想安装时，下载同一发布页的 `*-portable.zip`，解压到可写目录后直接运行 `haxsd-byok-desktop.exe`。绿色版不写安装注册表、不需要管理员权限，数据与 WebView2 缓存都在同目录的 `data\`，删除整个目录即卸载；它不支持应用内自动安装更新和开机启动，更新时下载新 zip 覆盖程序并保留 `data\` 即可。
+
 升级可在「系统设置 → 关于与更新 → 软件更新」完成，也可退出应用后运行新版安装包。安装器复用注册表中记录的安装位置，模型与统计保存在独立数据目录。
 
 1.0.18 已修复大量旧数据导致启动一直「读取中」的问题。遇到该现象先确认版本，按 [故障排查](./troubleshooting.md) 处理，不要删除数据库或重复生成证书。

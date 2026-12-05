@@ -10,6 +10,8 @@ import { useAvailableUpdate } from "./startupUpdateCheck";
 import { NOT_APPLIED, classifyUpdateFailure, describeUpdateFailure, type UpdateFailure } from "./updateFailure";
 import styles from "./SettingsPage.module.scss";
 
+const RELEASES_URL = "https://github.com/haxsd/haxsd-byok/releases/latest";
+
 /** 卡片底部的状态行：一句已翻译好的说明，或一次带分类的失败。 */
 type UpdateStatus =
   | { kind: "none" }
@@ -29,6 +31,7 @@ type UpdateStatus =
 export function UpdateCard() {
   const [version, setVersion] = useState<string | null>(null);
   const [versionError, setVersionError] = useState<string | null>(null);
+  const [portable, setPortable] = useState<boolean | null>(null);
   const [update, setUpdate] = useState<Update | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -47,14 +50,20 @@ export function UpdateCard() {
   // Runtime version is a native capability; browser previews read it from the management API.
   useEffect(() => {
     let cancelled = false;
-    void getVersion()
-      .catch(() => api.appInfo().then(info => info.version))
-      .then(value => { if (!cancelled) setVersion(value); })
-      .catch(cause => { if (!cancelled) setVersionError(String(cause)); });
+    void api.appInfo()
+      .then(info => {
+        if (cancelled) return;
+        setVersion(info.version);
+        setPortable(info.portable);
+      })
+      .catch(() => getVersion()
+        .then(value => { if (!cancelled) setVersion(value); })
+        .catch(cause => { if (!cancelled) setVersionError(String(cause)); }));
     return () => { cancelled = true; };
   }, []);
 
   const checkForUpdate = async () => {
+    if (portable !== false) return;
     setChecking(true);
     setStatus({ kind: "none" });
     setUpdate(null);
@@ -81,11 +90,12 @@ export function UpdateCard() {
   };
 
   useEffect(() => {
+    if (portable !== false) return;
     if (autoCheckedRef.current) return;
     if (!availableUpdate || update !== null || checking || applying || status.kind !== "none") return;
     autoCheckedRef.current = true;
     void checkForUpdate();
-  }, [availableUpdate, update, checking, applying, status.kind]);
+  }, [availableUpdate, update, checking, applying, status.kind, portable]);
 
   /** 下载：失败只可能是连接或配额问题，说清"下载失败"就够。 */
   const downloadStep = async (target: Update) => {
@@ -162,9 +172,25 @@ export function UpdateCard() {
     return progress === null ? t("下载中…") : t("下载中 {percent}%", { percent: progress });
   };
 
+  if (portable) {
+    return <TitledCard
+      title={t("软件更新")}
+      action={<Button size="small" variant="primary" onClick={() => void api.openExternalUrl(RELEASES_URL)}>{t("打开发布页")}</Button>}
+    >
+      <div className={styles.runtimeRow}>
+        <strong>{t("当前版本")}</strong>
+        <small title={versionError ?? undefined}>{version ?? (versionError ? t("读取失败") : t("读取中…"))}</small>
+      </div>
+      <div className={styles.statusRow}>
+        <strong>{t("绿色免安装版")}</strong>
+        <small>{t("不支持应用内安装更新；下载新版 zip 后解压覆盖，保留同目录 data 文件夹即可。")}</small>
+      </div>
+    </TitledCard>;
+  }
+
   return <TitledCard
     title={t("软件更新")}
-    action={<Button size="small" variant="primary" disabled={busy} onClick={() => void checkForUpdate()}>{checking ? t("检查中…") : t("检查更新")}</Button>}
+    action={<Button size="small" variant="primary" disabled={busy || portable !== false} onClick={() => void checkForUpdate()}>{checking ? t("检查中…") : t("检查更新")}</Button>}
   >
     <div className={styles.runtimeRow}>
       <strong>{t("当前版本")}</strong>

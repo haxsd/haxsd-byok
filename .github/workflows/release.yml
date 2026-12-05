@@ -181,7 +181,15 @@ jobs:
           projectPath: apps/desktop
           tagName: haxsd-byok-v__VERSION__
           releaseName: haxsd byok v__VERSION__
-          releaseBody: 从下方资源中下载 haxsd byok Windows 安装包（`-setup.exe`）。应用内「检查更新」会自动找到这里的最新版本。
+          releaseBody: |
+            从下方资源中下载 haxsd byok：
+
+            - **安装版**：`*-setup.exe`。支持应用内「检查更新」，首次运行会引导安装。
+            - **绿色免安装版**：`*-portable.zip`。解压到可写目录后直接运行，
+              数据保存在同目录的 `data\`，删除整个目录即卸载，不需要安装器和管理员权限。
+
+            绿色版不支持应用内自动安装更新：更新时下载新的 portable zip，退出应用后覆盖
+            exe 与 dll，并保留原来的 `data\` 目录即可。详见压缩包内的 `README.txt`。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
@@ -195,6 +203,13 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri:build -- ${{ matrix.args }}
 
+      # 绿色版与安装版共用同一次 cargo 构建产物；打包脚本同时做条目自校验。
+      - name: Package portable archive
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./.github/scripts/package-portable.ps1 -Version $env:VERSION
+
       - name: Upload manual build output
         if: needs.prepare.outputs.should_publish != 'true'
         uses: actions/upload-artifact@v4
@@ -206,7 +221,19 @@ jobs:
           path: |
             target/release/bundle/nsis/*.exe
             target/release/bundle/nsis/*.sig
+            target/*-portable.zip
           if-no-files-found: error
+
+      - name: Upload portable archive to the draft release
+        if: needs.prepare.outputs.should_publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release upload "haxsd-byok-v$env:VERSION" `
+            "target/haxsd-byok-$env:VERSION-windows-x64-portable.zip" `
+            --repo "$env:GITHUB_REPOSITORY" --clobber
 
   finalize:
     name: Publish GitHub Release
@@ -277,6 +304,7 @@ jobs:
           echo "${assets}" | grep -qE '^.*-setup\.exe$'
           echo "${assets}" | grep -qE '\.exe\.sig$'
           echo "${assets}" | grep -qx 'latest.json'
+          echo "${assets}" | grep -qx "haxsd-byok-${VERSION}-windows-x64-portable.zip"
       # 签名必须能用应用内嵌的公钥验过：密钥轮换或误配时这一步失败，版本停在草稿状态，
       # 而不是发布一个所有客户端都装不上的更新。工具在 tools/verify-updater-signature。
       - uses: dtolnay/rust-toolchain@stable
