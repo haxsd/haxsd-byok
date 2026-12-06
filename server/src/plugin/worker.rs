@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use tokio::{
@@ -44,6 +44,12 @@ const MAX_STREAM_BYTES: u64 = 256 * 1024 * 1024;
 const STREAM_OPEN_TIMEOUT: Duration = Duration::from_secs(120);
 /// 往 worker stdin 写一条消息的上界（见 [`write_message`]）。
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// 取消后仍接受本次调用最后一次 `resource.patch` 的窗口。
+///
+/// 插件刷新 token 后会先落盘再发模型请求；用户恰好在这个窗口取消时，取消动作会
+/// 先清掉 invocation，若立刻拒绝 patch，已轮换的 refresh token 就只剩 worker 内存
+/// 一份。窗口只允许原调用绑定资源的补丁，且到点即失效。
+const CANCEL_PATCH_GRACE: Duration = Duration::from_secs(60);
 
 /// 一次流式调用的输出:零或多个事件,然后恰好一个最终结果。
 #[derive(Debug)]
@@ -116,6 +122,12 @@ struct InvocationState {
     resource_target: Option<(String, String)>,
 }
 
+/// 已取消但仍在宽限窗口内的调用；只用于接受最后一次资源落盘。
+struct CancelledInvocation {
+    resource_target: Option<(String, String)>,
+    cancelled_at: Instant,
+}
+
 impl InvocationState {
     fn claim_recorder(&self) -> Option<CallRecorder> {
         self.recorder.as_ref().and_then(|recorder| {
@@ -132,6 +144,8 @@ struct HostContext {
     plugin_id: String,
     network_hosts: Arc<HashSet<String>>,
     invocations: Arc<Mutex<HashMap<String, Arc<InvocationState>>>>,
+    /// 取消后的短暂落盘授权；与 `invocations` 分开，避免把已取消调用重新当成在飞。
+    cancelled_invocations: Arc<Mutex<HashMap<String, CancelledInvocation>>>,
     streams: Arc<Mutex<HashMap<String, StreamLines>>>,
     /// 连续超时计数：worker 回结果时清零，`invoke` 超时时累加。
     timeouts: Arc<TimeoutTracker>,
@@ -240,6 +254,7 @@ impl PluginWorker {
                             .collect(),
                     ),
                     invocations: Arc::new(Mutex::new(HashMap::new())),
+                    cancelled_invocations: Arc::new(Mutex::new(HashMap::new())),
                     streams: Arc::new(Mutex::new(HashMap::new())),
                     timeouts: Arc::new(TimeoutTracker::default()),
                     http: Arc::new(PluginHttpClient::new(store)),
@@ -433,6 +448,7 @@ impl PluginWorker {
             state.cancellation.cancel();
             cleanup_invocation_streams(&self.inner.host, &state).await;
         }
+        self.inner.host.cancelled_invocations.lock().await.clear();
         self.inner.host.streams.lock().await.clear();
     }
 
@@ -452,6 +468,7 @@ impl PluginWorker {
         let Some(mut stale) = stale else {
             return;
         };
+        self.inner.host.timeouts.reset();
         let _ = stale.child.kill().await;
         let exited = fail_pending(&stale.pending, "plugin worker stopped").await;
         release_invocations_of(&self.inner.host, &exited).await;
@@ -621,7 +638,7 @@ fn spawn_stdout_reader(
                     tracing::warn!(plugin = %plugin_id, %error, "plugin worker stdout read aborted");
                     // 单行超长说明这一代已经不守约了：只丢这一行会让同一次调用
                     // 永远等不到结果，所以直接把它换掉。
-                    kill_if_current(&process, generation).await;
+                    kill_if_current(&host, &process, generation).await;
                     break;
                 }
             };
@@ -709,13 +726,18 @@ fn spawn_stdout_reader(
 }
 
 /// 换掉已经不听好的那一代进程（只在 `process` 仍指向它时）。
-async fn kill_if_current(process: &Mutex<Option<WorkerProcess>>, generation: u64) {
+async fn kill_if_current(
+    host: &HostContext,
+    process: &Mutex<Option<WorkerProcess>>,
+    generation: u64,
+) {
     let mut current = process.lock().await;
     if current
         .as_ref()
         .is_some_and(|worker| worker.generation == generation)
     {
         if let Some(mut worker) = current.take() {
+            host.timeouts.reset();
             let _ = worker.child.kill().await;
         }
     }
@@ -723,6 +745,8 @@ async fn kill_if_current(process: &Mutex<Option<WorkerProcess>>, generation: u64
 
 /// 取消并清掉一条调用的全部流。
 async fn cleanup_invocation_streams(host: &HostContext, state: &InvocationState) {
+    // 结果到达也算调用结束：读任务不能再等 `read_timeout` 的下一个 chunk/30 分钟。
+    state.cancellation.cancel();
     let stream_ids = std::mem::take(&mut *state.streams.lock().await);
     if stream_ids.is_empty() {
         return;
@@ -801,7 +825,27 @@ async fn cancel_invocation(
     process: &Mutex<Option<WorkerProcess>>,
     request_id: &str,
 ) -> bool {
-    let Some(state) = host.invocations.lock().await.remove(request_id) else {
+    // 移除调用和登记落盘宽限必须在同一把 `invocations` 锁内完成：否则 patch 恰好
+    // 落在两者之间时既看不到 invocation，也看不到宽限记录，仍会丢掉新凭据。
+    let state = {
+        let mut invocations = host.invocations.lock().await;
+        let state = invocations.remove(request_id);
+        if let Some(state) = &state {
+            if state.resource_target.is_some() {
+                let mut cancelled = host.cancelled_invocations.lock().await;
+                cancelled.retain(|_, entry| entry.cancelled_at.elapsed() < CANCEL_PATCH_GRACE);
+                cancelled.insert(
+                    request_id.to_owned(),
+                    CancelledInvocation {
+                        resource_target: state.resource_target.clone(),
+                        cancelled_at: Instant::now(),
+                    },
+                );
+            }
+        }
+        state
+    };
+    let Some(state) = state else {
         return false;
     };
     state.cancellation.cancel();
@@ -1020,14 +1064,22 @@ impl HostContext {
         request_id: &str,
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
-        let invocation = self
-            .invocations
-            .lock()
-            .await
-            .get(request_id)
-            .cloned()
-            .ok_or(Error::Cancelled)?;
-        let Some((resource_type, resource_id)) = invocation.resource_target.clone() else {
+        let target = match self.invocations.lock().await.get(request_id).cloned() {
+            Some(invocation) => Some(invocation.resource_target.clone()),
+            None => {
+                // 调用刚被取消时仍允许本次调用最后一次落盘；授权只存在于取消后的
+                // 短窗口内，且已经由 `cancel_invocation` 绑定到原资源。
+                let mut cancelled = self.cancelled_invocations.lock().await;
+                cancelled.remove(request_id).and_then(|entry| {
+                    (entry.cancelled_at.elapsed() < CANCEL_PATCH_GRACE)
+                        .then_some(entry.resource_target)
+                })
+            }
+        };
+        let Some(target) = target else {
+            return Err(Error::Cancelled);
+        };
+        let Some((resource_type, resource_id)) = target else {
             return Err(Error::Protocol(
                 "current plugin invocation has no bound resource".into(),
             ));
@@ -1207,6 +1259,7 @@ impl HostContext {
         }
         let headers = header_map(&response);
         let (sender, receiver) = mpsc::channel::<Result<String>>(256);
+        let read_cancellation = cancellation.clone();
         tokio::spawn(async move {
             use futures_util::StreamExt;
             let mut body = response.bytes_stream();
@@ -1214,7 +1267,7 @@ impl HostContext {
             let mut total = 0_u64;
             loop {
                 let chunk = tokio::select! {
-                    _ = cancellation.cancelled() => {
+                    _ = read_cancellation.cancelled() => {
                         let _ = sender.send(Err(Error::Cancelled)).await;
                         return;
                     }
@@ -1266,15 +1319,26 @@ impl HostContext {
             }
         });
         let stream_id = uuid::Uuid::new_v4().to_string();
-        // 登记到开它的那条调用名下：调用结束（结果到达、取消、进程退出）时
-        // 这些流要一并拆掉，否则插件忘了 close 就会一直占着上游连接。
-        if let Some(state) = self.invocations.lock().await.get(request_id) {
-            state.streams.lock().await.insert(stream_id.clone());
-        }
+        // 先放进全局表，再回到 invocation 表核对：如果取消刚好发生在两步之间，
+        // 这里必须把刚登记的流撤掉，否则它没有归属、只能等 worker 停止才释放。
         self.streams
             .lock()
             .await
             .insert(stream_id.clone(), Arc::new(Mutex::new(receiver)));
+        let registered = {
+            let invocations = self.invocations.lock().await;
+            if let Some(state) = invocations.get(request_id) {
+                state.streams.lock().await.insert(stream_id.clone());
+                true
+            } else {
+                false
+            }
+        };
+        if !registered {
+            cancellation.cancel();
+            self.streams.lock().await.remove(&stream_id);
+            return Err(Error::Cancelled);
+        }
         Ok(serde_json::json!({
             "streamId": stream_id,
             "status": status,
@@ -1483,6 +1547,7 @@ mod tests {
             plugin_id: "test".into(),
             network_hosts: Arc::new(HashSet::from(["example.com".into()])),
             invocations,
+            cancelled_invocations: Arc::new(Mutex::new(HashMap::new())),
             streams: Arc::new(Mutex::new(HashMap::new())),
             timeouts: Arc::new(TimeoutTracker::default()),
             http,
@@ -1707,6 +1772,7 @@ mod tests {
             plugin_id: "test".into(),
             network_hosts: Arc::new(HashSet::new()),
             invocations,
+            cancelled_invocations: Arc::new(Mutex::new(HashMap::new())),
             streams: Arc::new(Mutex::new(HashMap::new())),
             timeouts: Arc::new(TimeoutTracker::default()),
             http: Arc::new(PluginHttpClient::new(
@@ -1907,6 +1973,7 @@ mod tests {
         PluginEntry {
             directory: directory.to_path_buf(),
             entry: directory.join("main.ts"),
+            fingerprint: String::new(),
             manifest: serde_json::from_value(serde_json::json!({
                 "apiVersion": crate::plugin::manifest::PLUGIN_API_VERSION,
                 "id": "dev.cursorbyok.tests.scripted",
@@ -2207,6 +2274,57 @@ mod tests {
             stored[0].private_data,
             serde_json::json!({ "token": "fresh" }),
             "补丁必须立刻落盘，不等调用返回"
+        );
+    }
+
+    /// 取消和落盘可能同时发生：调用被取消后，插件仍应能把刚刷到的新凭据写完。
+    #[tokio::test]
+    async fn a_cancelled_invocation_can_persist_its_last_resource_patch() {
+        let (directory, store, recorder) = recorder(false, "cancelled-resource-patch").await;
+        let mut host = host_with_recorder(store, recorder).await;
+        let data =
+            crate::plugin::data::PluginDataStore::for_test(directory.path().to_path_buf()).unwrap();
+        let plugin_state = PluginStateStore::new(data);
+        host.state = Some(plugin_state.clone());
+        plugin_state
+            .upsert_resources(
+                "test",
+                "account",
+                vec![super::super::state::ResourceDraft {
+                    key: "a".into(),
+                    private_data: serde_json::json!({ "token": "old" }),
+                    state: None,
+                }],
+            )
+            .await
+            .unwrap();
+        let resource_id = plugin_state.resources("test", "account").await.unwrap()[0]
+            .id
+            .clone();
+        host.invocations.lock().await.insert(
+            "bound".into(),
+            Arc::new(InvocationState {
+                cancellation: CancellationToken::new(),
+                recorder: None,
+                recorder_claimed: AtomicBool::new(false),
+                streams: Mutex::new(HashSet::new()),
+                resource_target: Some(("account".to_owned(), resource_id)),
+            }),
+        );
+
+        let process = Mutex::new(None);
+        assert!(cancel_invocation(&host, &process, "bound").await);
+        host.call(
+            "bound",
+            "resource.patch",
+            serde_json::json!({ "patch": { "privateData": { "token": "fresh" } } }),
+        )
+        .await
+        .expect("取消后仍要允许本次调用落盘");
+        let stored = plugin_state.resources("test", "account").await.unwrap();
+        assert_eq!(
+            stored[0].private_data,
+            serde_json::json!({ "token": "fresh" })
         );
     }
 

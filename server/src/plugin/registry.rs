@@ -65,6 +65,9 @@ struct RegistryInner {
     catalog: PluginCatalog,
     state: PluginStateStore,
     entries: RwLock<Option<CachedEntries>>,
+    /// 串行化插件目录重载：并发请求同时发现指纹变化时，后到者必须重新检查缓存，
+    /// 不能拿旧表再停一次别人刚建好的 worker。
+    reload: Mutex<()>,
     workers: Mutex<HashMap<String, Arc<PluginWorker>>>,
     antigravity: RwLock<Option<crate::antigravity::AntigravityService>>,
     oauth_sessions: Mutex<HashMap<String, OAuthSession>>,
@@ -175,6 +178,7 @@ impl PluginRegistry {
                 catalog: PluginCatalog::managed(app_version)?,
                 state: PluginStateStore::new(data),
                 entries: RwLock::new(None),
+                reload: Mutex::new(()),
                 workers: Mutex::new(HashMap::new()),
                 antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),
@@ -369,8 +373,17 @@ impl PluginRegistry {
                                 .map(|patch| serde_json::from_value::<ResourcePatch>(patch.clone()))
                                 .transpose()?;
                             if let (Some(patch), Some((resource_type, record))) = (patch, resource.as_ref()) {
+                                // 结果补丁基于本次调用开始时的快照；若 token 已在调用中
+                                // 刷新（即时 patch）或被并发调用换掉，只保留状态更新。
                                 if let Err(error) = registry.inner.state
-                                    .apply_patch(&plugin_id, resource_type, &record.id, patch).await
+                                    .apply_patch_from_snapshot(
+                                        &plugin_id,
+                                        resource_type,
+                                        &record.id,
+                                        patch,
+                                        record.updated_at_ms,
+                                    )
+                                    .await
                                 {
                                     tracing::warn!(plugin = %plugin_id, %error, "failed to apply plugin resource patch");
                                 }
@@ -1486,17 +1499,49 @@ impl PluginRegistry {
                 return cached.entries.clone();
             }
         }
+        // 只有拿到重载锁的调用才读取新插件表并停 worker；其余并发调用拿到锁后
+        // 会先重新检查缓存，避免用旧表把刚建好的新 worker 再停一次。
+        let _reload = self.inner.reload.lock().await;
+        let fingerprint = self.inner.catalog.fingerprint();
+        if let Some(cached) = self.inner.entries.read().await.as_ref() {
+            if cached.fingerprint == fingerprint {
+                return cached.entries.clone();
+            }
+        }
+        let previous = self
+            .inner
+            .entries
+            .read()
+            .await
+            .as_ref()
+            .map(|cached| cached.entries.clone());
         let loaded = self.inner.catalog.entries(executable).await;
+        // 只换真的变了/消失的插件；改一个插件不该打断其他插件在飞的调用。
+        // 先从 map 摘除再发布新缓存：否则并发调用会看到新指纹、却拿到即将被停的旧
+        // worker。摘除后放锁再 stop，避免停进程的等待堵住其他插件的调用。
+        let stale: Vec<Arc<PluginWorker>> = {
+            let mut workers = self.inner.workers.lock().await;
+            let stale_ids: Vec<String> = workers
+                .keys()
+                .filter(|plugin_id| {
+                    let unchanged = previous
+                        .as_ref()
+                        .and_then(|old| old.iter().find(|entry| &entry.manifest.id == *plugin_id))
+                        .zip(loaded.iter().find(|entry| &entry.manifest.id == *plugin_id))
+                        .is_some_and(|(old, new)| old.fingerprint == new.fingerprint);
+                    !unchanged
+                })
+                .cloned()
+                .collect();
+            stale_ids
+                .into_iter()
+                .filter_map(|plugin_id| workers.remove(&plugin_id))
+                .collect()
+        };
         *self.inner.entries.write().await = Some(CachedEntries {
             fingerprint,
             entries: loaded.clone(),
         });
-        // 插件目录变了：旧 worker 还跑着旧代码，必须换掉。先放锁再 stop：停进程要等
-        // 子进程退出，拿着 `workers` 锁会把其他插件的并发调用一起堵住。
-        let stale: Vec<Arc<PluginWorker>> = {
-            let mut workers = self.inner.workers.lock().await;
-            std::mem::take(&mut *workers).into_values().collect()
-        };
         for worker in stale {
             worker.stop().await;
         }
@@ -1721,6 +1766,7 @@ mod tests {
                     PluginDataStore::for_test(directory.path().join("data")).unwrap(),
                 ),
                 entries: RwLock::new(None),
+                reload: Mutex::new(()),
                 workers: Mutex::new(HashMap::new()),
                 antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),

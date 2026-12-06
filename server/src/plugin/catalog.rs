@@ -31,6 +31,8 @@ pub struct PluginCatalog {
 pub(crate) struct PluginEntry {
     pub directory: PathBuf,
     pub entry: PathBuf,
+    /// 只覆盖本插件目录的指纹；热重载用它判断哪些 worker 真的需要换代。
+    pub fingerprint: String,
     pub manifest: PluginManifest,
     pub definition: PluginModuleDefinition,
     pub icon: String,
@@ -208,6 +210,25 @@ impl PluginCatalog {
     }
 }
 
+/// 单个插件目录的指纹；与全量指纹共用同一套文件状态。
+fn directory_fingerprint(directory: &Path) -> String {
+    let mut stamp = String::new();
+    append_stamp(&mut stamp, directory);
+    let Ok(files) = fs::read_dir(directory) else {
+        return stamp;
+    };
+    let mut names = files
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    names.sort();
+    for name in names {
+        stamp.push_str(&name);
+        append_stamp(&mut stamp, &directory.join(&name));
+    }
+    stamp
+}
+
 /// 把一个路径的 (修改时间, 大小) 追加进指纹。读不到（刚被删掉）也算一种状态。
 fn append_stamp(stamp: &mut String, path: &Path) {
     match fs::metadata(path) {
@@ -269,6 +290,7 @@ async fn load_plugin(
     Ok(PluginEntry {
         directory: directory.to_path_buf(),
         entry,
+        fingerprint: directory_fingerprint(directory),
         manifest,
         definition,
         icon,

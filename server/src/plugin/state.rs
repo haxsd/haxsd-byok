@@ -308,6 +308,44 @@ impl PluginStateStore {
             .await
     }
 
+    /// 结果里的最终补丁基于调用开始时的资源快照。若当前记录已被这次调用自己
+    /// 的即时 patch 或另一个并发调用更新过，旧 privateData 不能再覆盖新凭据；
+    /// 状态仍可应用，因为它表达的是这次调用的结论。
+    pub async fn apply_patch_from_snapshot(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        patch: ResourcePatch,
+        snapshot_updated_at_ms: i64,
+    ) -> Result<()> {
+        self.data
+            .modify(plugin_id, &resource_key(resource_type), |current| {
+                let mut records = decode_records::<ResourceRecord>(current)?;
+                let record = records
+                    .iter_mut()
+                    .find(|record| record.id == resource_id)
+                    .ok_or_else(|| Error::RunNotFound(format!("plugin resource {resource_id}")))?;
+                let private_data = if record.updated_at_ms == snapshot_updated_at_ms {
+                    patch.private_data
+                } else {
+                    None
+                };
+                if private_data.is_none() && patch.state.is_none() {
+                    return Ok((serde_json::to_value(records)?, ()));
+                }
+                if let Some(private_data) = private_data {
+                    record.private_data = private_data;
+                }
+                if let Some(state) = patch.state {
+                    record.state = state.into();
+                }
+                record.updated_at_ms = now_ms();
+                Ok((serde_json::to_value(records)?, ()))
+            })
+            .await
+    }
+
     pub async fn remove_resource(
         &self,
         plugin_id: &str,
@@ -466,6 +504,53 @@ mod tests {
         let records = store.resources("dev.example", "account").await.unwrap();
         assert!(!records[0].state.is_ready(100));
         assert!(records[0].state.is_ready(300), "cooling expires over time");
+    }
+
+    /// 末尾结果补丁基于旧快照；调用期间新 token 已落盘时不能回写旧 token。
+    #[tokio::test]
+    async fn a_stale_final_patch_cannot_overwrite_a_newer_private_data() {
+        let (_root, store) = store();
+        store
+            .upsert_resources(
+                "dev.example",
+                "account",
+                vec![ResourceDraft {
+                    key: "acct-1".into(),
+                    private_data: serde_json::json!({"token":"old"}),
+                    state: None,
+                }],
+            )
+            .await
+            .unwrap();
+        let snapshot = store.resources("dev.example", "account").await.unwrap();
+        let record = &snapshot[0];
+        store
+            .apply_patch(
+                "dev.example",
+                "account",
+                &record.id,
+                ResourcePatch {
+                    private_data: Some(serde_json::json!({"token":"fresh"})),
+                    state: None,
+                },
+            )
+            .await
+            .unwrap();
+        store
+            .apply_patch_from_snapshot(
+                "dev.example",
+                "account",
+                &record.id,
+                ResourcePatch {
+                    private_data: Some(serde_json::json!({"token":"stale"})),
+                    state: None,
+                },
+                record.updated_at_ms,
+            )
+            .await
+            .unwrap();
+        let current = store.resources("dev.example", "account").await.unwrap();
+        assert_eq!(current[0].private_data["token"], "fresh");
     }
 
     #[tokio::test]
