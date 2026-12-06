@@ -200,10 +200,7 @@ pub(crate) async fn prepare(
     }
     let dynamic = context::dynamic_mcp(request, &request_context)?;
     let subagent_model_overrides = model::overrides(request)?;
-    let subagents_disabled = !subagent_model_overrides.is_empty()
-        && subagent_model_overrides.iter().all(|(_, selection)| {
-            matches!(selection, crate::model::SubagentModelOverride::Disabled)
-        });
+    let subagents_disabled = subagents_globally_disabled(&subagent_model_overrides);
     let mut checkpoint_prompt = compiler.prompt_spec(
         checkpoint_mode,
         &model,
@@ -460,6 +457,28 @@ struct ResolvedPendingRound {
     results: Vec<ToolResult>,
     call_ids: Vec<String>,
     started_at_ms: u64,
+}
+
+/// 只有“通用子代理”被显式禁用时才拿掉 `Task`。
+///
+/// 稀疏的按类型覆盖（只禁了 `explore`）不能关掉整个子代理能力，否则用户禁一个探索
+/// 代理，全部子代理都跟着消失。
+fn subagents_globally_disabled(
+    overrides: &[(
+        crate::model::SubagentKind,
+        crate::model::SubagentModelOverride,
+    )],
+) -> bool {
+    use crate::model::{SubagentKind, SubagentModelOverride};
+    let general_disabled = overrides.iter().any(|(kind, selection)| {
+        *kind == SubagentKind::GeneralPurpose
+            && matches!(selection, SubagentModelOverride::Disabled)
+    });
+    general_disabled
+        && overrides.iter().all(|(kind, selection)| {
+            *kind == SubagentKind::GeneralPurpose
+                || matches!(selection, SubagentModelOverride::Disabled)
+        })
 }
 
 /// 把新动作里携带的 pending 调用真实结果变成可提交的历史消息。
@@ -905,6 +924,37 @@ fn exec_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 只禁一个具名子代理时，全局 `Task` 必须还在：否则用户禁个 explore，所有子代理都没了。
+    #[test]
+    fn a_sparse_named_override_keeps_the_task_tool() {
+        use crate::model::{SubagentKind, SubagentModelOverride};
+        assert!(!subagents_globally_disabled(&[(
+            SubagentKind::Named("explore".into()),
+            SubagentModelOverride::Disabled
+        )]));
+        assert!(!subagents_globally_disabled(&[]));
+    }
+
+    #[test]
+    fn only_an_exhaustive_general_purpose_disable_removes_the_task_tool() {
+        use crate::model::{SubagentKind, SubagentModelOverride};
+        assert!(subagents_globally_disabled(&[(
+            SubagentKind::GeneralPurpose,
+            SubagentModelOverride::Disabled
+        )]));
+        // 通用子代理禁了，但仍给某个具名类型指定了模型：那条路径还活着。
+        assert!(!subagents_globally_disabled(&[
+            (
+                SubagentKind::GeneralPurpose,
+                SubagentModelOverride::Disabled
+            ),
+            (
+                SubagentKind::Named("explore".into()),
+                SubagentModelOverride::Inherit
+            ),
+        ]));
+    }
 
     /// 客户端会发未指定/triage/project/custom 这几种模式,提示词资产里没有对应的一套。
     /// 它们不能让 run 在编译阶段失败:那样用户的消息连库都进不去,看起来像被吞了。

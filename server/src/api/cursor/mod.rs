@@ -79,9 +79,10 @@ fn cursor_origin_allowed(origin: &axum::http::HeaderValue) -> bool {
 /// DNS rebinding 页面（`http://rebind.example` 解析到 127.0.0.1）就能绕过 Origin 判据。
 /// 本地代理转发时 Host 可能被改写成 Cursor 域名，因此官方域名也放行。
 fn cursor_host_allowed(host: &axum::http::HeaderValue) -> bool {
-    let Ok(host) = host.to_str() else {
-        return false;
-    };
+    host.to_str().is_ok_and(cursor_host_str_allowed)
+}
+
+fn cursor_host_str_allowed(host: &str) -> bool {
     let host = host.trim().to_ascii_lowercase();
     let hostname = if let Some(rest) = host.strip_prefix('[') {
         rest.split(']').next().unwrap_or(rest)
@@ -106,6 +107,12 @@ pub(crate) async fn reject_cross_site_cursor(
     // 头（浏览器按 URL 设置，网页无法伪造），必须在 Origin/Sec-Fetch-Site 之前检查。
     if let Some(host) = request.headers().get(axum::http::header::HOST) {
         if !cursor_host_allowed(host) {
+            return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
+        }
+    } else if let Some(authority) = request.uri().authority() {
+        // HTTP/2 用 `:authority` 而不是 `Host`；少了这条，h2 请求的 Host 校验就整体跳过，
+        // DNS rebinding 页面能直接进来。
+        if !cursor_host_str_allowed(authority.as_str()) {
             return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
         }
     }
@@ -210,6 +217,40 @@ mod tests {
     #[test]
     fn the_request_body_limit_stays_at_64_mib() {
         assert_eq!(MAX_REQUEST_BODY, 64 * 1024 * 1024);
+    }
+
+    /// HTTP/2 用 `:authority` 而不是 `Host`；没有回退时 h2 请求的 Host 校验被整体跳过。
+    #[tokio::test]
+    async fn http2_authority_is_checked_when_there_is_no_host_header() {
+        use axum::{body::Body, http::StatusCode, routing::post, Router};
+        use tower::ServiceExt as _;
+
+        let app = Router::new()
+            .route("/probe", post(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(reject_cross_site_cursor));
+
+        let request = |uri: &str| {
+            axum::http::Request::builder()
+                .method(axum::http::Method::POST)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap()
+        };
+
+        let denied = app
+            .clone()
+            .oneshot(request("https://evil.example/probe"))
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+        for allowed in [
+            "https://api2.cursor.sh/probe",
+            "http://127.0.0.1:43120/probe",
+        ] {
+            let response = app.clone().oneshot(request(allowed)).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{allowed}");
+        }
     }
 
     /// CORS 预检（OPTIONS）没有 Authorization，必须在身份判据之前被回答；否则 Cursor 的

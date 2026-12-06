@@ -13,8 +13,8 @@ use crate::{
 };
 
 use super::{
-    CommitBarrier, CommitCause, MessageBatch, MessagesCommitted, RunCommand, RunEvent, RunFailure,
-    RunOutcome, RunPort,
+    port::ToolStartTimes, CommitBarrier, CommitCause, MessageBatch, MessagesCommitted, RunCommand,
+    RunEvent, RunFailure, RunOutcome, RunPort,
 };
 
 /// 快速本地只读工具的超时上限（2 分钟）。
@@ -152,11 +152,13 @@ async fn execute_with_timeouts(
     let mut wait_notice = tokio::time::interval(Duration::from_secs(30));
     wait_notice.tick().await;
     while remaining > 0 {
+        let undispatched_start =
+            undispatched_window_start(&calls, &completed_call_ids, &tool_starts, last_progress);
         let next_deadline = calls
             .iter()
             .filter(|call| !completed_call_ids.contains(&call.call_id))
             .map(|call| {
-                let started = tool_starts.get(&call.call_id).unwrap_or(last_progress);
+                let started = tool_starts.get(&call.call_id).unwrap_or(undispatched_start);
                 started + timeout_for(&call.name)
             })
             .min()
@@ -166,6 +168,15 @@ async fn execute_with_timeouts(
             _ = cancellation.cancelled() => return Err(RunOutcome::Cancelled),
             _ = tokio::time::sleep_until(next_deadline) => {
                 let now = tokio::time::Instant::now().max(next_deadline);
+                let mut settled_any = false;
+                // 排队未派发的调用窗口从这里起算：不能早于任何一个在跑调用的开始时刻，
+                // 否则短档位的排队编辑会跑到在跑的长任务前面到期（超时倒挂）。
+                let undispatched_start = undispatched_window_start(
+                    &calls,
+                    &completed_call_ids,
+                    &tool_starts,
+                    last_progress,
+                );
                 for call in &calls {
                     if completed_call_ids.contains(&call.call_id) {
                         continue;
@@ -175,7 +186,7 @@ async fn execute_with_timeouts(
                     let timeout = timeout_for(&call.name);
                     let started = tool_starts
                         .get(&call.call_id)
-                        .unwrap_or(last_progress);
+                        .unwrap_or(undispatched_start);
                     if started + timeout > now {
                         continue;
                     }
@@ -210,6 +221,7 @@ async fn execute_with_timeouts(
                     completed_call_ids.insert(call.call_id.clone());
                     accounted.insert(call.call_id.clone());
                     remaining -= 1;
+                    settled_any = true;
                     let (barrier, ready) = if committed.settled {
                         let (barrier, ready) = CommitBarrier::before_continue();
                         (barrier, Some(ready))
@@ -234,8 +246,12 @@ async fn execute_with_timeouts(
                         super::engine::wait_for_state_ready(ready, cancellation).await?;
                     }
                 }
-                // 本轮有调用被结算，排队未派发的调用窗口从此刻重新起算。
-                last_progress = now;
+                // 本轮有调用被结算，排队未派发的调用窗口从此刻重新起算。只有真的结算了
+                // 才推基准：否则一次空转的唤醒会把排队调用的截止时刻永远往后推，队列再也
+                // 不会到期，同文件编辑就死锁了。
+                if settled_any {
+                    last_progress = now;
+                }
                 continue;
             }
             _ = wait_notice.tick() => {
@@ -375,6 +391,25 @@ async fn execute_with_timeouts(
     Ok(checkpoint)
 }
 
+/// 排队未派发的调用的超时窗口起点。
+///
+/// 尚未派发的调用（同文件编辑排队）不知道自己的窗口何时开始，只能从"最近一次进度"起算；
+/// 但它不能早于此刻仍在跑的任何调用的开始时刻——否则档位短的排队编辑会比在跑的长任务
+/// 先到期，窄口被前面那个任务连坐。已派发调用自己的起点不受此影响。
+fn undispatched_window_start(
+    calls: &[ToolCall],
+    completed_call_ids: &HashSet<String>,
+    tool_starts: &ToolStartTimes,
+    last_progress: tokio::time::Instant,
+) -> tokio::time::Instant {
+    calls
+        .iter()
+        .filter(|call| !completed_call_ids.contains(&call.call_id))
+        .filter_map(|call| tool_starts.get(&call.call_id))
+        .max()
+        .map_or(last_progress, |latest| latest.max(last_progress))
+}
+
 /// 给还没有回报的调用各补一条 interrupted 工具结果。
 #[allow(clippy::too_many_arguments)]
 async fn interrupt_remaining(
@@ -463,6 +498,18 @@ fn already_accounted(call_id: &str, accounted: &HashSet<String>) -> bool {
 mod tests {
     use super::*;
 
+    fn call(call_id: &str, name: &str) -> ToolCall {
+        ToolCall {
+            index: 0,
+            call_id: call_id.into(),
+            model_call_id: String::new(),
+            name: name.into(),
+            arguments_text: "{}".into(),
+            arguments: serde_json::json!({}),
+            argument_error: None,
+        }
+    }
+
     /// 回归(C-03)：上一轮（含 30 分钟超时补成的 interrupted）已收尾的 call_id 不能
     /// 再提交给本轮——store 会报未知 call_id 并把整轮判死。
     #[test]
@@ -472,6 +519,38 @@ mod tests {
         assert!(already_accounted("call-1", &accounted));
         assert!(!already_accounted("call-2", &accounted));
         assert!(!already_accounted("call-1", &HashSet::new()));
+    }
+
+    /// 排队未派发的调用窗口不能早于在跑的调用：否则档位短的排队编辑会跑到在跑的
+    /// 长任务前面到期（超时倒挂），而它自己其实一秒都还没跑。
+    #[test]
+    fn queued_calls_wait_for_the_running_call_instead_of_timing_out_first() {
+        let tool_starts = ToolStartTimes::default();
+        let round_start = tokio::time::Instant::now();
+        tool_starts.mark("edit-1");
+        let running_start = tool_starts.get("edit-1").expect("marked above");
+        assert!(running_start >= round_start);
+
+        let calls = vec![call("edit-1", "edit_file"), call("edit-2", "edit_file")];
+        let completed = HashSet::new();
+        // 基准还停在整轮开始时（没有进展），排队编辑的窗口必须跟到在跑的调用后面。
+        let start = undispatched_window_start(&calls, &completed, &tool_starts, round_start);
+        assert_eq!(start, running_start);
+
+        // 基准推到比在跑调用还晚时，以基准为准。
+        let later = running_start + Duration::from_secs(5);
+        assert_eq!(
+            undispatched_window_start(&calls, &completed, &tool_starts, later),
+            later
+        );
+
+        // 唯一在跑的调用完成后，没有其他锚点，只剩基准。
+        let mut completed = HashSet::new();
+        completed.insert("edit-1".to_owned());
+        assert_eq!(
+            undispatched_window_start(&calls, &completed, &tool_starts, round_start),
+            round_start
+        );
     }
 
     #[test]

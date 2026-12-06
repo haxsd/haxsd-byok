@@ -490,7 +490,7 @@ impl CursorHarness {
 }
 
 fn reject_isolated_integration() -> Result<()> {
-    if std::env::var_os("HAXSD_BYOK_DATA_DIR").is_some() {
+    if crate::config::isolated_data_dir_mode() {
         return Err(Error::Config(
             "Cursor integration is disabled with an isolated data directory".into(),
         ));
@@ -502,8 +502,9 @@ fn reject_isolated_integration() -> Result<()> {
 ///
 /// 隔离数据目录（`HAXSD_BYOK_DATA_DIR`，测试与并行开发用）下这些文件的路径仍然指向真实
 /// 的用户目录，所以整条接管/撤回路径必须跳过——不然测试会去改开发者自己的 Cursor。
+/// 绿色版同样设置了该变量（数据落程序目录），但它对用户目录的接管是正常功能，不能跳过。
 fn manages_settings() -> bool {
-    std::env::var_os("HAXSD_BYOK_DATA_DIR").is_none()
+    !crate::config::isolated_data_dir_mode()
 }
 
 /// 读状态时是否允许收敛。

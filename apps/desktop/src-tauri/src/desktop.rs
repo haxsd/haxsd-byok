@@ -423,7 +423,13 @@ fn has_argument(arguments: impl IntoIterator<Item = OsString>, flag: &str) -> bo
 pub fn run() -> ExitCode {
     // 必须在日志、服务端和 WebView 初始化之前：日志目录、数据库路径与 WebView2 缓存
     // 都要跟随便携目录，不能先写进用户主目录再改。
-    let portable = crate::portable::activate();
+    let portable = match crate::portable::activate() {
+        Ok(portable) => portable,
+        Err(error) => {
+            startup::report_logging_failure(&std::io::Error::other(error));
+            return ExitCode::FAILURE;
+        }
+    };
     if has_argument(std::env::args_os(), EXIT_CLEANUP_ARG) {
         return run_exit_cleanup();
     }

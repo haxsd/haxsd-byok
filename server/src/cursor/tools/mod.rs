@@ -198,8 +198,12 @@ impl ToolDispatcher {
         Ok(dispatched)
     }
 
-    pub(crate) async fn continue_after(&self, call_id: &str) -> Result<Option<DispatchedTool>> {
-        let next = self.edit_schedule.lock().await.complete(call_id)?;
+    pub(crate) async fn continue_after(
+        &self,
+        call_id: &str,
+        skip: impl FnMut(&str) -> bool,
+    ) -> Result<Option<DispatchedTool>> {
+        let next = self.edit_schedule.lock().await.complete(call_id, skip)?;
         let Some(next) = next else {
             return Ok(None);
         };
@@ -521,7 +525,7 @@ mod tests {
         assert_eq!(dispatched.len(), 1);
 
         let next = dispatcher
-            .continue_after("call-1")
+            .continue_after("call-1", |_| false)
             .await
             .unwrap()
             .expect("超时收尾后排队编辑必须被派发，而不是继续等一个不会到的结果");
@@ -565,7 +569,7 @@ mod tests {
 
         // 第一个编辑结算(生产路径由 output.rs 在拿到工具结果后调用)才放行第二个
         let next = dispatcher
-            .continue_after("call-1")
+            .continue_after("call-1", |_| false)
             .await
             .unwrap()
             .expect("第一个编辑结算后第二个必须被派发");

@@ -733,6 +733,30 @@ pub fn apply_with_force(
     requirements: &RequirementsSource,
     force: bool,
 ) -> Result<ConfigStatus> {
+    apply_inner(home, route, requirements, force, None)
+}
+
+/// 与 [`apply_with_force`] 相同，但顺带发布新目录。
+///
+/// 目录发布只能发生在全部校验之后：混合登录、管理员要求、外部改动任一拒绝时，
+/// 用户家里不该多出新目录文件、不该被改过的 `config.toml` 指针。
+pub fn apply_with_catalog(
+    home: &Path,
+    route: &ConfigRoute,
+    catalog: &[u8],
+    requirements: &RequirementsSource,
+    force: bool,
+) -> Result<ConfigStatus> {
+    apply_inner(home, route, requirements, force, Some(catalog))
+}
+
+fn apply_inner(
+    home: &Path,
+    route: &ConfigRoute,
+    requirements: &RequirementsSource,
+    force: bool,
+    catalog: Option<&[u8]>,
+) -> Result<ConfigStatus> {
     absolute(home)?;
     absolute(&route.catalog_path)?;
     let url = url::Url::parse(&route.base_url).map_err(|e| Error::Config(e.to_string()))?;
@@ -756,10 +780,14 @@ pub fn apply_with_force(
             "Codex routing is constrained by administrator requirements".into(),
         ));
     }
-    fs::create_dir_all(home)?;
     let path = home.join("config.toml");
     let original = read(&path)?;
     let mut doc = parse(original.as_deref().unwrap_or(""))?;
+    // 目录发布必须等全部校验之后：这里只记下旧指针，真正写盘在最后。
+    let previous_catalog = doc
+        .get("model_catalog_json")
+        .and_then(Item::as_str)
+        .map(PathBuf::from);
     let mut rebased_original = None;
     // 存量接管缺少新受管字段时会走完整重写；这条路径仍是我们自己的 provider，
     // 不能被 `external()` 当成外部路由拒绝。
@@ -780,11 +808,13 @@ pub fn apply_with_force(
             } else {
                 "haxsd byok"
             };
-            let route_changed = desired_provider.get("base_url").and_then(Item::as_str)
+            // 目录变更与路由变更要分开判：调用方交来新目录时，模型库编辑导致的目录
+            // 快照过期不该被当成用户改了 Codex 路由而拒绝应用。
+            let catalog_changed = doc["model_catalog_json"].as_str()
+                != Some(route.catalog_path.to_string_lossy().as_ref());
+            let non_catalog_changed = desired_provider.get("base_url").and_then(Item::as_str)
                 != Some(route.base_url.as_str())
                 || doc["model"].as_str() != Some(route.model.as_str())
-                || doc["model_catalog_json"].as_str()
-                    != Some(route.catalog_path.to_string_lossy().as_ref())
                 || provider_local_token(Some(&desired_provider)) != Some(route.token.as_str())
                 || desired_provider.get("name").and_then(Item::as_str) != Some(current_name)
                 || desired_provider
@@ -793,6 +823,7 @@ pub fn apply_with_force(
                     != Some(route.mode == CodexMode::Hybrid)
                 || desired_provider.get("http_headers").is_some()
                     != (route.mode == CodexMode::Hybrid);
+            let route_changed = non_catalog_changed || (catalog.is_none() && catalog_changed);
             if route_changed && !force {
                 return Err(Error::Config(
                     "restore the existing Codex route before changing it".into(),
@@ -816,6 +847,12 @@ pub fn apply_with_force(
                     .and_then(Item::as_str)
                     != Some("unsupported");
             if !route_changed && !force && !managed_provider_stale {
+                // 只有目录快照过期时刷新指针：模型库编辑后客户端看到的模型列表要跟上。
+                if catalog_changed {
+                    if let Some(bytes) = catalog {
+                        republish_catalog(home, bytes)?;
+                    }
+                }
                 // 旧版本把默认模型的窗口写成了全局覆盖：这里顺手清掉，让已接管的用户
                 // 不必先撤销再应用就能拿到逐模型的窗口。
                 drop_global_limits(home)?;
@@ -902,6 +939,11 @@ pub fn apply_with_force(
         provider.insert("requires_openai_auth", value(false));
         provider.insert("experimental_bearer_token", value(route.token.as_str()));
     }
+    // 全部校验已过，现在才允许落盘：建目录 → 目录快照 → 配置 → 待提交收据 → 最终收据。
+    fs::create_dir_all(home)?;
+    if let Some(bytes) = catalog {
+        write_catalog(home, bytes)?;
+    }
     let applied = doc.to_string();
     let receipt_original = rebased_original.or_else(|| original.clone());
     let receipt = serde_json::to_vec(&Receipt {
@@ -934,6 +976,14 @@ pub fn apply_with_force(
     atomic_write(&home.join(RECEIPT), &receipt)?;
     // 最终收据已提交，待提交文件只是残留；删除失败不影响可撤销性。
     let _ = remove_receipt_file(&home.join(PENDING));
+    // 上一份目录是本应用的产物，留着只会让人分不清哪份在用。
+    if let Some(previous) = previous_catalog.filter(|previous| previous != &route.catalog_path) {
+        if previous.parent() == Some(home) {
+            if let Err(error) = fs::remove_file(&previous) {
+                tracing::warn!(%error, path = %previous.display(), "Codex catalog cleanup failed");
+            }
+        }
+    }
     inspect(home, requirements)
 }
 pub fn restore(home: &Path, requirements: &RequirementsSource) -> Result<ConfigStatus> {
@@ -1113,11 +1163,16 @@ pub(super) fn drop_global_limits(home: &Path) -> Result<bool> {
     Ok(true)
 }
 
-pub(super) fn write_catalog(home: &Path, bytes: &[u8]) -> Result<PathBuf> {
+/// 目录文件的路径完全由内容决定，所以不用写盘就能先算出目标路径。
+pub(super) fn catalog_path_for(home: &Path, bytes: &[u8]) -> PathBuf {
     use sha2::{Digest, Sha256};
-    absolute(home)?;
     let digest = hex::encode(Sha256::digest(bytes));
-    let path = home.join(format!("haxsd-byok-models-{digest}.json"));
+    home.join(format!("haxsd-byok-models-{digest}.json"))
+}
+
+pub(super) fn write_catalog(home: &Path, bytes: &[u8]) -> Result<PathBuf> {
+    absolute(home)?;
+    let path = catalog_path_for(home, bytes);
     fs::create_dir_all(home)?;
     let mut file = tempfile::NamedTempFile::new_in(home)?;
     file.write_all(bytes)?;
@@ -1257,6 +1312,91 @@ mod tests {
     /// 客户端切换模型就是重写 config.toml 里的这一行。
     fn switch_client_model(home: &Path, slug: &str) {
         edit(home, |doc| doc[MODEL_KEY] = value(slug));
+    }
+
+    /// `apply_with_catalog` 必须在所有校验都过了之后才碰磁盘：一次被拒的应用
+    /// 不该在用户家里留下新目录文件，也不该改旧配置与收据。
+    fn assert_nothing_written(home: &Path, before: &[u8], receipt_before: &[u8], catalog: &[u8]) {
+        assert_eq!(fs::read(home.join("config.toml")).unwrap(), before);
+        assert_eq!(fs::read(home.join(RECEIPT)).unwrap(), receipt_before);
+        assert!(
+            !catalog_path_for(home, catalog).exists(),
+            "a rejected apply must not leave a new catalog file behind"
+        );
+    }
+
+    #[test]
+    fn a_catalog_publish_that_fails_hybrid_sign_in_writes_nothing() {
+        let directory = applied_home(Some("[model_providers.other]\nname = \"other\"\n"));
+        let home = directory.path();
+        let before = fs::read(home.join("config.toml")).unwrap();
+        let receipt_before = fs::read(home.join(RECEIPT)).unwrap();
+
+        let catalog_bytes = br#"{"models":[{"slug":"model-c"}]}"#;
+        let mut hybrid = route(home);
+        hybrid.catalog_path = catalog_path_for(home, catalog_bytes);
+        hybrid.mode = CodexMode::Hybrid;
+        let error = apply_with_catalog(
+            home,
+            &hybrid,
+            catalog_bytes,
+            &RequirementsSource::unmanaged(),
+            false,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("ChatGPT"), "{error}");
+        assert_nothing_written(home, &before, &receipt_before, catalog_bytes);
+    }
+
+    #[test]
+    fn a_catalog_publish_that_changes_the_route_is_rejected_without_touching_files() {
+        let directory = applied_home(None);
+        let home = directory.path();
+        let before = fs::read(home.join("config.toml")).unwrap();
+        let receipt_before = fs::read(home.join(RECEIPT)).unwrap();
+
+        let catalog_bytes = br#"{"models":[{"slug":"model-c"}]}"#;
+        let mut changed = route(home);
+        changed.catalog_path = catalog_path_for(home, catalog_bytes);
+        changed.model = "model-c".into();
+        let error = apply_with_catalog(
+            home,
+            &changed,
+            catalog_bytes,
+            &RequirementsSource::unmanaged(),
+            false,
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("restore the existing"),
+            "{error}"
+        );
+        assert_nothing_written(home, &before, &receipt_before, catalog_bytes);
+    }
+
+    #[test]
+    fn a_catalog_only_change_is_republished_without_touching_the_route() {
+        let directory = applied_home(None);
+        let home = directory.path();
+        let catalog_bytes = br#"{"models":[{"slug":"model-a"},{"slug":"model-c"}]}"#;
+        let old_catalog = home.join("models.json");
+        assert!(old_catalog.exists());
+        let mut refreshed = route(home);
+        refreshed.catalog_path = catalog_path_for(home, catalog_bytes);
+        let status = apply_with_catalog(
+            home,
+            &refreshed,
+            catalog_bytes,
+            &RequirementsSource::unmanaged(),
+            false,
+        )
+        .unwrap();
+        assert!(status.applied);
+        assert!(refreshed.catalog_path.exists());
+        let applied = fs::read_to_string(home.join("config.toml")).unwrap();
+        assert!(applied.contains(&refreshed.catalog_path.to_string_lossy().into_owned()));
+        // 旧目录是本产品产物，换了指针就该清掉，否则用户分不清哪份在用。
+        assert!(!old_catalog.exists());
     }
 
     /// 一份有效的 ChatGPT 登录缓存（新版客户端靠 tokens 判断账号身份）。

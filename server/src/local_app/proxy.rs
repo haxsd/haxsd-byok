@@ -84,7 +84,7 @@ impl ProxyRuntime {
                 // 代理自己死了：Cursor 之后每个请求都会失败，而它的 settings.json 还
                 // 指着这个端口。先把自己写的代理配置撤掉，让 Cursor 回到直连（还能用），
                 // 再把现场抓下来。
-                if std::env::var_os("HAXSD_BYOK_DATA_DIR").is_none() {
+                if !crate::config::isolated_data_dir_mode() {
                     if let Err(error) = super::settings::clear_proxy_settings() {
                         tracing::warn!(
                             error = %crate::diagnostics::error_chain(&error),

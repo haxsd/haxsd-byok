@@ -696,17 +696,17 @@ impl ConversationOutput {
                                 // 客户端不会为它再回一个结果，等到迟到的结果才释放会让同一
                                 // run 里后续对同一文件的编辑永远发不出去。这里按“服务端
                                 // 已收尾”处理：立即出队并派发下一个排队编辑。
-                                if let Some(dispatched) = self.tools.continue_after(call_id).await?
+                                if let Some(dispatched) = self
+                                    .tools
+                                    .continue_after(call_id, |next| self.run.tool_timed_out(next))
+                                    .await?
                                 {
-                                    // 排队期间已被工具轮按超时结算，不能再派发给客户端执行。
-                                    if !self.run.tool_timed_out(&dispatched.call_id) {
-                                        self.run.tool_started(&dispatched.call_id);
-                                        for message in dispatched.messages {
-                                            self.handle.emit(&message)?;
-                                        }
-                                        if let Some(completion) = dispatched.completion {
-                                            ready.push_back(completion);
-                                        }
+                                    self.run.tool_started(&dispatched.call_id);
+                                    for message in dispatched.messages {
+                                        self.handle.emit(&message)?;
+                                    }
+                                    if let Some(completion) = dispatched.completion {
+                                        ready.push_back(completion);
                                     }
                                 }
                             }
@@ -1044,13 +1044,13 @@ impl ConversationOutput {
             return Ok(None);
         }
         completions.insert(result.call_id.clone(), completion.clone());
-        let Some(dispatched) = self.tools.continue_after(&result.call_id).await? else {
+        let Some(dispatched) = self
+            .tools
+            .continue_after(&result.call_id, |next| self.run.tool_timed_out(next))
+            .await?
+        else {
             return Ok(None);
         };
-        if self.run.tool_timed_out(&dispatched.call_id) {
-            // 排队期间已被工具轮按超时结算，不能再派发给客户端执行。
-            return Ok(None);
-        }
         self.run.tool_started(&dispatched.call_id);
         for message in dispatched.messages {
             self.handle.emit(&message)?;

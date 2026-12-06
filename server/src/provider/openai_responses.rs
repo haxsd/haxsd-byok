@@ -8,8 +8,8 @@ use serde_json::{json, Map, Value};
 use crate::{
     config::ProviderConfig,
     model::{
-        ContentPart, ModelInvocation, ProjectedContent, ProjectedMessage, Role, ToolDefinition,
-        Usage,
+        ContentPart, ModelInvocation, ProjectedContent, ProjectedMessage, ProviderReplayState,
+        Role, ToolDefinition, Usage,
     },
     network::OutboundClient,
     Error, Result,
@@ -72,7 +72,8 @@ impl Provider for OpenAiResponsesProvider {
         Box::pin(try_stream! {
             let ModelInvocation { call_id, conversation_id, request, .. } = invocation;
             let deepseek = is_deepseek_model(&request.model, &config.request_url);
-            let preserve_reasoning = !deepseek || deepseek_preserves_reasoning(&request.history);
+            let preserve_reasoning =
+                !deepseek || deepseek_preserves_reasoning(&request.history, &owner);
             let input = responses_input_with(&request.history, &owner, deepseek && preserve_reasoning)?;
             let mut body = json!({
                 "model": request.model.model_id, "input": input, "stream": true,
@@ -83,9 +84,11 @@ impl Provider for OpenAiResponsesProvider {
                 body["tools"] = responses_tools(&request.prompt.tools);
             }
             apply_model(&mut body, &request.model, config.max_output_tokens)?;
-            apply_deepseek_reasoning(&mut body, deepseek, preserve_reasoning);
             apply_client_options(&mut body, &request.model.client);
             merge_extra_params(&mut body, &request.model.extra_params)?;
+            // 必须排在 `merge_extra_params` 之后：用参数里写了 `reasoning.effort` 时，
+            // 会把刚关掉的思考模式重新打开，整轮被上游 400 拒绝。
+            apply_deepseek_reasoning(&mut body, deepseek, preserve_reasoning);
             apply_service_tier(&mut body, &request.model);
             apply_openai_prompt_cache_key(&mut body, &conversation_id, &config.request_url)?;
             let request_headers = recorded_headers(&config, &[("content-type", "application/json")]);
@@ -607,9 +610,12 @@ fn responses_input_with(
                 calls,
                 ..
             } => {
+                let replayed = replayed_reasoning_items(replay_state, owner)?;
                 // DeepSeek 只校验当前轮：带 tool call 的步骤必须回传非空 reasoning_text。
                 // Antigravity 把上游思考文本原样回放在历史里，可直接转成 reasoning 输入项。
-                if deepseek_reasoning
+                // 已有回放密文时不能重复上一条：DeepSeek 会看到两段推理而对不上密文。
+                if replayed.is_none()
+                    && deepseek_reasoning
                     && index >= current_turn_start
                     && !calls.is_empty()
                     && !thinking.is_empty()
@@ -619,32 +625,8 @@ fn responses_input_with(
                         "content": [{ "type": "reasoning_text", "text": thinking }],
                     }));
                 }
-                if let Some(state) = replay_state
-                    .as_ref()
-                    .filter(|state| state.provider_kind == "openai_responses")
-                    .filter(|state| {
-                        let matches = state.value.get("owner") == Some(owner);
-                        if !matches {
-                            tracing::debug!(
-                                "dropping reasoning replay state: it belongs to another upstream or model"
-                            );
-                        }
-                        matches
-                    })
-                {
-                    let items = state
-                        .value
-                        .get("items")
-                        .and_then(Value::as_array)
-                        .ok_or_else(|| {
-                            Error::Protocol("OpenAI Responses replay state is missing items".into())
-                        })?;
-                    input.extend(
-                        items
-                            .iter()
-                            .map(response_reasoning_input)
-                            .collect::<Result<Vec<_>>>()?,
-                    );
+                if let Some(items) = replayed {
+                    input.extend(items);
                 }
                 push_responses_text(&mut input, &message.role, text);
                 for call in calls {
@@ -659,6 +641,30 @@ fn responses_input_with(
         }
     }
     Ok(input)
+}
+
+/// 可回放的 Responses 推理项（已按归属过滤并转换）；没有可用回放时返回 `None`。
+fn replayed_reasoning_items(
+    replay_state: &Option<ProviderReplayState>,
+    owner: &Value,
+) -> Result<Option<Vec<Value>>> {
+    if !replayed_reasoning_present(replay_state, owner) {
+        return Ok(None);
+    }
+    let state = replay_state
+        .as_ref()
+        .expect("checked by replayed_reasoning_present");
+    let items = state
+        .value
+        .get("items")
+        .and_then(Value::as_array)
+        .ok_or_else(|| Error::Protocol("OpenAI Responses replay state is missing items".into()))?;
+    Ok(Some(
+        items
+            .iter()
+            .map(response_reasoning_input)
+            .collect::<Result<Vec<_>>>()?,
+    ))
 }
 
 /// 当前轮从最后一条用户可见消息之后开始；tool 结果仍属于当前轮的 agent 步骤。
@@ -676,16 +682,38 @@ fn current_turn_start(messages: &[ProjectedMessage]) -> usize {
 ///
 /// 历史里拿不到这段思考时（例如客户端没有回放 thought 部分），只能关掉本轮思考，
 /// 否则上游以 `The reasoning_text in the thinking mode must be passed back` 拒绝整轮。
-fn deepseek_preserves_reasoning(messages: &[ProjectedMessage]) -> bool {
+fn deepseek_preserves_reasoning(messages: &[ProjectedMessage], owner: &Value) -> bool {
     let start = current_turn_start(messages);
     messages[start..]
         .iter()
         .all(|message| match &message.content {
+            // 有可回放的推理密文时不需要思考文本，上游能自己验回来。
             ProjectedContent::Assistant {
-                thinking, calls, ..
-            } => calls.is_empty() || !thinking.is_empty(),
+                thinking,
+                calls,
+                replay_state,
+                ..
+            } => {
+                calls.is_empty()
+                    || !thinking.is_empty()
+                    || replayed_reasoning_present(replay_state, owner)
+            }
             _ => true,
         })
+}
+
+/// 回放状态里是否有本轮上游/模型可用的推理项。
+///
+/// 必须与 `responses_input_with` 用同一套归属判定：属于另一个上游或模型的密文会在
+/// 那里被丢掉，若这里仍当作"有推理"，本轮就会带着缺失的 reasoning_text 发出去。
+fn replayed_reasoning_present(replay_state: &Option<ProviderReplayState>, owner: &Value) -> bool {
+    replay_state
+        .as_ref()
+        .filter(|state| state.provider_kind == "openai_responses")
+        .filter(|state| state.value.get("owner") == Some(owner))
+        .and_then(|state| state.value.get("items"))
+        .and_then(Value::as_array)
+        .is_some_and(|items| !items.is_empty())
 }
 
 fn format_tool_result_text(content: &str, is_error: bool) -> String {
@@ -1302,13 +1330,31 @@ mod tests {
     }
 
     fn projected_assistant(text: &str, thinking: &str, calls: &[(&str, &str)]) -> ProjectedMessage {
+        projected_assistant_with_replay(text, thinking, calls, &json!({}), &[])
+    }
+
+    fn projected_assistant_with_replay(
+        text: &str,
+        thinking: &str,
+        calls: &[(&str, &str)],
+        owner: &Value,
+        items: &[Value],
+    ) -> ProjectedMessage {
+        let replay_state = if items.is_empty() {
+            None
+        } else {
+            Some(crate::model::ProviderReplayState {
+                provider_kind: "openai_responses".into(),
+                value: json!({ "owner": owner, "items": items }),
+            })
+        };
         ProjectedMessage {
             message_id: "assistant".into(),
             role: Role::Assistant,
             content: ProjectedContent::Assistant {
                 text: text.into(),
                 thinking: thinking.into(),
-                replay_state: None,
+                replay_state,
                 calls: calls
                     .iter()
                     .enumerate()
@@ -1355,6 +1401,61 @@ mod tests {
         assert_eq!(without.len(), 3);
     }
 
+    /// 已带回放密文时不能再拼一条只有文本的 reasoning：DeepSeek 会看到两段推理，
+    /// 与它自己签发的密文对不上。
+    #[test]
+    fn replayed_reasoning_items_suppress_the_synthesised_thinking_item() {
+        let owner = json!({ "upstream": "https://api.deepseek.com", "model": "deepseek-v4" });
+        let messages = vec![
+            projected_user("hi"),
+            projected_assistant_with_replay(
+                "",
+                "需要执行命令",
+                &[("fc_1", "run_command")],
+                &owner,
+                &[json!({ "type": "reasoning", "encrypted_content": "enc-1" })],
+            ),
+            projected_tool("fc_1"),
+        ];
+        let input = responses_input_with(&messages, &owner, true).unwrap();
+        let reasoning: Vec<&Value> = input
+            .iter()
+            .filter(|item| item["type"] == json!("reasoning"))
+            .collect();
+        assert_eq!(reasoning.len(), 1, "{input:?}");
+        assert_eq!(reasoning[0]["encrypted_content"], json!("enc-1"));
+        assert!(deepseek_preserves_reasoning(&messages, &owner));
+
+        // 另一个上游的密文不算数：会被丢掉，所以不能算“有推理”——但那一轮仍带着
+        // 思考文本，于是可以再合成一条 reasoning_text。
+        let other = json!({ "upstream": "https://example.test", "model": "deepseek-v4" });
+        assert!(deepseek_preserves_reasoning(&messages, &other));
+
+        // 既没有本上游密文、也没有思考文本时才算丢了推理。
+        let mut anonymous = projected_assistant("", "", &[("fc_1", "run_command")]);
+        if let ProjectedContent::Assistant { replay_state, .. } = &mut anonymous.content {
+            *replay_state = Some(crate::model::ProviderReplayState {
+                provider_kind: "openai_responses".into(),
+                value: json!({
+                    "owner": other.clone(),
+                    "items": [{ "type": "reasoning", "encrypted_content": "enc-1" }],
+                }),
+            });
+        }
+        let anonymous = vec![projected_user("hi"), anonymous, projected_tool("fc_1")];
+        assert!(!deepseek_preserves_reasoning(&anonymous, &owner));
+    }
+
+    #[test]
+    fn deepseek_disables_thinking_after_user_extra_params() {
+        // 用参数里写了 `reasoning.effort`：先合并、再降级，否则思考模式被重新打开，
+        // 当前轮 tool 步骤缺少 reasoning_text 时整轮被上游 400 拒。
+        let mut body = json!({});
+        merge_extra_params(&mut body, &json!({ "reasoning": { "effort": "high" } })).unwrap();
+        apply_deepseek_reasoning(&mut body, true, false);
+        assert_eq!(body["reasoning"], json!({ "effort": "none" }));
+    }
+
     #[test]
     fn deepseek_reasoning_is_only_required_on_the_current_turn() {
         let messages = vec![
@@ -1363,7 +1464,7 @@ mod tests {
             projected_tool("fc_old"),
             projected_user("turn 2"),
         ];
-        assert!(deepseek_preserves_reasoning(&messages));
+        assert!(deepseek_preserves_reasoning(&messages, &json!({})));
     }
 
     #[test]
@@ -1373,7 +1474,7 @@ mod tests {
             projected_assistant("", "", &[("fc_1", "run_command")]),
             projected_tool("fc_1"),
         ];
-        assert!(!deepseek_preserves_reasoning(&messages));
+        assert!(!deepseek_preserves_reasoning(&messages, &json!({})));
     }
 
     /// 复刻 DeepSeek Responses 对 `input` 的严格校验，让下面矩阵不依赖真实上游。
@@ -1485,7 +1586,7 @@ mod tests {
         ];
         for (name, mut history) in histories {
             crate::model::drop_dangling_tool_history(&mut history);
-            let preserve = deepseek_preserves_reasoning(&history);
+            let preserve = deepseek_preserves_reasoning(&history, &json!({}));
             let input = responses_input_with(&history, &json!({}), preserve)
                 .unwrap_or_else(|error| panic!("{name}: input projection failed: {error}"));
             validate_deepseek_input(&input, preserve)

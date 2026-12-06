@@ -36,7 +36,32 @@ pub fn managed_data_dir() -> Result<PathBuf> {
 
 /// 是否由桌面外壳以绿色免安装模式启动；单独的 server 进程默认不是。
 pub fn portable_mode() -> bool {
-    env::var_os(PORTABLE_ENV_NAME).is_some()
+    env::var_os(PORTABLE_ENV_NAME).is_some_and(|value| env_flag_truthy(&value))
+}
+
+/// 是否处于"测试隔离"数据目录：显式指定了 `HAXSD_BYOK_DATA_DIR` 且不是绿色版。
+///
+/// 绿色版同样用它把数据落在程序目录，但那是正式运行方式，接管与设置管理都必须照常工作，
+/// 所以判定不能只看这个变量存不存在。
+pub fn isolated_data_dir_mode() -> bool {
+    is_isolated_data_dir(env::var_os(DATA_DIR_ENV_NAME).is_some(), portable_mode())
+}
+
+fn is_isolated_data_dir(has_data_dir: bool, portable: bool) -> bool {
+    has_data_dir && !portable
+}
+
+/// 环境变量里的布尔值：空串、`0`、`false`、`no`、`off` 视为假（不区分大小写），其余视为真。
+///
+/// 外壳会把变量写成 `"0"` 之类的值来表示"没开启"，只看变量是否存在会把它们全当成开启。
+fn env_flag_truthy(value: &std::ffi::OsStr) -> bool {
+    let Some(value) = value.to_str() else {
+        return true;
+    };
+    !matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "0" | "false" | "no" | "off"
+    )
 }
 
 fn isolated_data_dir(directory: PathBuf) -> Result<PathBuf> {
@@ -269,6 +294,25 @@ mod tests {
             isolated_data_dir(temp.path().to_owned()).unwrap(),
             temp.path()
         );
+    }
+
+    #[test]
+    fn env_flag_parses_falsey_values() {
+        use std::ffi::OsStr;
+        for falsey in ["", "0", "false", "FALSE", "No", "off", " 0 "] {
+            assert!(!env_flag_truthy(OsStr::new(falsey)), "{falsey:?}");
+        }
+        for truthy in ["1", "true", "yes", "on", "enabled", "2"] {
+            assert!(env_flag_truthy(OsStr::new(truthy)), "{truthy:?}");
+        }
+    }
+
+    #[test]
+    fn portable_mode_is_not_treated_as_a_test_isolation() {
+        // 绿色版也设置数据目录变量，但它对用户目录的接管是正常功能。
+        assert!(!is_isolated_data_dir(true, true));
+        assert!(is_isolated_data_dir(true, false));
+        assert!(!is_isolated_data_dir(false, false));
     }
 
     #[test]
