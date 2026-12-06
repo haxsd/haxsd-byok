@@ -297,6 +297,9 @@ const demoPlugins: PluginDescriptor[] = [{
 
 /** 与真实服务端一致：绑定为空表示“暴露全部模型”，非空时只暴露被绑定的模型。 */
 function antigravityModelStatuses() {
+  // 显式绑定列表就是“用户选中的模型”；后加进模型库的模型默认不参与，
+  // 与服务端 build_status 的 default_allowed 保持同一口径。
+  const defaultAllowed = antigravitySettings.bindings.length === 0;
   return models.map((model) => {
     const binding = antigravitySettings.bindings.length
       ? antigravitySettings.bindings.find((item) => item.modelHash === model.model_hash)
@@ -304,9 +307,9 @@ function antigravityModelStatuses() {
     return {
       modelHash: model.model_hash,
       displayName: model.display_name,
-      enabled: binding?.enabled ?? true,
-      orchestrator: binding?.orchestrator ?? true,
-      executor: binding?.executor ?? true,
+      enabled: binding?.enabled ?? defaultAllowed,
+      orchestrator: binding?.orchestrator ?? defaultAllowed,
+      executor: binding?.executor ?? defaultAllowed,
     };
   });
 }
@@ -352,10 +355,15 @@ export function installDemoApi() {
       };
       if (next.port === 0) return fail("Antigravity gateway port must be non-zero");
       if (next.enabled) {
-        const unknown = next.bindings.find((binding) => !models.some((model) => model.model_hash === binding.modelHash));
-        if (unknown) return fail(`Antigravity model binding references an unknown model: ${unknown.modelHash}`);
-        const selected = next.bindings.length
-          ? next.bindings.filter((binding) => binding.enabled && (binding.orchestrator || binding.executor))
+        // 与 service.rs::catalog 同一顺序：先丢掉指向已删模型的绑定，再看剩下有没有用例。
+        const existingBindings = next.bindings.filter((binding) =>
+          models.some((model) => model.model_hash === binding.modelHash),
+        );
+        if (next.bindings.length > 0 && existingBindings.length === 0) {
+          return fail("all Antigravity bindings reference deleted models; re-apply the plugin");
+        }
+        const selected = existingBindings.length
+          ? existingBindings.filter((binding) => binding.enabled && (binding.orchestrator || binding.executor))
           : models;
         if (!selected.length) return fail("Antigravity gateway needs at least one model; add a model or select a binding");
         if (antigravityBusyPorts.includes(next.port)) {

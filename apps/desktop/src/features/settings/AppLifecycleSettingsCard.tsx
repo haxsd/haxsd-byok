@@ -21,7 +21,8 @@ export function AppLifecycleSettingsCard() {
   const native = hasNativeAppLifecycle();
   const dockVisibilitySetting = hasDockVisibilitySetting();
   const [autostart, setAutostart] = useState(false);
-  const [portable, setPortable] = useState(false);
+  // null = 还没读到运行模式：既不能当成安装版放开开关，也不能当成绿色版锁死。
+  const [portable, setPortable] = useState<boolean | null>(null);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
   const [silentStart, setSilentStart] = useState(false);
   const [dockIconVisible, setDockIconVisible] = useState(true);
@@ -113,16 +114,16 @@ export function AppLifecycleSettingsCard() {
     <div className={styles.row}>
       <div>
         <strong>{t("开机启动")}</strong>
-        <small>{portable ? t("绿色版不写注册表，不支持开机启动。") : t("登录系统后自动启动 haxsd byok。")}</small>
+        <small>{portable === true ? t("绿色版不写注册表，不支持开机启动。") : t("登录系统后自动启动 haxsd byok。")}</small>
       </div>
       <Switch
-        checked={autostart}
-        disabled={portable || !native || loadingAutostart || Boolean(loadError)}
+        checked={portable === true ? false : autostart}
+        disabled={portable !== false || !native || loadingAutostart || Boolean(loadError)}
         label={t("开机启动")}
-        onChange={(enabled) => { if (!portable) void toggleAutostart(enabled); }}
+        onChange={(enabled) => { if (portable === false) void toggleAutostart(enabled); }}
       />
     </div>
-    {autostart && <div className={styles.row}>
+    {portable === false && autostart && <div className={styles.row}>
       <div>
         <strong>{t("静默启动")}</strong>
         <small>{t("开机启动时不显示主窗口，仅保留系统托盘图标。")}</small>

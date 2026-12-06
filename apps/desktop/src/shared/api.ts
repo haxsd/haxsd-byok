@@ -1561,11 +1561,43 @@ export interface AntigravitySettingsInput {
   bindings: AntigravityBinding[];
 }
 
+/**
+ * Antigravity 状态的结构守卫。
+ *
+ * 面板按 `models` 逐行渲染、把 `port` 拼进端口输入框：任一字段类型不对都会在渲染里抛错，
+ * React 卸掉整棵树只剩白屏。这里把坏结构统一变成一次可读的读取失败。
+ */
+function usableAntigravityStatus(payload: unknown): AntigravityStatus {
+  const status = payload as Partial<AntigravityStatus> | null;
+  const invalidModel = (row: unknown) => {
+    const model = row as Partial<AntigravityModelStatus> | null;
+    return typeof model !== "object" || model === null
+      || typeof model.modelHash !== "string" || model.modelHash === ""
+      || typeof model.displayName !== "string"
+      || typeof model.enabled !== "boolean"
+      || typeof model.orchestrator !== "boolean"
+      || typeof model.executor !== "boolean";
+  };
+  if (
+    typeof status !== "object" || status === null
+    || typeof status.enabled !== "boolean"
+    || typeof status.listening !== "boolean"
+    || typeof status.port !== "number" || !Number.isInteger(status.port) || status.port < 0
+    || (status.error !== null && typeof status.error !== "string")
+    || (status.hubExe !== null && typeof status.hubExe !== "string")
+    || !Array.isArray(status.models)
+    || status.models.some(invalidModel)
+  ) {
+    throw unusableRead("Antigravity 状态");
+  }
+  return status as AntigravityStatus;
+}
+
 export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
-  antigravityStatus: (signal?: AbortSignal) => request<AntigravityStatus>("/antigravity", { signal }),
-  setAntigravity: (settings: AntigravitySettingsInput) => request<AntigravityStatus>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }),
-  launchAntigravity: () => request<AntigravityStatus>("/antigravity/launch", { method: "POST" }),
+  antigravityStatus: (signal?: AbortSignal) => request<unknown>("/antigravity", { signal }).then(usableAntigravityStatus),
+  setAntigravity: (settings: AntigravitySettingsInput) => request<unknown>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }).then(usableAntigravityStatus),
+  launchAntigravity: () => request<unknown>("/antigravity/launch", { method: "POST" }).then(usableAntigravityStatus),
   models: (signal?: AbortSignal) => request<unknown>("/models", { signal }).then(rows => usableRows<Model>(rows, "model_hash", "模型列表")),
   createModels: (models: ModelInput[]) => request<unknown>("/models", { method: "POST", body: JSON.stringify({ models }) }).then(rows => usableRows<Model>(rows, "model_hash", "模型库")),
   duplicateModel: (hash: string, displayName: string) => request<unknown>(`/models/${encodeURIComponent(hash)}/duplicate`, { method: "POST", body: JSON.stringify({ display_name: displayName }) }).then(row => requireRow<Model>(row, "model_hash", "复制模型")),

@@ -32,6 +32,9 @@ export function UpdateCard() {
   const [version, setVersion] = useState<string | null>(null);
   const [versionError, setVersionError] = useState<string | null>(null);
   const [portable, setPortable] = useState<boolean | null>(null);
+  // 读不到运行模式时「检查更新」会永久灰掉且没有原因；记下失败并提供重试。
+  const [infoError, setInfoError] = useState(false);
+  const [infoAttempt, setInfoAttempt] = useState(0);
   const [update, setUpdate] = useState<Update | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -50,17 +53,21 @@ export function UpdateCard() {
   // Runtime version is a native capability; browser previews read it from the management API.
   useEffect(() => {
     let cancelled = false;
+    setInfoError(false);
     void api.appInfo()
       .then(info => {
         if (cancelled) return;
         setVersion(info.version);
         setPortable(info.portable);
       })
-      .catch(() => getVersion()
-        .then(value => { if (!cancelled) setVersion(value); })
-        .catch(cause => { if (!cancelled) setVersionError(String(cause)); }));
+      .catch(() => {
+        if (!cancelled) setInfoError(true);
+        return getVersion()
+          .then(value => { if (!cancelled) setVersion(value); })
+          .catch(cause => { if (!cancelled) setVersionError(String(cause)); });
+      });
     return () => { cancelled = true; };
-  }, []);
+  }, [infoAttempt]);
 
   const checkForUpdate = async () => {
     if (portable !== false) return;
@@ -196,6 +203,11 @@ export function UpdateCard() {
       <strong>{t("当前版本")}</strong>
       <small title={versionError ?? undefined}>{version ?? (versionError ? t("读取失败") : t("读取中…"))}</small>
     </div>
+    {infoError && <div className={styles.statusRow} data-tone="bad">
+      <strong>{t("无法读取运行模式")}</strong>
+      <small>{t("读取不到是安装版还是绿色版，暂时不能检查更新。")}</small>
+      <Button size="small" onClick={() => setInfoAttempt(value => value + 1)}>{t("重试")}</Button>
+    </div>}
     {update && <div className={styles.settingRow}>
       <div>
         <strong>{t("可更新到 {version}", { version: update.version })}</strong>

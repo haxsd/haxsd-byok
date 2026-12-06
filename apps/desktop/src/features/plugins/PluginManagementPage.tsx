@@ -16,7 +16,7 @@ import { ServiceOfflineState } from "../../shared/ui/ServiceOfflineState";
 import { StatusPill, type StatusTone } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, puzzleIcon } from "../../shared/ui/icons";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
-import { AntigravityPanel } from "./AntigravityPanel";
+import { AntigravityPanel, selectedModelCount } from "./AntigravityPanel";
 import { IntegrationCard } from "./integrations/IntegrationCard";
 import { ProviderPluginCard } from "./providers/ProviderPluginCard";
 import type { IntegrationHostState } from "./integrationPill";
@@ -118,7 +118,7 @@ export function PluginManagementPage() {
           listening: status.listening,
           hubApplied: status.listening,
           port: status.port,
-          models: status.models.length,
+          models: selectedModelCount(status.models),
           error: status.error,
         });
       })

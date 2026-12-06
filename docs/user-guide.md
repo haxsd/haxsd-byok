@@ -187,7 +187,7 @@ Google Antigravity Hub 可以通过内置插件使用模型库里的模型：保
 2. 勾选模型并分配 **Orchestrator / Executor** 角色（想省官方额度就设为 Executor）。
 3. **先完全退出 Antigravity**，再点「应用」；应用会启用本机网关并自动启动 Antigravity。
 4. 在 Antigravity 的模型选择器里选择模型；分组行悬停可切换思考档位。
-5. 不再使用时回到面板点「撤销」；正常退出 haxsd byok 也会自动撤销 IDE/CLI 接管，下次使用重新「应用」即可。
+5. 不再使用时回到面板点「撤销」；正常退出 haxsd byok 网关也会关闭，下次使用重新「应用」即可。
 
 ## 调用与价值估算
 

@@ -48,12 +48,13 @@ export function ProviderPluginCard({ plugin, onOpen }: {
       return;
     }
     setImporting(true);
+    let done = 0;
+    let refreshed = false;
     try {
       // 分批提交：一次请求体过大同样会被服务端拒绝。中途失败时前面几批已经落库，
       // 提示里要说清"已导入到第几个文件"，否则用户会以为整批都没生效。
       const batches = importBatches(selected);
       const totals = { added: 0, updated: 0, warnings: [] as string[], modelSyncError: null as string | null };
-      let done = 0;
       for (const batch of batches) {
         let result;
         try {
@@ -77,6 +78,7 @@ export function ProviderPluginCard({ plugin, onOpen }: {
         totals.modelSyncError ??= result.modelSyncError;
       }
       await appStore.refreshPlugins();
+      refreshed = true;
       const summary = t("导入完成：新增 {added}，更新 {updated}", { added: totals.added, updated: totals.updated });
       if (totals.modelSyncError) {
         message(t("账号已保存，但同步模型失败：{error}", { error: totals.modelSyncError }), { duration: 5000 });
@@ -90,6 +92,8 @@ export function ProviderPluginCard({ plugin, onOpen }: {
     } finally {
       setImporting(false);
       if (importInput.current) importInput.current.value = "";
+      // 中途失败时前面的批次已经落库，界面必须跟着刷新，否则用户以为一个都没导入。
+      if (done > 0 && !refreshed) void appStore.refreshPlugins();
     }
   };
 

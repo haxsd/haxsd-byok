@@ -16,7 +16,7 @@ server/
 ├─ src/devin/           # Devin 网关、模型绑定、设置写入与按端点设置结构识别的扩展补丁
 ├─ src/codex/           # Codex 网关、模型目录与 config.toml 接管
 ├─ src/anthropic/       # 入站 Anthropic Messages 网关，把客户端请求投影成共享模型调用
-├─ src/antigravity/     # Antigravity Hub/CLI 接入：本机 Gemini 网关、目录/角色注入、IDE/CLI 配置接管
+├─ src/antigravity/     # Antigravity Hub 接入：本机 Gemini 网关、目录/角色注入、以接入环境启动 Hub
 ├─ src/claude_client/   # Claude Desktop 的配置接管、还原与受管策略检测
 ├─ src/control/         # 配置、模型与统计管理 API
 ├─ src/provider/        # OpenAI / Anthropic 请求适配
@@ -36,7 +36,7 @@ crates/semble-core/     # 代码索引与搜索
 | Devin | `devin` | 三个回环端口上的 Devin 网关、模型绑定、设置写入与按端点设置结构识别的扩展补丁 |
 | Codex | `codex` | 本机网关与 `config.toml` 模型路由；任务循环留在原版客户端 |
 | Claude | `anthropic` + `claude_client` | 入站 Anthropic Messages 网关；Claude Desktop profile 接管 |
-| Antigravity | `antigravity` + 内置 `orchestrator-plus` 插件 | 回环 Gemini 网关与目录/角色注入；Hub 由宿主以接入环境启动，IDE/CLI 只写回配置字段 |
+| Antigravity | `antigravity` + 内置 `orchestrator-plus` 插件 | 回环 Gemini 网关与目录/角色注入；Hub 由宿主通过进程环境变量以接入模式启动，不改写任何客户端配置文件 |
 
 ## 构建与验证
 

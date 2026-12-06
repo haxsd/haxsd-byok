@@ -134,6 +134,15 @@ test("role toggles live in a labelled group and the panel reports busy state", a
   assert.match(buttonWithText(html, "应用中…"), /disabled/);
 });
 
+test("revert stays available when the gateway is enabled but not listening", async () => {
+  // 端口被占用时 enabled 已落库、listening 为 false：只按 listening 判断会把用户锁死。
+  const enabledOnly = await render({ status: status({ enabled: true, listening: false }), models: [MODEL] });
+  assert.doesNotMatch(buttonWithText(enabledOnly, "撤销"), /disabled/);
+
+  const off = await render({ status: status({ enabled: false, listening: false }), models: [MODEL] });
+  assert.match(buttonWithText(off, "撤销"), /disabled/);
+});
+
 test("known Antigravity failures are localized and parse details are kept", async () => {
   const { antigravityErrorText } = await errorText();
 
@@ -149,6 +158,16 @@ test("known Antigravity failures are localized and parse details are kept", asyn
     antigravityErrorText(new Error("configuration error: Antigravity model binding references an unknown model: abc")).message,
     /不在模型库中/,
   );
+  const exited = antigravityErrorText(new Error("configuration error: Antigravity Hub exited immediately after launch (exit status: 1)"));
+  assert.match(exited.message, /启动后立即退出/);
+  assert.match(exited.detail, /exit status: 1/, "退出码要留在详情里便于排查");
+  assert.match(
+    antigravityErrorText(new Error("configuration error: all Antigravity bindings reference deleted models; re-apply the plugin")).message,
+    /全部指向已删除的模型/,
+  );
+  // 已废弃的 IDE/CLI 写回规则不能残留：现在只在读失败时给兜底 + 折叠原文。
+  const legacy = antigravityErrorText(new Error("configuration error: cannot parse IDE settings.json: boom"));
+  assert.match(legacy.message, /Antigravity 操作失败/);
 });
 
 test("integration plugin pills are derived from host state, not from the plugin declaration", async () => {

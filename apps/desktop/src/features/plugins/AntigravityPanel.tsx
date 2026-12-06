@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type AntigravityModelStatus,
@@ -41,6 +41,11 @@ export function AntigravityPanel() {
   const [loadCause, setLoadCause] = useState<unknown>(null);
   const [actionCause, setActionCause] = useState<unknown>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
+  // 读状态是异步的：卸载后或旧请求后到时写状态会对已卸载组件 setState，
+  // 旧响应还会覆盖新选择，所以用「挂载标记 + 请求序号」双保险。
+  const mounted = useRef(true);
+  const requestSeq = useRef(0);
+  const inflight = useRef<AbortController | null>(null);
 
   const applyStatus = useCallback((next: AntigravityStatus) => {
     setStatus(next);
@@ -49,20 +54,32 @@ export function AntigravityPanel() {
   }, []);
 
   const refresh = useCallback(async () => {
+    inflight.current?.abort();
+    const controller = new AbortController();
+    inflight.current = controller;
+    const seq = (requestSeq.current += 1);
     setLoading(true);
     setLoadCause(null);
     setActionCause(null);
     try {
-      applyStatus(await api.antigravityStatus());
+      const next = await api.antigravityStatus(controller.signal);
+      if (!mounted.current || seq !== requestSeq.current) return;
+      applyStatus(next);
     } catch (cause) {
+      if (!mounted.current || seq !== requestSeq.current || controller.signal.aborted) return;
       setLoadCause(cause);
     } finally {
-      setLoading(false);
+      if (mounted.current && seq === requestSeq.current) setLoading(false);
     }
   }, [applyStatus]);
 
   useEffect(() => {
+    mounted.current = true;
     void refresh();
+    return () => {
+      mounted.current = false;
+      inflight.current?.abort();
+    };
   }, [refresh]);
 
   const bindings = useCallback(() => models.map((model) => ({
@@ -87,14 +104,21 @@ export function AntigravityPanel() {
 
   const apply = () => run("apply", async () => {
     const next = await api.setAntigravity({ enabled: true, port, bindings: bindings() });
+    if (next.error) {
+      applyStatus(next);
+      return;
+    }
+    if (!next.hubExe) {
+      // 网关起来了但本机没装 Hub：必须明确说清，否则用户只看到“已启用”却没有任何客户端可用。
+      applyStatus({ ...next, error: "Antigravity Hub was not found" });
+      return;
+    }
     applyStatus(next);
-    if (next.error) return;
-    if (next.hubExe) {
-      try {
-        applyStatus(await api.launchAntigravity());
-      } catch (cause) {
-        setActionCause(cause);
-      }
+    try {
+      const launched = await api.launchAntigravity();
+      if (mounted.current) applyStatus(launched);
+    } catch (cause) {
+      if (mounted.current) setActionCause(cause);
     }
   });
 
@@ -154,6 +178,8 @@ export function AntigravityPanelView({
   onRevert,
 }: AntigravityPanelViewProps) {
   const applied = status?.listening === true;
+  // 撤销 = 关掉已保存的启用状态；只看 listening 会在端口被占用时把用户卡死。
+  const canRevert = status?.enabled === true || applied;
   const enabledCount = models.filter((model) => model.enabled).length;
   const selected = selectedModelCount(models);
   const roleMissing = enabledCount > 0 && selected === 0;
@@ -263,7 +289,7 @@ export function AntigravityPanelView({
               <div className={styles.actions}>
                 <Button
                   onClick={onRevert}
-                  disabled={disabled || !applied}
+                  disabled={disabled || !canRevert}
                 >{busy === "revert" ? t("撤销中…") : t("撤销")}</Button>
                 <Button
                   variant="primary"

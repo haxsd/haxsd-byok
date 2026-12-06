@@ -108,7 +108,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 36,
+          "line": 37,
           "column": 79
         }
       ]
@@ -354,18 +354,6 @@
           "file": "shell/commandPaletteCommands.ts",
           "line": 60,
           "column": 14
-        }
-      ]
-    },
-    "046b5a2815bb8b7a": {
-      "source": "CLI 的 settings.json 顶层不是对象。为避免写坏文件，本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 43,
-          "column": 66
         }
       ]
     },
@@ -664,7 +652,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 171,
+          "line": 178,
           "column": 27
         }
       ]
@@ -1332,6 +1320,18 @@
         }
       ]
     },
+    "0f6253382d6d8f0b": {
+      "source": "读取不到是安装版还是绿色版，暂时不能检查更新。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 208,
+          "column": 15
+        }
+      ]
+    },
     "0f8288db53ac666f": {
       "source": "还没有接管",
       "kind": "text",
@@ -1435,23 +1435,6 @@
         }
       ]
     },
-    "104f92218d38fe8a": {
-      "source": "设置文件里有类型不对的字段。为避免写坏文件，本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 44,
-          "column": 44
-        },
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 45,
-          "column": 43
-        }
-      ]
-    },
     "105a9082c346f958": {
       "source": "测试中…",
       "kind": "text",
@@ -1515,7 +1498,7 @@
         },
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 37,
+          "line": 38,
           "column": 69
         }
       ]
@@ -1556,7 +1539,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 254,
+          "line": 280,
           "column": 23
         }
       ]
@@ -1606,7 +1589,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 203,
+          "line": 204,
           "column": 18
         }
       ]
@@ -2041,7 +2024,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 235,
+          "line": 261,
           "column": 22
         }
       ]
@@ -2082,8 +2065,8 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 116,
-          "column": 28
+          "line": 117,
+          "column": 37
         }
       ]
     },
@@ -2158,7 +2141,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 205,
+          "line": 217,
           "column": 35
         }
       ]
@@ -2211,7 +2194,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 198,
+          "line": 224,
           "column": 64
         }
       ]
@@ -2286,7 +2269,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 80,
+          "line": 82,
           "column": 23
         }
       ]
@@ -2519,7 +2502,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 174,
+          "line": 200,
           "column": 78
         },
         {
@@ -2673,8 +2656,8 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 116,
-          "column": 53
+          "line": 117,
+          "column": 62
         }
       ]
     },
@@ -2914,7 +2897,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 312,
+          "line": 313,
           "column": 44
         }
       ]
@@ -3068,7 +3051,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 222,
+          "line": 223,
           "column": 24
         }
       ]
@@ -3269,7 +3252,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 264,
+          "line": 265,
           "column": 24
         }
       ]
@@ -3343,7 +3326,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 135,
+          "line": 142,
           "column": 41
         }
       ]
@@ -3415,7 +3398,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 211,
+          "line": 237,
           "column": 76
         }
       ]
@@ -3430,7 +3413,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 296,
+          "line": 297,
           "column": 17
         }
       ]
@@ -3586,7 +3569,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 347,
+          "line": 348,
           "column": 22
         }
       ]
@@ -4039,6 +4022,18 @@
         }
       ]
     },
+    "2ea8e2d367b4f7fd": {
+      "source": "无法读取运行模式",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 207,
+          "column": 16
+        }
+      ]
+    },
     "2eb2bf7c6597ab9a": {
       "source": "详细记录",
       "kind": "text",
@@ -4243,7 +4238,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 216,
+          "line": 217,
           "column": 24
         }
       ]
@@ -4427,7 +4422,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 30,
+          "line": 31,
           "column": 79
         }
       ]
@@ -4497,7 +4492,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 246,
+          "line": 272,
           "column": 56
         }
       ]
@@ -4878,12 +4873,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 182,
+          "line": 189,
           "column": 90
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 197,
+          "line": 204,
           "column": 88
         },
         {
@@ -5007,7 +5002,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 222,
+          "line": 234,
           "column": 13
         }
       ]
@@ -5031,7 +5026,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 162,
+          "line": 166,
           "column": 23
         }
       ]
@@ -5255,7 +5250,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 185,
+          "line": 192,
           "column": 18
         }
       ]
@@ -5267,7 +5262,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 186,
+          "line": 212,
           "column": 20
         }
       ]
@@ -5332,7 +5327,7 @@
         },
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 144,
+          "line": 148,
           "column": 32
         }
       ]
@@ -5505,7 +5500,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 160,
+          "line": 164,
           "column": 16
         }
       ]
@@ -5630,7 +5625,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 104,
+          "line": 105,
           "column": 45
         }
       ]
@@ -6180,7 +6175,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 82,
+          "line": 70,
           "column": 14
         }
       ]
@@ -6366,7 +6361,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 295,
+          "line": 296,
           "column": 18
         }
       ]
@@ -6651,7 +6646,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 140,
+          "line": 147,
           "column": 39
         }
       ]
@@ -6721,7 +6716,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 128,
+          "line": 129,
           "column": 17
         }
       ]
@@ -7164,7 +7159,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 238,
+          "line": 264,
           "column": 21
         }
       ]
@@ -7255,7 +7250,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 261,
+          "line": 287,
           "column": 18
         }
       ]
@@ -7431,7 +7426,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 201,
+          "line": 213,
           "column": 18
         }
       ]
@@ -7644,7 +7639,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 130,
+          "line": 134,
           "column": 49
         }
       ]
@@ -7775,7 +7770,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 174,
+          "line": 200,
           "column": 65
         }
       ]
@@ -7909,28 +7904,6 @@
         }
       ]
     },
-    "5376a5ab7351c2c5": {
-      "source": "没有权限改写 IDE/CLI 的设置文件。请完全退出 Antigravity 后重试；仍失败时检查文件权限。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 48,
-          "column": 45
-        },
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 49,
-          "column": 44
-        },
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 50,
-          "column": 38
-        }
-      ]
-    },
     "539b143072c62a41": {
       "source": "自己排查比猜更省时间。",
       "kind": "text",
@@ -7966,7 +7939,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 333,
+          "line": 334,
           "column": 20
         }
       ]
@@ -8432,7 +8405,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 329,
+          "line": 330,
           "column": 16
         }
       ]
@@ -8692,7 +8665,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 77,
+          "line": 78,
           "column": 41
         }
       ]
@@ -8945,7 +8918,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 76,
+          "line": 83,
           "column": 43
         }
       ]
@@ -9022,7 +8995,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 236,
+          "line": 237,
           "column": 14
         }
       ]
@@ -9058,7 +9031,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 268,
+          "line": 269,
           "column": 24
         }
       ]
@@ -9070,7 +9043,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 169,
+          "line": 173,
           "column": 13
         }
       ]
@@ -9199,7 +9172,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 272,
+          "line": 298,
           "column": 50
         }
       ]
@@ -9322,7 +9295,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 221,
+          "line": 233,
           "column": 13
         }
       ]
@@ -9353,12 +9326,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 177,
+          "line": 184,
           "column": 14
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 192,
+          "line": 199,
           "column": 12
         }
       ]
@@ -9481,7 +9454,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 339,
+          "line": 340,
           "column": 22
         }
       ]
@@ -9563,7 +9536,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 272,
+          "line": 298,
           "column": 38
         }
       ]
@@ -9641,12 +9614,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 139,
+          "line": 140,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 145,
+          "line": 146,
           "column": 16
         }
       ]
@@ -9682,7 +9655,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 35,
+          "line": 36,
           "column": 63
         }
       ]
@@ -9908,12 +9881,12 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 182,
+          "line": 189,
           "column": 78
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 197,
+          "line": 204,
           "column": 76
         },
         {
@@ -10215,7 +10188,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1692,
+          "line": 1710,
           "column": 23
         }
       ]
@@ -10683,7 +10656,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 75,
+          "line": 76,
           "column": 23
         }
       ]
@@ -10839,7 +10812,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 167,
+          "line": 193,
           "column": 39
         }
       ]
@@ -10863,7 +10836,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 202,
+          "line": 203,
           "column": 12
         },
         {
@@ -10940,7 +10913,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1679,
+          "line": 1697,
           "column": 43
         }
       ]
@@ -11015,7 +10988,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 131,
+          "line": 135,
           "column": 49
         },
         {
@@ -11108,6 +11081,20 @@
           "file": "features/tutorial/onboarding.ts",
           "line": 90,
           "column": 13
+        }
+      ]
+    },
+    "7ca54f65543fa251": {
+      "source": "（重试恢复 {count}）",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/HarnessHealthCard.tsx",
+          "line": 185,
+          "column": 36
         }
       ]
     },
@@ -11301,7 +11288,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 178,
+          "line": 185,
           "column": 110
         }
       ]
@@ -11354,7 +11341,7 @@
         },
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 232,
+          "line": 233,
           "column": 24
         }
       ]
@@ -11378,7 +11365,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 193,
+          "line": 200,
           "column": 152
         }
       ]
@@ -11489,7 +11476,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 127,
+          "line": 131,
           "column": 82
         }
       ]
@@ -11617,8 +11604,20 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 72,
+          "line": 60,
           "column": 31
+        }
+      ]
+    },
+    "826d022ce3fb3e64": {
+      "source": "Antigravity Hub 启动后立即退出。请先手动启动一次确认安装正常，再重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 30,
+          "column": 75
         }
       ]
     },
@@ -11742,12 +11741,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 181,
+          "line": 188,
           "column": 18
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 196,
+          "line": 203,
           "column": 16
         }
       ]
@@ -11820,12 +11819,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 115,
+          "line": 116,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 121,
+          "line": 122,
           "column": 16
         }
       ]
@@ -12049,7 +12048,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 91,
+          "line": 92,
           "column": 25
         }
       ]
@@ -12274,18 +12273,6 @@
         }
       ]
     },
-    "891423fe3eaedfcb": {
-      "source": "先应用并启用 Antigravity 网关，再改写 IDE/CLI 设置。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 31,
-          "column": 90
-        }
-      ]
-    },
     "891871214245e4fb": {
       "source": "模型映射要填 Devin 的模型标识。",
       "kind": "text",
@@ -12355,7 +12342,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 345,
+          "line": 346,
           "column": 20
         }
       ]
@@ -12367,7 +12354,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 209,
+          "line": 221,
           "column": 46
         }
       ]
@@ -12447,18 +12434,6 @@
         }
       ]
     },
-    "8afd0c32571ebadc": {
-      "source": "IDE 已经指向一个外部地址。为避免覆盖原有配置，本次没有改写；请先手动恢复原值。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 41,
-          "column": 88
-        }
-      ]
-    },
     "8b6cea211dc856e1": {
       "source": "清理详细记录",
       "kind": "text",
@@ -12514,7 +12489,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1630,
+          "line": 1648,
           "column": 23
         }
       ]
@@ -12564,7 +12539,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 112,
+          "line": 113,
           "column": 29
         },
         {
@@ -12581,7 +12556,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 307,
+          "line": 308,
           "column": 24
         }
       ]
@@ -12871,7 +12846,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 138,
+          "line": 142,
           "column": 53
         }
       ]
@@ -12910,7 +12885,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 267,
+          "line": 293,
           "column": 51
         }
       ]
@@ -13356,12 +13331,12 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 190,
+          "line": 216,
           "column": 27
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 284,
+          "line": 310,
           "column": 17
         }
       ]
@@ -13743,18 +13718,6 @@
         }
       ]
     },
-    "9b83a9e59fde6060": {
-      "source": "读不到 IDE 的设置文件（权限、文件被占用或路径不存在）。本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 46,
-          "column": 53
-        }
-      ]
-    },
     "9b9bc9cd7c76406f": {
       "source": "打开授权网页",
       "kind": "text",
@@ -14012,7 +13975,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 180,
+          "line": 206,
           "column": 75
         }
       ]
@@ -14153,7 +14116,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 91,
+          "line": 92,
           "column": 40
         }
       ]
@@ -14272,7 +14235,7 @@
         },
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 82,
+          "line": 84,
           "column": 17
         }
       ]
@@ -14454,12 +14417,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 127,
+          "line": 128,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 133,
+          "line": 134,
           "column": 16
         }
       ]
@@ -14892,7 +14855,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 205,
+          "line": 217,
           "column": 73
         }
       ]
@@ -15051,7 +15014,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 267,
+          "line": 293,
           "column": 39
         }
       ]
@@ -15116,7 +15079,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 209,
+          "line": 221,
           "column": 58
         }
       ]
@@ -15212,7 +15175,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 306,
+          "line": 307,
           "column": 18
         }
       ]
@@ -15419,7 +15382,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 260,
+          "line": 261,
           "column": 24
         }
       ]
@@ -15443,7 +15406,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 77,
+          "line": 78,
           "column": 26
         }
       ]
@@ -15491,7 +15454,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 205,
+          "line": 217,
           "column": 85
         }
       ]
@@ -15722,7 +15685,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 140,
+          "line": 141,
           "column": 17
         }
       ]
@@ -15749,7 +15712,7 @@
         },
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 232,
+          "line": 233,
           "column": 36
         },
         {
@@ -15790,7 +15753,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 248,
+          "line": 274,
           "column": 43
         }
       ]
@@ -15900,7 +15863,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 199,
+          "line": 225,
           "column": 76
         }
       ]
@@ -16255,6 +16218,18 @@
         }
       ]
     },
+    "b27f36ddcc75e010": {
+      "source": "已保存的绑定全部指向已删除的模型。请重新勾选要暴露的模型后再次应用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 34,
+          "column": 77
+        }
+      ]
+    },
     "b28a0d4f10a200c7": {
       "source": "午夜靛蓝",
       "kind": "text",
@@ -16504,7 +16479,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 104,
+          "line": 105,
           "column": 25
         }
       ]
@@ -16586,7 +16561,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 239,
+          "line": 265,
           "column": 21
         }
       ]
@@ -16705,12 +16680,12 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 194,
+          "line": 220,
           "column": 49
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 151,
+          "line": 152,
           "column": 76
         },
         {
@@ -16727,6 +16702,11 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 304,
           "column": 11
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 209,
+          "column": 80
         },
         {
           "file": "features/settings/VisionSettingsCard.tsx",
@@ -17095,7 +17075,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1703,
+          "line": 1721,
           "column": 43
         }
       ]
@@ -17107,12 +17087,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 172,
+          "line": 179,
           "column": 32
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 205,
+          "line": 217,
           "column": 47
         }
       ]
@@ -17126,7 +17106,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 287,
+          "line": 288,
           "column": 18
         }
       ]
@@ -17536,7 +17516,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 253,
+          "line": 279,
           "column": 23
         }
       ]
@@ -18086,18 +18066,6 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 126,
           "column": 13
-        }
-      ]
-    },
-    "c74994801cae34c3": {
-      "source": "CLI 的 settings.json 不是有效 JSON。为避免写坏文件，本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 42,
-          "column": 63
         }
       ]
     },
@@ -18668,7 +18636,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 219,
+          "line": 231,
           "column": 11
         }
       ]
@@ -18692,7 +18660,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 170,
+          "line": 177,
           "column": 28
         }
       ]
@@ -18793,7 +18761,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 186,
+          "line": 193,
           "column": 17
         }
       ]
@@ -18971,18 +18939,6 @@
         }
       ]
     },
-    "d121066a23dfd012": {
-      "source": "读不到 CLI 的设置文件（权限、文件被占用或路径不存在）。本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 47,
-          "column": 52
-        }
-      ]
-    },
     "d1251cd752d4ec25": {
       "source": "留空时使用 adaptive thinking。",
       "kind": "text",
@@ -19141,7 +19097,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 111,
+          "line": 115,
           "column": 20
         }
       ]
@@ -19590,7 +19546,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 69,
+          "line": 70,
           "column": 15
         }
       ]
@@ -20008,7 +19964,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 34,
+          "line": 35,
           "column": 81
         }
       ]
@@ -20121,7 +20077,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 127,
+          "line": 131,
           "column": 71
         }
       ]
@@ -20341,18 +20297,6 @@
         }
       ]
     },
-    "dfc1e813fbb85b75": {
-      "source": "IDE 的 settings.json 无法解析（JSONC 语法错误）。为避免写坏文件，本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 39,
-          "column": 58
-        }
-      ]
-    },
     "dfc2c3b866e9fd78": {
       "source": "请求与上游",
       "kind": "text",
@@ -20556,18 +20500,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 259,
           "column": 46
-        }
-      ]
-    },
-    "e191f9621c1603e4": {
-      "source": "IDE 的 settings.json 顶层不是对象。为避免写坏文件，本次没有改写。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 40,
-          "column": 66
         }
       ]
     },
@@ -21073,7 +21005,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 187,
+          "line": 188,
           "column": 15
         }
       ]
@@ -21281,7 +21213,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 321,
+          "line": 322,
           "column": 22
         }
       ]
@@ -21516,7 +21448,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 141,
+          "line": 145,
           "column": 51
         }
       ]
@@ -21850,7 +21782,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 172,
+          "line": 179,
           "column": 44
         }
       ]
@@ -21954,7 +21886,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 341,
+          "line": 342,
           "column": 20
         }
       ]
@@ -22201,7 +22133,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 101,
+          "line": 105,
           "column": 32
         }
       ]
@@ -22278,7 +22210,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 169,
+          "line": 195,
           "column": 12
         }
       ]
@@ -22485,7 +22417,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 248,
+          "line": 274,
           "column": 32
         }
       ]
@@ -22497,7 +22429,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 132,
+          "line": 136,
           "column": 51
         }
       ]
@@ -22582,7 +22514,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 173,
+          "line": 199,
           "column": 36
         },
         {
@@ -22597,7 +22529,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 193,
+          "line": 200,
           "column": 140
         },
         {
@@ -22785,7 +22717,7 @@
       "refs": [
         {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
-          "line": 101,
+          "line": 105,
           "column": 45
         }
       ]
@@ -22976,7 +22908,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessHealthCard.tsx",
-          "line": 272,
+          "line": 273,
           "column": 24
         }
       ]

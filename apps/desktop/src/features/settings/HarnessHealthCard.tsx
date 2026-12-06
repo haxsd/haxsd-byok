@@ -182,6 +182,7 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
         recentSessionsHeading: t("### 最近关键会话"),
         turnsLabel: (turns) => t("{count} 轮", { count: turns }),
         callRef: (callId) => `${t("调用")} \`${callId}\``,
+        recoveredLabel: (count) => t("（重试恢复 {count}）", { count }),
       });
       await api.copyCursorText(text);
       message(t("Harness 诊断报告已复制"));
@@ -273,11 +274,11 @@ export function HarnessHealthCard({ visible }: { visible: boolean }) {
                 <strong>{`${formatPercent(summary.peakCacheHit)} · ${summary.maxToolCount}`}</strong>
               </div>
             </div>
-            {activeIssues.length > 0 && <div className={styles.tileIssues}>
+            {(activeIssues.length > 0 || summary.recoveredErrorCalls > 0) && <div className={styles.tileIssues}>
               {activeIssues.map((code) => <StatusPill
                 key={code}
                 tone={code === "idle_timeout_cancel"
-                  || (code === "network_drop" && summary.recoveredErrorCalls < summary.errorCalls)
+                  || (code === "network_drop" && summary.unrecoveredNetworkDrops > 0)
                   ? "bad"
                   : "warn"}
               >

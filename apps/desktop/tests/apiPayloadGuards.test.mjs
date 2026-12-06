@@ -357,3 +357,49 @@ test("Codex UI cache status must carry a complete state object", async () => {
   }));
   await assert.rejects(() => api.codexUiCache(), /读取失败/);
 });
+
+test("an Antigravity status with a broken shape reads as a failure instead of crashing the panel", async () => {
+  const { backend } = installAppBackend();
+  const valid = {
+    enabled: false,
+    port: 43122,
+    listening: false,
+    error: null,
+    hubExe: null,
+    models: [{
+      modelHash: "abc",
+      displayName: "Model A",
+      enabled: true,
+      orchestrator: true,
+      executor: true,
+    }],
+  };
+  backend.route("GET", `${API_ROOT}/antigravity`, () => ({ body: valid }));
+
+  const api = await loadApi();
+  assert.deepEqual(await api.antigravityStatus(), valid);
+
+  // 缺 models 会让面板在 models.map 处抛错，整棵树被卸掉；必须变成一次可读的读取失败。
+  backend.route("GET", `${API_ROOT}/antigravity`, () => ({
+    body: { enabled: false, port: 43122, listening: false, error: null, hubExe: null },
+  }));
+  await captureWarnings(async () => {
+    await assert.rejects(() => api.antigravityStatus(), /读取失败/);
+  });
+
+  // port 不是整数时同样不可信：它会被直接拼进端口输入框。
+  backend.route("GET", `${API_ROOT}/antigravity`, () => ({
+    body: { ...valid, port: "43122" },
+  }));
+  await captureWarnings(async () => {
+    await assert.rejects(() => api.antigravityStatus(), /读取失败/);
+  });
+
+  // 单行结构不完整（缺 executor）也要拦下来。
+  backend.route("GET", `${API_ROOT}/antigravity`, () => ({
+    body: { ...valid, models: [{ modelHash: "abc", displayName: "Model A", enabled: true }] },
+  }));
+  await captureWarnings(async () => {
+    await assert.rejects(() => api.antigravityStatus(), /读取失败/);
+  });
+});

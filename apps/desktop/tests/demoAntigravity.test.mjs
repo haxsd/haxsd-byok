@@ -84,8 +84,10 @@ test("PUT /antigravity persists the port and reflects per-model bindings", async
   assert.equal(byHash.get(rows[0].model_hash).orchestrator, true);
   assert.equal(byHash.get(rows[0].model_hash).executor, false);
   assert.equal(byHash.get(rows[1].model_hash).enabled, false);
-  // 未出现在 bindings 里的模型按服务端 build_status 的默认值展示（checked/双角色）。
-  assert.equal(byHash.get(rows[2].model_hash).enabled, true);
+  // 未出现在 bindings 里的模型按服务端 build_status 的默认值展示（显式绑定列表之外默认关闭）。
+  assert.equal(byHash.get(rows[2].model_hash).enabled, false);
+  assert.equal(byHash.get(rows[2].model_hash).orchestrator, false);
+  assert.equal(byHash.get(rows[2].model_hash).executor, false);
 
   assert.equal((await get("/antigravity")).port, 43_200, "PUT 之后 GET 仍能读到设置");
 });
@@ -108,6 +110,20 @@ test("an unusable binding set answers the server's sentence and leaves a status 
   assert.match(after.error, /Antigravity gateway needs at least one model/);
   assert.equal(after.listening, false);
   assert.equal(after.enabled, false, "启动失败时不保存 enabled");
+});
+
+test("all bindings pointing at deleted models answer the server's sentence", async () => {
+  await freshDemo();
+
+  const response = await send("PUT", "/antigravity", {
+    enabled: true,
+    port: 43_200,
+    bindings: [both("deleted-model-hash")],
+  });
+  // 指向已删模型的绑定在服务端会先被过滤；过滤后一个都不剩时报这条，而不是"未知模型"。
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.match(body.message, /all Antigravity bindings reference deleted models/);
 });
 
 test("a busy port is reported with the server's listen sentence", async () => {

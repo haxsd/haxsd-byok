@@ -562,6 +562,49 @@ test("keeps an unrecovered failure as a failed turn and a bad session", async ()
   assert.equal(session.issues.find((i) => i.code === "network_drop").severity, "bad");
 });
 
+test("unrecovered network drops separate retried recoveries from real outages", async () => {
+  const { analyzeHarnessHealth, formatHarnessHealthMarkdown } = await loadAnalyzer();
+  const signature = { request_bytes: 4_096, message_count: 5 };
+  const report = analyzeHarnessHealth([
+    // 已重试恢复的断流：会话是 warn，卡片不能标红。
+    makeCall({ conversation_id: "recovered", call_id: "r-1", created_at_ms: 1_000, status: "error", error_kind: "BYOK-NETWORK", input_tokens: 0, output_tokens: 0, ...signature }),
+    makeCall({ conversation_id: "recovered", call_id: "r-2", created_at_ms: 2_000, ...signature }),
+    // 没恢复的断流：必须计入 unrecoveredNetworkDrops。
+    makeCall({ conversation_id: "outage", call_id: "o-1", created_at_ms: 3_000, status: "error", error_kind: "BYOK-NETWORK", input_tokens: 0, output_tokens: 0, request_bytes: 8_192, message_count: 2 }),
+    // 非网络错误即使未恢复也不能算进断流计数。
+    makeCall({ conversation_id: "boom", call_id: "b-1", created_at_ms: 4_000, status: "failed", error_kind: "BYOK-PROVIDER", error_message: "invalid api key", input_tokens: 0, output_tokens: 0, request_bytes: 1_024, message_count: 2 }),
+  ]);
+
+  const recovered = report.sessions.find((s) => s.conversationId === "recovered");
+  assert.equal(recovered.recoveredErrorCount, 1);
+  assert.equal(recovered.unrecoveredNetworkDrops, 0);
+
+  const outage = report.sessions.find((s) => s.conversationId === "outage");
+  assert.equal(outage.unrecoveredNetworkDrops, 1);
+
+  const boom = report.sessions.find((s) => s.conversationId === "boom");
+  assert.equal(boom.unrecoveredNetworkDrops, 0, "非网络错误不计入断流");
+
+  const claude = report.clients.find((c) => c.client === "claude");
+  assert.equal(claude.recoveredErrorCalls, 1);
+  assert.equal(claude.unrecoveredNetworkDrops, 1);
+});
+
+test("a recovered retry past a silent outage uses the injected recovered label", async () => {
+  const { analyzeHarnessHealth, formatHarnessHealthMarkdown } = await loadAnalyzer();
+  const signature = { request_bytes: 4_096, message_count: 5 };
+  const report = analyzeHarnessHealth([
+    makeCall({ conversation_id: "retry-md", call_id: "m-1", created_at_ms: 1_000, status: "error", error_kind: "BYOK-NETWORK", input_tokens: 0, output_tokens: 0, ...signature }),
+    makeCall({ conversation_id: "retry-md", call_id: "m-2", created_at_ms: 2_000, ...signature }),
+  ]);
+
+  const md = formatHarnessHealthMarkdown(report, {
+    recoveredLabel: (count) => `<recovered ${count}>`,
+  });
+  assert.match(md, /<recovered 1>/, "汇总表与最近会话都要用注入的说法，而不是写死中文");
+  assert.doesNotMatch(md, /重试恢复/);
+});
+
 test("uses latest session tone for client card, filters by time window, and raises Claude tool threshold to 180", async () => {
   const { analyzeHarnessHealth } = await loadAnalyzer();
   const nowMs = 1_800_000_000_000;

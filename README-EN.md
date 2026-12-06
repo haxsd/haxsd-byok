@@ -43,7 +43,7 @@ All gateways are off by default and listen on `127.0.0.1` only. Managed settings
 | Codex | Local Agent / TUI / exec, Plan, tools, approvals, sandbox, multiple sessions, MCP / Skills / Plugins / Hooks, image input | ChatGPT Work, Codex Cloud, Remote Control, hosted web search / image generation / voice |
 | Devin | Cascade, Devin Local, local tools, Rules / Memories / MCP, Checkpoint | Account plans and quota, Tab / Command / embedding, Devin Cloud, remote indexing, Slack / Linear / Jira / Teams / GitHub integrations |
 | Claude | Claude Desktop sessions, local tools, MCP / Skills / Hooks, Checkpoint, model-library routing | Cloud session, Teleport, Ultrareview, cloud schedules, Remote Control, provider-side WebSearch / WebFetch, cloud-account features |
-| Antigravity | Hub model picker and Orchestrator / Executor role bindings, host-model generation and tool calls, IDE / CLI config write-back | Google account, plan and quota; the official Orchestrator's own planning still uses official models; official cloud features such as Cloud Agents; Hub must be launched by this app to receive the integration environment |
+| Antigravity | Hub model picker and Orchestrator / Executor role bindings, host-model generation and tool calls | Google account, plan and quota; the official Orchestrator's own planning still uses official models; official cloud features such as Cloud Agents; Hub must be launched by this app with the integration environment (no client config files are rewritten) |
 
 Takeover changes only model requests that can be controlled locally. Sign-in, plans, quota and vendor cloud features still belong to each client and are not bypassed.
 

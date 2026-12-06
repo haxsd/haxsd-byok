@@ -42,7 +42,7 @@
 | Codex | 本地 Agent / TUI / exec、Plan、工具、审批、沙箱、多会话、MCP / Skills / Plugins / Hooks、图片输入 | ChatGPT Work、Codex Cloud、Remote Control、官方托管搜索 / 图像 / 语音 |
 | Devin | Cascade、Devin Local、本机工具、Rules / Memories / MCP、Checkpoint | 账号套餐与额度、Tab / Command / embedding、Devin Cloud、远程索引、Slack / Linear / Jira / Teams / GitHub 集成 |
 | Claude | Claude Desktop 会话、本机工具、MCP / Skills / Hooks、Checkpoint、模型库路由 | Cloud session、Teleport、Ultrareview、云端定时任务、Remote Control、供应商侧 WebSearch / WebFetch、云账号能力 |
-| Antigravity | Hub 的模型选择器与 Orchestrator / 执行器角色绑定、宿主模型生成与工具调用、IDE / CLI 配置写回 | Google 账号、套餐与额度；官方 Orchestrator 自身的规划仍走官方模型；Cloud Agents 等官方云端功能；Hub 需由本应用启动才能带上接入环境 |
+| Antigravity | Hub 的模型选择器与 Orchestrator / 执行器角色绑定、宿主模型生成与工具调用 | Google 账号、套餐与额度；官方 Orchestrator 自身的规划仍走官方模型；Cloud Agents 等官方云端功能；Hub 需由本应用以接入环境启动（不改写任何客户端配置文件） |
 
 接管只改变本机可控制的模型请求；登录、套餐、额度和厂商云端功能仍由对应客户端管理，不会绕过。
 

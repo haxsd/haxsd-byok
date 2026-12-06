@@ -35,6 +35,8 @@ export interface SessionHealth {
   errorCount: number;
   /** 失败后同一请求重试成功的次数；这些失败不应再把整个会话判成“异常”。 */
   recoveredErrorCount: number;
+  /** 网络断流里没有重试成功的那部分；决定断流标签要不要标红。 */
+  unrecoveredNetworkDrops: number;
   cancelledCount: number;
   truncatedCount: number;
   totalDurationMs: number;
@@ -57,6 +59,8 @@ export interface ClientHealthSummary {
   okCalls: number;
   errorCalls: number;
   recoveredErrorCalls: number;
+  /** 没被重试恢复的网络断流次数；已恢复的断流不该再把客户端标成异常。 */
+  unrecoveredNetworkDrops: number;
   cancelledCalls: number;
   truncatedCalls: number;
   successRate: number | null;
@@ -90,6 +94,8 @@ export interface HarnessMarkdownLabels {
   recentSessionsHeading?: string;
   turnsLabel?: (turns: number) => string;
   callRef?: (callId: string) => string;
+  /** 「重试恢复 N」的说法；不传时用中文默认写法。 */
+  recoveredLabel?: (count: number) => string;
 }
 
 export const MAX_RECENT_SESSIONS = 12;
@@ -290,6 +296,7 @@ function analyzeSession(
   let okCount = 0;
   let errorCount = 0;
   let recoveredErrorCount = 0;
+  let unrecoveredNetworkDrops = 0;
   let cancelledCount = 0;
   let truncatedCount = 0;
   let auxiliaryCount = 0;
@@ -334,6 +341,7 @@ function analyzeSession(
       && (call.error_kind === "BYOK-NETWORK" || NETWORK_ERROR_PATTERN.test(call.error_message ?? ""))
     ) {
       const recovered = recoveredErrors.has(call.call_id);
+      if (!recovered) unrecoveredNetworkDrops += 1;
       addIssue(
         "network_drop",
         recovered ? "warn" : "bad",
@@ -467,6 +475,7 @@ function analyzeSession(
       okCount,
       errorCount,
       recoveredErrorCount,
+      unrecoveredNetworkDrops,
       cancelledCount,
       truncatedCount,
       totalDurationMs,
@@ -540,6 +549,7 @@ export function analyzeHarnessHealth(
     let okCalls = 0;
     let errorCalls = 0;
     let recoveredErrorCalls = 0;
+    let unrecoveredNetworkDrops = 0;
     let cancelledCalls = 0;
     let truncatedCalls = 0;
     let peakCacheHit: number | null = null;
@@ -550,6 +560,7 @@ export function analyzeHarnessHealth(
       okCalls += session.okCount;
       errorCalls += session.errorCount;
       recoveredErrorCalls += session.recoveredErrorCount;
+      unrecoveredNetworkDrops += session.unrecoveredNetworkDrops;
       cancelledCalls += session.cancelledCount;
       truncatedCalls += session.truncatedCount;
       if (session.peakCacheHit !== null) {
@@ -580,6 +591,7 @@ export function analyzeHarnessHealth(
       okCalls,
       errorCalls,
       recoveredErrorCalls,
+      unrecoveredNetworkDrops,
       cancelledCalls,
       truncatedCalls,
       successRate: totalCalls > 0 ? okCalls / totalCalls : null,
@@ -625,6 +637,7 @@ export function formatHarnessHealthMarkdown(
   const recentHeading = labels.recentSessionsHeading ?? "### 最近关键会话";
   const formatTurns = labels.turnsLabel ?? ((turns: number) => `${turns} turns`);
   const formatCallRef = labels.callRef ?? ((callId: string) => `call \`${callId}\``);
+  const formatRecovered = labels.recoveredLabel ?? ((count: number) => `（重试恢复 ${count}）`);
 
   const lines: string[] = [
     heading,
@@ -639,7 +652,7 @@ export function formatHarnessHealthMarkdown(
       .map((code) => `${issueName(code)}×${client.issueCounts[code]}`)
       .join(", ");
     const recovered = client.recoveredErrorCalls > 0
-      ? `（重试恢复 ${client.recoveredErrorCalls}）`
+      ? formatRecovered(client.recoveredErrorCalls)
       : "";
     lines.push(
       `| ${clientName(client.client)} | ${toneName(client.tone)} | ${client.okCalls}/${client.totalCalls} | ${client.errorCalls}${recovered}/${client.cancelledCalls} | ${formatRatio(client.avgFollowupCacheHit)} | ${formatRatio(client.peakCacheHit)} | ${client.maxToolCount} | ${activeIssues || "-"} |`,
@@ -652,8 +665,10 @@ export function formatHarnessHealthMarkdown(
     lines.push("", recentHeading);
     for (const session of sampleSessions) {
       const issueText = session.issues.length > 0
-        ? `${session.issues.map((issue) => `${issueName(issue.code)}×${issue.count}`).join(", ")}${session.recoveredErrorCount > 0 ? `（重试恢复 ${session.recoveredErrorCount}）` : ""}`
-        : toneName(session.tone);
+        ? `${session.issues.map((issue) => `${issueName(issue.code)}×${issue.count}`).join(", ")}${session.recoveredErrorCount > 0 ? formatRecovered(session.recoveredErrorCount) : ""}`
+        : session.recoveredErrorCount > 0
+          ? `${toneName(session.tone)}${formatRecovered(session.recoveredErrorCount)}`
+          : toneName(session.tone);
       lines.push(
         `- [${clientName(session.client)}] ${session.modelLabel} · ${formatTurns(session.turnCount)} · KV ${formatRatio(session.avgFollowupCacheHit)} / peak ${formatRatio(session.peakCacheHit)} · ${issueText} (${formatCallRef(session.latestCallId)})`,
       );
