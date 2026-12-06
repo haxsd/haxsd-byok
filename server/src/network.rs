@@ -105,6 +105,8 @@ struct ClientCache {
     cursor: Option<reqwest::Client>,
     provider: Option<(Duration, reqwest::Client)>,
     devin: Option<reqwest::Client>,
+    /// Antigravity 的透传是流式的：不能用 `default` 的总超时客户端。
+    antigravity: Option<reqwest::Client>,
     /// 构建这批客户端时的出网路由；用来判断缓存是否已经过期。
     route: Option<RouteSnapshot>,
 }
@@ -179,6 +181,26 @@ impl NetworkClients {
             .read_timeout(CURSOR_IDLE_TIMEOUT)
             .build()?;
         cache.cursor = Some(client.clone());
+        cache.route = Some(RouteSnapshot::of(&settings));
+        Ok(client)
+    }
+
+    /// Antigravity 的官方透传是流式的（原生模型生成可能持续数分钟），不能套用
+    /// `default_client` 的 30 秒总超时；连接与每次读的空闲上界沿用官方转发那套。
+    pub async fn antigravity_client(&self) -> Result<reqwest::Client> {
+        if let Some(client) = self.cache.read().await.antigravity.clone() {
+            return Ok(client);
+        }
+        let mut cache = self.cache.write().await;
+        if let Some(client) = cache.antigravity.clone() {
+            return Ok(client);
+        }
+        let settings = self.store.proxy_settings_secret().await?;
+        let client = settings_builder(&settings)?
+            .connect_timeout(CURSOR_CONNECT_TIMEOUT)
+            .read_timeout(CURSOR_IDLE_TIMEOUT)
+            .build()?;
+        cache.antigravity = Some(client.clone());
         cache.route = Some(RouteSnapshot::of(&settings));
         Ok(client)
     }
@@ -893,6 +915,7 @@ mod tests {
             cache.cursor.is_some(),
             cache.provider.is_some(),
             cache.devin.is_some(),
+            cache.antigravity.is_some(),
         ]
         .iter()
         .filter(|cached| **cached)
@@ -1044,6 +1067,43 @@ mod tests {
             "上界由客户端自己给,不该真的等满: {:?}",
             started.elapsed()
         );
+    }
+
+    /// Antigravity 的透传是长驻流：拿到响应头后 31 秒还没有读完，不能像控制面
+    /// 客户端那样在 30 秒处被总超时掐断；这里用暂停时钟直接盯住这个边界。
+    #[tokio::test]
+    async fn the_antigravity_client_does_not_cap_a_slow_stream() {
+        let (_directory, store) = test_store().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = socket.read(&mut request).await;
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n")
+                .await
+                .unwrap();
+            // 响应头已发，正文永远不结束：模拟正常但缓慢的 SSE。
+            std::future::pending::<()>().await;
+        });
+        let clients = NetworkClients::new(store);
+        let client = clients.antigravity_client().await.unwrap();
+        tokio::time::pause();
+
+        let response = client
+            .get(format!("http://{address}/v1/models"))
+            .send()
+            .await
+            .unwrap();
+        let body = response.text();
+        tokio::pin!(body);
+        tokio::select! {
+            result = &mut body => panic!(
+                "Antigravity 客户端在 30 秒处截断了长流: {result:?}"
+            ),
+            _ = tokio::time::sleep(Duration::from_secs(31)) => {}
+        }
     }
 
     /// Devin 转发同样是长驻出网：系统代理那一跳死了要能重建（gateway 侧），而

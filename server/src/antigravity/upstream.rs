@@ -102,6 +102,17 @@ impl Upstream {
         }
     }
 
+    /// 流式透传必须用没有总超时的客户端；元数据仍走 `client()` 的短上界。
+    async fn streaming_client(&self) -> Result<reqwest::Client, String> {
+        match &self.client {
+            UpstreamClient::Managed(clients) => clients
+                .antigravity_client()
+                .await
+                .map_err(|error| error.to_string()),
+            UpstreamClient::Fixed(client) => Ok(client.clone()),
+        }
+    }
+
     fn request(
         client: &reqwest::Client,
         base: &str,
@@ -121,7 +132,7 @@ impl Upstream {
         headers: &HeaderMap,
         body: Bytes,
     ) -> Result<reqwest::Response, String> {
-        let client = self.client().await?;
+        let client = self.streaming_client().await?;
         let mut builder = Self::request(&client, &self.base, method, path_and_query)
             .headers(outbound_headers(headers));
         if !body.is_empty() {
