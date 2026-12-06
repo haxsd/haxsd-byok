@@ -333,18 +333,19 @@ export function quotaExhaustedPatch(
   data: AccountData,
   error?: string,
   nowMs = Date.now(),
+  retryAfterMs: number | null = null,
 ): ResourcePatch {
-  let retryAfterMs = 60 * 1000;
-  if (error) {
+  let retryDelayMs = retryAfterMs ?? 60 * 1000;
+  if (retryAfterMs === null && error) {
     const match = error.match(/retry(?:_after|\s+after)?\s*[:=]?\s*(\d+)/i);
     if (match?.[1]) {
       const parsed = Number(match[1]);
       if (Number.isFinite(parsed) && parsed > 0) {
-        retryAfterMs = parsed > 10_000_000 ? parsed - nowMs : parsed * 1000;
+        retryDelayMs = parsed > 10_000_000 ? parsed - nowMs : parsed * 1000;
       }
     }
   }
-  const coolingUntilMs = nowMs + Math.max(5000, retryAfterMs);
+  const coolingUntilMs = nowMs + Math.max(5000, retryDelayMs);
   const quota: AccountQuota = {
     planLabel: data.quota?.planLabel ?? "Antigravity / Gemini",
     limitReached: true,

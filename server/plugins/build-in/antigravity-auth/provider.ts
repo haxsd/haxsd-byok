@@ -54,6 +54,18 @@ function isQuotaHttpError(error: HttpError): boolean {
     body.includes("too many requests");
 }
 
+/** `Retry-After` 可以是秒数或 HTTP-date；拿不到有效值就交给响应体兜底。 */
+function retryAfterMs(headers: Record<string, string>): number | null {
+  const value = new Headers(headers).get("retry-after")?.trim();
+  if (!value) return null;
+  const seconds = /^\d+$/.test(value) ? Number(value) : NaN;
+  const parsed = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/** 已经得到上游语义结论的错误：换端点重发同一轮只会重复计费/生成。 */
+class TerminalProviderError extends Error {}
+
 /** Gemini 用 finishReason 表示"为什么停"：这些值不是正常结束，必须报错而不是当 stop。 */
 const BLOCKED_FINISH_REASONS = new Set([
   "SAFETY",
@@ -100,7 +112,7 @@ function failure(
       return {
         status: "resource-error",
         message: error.message,
-        patch: quotaExhaustedPatch(data, error.body),
+        patch: quotaExhaustedPatch(data, error.body, Date.now(), retryAfterMs(error.headers)),
       };
     }
     return { status: "request-error", message: error.message, ...carry };
@@ -671,7 +683,7 @@ async function streamCloudCode(
           // 截断与安全拦截不能伪装成正常结束：宿主靠 `length` 区分"半段回答"，
           // 安全拦截则必须让用户知道是上游拒绝生成，而不是模型没说话。
           if (BLOCKED_FINISH_REASONS.has(normalized)) {
-            throw new Error(
+            throw new TerminalProviderError(
               `Antigravity blocked this response (${finishReason}); rephrase the request or switch models`,
             );
           }
@@ -679,7 +691,7 @@ async function streamCloudCode(
             normalized === "MALFORMED_FUNCTION_CALL" ||
             normalized === "UNEXPECTED_TOOL_CALL"
           ) {
-            throw new Error(
+            throw new TerminalProviderError(
               `Antigravity returned an invalid tool call (${finishReason}); retry the turn`,
             );
           }
@@ -724,7 +736,7 @@ async function streamCloudCode(
         // 200 但零内容的响应（HTML 错误页、被代理吞掉的 SSE、只有 error 帧）原先会
         // 补一个 done:stop，界面显示"成功但空回答"；改成明确失败，让用户知道要重试。
         if (!sawPayload || !hasEmittedAnyChunk) {
-          throw new Error(
+          throw new TerminalProviderError(
             "Antigravity returned no content; check the account and try again",
           );
         }
@@ -741,7 +753,7 @@ async function streamCloudCode(
       }
       // 上游给了响应（4xx/5xx）就别换端点：同一个 400/401/429 发到另一个端点
       // 只会换来同样的拒绝，还会把一次请求变成多次。只有传输层失败才值得回退。
-      if (lastError instanceof HttpError) {
+      if (lastError instanceof HttpError || lastError instanceof TerminalProviderError) {
         throw lastError;
       }
     }

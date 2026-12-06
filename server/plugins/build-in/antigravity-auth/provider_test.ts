@@ -586,6 +586,7 @@ Deno.test("a 400 from the first endpoint is not replayed on the fallback", async
 Deno.test("a 429 from the first endpoint starts the cooldown instead of retrying", async () => {
   resetRefreshStateForTests();
   const endpoints: string[] = [];
+  const before = Date.now();
   const result = await antigravityProvider.invoke(
     {
       model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
@@ -604,7 +605,7 @@ Deno.test("a 429 from the first endpoint starts the cooldown instead of retrying
         endpoints.push(url);
         return {
           status: 429,
-          headers: {},
+          headers: { "retry-after": "120" },
           lines: sse(['{"error":"RESOURCE_EXHAUSTED: quota exceeded"}']),
         };
       },
@@ -613,6 +614,13 @@ Deno.test("a 429 from the first endpoint starts the cooldown instead of retrying
   assertEquals(endpoints.length, 1);
   assertEquals(result.status, "resource-error");
   assertEquals(result.patch?.state?.status, "cooling");
+  const quota = (result.patch?.privateData as Record<string, unknown>).quota as {
+    coolingUntilMs: number;
+  };
+  assert(
+    quota.coolingUntilMs >= before + 119_000,
+    `429 的 Retry-After: 120 必须驱动冷却窗口，实际到 ${quota.coolingUntilMs - before}ms`,
+  );
 });
 
 /** 空 `data:` 是流里的心跳，不能当成流结束，否则后面所有正文都会丢。 */
