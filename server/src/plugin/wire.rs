@@ -44,7 +44,7 @@ fn wire_message(message: &ProjectedMessage) -> Result<serde_json::Value> {
         ProjectedContent::Parts(parts) => match message.role {
             Role::System | Role::User => Ok(serde_json::json!({
                 "role": if message.role == Role::System { "system" } else { "user" },
-                "content": wire_parts(parts),
+                "content": wire_parts(parts)?,
             })),
             // 纯文本 assistant 历史消息投影成无工具调用的 assistant。
             Role::Assistant => Ok(serde_json::json!({
@@ -84,32 +84,27 @@ fn wire_message(message: &ProjectedMessage) -> Result<serde_json::Value> {
             "name": result.name,
             "content": result.content,
             "isError": result.is_error,
-            "parts": wire_parts(&result.provider_parts),
+            "parts": wire_parts(&result.provider_parts)?,
         })),
     }
 }
 
-fn wire_parts(parts: &[ContentPart]) -> Vec<serde_json::Value> {
+/// 文档附件暂不支持：SDK 只声明 text/image，硬发下去各家会拼出无效的
+/// content block（Claude 得到空 text，OpenAI 兼容插件得到 PDF 的 image_url），
+/// 用户只会看到上游 400。这里提前给出可操作的错误。
+fn wire_parts(parts: &[ContentPart]) -> Result<Vec<serde_json::Value>> {
     parts
         .iter()
         .map(|part| match part {
-            ContentPart::Text { text } => serde_json::json!({ "type": "text", "text": text }),
-            ContentPart::Image { mime_type, data } => serde_json::json!({
+            ContentPart::Text { text } => Ok(serde_json::json!({ "type": "text", "text": text })),
+            ContentPart::Image { mime_type, data } => Ok(serde_json::json!({
                 "type": "image",
                 "mediaType": mime_type,
                 "dataBase64": STANDARD.encode(data),
-            }),
-            ContentPart::Document {
-                mime_type,
-                data,
-                title,
-                ..
-            } => serde_json::json!({
-                "type": "document",
-                "mediaType": mime_type,
-                "dataBase64": STANDARD.encode(data),
-                "title": title,
-            }),
+            })),
+            ContentPart::Document { .. } => Err(Error::Provider(
+                "plugin models cannot read document attachments; remove the attachment or switch to a built-in model".into(),
+            )),
         })
         .collect()
 }
@@ -279,6 +274,46 @@ mod tests {
         assert_eq!(messages[1]["toolCalls"][0]["callId"], "c1");
         assert_eq!(messages[2]["role"], "tool");
         assert_eq!(messages[2]["isError"], false);
+    }
+
+    #[test]
+    fn document_attachments_are_rejected_before_reaching_a_plugin() {
+        let invocation = ModelInvocation {
+            purpose: crate::model::CallPurpose::Chat,
+            client_source: crate::model::CallClient::Internal,
+            call_id: "call".into(),
+            run_id: "run".into(),
+            conversation_id: "conversation".into(),
+            provider_call_index: 0,
+            request: ModelRequest {
+                prompt: PromptSpec {
+                    instructions: String::new(),
+                    tools: Vec::new(),
+                },
+                model: ModelSpec::new("plugin:p/c/m"),
+                history: vec![ProjectedMessage {
+                    message_id: "m1".into(),
+                    role: Role::User,
+                    content: ProjectedContent::Parts(vec![
+                        ContentPart::Text {
+                            text: "summarize".into(),
+                        },
+                        ContentPart::Document {
+                            mime_type: "application/pdf".into(),
+                            data: b"%PDF".to_vec(),
+                            title: Some("brief.pdf".into()),
+                            cache_control: None,
+                        },
+                    ]),
+                }],
+            },
+        };
+
+        let error = llm_request(&invocation).unwrap_err();
+        assert!(
+            error.to_string().contains("document attachments"),
+            "unexpected error: {error}"
+        );
     }
 
     #[test]

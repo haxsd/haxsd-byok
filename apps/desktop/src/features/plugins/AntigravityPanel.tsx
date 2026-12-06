@@ -3,19 +3,13 @@ import {
   api,
   type AntigravityModelStatus,
   type AntigravityStatus,
-  type AntigravityTakeover,
 } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, providerIcon } from "../../shared/ui/icons";
-import {
-  antigravityErrorText,
-  antigravityPreApplyWarning,
-  antigravityTakeoverDetail,
-  type AntigravityErrorText,
-} from "./antigravityErrorText";
+import { antigravityErrorText, type AntigravityErrorText } from "./antigravityErrorText";
 import styles from "./AntigravityPanel.module.scss";
 
 const DEFAULT_PORT = 43_122;
@@ -36,14 +30,13 @@ export function selectedModelCount(models: AntigravityModelStatus[]): number {
 /**
  * Orchestrator++（Antigravity 接入）的宿主面板。
  *
- * 面向用户只有两个动作：应用（保存模型选择、启用网关、写回 IDE/CLI、以接入模式
- * 启动 Antigravity）和撤销（还原 IDE/CLI、停用网关）。端口由宿主决定，不暴露给用户。
+ * 面向用户只有两个动作：应用（保存模型选择、启用网关、以接入模式启动 Antigravity Hub）
+ * 和撤销（停用网关）。端口由宿主决定，不暴露给用户；CLI/IDE 不属于当前接入范围。
  * 面板不新增独立页面，入口在插件卡片里。
  */
 export function AntigravityPanel() {
   const [status, setStatus] = useState<AntigravityStatus | null>(null);
   const [models, setModels] = useState<AntigravityModelStatus[]>([]);
-  const [takeover, setTakeover] = useState<AntigravityTakeover | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadCause, setLoadCause] = useState<unknown>(null);
   const [actionCause, setActionCause] = useState<unknown>(null);
@@ -55,23 +48,12 @@ export function AntigravityPanel() {
     setActionCause(next.error);
   }, []);
 
-  const reloadTakeover = useCallback(async () => {
-    try {
-      setTakeover(await api.antigravityTakeover());
-    } catch {
-      // 主错误已经展示；接管状态读不回来时保留上一次快照。
-    }
-  }, []);
-
   const refresh = useCallback(async () => {
     setLoading(true);
     setLoadCause(null);
     setActionCause(null);
     try {
-      const next = await api.antigravityStatus();
-      const nextTakeover = await api.antigravityTakeover();
-      applyStatus(next);
-      setTakeover(nextTakeover);
+      applyStatus(await api.antigravityStatus());
     } catch (cause) {
       setLoadCause(cause);
     } finally {
@@ -95,10 +77,8 @@ export function AntigravityPanel() {
     setBusy(kind);
     setActionCause(null);
     void action()
-      .catch(async (cause) => {
+      .catch((cause) => {
         setActionCause(cause);
-        // 接管是两端分别写；失败时可能已经写下其中一端，重新读一次把真实状态显示出来。
-        await reloadTakeover();
       })
       .finally(() => setBusy(null));
   };
@@ -109,13 +89,6 @@ export function AntigravityPanel() {
     const next = await api.setAntigravity({ enabled: true, port, bindings: bindings() });
     applyStatus(next);
     if (next.error) return;
-    try {
-      setTakeover(await api.setAntigravityTakeover("apply"));
-    } catch (cause) {
-      setActionCause(cause);
-      await reloadTakeover();
-      return;
-    }
     if (next.hubExe) {
       try {
         applyStatus(await api.launchAntigravity());
@@ -126,12 +99,6 @@ export function AntigravityPanel() {
   });
 
   const revert = () => run("revert", async () => {
-    try {
-      setTakeover(await api.setAntigravityTakeover("revert"));
-    } catch (cause) {
-      await reloadTakeover();
-      throw cause;
-    }
     applyStatus(await api.setAntigravity({ enabled: false, port, bindings: bindings() }));
   });
 
@@ -148,7 +115,6 @@ export function AntigravityPanel() {
     actionCause={actionCause}
     status={status}
     models={models}
-    takeover={takeover}
     busy={busy}
     onRetry={() => void refresh()}
     onToggle={toggle}
@@ -165,7 +131,6 @@ export interface AntigravityPanelViewProps {
   actionCause: unknown;
   status: AntigravityStatus | null;
   models: AntigravityModelStatus[];
-  takeover: AntigravityTakeover | null;
   busy: BusyKind;
   onRetry: () => void;
   onToggle: (hash: string, key: RoleKey) => void;
@@ -174,7 +139,7 @@ export interface AntigravityPanelViewProps {
 }
 
 /**
- * 无状态视图，单独导出是为了测试能直接渲染各种状态（加载/错误/空态/接管 detail）。
+ * 无状态视图，单独导出是为了测试能直接渲染各种状态（加载/错误/空态）。
  */
 export function AntigravityPanelView({
   loading,
@@ -182,7 +147,6 @@ export function AntigravityPanelView({
   actionCause,
   status,
   models,
-  takeover,
   busy,
   onRetry,
   onToggle,
@@ -196,8 +160,6 @@ export function AntigravityPanelView({
   const disabled = busy !== null || loading;
   const loadError = loadCause !== null ? antigravityErrorText(loadCause) : null;
   const actionError = actionCause !== null ? antigravityErrorText(actionCause) : null;
-  const preApplyWarning = antigravityPreApplyWarning(takeover);
-  const clientsApplied = takeover !== null && (takeover.ide.applied || takeover.cli.applied);
 
   return <section className={styles.panel} aria-busy={loading || busy !== null}>
     <header className={styles.header}>
@@ -209,7 +171,7 @@ export function AntigravityPanelView({
       </div>
       {loading
         ? <StatusPill tone="idle">{t("检查中…")}</StatusPill>
-        : <StatusPill tone={applied ? "ok" : "idle"}>{applied ? t("已启用") : t("未启用")}</StatusPill>}
+        : <StatusPill tone={applied ? "ok" : "idle"}>{applied ? t("网关已启用") : t("网关未启用")}</StatusPill>}
     </header>
 
     {actionError && <AntigravityErrorAlert error={actionError} />}
@@ -278,32 +240,30 @@ export function AntigravityPanelView({
               </span>}
             </div>
 
-            {takeover && <ul className={styles.clients}>
-              {(["ide", "cli"] as const).map((kind) => {
-                const client = takeover[kind];
-                const detail = antigravityTakeoverDetail(client.detail);
-                return <li className={styles.client} key={kind}>
-                  <span className={styles.clientHead}>
-                    <span className={styles.clientName}>{kind === "ide" ? "Antigravity IDE" : "Antigravity CLI"}</span>
-                    <StatusPill tone={client.applied ? "ok" : client.exists ? "idle" : "warn"}>
-                      {client.applied ? t("已应用") : client.exists ? t("未应用") : t("未找到")}
-                    </StatusPill>
-                  </span>
-                  {detail && <span className={styles.clientDetail} data-tone={detail.tone}>{detail.text}</span>}
-                </li>;
-              })}
-            </ul>}
-
-            {preApplyWarning && <p className={styles.warning} role="note">{preApplyWarning}</p>}
+            <ul className={styles.clients}>
+              <li className={styles.client}>
+                <span className={styles.clientHead}>
+                  <span className={styles.clientName}>{t("Antigravity Hub（当前客户端）")}</span>
+                  <StatusPill tone={applied ? "ok" : "idle"}>
+                    {applied ? t("已接入") : t("未接入")}
+                  </StatusPill>
+                </span>
+                <span className={styles.clientDetail}>
+                  {applied
+                    ? t("本机网关已监听；重启 Hub 后，模型选择器出现即生效。")
+                    : t("应用会启用本机网关，并以接入模式启动 Hub。")}
+                </span>
+              </li>
+            </ul>
 
             <footer className={styles.footer}>
               <p className={styles.note}>
-                {t("应用会自动以接入模式启动 Antigravity；如果它已经在运行，请完全退出后重新打开。")}
+                {t("应用会启用本机网关，并以接入模式启动 Antigravity Hub；如果 Hub 已在运行，请完全退出后重新打开。Hub 是否生效以模型选择器出现为准。")}
               </p>
               <div className={styles.actions}>
                 <Button
                   onClick={onRevert}
-                  disabled={disabled || (!applied && !clientsApplied)}
+                  disabled={disabled || !applied}
                 >{busy === "revert" ? t("撤销中…") : t("撤销")}</Button>
                 <Button
                   variant="primary"

@@ -116,6 +116,29 @@ async function streamCodex(
   );
 }
 
+/** 普通 429 只表示短期限流：冷却到 Retry-After，而不是把账号标成额度耗尽。 */
+function rateLimitResult(error: HttpError): ProviderResult {
+  const now = Date.now();
+  const retryAfter = new Headers(error.headers).get("retry-after")?.trim();
+  const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : NaN;
+  const deadline = Number.isFinite(seconds)
+    ? now + seconds * 1000
+    : retryAfter
+    ? Date.parse(retryAfter)
+    : NaN;
+  return {
+    status: "resource-error",
+    message: error.message,
+    patch: {
+      state: {
+        status: "cooling",
+        retryAtMs: Number.isFinite(deadline) && deadline > now ? deadline : now + 60_000,
+        message: "Codex rate limit reached; wait before retrying",
+      },
+    },
+  };
+}
+
 /** 不触发刷新的失败分类;刷新后的重试也走这里。
  * `persist` 是本次调用已换到的新凭证——即使请求失败也要回写,避免下一轮重复刷新。 */
 function failure(
@@ -132,6 +155,7 @@ function failure(
         patch: quotaExhaustedPatch(data, error.body),
       };
     }
+    if (error.status === 429) return rateLimitResult(error);
     return {
       status: "request-error",
       message: error.message,

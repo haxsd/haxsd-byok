@@ -49,6 +49,16 @@ function isQuotaHttpError(error: HttpError): boolean {
     body.includes("too many requests");
 }
 
+/** Gemini 用 finishReason 表示"为什么停"：这些值不是正常结束，必须报错而不是当 stop。 */
+const BLOCKED_FINISH_REASONS = new Set([
+  "SAFETY",
+  "RECITATION",
+  "BLOCKLIST",
+  "PROHIBITED_CONTENT",
+  "SPII",
+  "IMAGE_SAFETY",
+]);
+
 function invalidResult(
   message: string,
   stateMessage: string,
@@ -169,6 +179,12 @@ function generateRequestId(): string {
 
 /** 上游 CloudCode 的默认输出上限;模型目录没有声明值时使用。 */
 const DEFAULT_MAX_OUTPUT_TOKENS = 65_536;
+
+/**
+ * Gemini 的 thoughtSignature 是 proto 的 bytes 字段，protojson 要求合法 base64；
+ * 官方 Hub 已接受这段 sentinel 的 base64 形式，裸字符串会被判为非法。
+ */
+const PLACEHOLDER_SIGNATURE = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=";
 
 /**
  * 输出上限来自客户端请求,并夹到模型目录声明的上限内:
@@ -293,7 +309,7 @@ function convertToCloudCodeContents(
               ? call.arguments
               : {},
           },
-          thoughtSignature: sig || "skip_thought_signature_validator",
+          thoughtSignature: sig || PLACEHOLDER_SIGNATURE,
         });
       }
 
@@ -453,6 +469,7 @@ async function streamCloudCode(
       let textStarted = false;
       let thinkingStarted = false;
       let doneEmitted = false;
+      let sawPayload = false;
       let hasTools = false;
       let toolIndex = 0;
       let lastThoughtSignature: string | null = null;
@@ -474,6 +491,7 @@ async function streamCloudCode(
         } catch {
           continue;
         }
+        sawPayload = true;
 
         const resp = (json.response as Record<string, unknown> | undefined) ?? json;
         if (!resp) continue;
@@ -603,11 +621,27 @@ async function streamCloudCode(
             });
             finalUsage = null;
           }
-          const isTool = finishReason === "STOP" &&
+          const normalized = finishReason.toUpperCase();
+          // 截断与安全拦截不能伪装成正常结束：宿主靠 `length` 区分"半段回答"，
+          // 安全拦截则必须让用户知道是上游拒绝生成，而不是模型没说话。
+          if (BLOCKED_FINISH_REASONS.has(normalized)) {
+            throw new Error(
+              `Antigravity blocked this response (${finishReason}); rephrase the request or switch models`,
+            );
+          }
+          if (
+            normalized === "MALFORMED_FUNCTION_CALL" ||
+            normalized === "UNEXPECTED_TOOL_CALL"
+          ) {
+            throw new Error(
+              `Antigravity returned an invalid tool call (${finishReason}); retry the turn`,
+            );
+          }
+          const isTool = normalized === "STOP" &&
             (hasTools || parts?.some((p) => p.functionCall));
           output.emit({
             type: "done",
-            reason: isTool ? "tool-use" : "stop",
+            reason: normalized === "MAX_TOKENS" ? "length" : isTool ? "tool-use" : "stop",
           });
           doneEmitted = true;
           break;
@@ -641,6 +675,13 @@ async function streamCloudCode(
         });
       }
       if (!doneEmitted) {
+        // 200 但零内容的响应（HTML 错误页、被代理吞掉的 SSE、只有 error 帧）原先会
+        // 补一个 done:stop，界面显示"成功但空回答"；改成明确失败，让用户知道要重试。
+        if (!sawPayload || !hasEmittedAnyChunk) {
+          throw new Error(
+            "Antigravity returned no content; check the account and try again",
+          );
+        }
         output.emit({
           type: "done",
           reason: hasTools ? "tool-use" : "stop",

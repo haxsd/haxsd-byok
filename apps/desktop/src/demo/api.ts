@@ -1,9 +1,7 @@
 import { version as appVersion } from "../../package.json";
 import type {
-  AntigravityClientTakeover,
   AntigravitySettingsInput,
   AntigravityStatus,
-  AntigravityTakeover,
   CallDetail,
   ClaudeSettings,
   ClaudeStatus,
@@ -255,14 +253,10 @@ let antigravitySettings: AntigravitySettingsInput = {
   bindings: [],
 };
 let antigravityLastError: string | null = null;
-let antigravityTakeoverState = { ideApplied: false, cliApplied: false };
-let antigravityCliFault: string | null = null;
 
 // 演示端口占用失败态：43_120 是演示里 Codex 网关的端口，和真实服务端一样报绑定失败。
 const antigravityBusyPorts = [43_120];
 const antigravityHubExe = "C:\\Users\\demo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe";
-const antigravityIdeSettings = "C:\\Users\\demo\\AppData\\Roaming\\Antigravity IDE\\User\\settings.json";
-const antigravityCliSettings = "C:\\Users\\demo\\.gemini\\antigravity-cli\\settings.json";
 
 const orchestratorPlusIcon = `data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#2563eb'/><circle cx='20' cy='20' r='6' fill='white'/><circle cx='44' cy='20' r='6' fill='white' opacity='.8'/><circle cx='32' cy='44' r='6' fill='white' opacity='.9'/><path d='M20 20h24M20 20l9 18M44 20l-9 18' stroke='white' stroke-width='2.5' stroke-linecap='round' fill='none' opacity='.7'/></svg>",
@@ -297,11 +291,6 @@ const demoPlugins: PluginDescriptor[] = [{
       displayName: { "zh-CN": "读取状态", "en-US": "Read status", "ru-RU": "Прочитать состояние" },
       description: null,
       destructive: false,
-    }, {
-      id: "takeover-status",
-      displayName: { "zh-CN": "读取接管状态", "en-US": "Read takeover status", "ru-RU": "Прочитать состояние подключения" },
-      description: null,
-      destructive: false,
     }],
   }],
 }];
@@ -322,15 +311,6 @@ function antigravityModelStatuses() {
   });
 }
 
-/** 会写进 Antigravity 目录的模型（与 server/src/antigravity/source.rs 的过滤一致）。 */
-function antigravityCatalogHashes(): string[] {
-  if (!antigravitySettings.bindings.length) return models.map((model) => model.model_hash);
-  return antigravitySettings.bindings
-    .filter((binding) => binding.enabled && (binding.orchestrator || binding.executor))
-    .filter((binding) => models.some((model) => model.model_hash === binding.modelHash))
-    .map((binding) => binding.modelHash);
-}
-
 function antigravityStatus(): AntigravityStatus {
   const listening = antigravitySettings.enabled && antigravityLastError === null;
   return {
@@ -341,32 +321,6 @@ function antigravityStatus(): AntigravityStatus {
     hubExe: listening ? antigravityHubExe : null,
     models: antigravityModelStatuses(),
   };
-}
-
-function antigravityTakeover(): AntigravityTakeover {
-  const total = antigravityCatalogHashes().length;
-  const ide: AntigravityClientTakeover = {
-    path: antigravityIdeSettings,
-    exists: true,
-    applied: antigravityTakeoverState.ideApplied,
-    // 服务端只在确实已接管时报告注释丢失；没接管时由前端在应用前给出提示。
-    detail: antigravityTakeoverState.ideApplied ? "JSONC comments are not preserved on write" : null,
-  };
-  const cli: AntigravityClientTakeover = {
-    path: antigravityCliSettings,
-    exists: true,
-    applied: antigravityTakeoverState.cliApplied,
-    detail: `${antigravityTakeoverState.cliApplied ? total : 0}/${total} configured model(s)`,
-  };
-  return { ide, cli };
-}
-
-/**
- * 演示专用：让下一次接管应用在写 CLI 时失败，用来展示“IDE 已接管、CLI 未接管”的部分
- * 失败态（真实环境里是文件损坏或权限问题）。传 null 恢复正常。
- */
-export function setDemoAntigravityCliFault(message: string | null = "configuration error: CLI settings.json is not valid JSON: expected value at line 1 column 1") {
-  antigravityCliFault = message;
 }
 
 export function installDemoApi() {
@@ -417,22 +371,6 @@ export function installDemoApi() {
         return json(errorBody(400, "configuration error: enable the Antigravity gateway before launching Hub"), 400);
       }
       return json(antigravityStatus());
-    }
-    if (path === "/antigravity/takeover" && method === "GET") return json(antigravityTakeover());
-    if (path === "/antigravity/takeover" && method === "POST") {
-      const action = (body as { action?: string } | null)?.action ?? "apply";
-      if (action === "apply") {
-        if (!antigravityStatus().listening) {
-          return json(errorBody(400, "configuration error: enable the Antigravity gateway before touching client settings"), 400);
-        }
-        // 两端分别写：CLI 失败时保留 IDE 已接管的部分状态，供界面在失败后刷新看到真实进度。
-        antigravityTakeoverState = { ...antigravityTakeoverState, ideApplied: true };
-        if (antigravityCliFault) return json(errorBody(400, antigravityCliFault), 400);
-        antigravityTakeoverState = { ideApplied: true, cliApplied: true };
-        return json(antigravityTakeover());
-      }
-      antigravityTakeoverState = { ideApplied: false, cliApplied: false };
-      return json(antigravityTakeover());
     }
     if (path === "/models" && method === "GET") return json(models);
     if (path === "/models" && method === "POST") return json(models);

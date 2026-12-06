@@ -29,23 +29,6 @@ const MODEL = {
   executor: true,
 };
 
-const IDE_PATH = "C:\\Users\\me\\AppData\\Roaming\\Antigravity IDE\\User\\settings.json";
-const CLI_PATH = "C:\\Users\\me\\.gemini\\antigravity-cli\\settings.json";
-
-const client = (overrides = {}) => ({
-  path: IDE_PATH,
-  exists: true,
-  applied: false,
-  detail: null,
-  ...overrides,
-});
-
-const takeover = (overrides = {}) => ({
-  ide: client(),
-  cli: client({ path: CLI_PATH }),
-  ...overrides,
-});
-
 const status = (overrides = {}) => ({
   enabled: true,
   port: 43_122,
@@ -64,7 +47,6 @@ async function render(overrides = {}) {
     actionCause: null,
     status: status(),
     models: [],
-    takeover: null,
     busy: null,
     onRetry() {},
     onToggle() {},
@@ -79,7 +61,7 @@ function buttonWithText(html, text) {
 }
 
 test("the first load shows a loading status instead of an empty model library", async () => {
-  const html = await render({ loading: true, status: null, models: [], takeover: null });
+  const html = await render({ loading: true, status: null, models: [] });
 
   assert.match(html, /正在加载模型与接管状态/);
   assert.match(html, /role="status"/);
@@ -100,42 +82,19 @@ test("a failed status read shows only a localized error state", async () => {
 });
 
 test("an empty library is only reported after a successful load", async () => {
-  const html = await render({ models: [], takeover: takeover() });
+  const html = await render({ models: [] });
 
   assert.match(html, /模型库为空/);
   assert.doesNotMatch(html, /正在加载模型/);
 });
 
-test("takeover details are summarized in the panel's language", async () => {
-  const html = await render({
-    models: [MODEL],
-    takeover: takeover({
-      ide: client({ applied: true, detail: "JSONC comments are not preserved on write" }),
-      cli: client({ path: CLI_PATH, applied: true, detail: "1/1 configured model(s)" }),
-    }),
-  });
+test("the Hub row is the primary client status", async () => {
+  const html = await render({ models: [MODEL] });
 
-  assert.match(html, /写回会丢失 IDE 设置里的 JSONC 注释/);
-  assert.match(html, /CLI 已写入 1\/1 个模型/);
-  assert.doesNotMatch(html, /JSONC comments are not preserved/, "detail 不能直出英文");
-});
-
-test("the JSONC comment loss is called out before applying", async () => {
-  const html = await render({ models: [MODEL], takeover: takeover() });
-
-  assert.match(html, /JSONC 注释不会被保留/);
-});
-
-test("a parse failure in the IDE settings is shown as a warning, not a raw server sentence", async () => {
-  const html = await render({
-    models: [MODEL],
-    takeover: takeover({
-      ide: client({ detail: "settings.json cannot be parsed as JSONC: expected value at line 3 column 1" }),
-    }),
-  });
-
-  assert.match(html, /IDE 设置无法按 JSONC 解析/);
-  assert.doesNotMatch(html, /expected value at line 3/);
+  assert.match(html, /Antigravity Hub（当前客户端）/);
+  assert.match(html, /本机网关已监听；重启 Hub 后，模型选择器出现即生效/);
+  assert.doesNotMatch(html, /Antigravity CLI/);
+  assert.doesNotMatch(html, /Antigravity IDE/);
 });
 
 test("selection counts only enabled models with a role and blocks apply otherwise", async () => {
@@ -167,14 +126,6 @@ test("unknown failures keep a readable fallback with the raw sentence folded awa
   assert.match(html, /unexpected EOF while reading gateway state/);
 });
 
-test("client settings paths never reach the markup", async () => {
-  const html = await render({ models: [MODEL], takeover: takeover() });
-
-  assert.doesNotMatch(html, /AppData/, "IDE 路径不能出现在 title 或正文里");
-  assert.doesNotMatch(html, /\.gemini/, "CLI 路径不能出现在 title 或正文里");
-  assert.doesNotMatch(html, /title="[^"]*settings\.json/);
-});
-
 test("role toggles live in a labelled group and the panel reports busy state", async () => {
   const html = await render({ models: [MODEL], busy: "apply" });
 
@@ -198,56 +149,38 @@ test("known Antigravity failures are localized and parse details are kept", asyn
     antigravityErrorText(new Error("configuration error: Antigravity model binding references an unknown model: abc")).message,
     /不在模型库中/,
   );
-
-  const parsed = antigravityErrorText(new Error("configuration error: cannot parse IDE settings.json: expected value at line 3"));
-  assert.match(parsed.message, /无法解析/);
-  assert.match(String(parsed.detail), /expected value at line 3/);
-});
-
-test("every takeover detail the server can return has a localized summary", async () => {
-  const { antigravityTakeoverDetail, antigravityPreApplyWarning } = await errorText();
-
-  assert.equal(antigravityTakeoverDetail("settings.json cannot be parsed as JSONC: x")?.tone, "warn");
-  assert.match(antigravityTakeoverDetail("Antigravity IDE still points at an earlier gateway endpoint").text, /上一个网关地址/);
-  assert.match(antigravityTakeoverDetail("Antigravity CLI still contains models from an earlier gateway endpoint").text, /上一个网关地址/);
-  assert.match(antigravityTakeoverDetail("3/5 configured model(s)").text, /3\/5/);
-  assert.equal(antigravityTakeoverDetail("an unrecognized server sentence"), null);
-
-  assert.equal(antigravityPreApplyWarning(null), null);
-  assert.match(antigravityPreApplyWarning(takeover()), /JSONC 注释/);
-  assert.equal(antigravityPreApplyWarning(takeover({ ide: client({ applied: true }) })), null, "已接管时由 detail 说明，不重复");
 });
 
 test("integration plugin pills are derived from host state, not from the plugin declaration", async () => {
   const { integrationPill, integrationStatusSummary, integrationModelSummary } = await loader.load("/src/features/plugins/integrationPill.ts");
 
   assert.deepEqual(integrationPill(null), { tone: "info", label: "状态待确认" });
-  assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: false }), { tone: "idle", label: "未启用" });
-  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: false }), { tone: "warn", label: "运行中·未接管" });
-  assert.deepEqual(integrationPill({ enabled: true, listening: true, clientApplied: true }), { tone: "ok", label: "运行中" });
-  assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: true }), { tone: "warn", label: "已接管·网关未运行" });
-  assert.deepEqual(integrationPill({ enabled: true, listening: false, clientApplied: false }), { tone: "warn", label: "已启用·未监听" });
-  assert.deepEqual(integrationPill({ enabled: false, listening: false, clientApplied: false, error: "boom" }), { tone: "bad", label: "需要处理" });
+  assert.deepEqual(integrationPill({ enabled: false, listening: false, hubApplied: false }), { tone: "idle", label: "未启用" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: true, hubApplied: false }), { tone: "warn", label: "运行中·未接入" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: true, hubApplied: true }), { tone: "ok", label: "运行中" });
+  assert.deepEqual(integrationPill({ enabled: false, listening: false, hubApplied: true }), { tone: "warn", label: "已接入·网关未运行" });
+  assert.deepEqual(integrationPill({ enabled: true, listening: false, hubApplied: false }), { tone: "warn", label: "已启用·未监听" });
+  assert.deepEqual(integrationPill({ enabled: false, listening: false, hubApplied: false, error: "boom" }), { tone: "bad", label: "需要处理" });
 
   assert.equal(integrationStatusSummary(null), null);
   assert.deepEqual(
-    integrationStatusSummary({ enabled: true, listening: true, clientApplied: true, port: 43122, ideApplied: true, cliApplied: true }),
-    { gateway: "网关 127.0.0.1:43122 运行中", clients: "IDE 与 CLI 均已接管" },
+    integrationStatusSummary({ enabled: true, listening: true, hubApplied: true, port: 43122 }),
+    { gateway: "网关 127.0.0.1:43122 运行中", clients: "Hub 接入已启用" },
   );
   assert.deepEqual(
-    integrationStatusSummary({ enabled: true, listening: true, clientApplied: false, port: 43122, ideApplied: false, cliApplied: true }),
-    { gateway: "网关 127.0.0.1:43122 运行中", clients: "IDE 未接管 · CLI 已接管" },
+    integrationStatusSummary({ enabled: true, listening: true, hubApplied: false, port: 43122 }),
+    { gateway: "网关 127.0.0.1:43122 运行中", clients: "Hub 接入未启用" },
   );
   assert.equal(
-    integrationStatusSummary({ enabled: false, listening: false, clientApplied: false })?.gateway,
+    integrationStatusSummary({ enabled: false, listening: false, hubApplied: false })?.gateway,
     "网关未启用",
   );
   assert.equal(
-    integrationStatusSummary({ enabled: true, listening: false, clientApplied: false, error: "boom" })?.gateway,
+    integrationStatusSummary({ enabled: true, listening: false, hubApplied: false, error: "boom" })?.gateway,
     "网关状态需要处理",
   );
-  assert.equal(integrationModelSummary({ enabled: true, listening: true, clientApplied: true, models: 3 }), "3 个模型可用");
-  assert.equal(integrationModelSummary({ enabled: true, listening: false, clientApplied: false, models: 3 }), null);
+  assert.equal(integrationModelSummary({ enabled: true, listening: true, hubApplied: true, models: 3 }), "3 个模型可用");
+  assert.equal(integrationModelSummary({ enabled: true, listening: false, hubApplied: false, models: 3 }), null);
 
   // 账号类插件的状态不能跟着改：卡片里仍按 configured 显示已配置/未配置。
   const providerCard = readFileSync(new URL("../src/features/plugins/providers/ProviderPluginCard.tsx", import.meta.url), "utf8");

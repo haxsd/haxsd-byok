@@ -14,7 +14,7 @@ import styles from "../PluginManagementPage.module.scss";
 
 /**
  * 功能扩展卡片：不展示账号/模型“导入”动作，只回答三件事——
- * 网关是否在跑、客户端是否接管、打开后能做什么。
+ * 网关是否在跑、Hub 接入是否启用、打开后能做什么。
  */
 export function IntegrationCard({ plugin, hostState, onOpen }: {
   plugin: PluginDescriptor;

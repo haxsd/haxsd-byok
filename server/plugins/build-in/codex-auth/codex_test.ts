@@ -423,6 +423,75 @@ Deno.test("an expired access token is refreshed before calling Codex and persist
   );
 });
 
+Deno.test("a plain 429 cools the account down instead of reusing it immediately", async () => {
+  const token = jwt({
+    "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" },
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  });
+  const result = await codexProvider.invoke(
+    {
+      model: { id: "gpt-test", displayName: "GPT Test" },
+      resource: snapshot({
+        accessToken: token,
+        refreshToken: null,
+        accountId: "acct-1",
+        displayName: "person@example.com",
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({
+      stream: () => ({
+        status: 429,
+        headers: { "retry-after": "120" },
+        lines: sse(['{"error":{"code":"rate_limit_exceeded","message":"Too many requests"}}']),
+      }),
+    }),
+  );
+
+  assert(result.status === "resource-error", `expected resource-error, received ${result.status}`);
+  const state = result.patch?.state;
+  assert(state?.status === "cooling", `expected cooling, received ${state?.status}`);
+  assert(
+    (state.retryAtMs ?? 0) > Date.now() + 100_000,
+    `retry-at must honor Retry-After, received ${state.retryAtMs}`,
+  );
+});
+
+Deno.test("a rotated token survives when the usage lookup keeps rejecting it", async () => {
+  const freshToken = jwt({
+    "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" },
+    exp: Math.floor(Date.now() / 1000) + 3600,
+  });
+  let usageCalls = 0;
+  const patch = await refreshAccount(
+    snapshot({
+      accessToken: jwt({ "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" } }),
+      refreshToken: "refresh-old",
+      accountId: "acct-1",
+      displayName: "person@example.com",
+      quota: null,
+    }),
+    context({
+      fetch: (url) => {
+        if (url === "https://auth.openai.com/oauth/token") {
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({ access_token: freshToken, expires_in: 3600 }),
+          };
+        }
+        usageCalls += 1;
+        return { status: 401, headers: {}, body: "still rejected" };
+      },
+    }),
+  );
+  assertEquals(usageCalls, 2);
+  assertEquals(patch.state?.status, "invalid");
+  assertEquals((patch.privateData as Record<string, unknown>).accessToken, freshToken);
+});
+
 Deno.test("a rejected access token is refreshed once and the request retried once", async () => {
   const rejectedToken = jwt({
     "https://api.openai.com/auth": { chatgpt_account_id: "acct-1" },

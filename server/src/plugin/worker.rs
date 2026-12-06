@@ -33,6 +33,11 @@ const INVOCATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_CONSECUTIVE_TIMEOUTS: usize = 2;
 const MAX_NETWORK_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_STREAM_BYTES: u64 = 256 * 1024 * 1024;
+/// 流式请求必须在这个窗口内拿到响应头。
+///
+/// 上游接受连接后不再说话时，原先要等整次调用的 [`INVOCATION_TIMEOUT`] 才失败，
+/// 用户界面会一直转圈；把"首包"单独设上限，卡住的连接 2 分钟后就能重试。
+const STREAM_OPEN_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// 一次流式调用的输出:零或多个事件,然后恰好一个最终结果。
 #[derive(Debug)]
@@ -663,8 +668,62 @@ fn recorded_network_request(
         .get("body")
         .and_then(serde_json::Value::as_str)
         .map(|body| serde_json::from_str(body).unwrap_or_else(|_| body.into()))
+        .map(redact_oauth_body)
         .unwrap_or(serde_json::Value::Null);
     Ok((serde_json::Value::Object(recorded_headers), body))
+}
+
+/// OAuth/令牌端点：请求体带 refresh_token、client_secret 等可复用凭据。
+///
+/// 这些请求本身不记录（见 [`HostContext::request`]），这里只用于识别。
+fn is_credential_endpoint(params: &serde_json::Value) -> bool {
+    let Some(raw) = params.get("url").and_then(serde_json::Value::as_str) else {
+        return false;
+    };
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let last = url.path().rsplit('/').next().unwrap_or_default();
+    last.eq_ignore_ascii_case("token")
+        && matches!(
+            host,
+            "auth.openai.com"
+                | "auth.x.ai"
+                | "oauth2.googleapis.com"
+                | "console.anthropic.com"
+                | "platform.claude.com"
+        )
+}
+
+/// 令牌交换的请求体即使进了记录，也绝不保留可复用凭据。
+///
+/// 只改带 `grant_type` 的 OAuth 正文：模型请求里的 `code` 字段可能是正常的工具参数，
+/// 不能一起抹掉。
+fn redact_oauth_body(body: serde_json::Value) -> serde_json::Value {
+    if !body
+        .as_object()
+        .is_some_and(|object| object.contains_key("grant_type"))
+    {
+        return body;
+    }
+    let mut body = body;
+    if let Some(object) = body.as_object_mut() {
+        for key in [
+            "refresh_token",
+            "access_token",
+            "id_token",
+            "client_secret",
+            "code",
+            "code_verifier",
+            "device_code",
+        ] {
+            if object.contains_key(key) {
+                object.insert(key.into(), serde_json::json!("[redacted]"));
+            }
+        }
+    }
+    body
 }
 
 impl HostContext {
@@ -733,9 +792,6 @@ impl HostContext {
                 service.launch_hub().await?;
                 Ok(serde_json::json!({ "launched": true }))
             }
-            "takeover-status" => Ok(serde_json::to_value(service.takeover_status().await?)?),
-            "takeover-apply" => Ok(serde_json::to_value(service.apply_takeover().await?)?),
-            "takeover-revert" => Ok(serde_json::to_value(service.revert_takeover().await?)?),
             _ => Err(Error::Config(format!(
                 "unsupported Antigravity integration action: {action_id}"
             ))),
@@ -800,7 +856,12 @@ impl HostContext {
             .as_ref()
             .map(|state| state.cancellation.clone())
             .unwrap_or_default();
-        let recorder = invocation.and_then(|state| state.claim_recorder());
+        // 令牌端点不占用调用记录的槽位：一次调用里预刷新会先打 token 端点，
+        // 若在它身上 claim，记录下来的就是含 refresh_token 的请求体，真正的模型
+        // 请求反而没被记录。跳过这一次，后续模型请求才会成为被记录的那一次。
+        let recorder = invocation
+            .filter(|_| !is_credential_endpoint(params))
+            .and_then(|state| state.claim_recorder());
         if let Some(recorder) = &recorder {
             let (headers, body) = recorded_network_request(params)?;
             recorder.request(headers, &body).await?;
@@ -864,9 +925,25 @@ impl HostContext {
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
         let (request, cancellation, recorder) = self.request(request_id, &params).await?;
-        let response = tokio::select! {
+        let response = match tokio::select! {
             _ = cancellation.cancelled() => return Err(Error::Cancelled),
-            response = request.send() => response?,
+            response = request.timeout(STREAM_OPEN_TIMEOUT).send() => response,
+        } {
+            Ok(response) => response,
+            // 与 `fetch` 的兜底一致：复用客户端时，代理中途停掉会让手里这份指向已经
+            // 没人监听的端口。只对连接类失败按当前配置重建一次再发；首包超时说明请求
+            // 可能已送达，重发会把同一轮生成打两遍。
+            Err(error) if error.is_connect() => {
+                if self.http.rebuild().await.is_none() {
+                    return Err(error.into());
+                }
+                let retry = self.build_request(&params).await?;
+                tokio::select! {
+                    _ = cancellation.cancelled() => return Err(Error::Cancelled),
+                    response = retry.timeout(STREAM_OPEN_TIMEOUT).send() => response?,
+                }
+            }
+            Err(error) => return Err(error.into()),
         };
         let status = response.status().as_u16();
         if let Some(recorder) = &recorder {
@@ -1131,6 +1208,76 @@ mod tests {
             })
         );
         assert_eq!(body, serde_json::json!({ "model": "test", "stream": true }));
+    }
+
+    #[tokio::test]
+    async fn oauth_token_request_does_not_claim_the_call_record() {
+        let (_directory, store, recorder) = recorder(true, "oauth-token").await;
+        let mut host = host_with_recorder(store, recorder).await;
+        host.network_hosts = Arc::new(HashSet::from(["example.com".into(), "auth.x.ai".into()]));
+
+        let token = serde_json::json!({
+            "url": "https://auth.x.ai/oauth2/token",
+            "method": "POST",
+            "headers": { "authorization": "Bearer secret" },
+            "body": "{\"grant_type\":\"refresh_token\",\"refresh_token\":\"old\"}",
+        });
+        let (_, _, first) = host.request("invocation", &token).await.unwrap();
+        assert!(
+            first.is_none(),
+            "the token endpoint must not claim the call record"
+        );
+
+        let (_, _, second) = host.request("invocation", &network_params()).await.unwrap();
+        assert!(
+            second.is_some(),
+            "the model request must become the recorded one"
+        );
+    }
+
+    #[test]
+    fn credential_endpoints_are_recognised_for_every_built_in_provider() {
+        for url in [
+            "https://auth.openai.com/oauth/token",
+            "https://auth.x.ai/oauth2/token",
+            "https://oauth2.googleapis.com/token",
+            "https://platform.claude.com/v1/oauth/token",
+        ] {
+            assert!(
+                is_credential_endpoint(&serde_json::json!({ "url": url })),
+                "{url}"
+            );
+        }
+        assert!(!is_credential_endpoint(&serde_json::json!({
+            "url": "https://api.x.ai/v1/chat/completions"
+        })));
+    }
+
+    #[test]
+    fn oauth_token_body_redacts_credentials_before_recording() {
+        let params = serde_json::json!({
+            "url": "https://platform.claude.com/v1/oauth/token",
+            "method": "POST",
+            "body": "{\"grant_type\":\"refresh_token\",\"refresh_token\":\"secret\",\"access_token\":\"secret\",\"client_secret\":\"secret\",\"scope\":\"user\"}",
+        });
+
+        let (_, body) = recorded_network_request(&params).unwrap();
+        assert_eq!(body["refresh_token"], serde_json::json!("[redacted]"));
+        assert_eq!(body["access_token"], serde_json::json!("[redacted]"));
+        assert_eq!(body["client_secret"], serde_json::json!("[redacted]"));
+        assert_eq!(body["scope"], serde_json::json!("user"));
+    }
+
+    #[test]
+    fn recorded_model_body_keeps_legitimate_code_fields() {
+        let params = serde_json::json!({
+            "url": "https://example.com/v1/chat",
+            "method": "POST",
+            "body": "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"code\":\"fn main(){}\"}",
+        });
+
+        let (_, body) = recorded_network_request(&params).unwrap();
+        assert_eq!(body["code"], serde_json::json!("fn main(){}"));
     }
 
     #[tokio::test]
@@ -1459,7 +1606,7 @@ mod tests {
         }
     }
 
-    /// 成功路径用的 Antigravity 替身：`status` / `takeover-status` / `configure` 的
+    /// 成功路径用的 Antigravity 替身：`status` / `configure` 的
     /// 拒绝分支都不需要模型真的作答。
     struct IdleProvider;
 
@@ -1492,10 +1639,9 @@ mod tests {
     /// `granted + declared` 的 action 必须真正走到 AntigravityService，而不是在权限层被拒。
     /// 断言返回的就是服务自己的状态（序列化一致），并且默认设置下没有启用副作用。
     #[tokio::test]
-    async fn integration_status_and_takeover_status_reach_the_real_service() {
+    async fn integration_status_reaches_the_real_service() {
         let (_directory, store, recorder) = recorder(false, "integration-success").await;
-        let (host, service) =
-            host_with_antigravity(store, recorder, &["status", "takeover-status"]).await;
+        let (host, service) = host_with_antigravity(store, recorder, &["status"]).await;
 
         let expected = service.status().await.unwrap();
         assert!(
@@ -1517,26 +1663,6 @@ mod tests {
         );
         assert_eq!(status["enabled"], false);
         assert!(status["models"].is_array());
-
-        let expected = service.takeover_status().await.unwrap();
-        let takeover = host
-            .call(
-                "invocation",
-                "integration.call",
-                serde_json::json!({
-                    "integrationId": "antigravity",
-                    "actionId": "takeover-status",
-                }),
-            )
-            .await
-            .expect("已授权且已声明的 takeover-status 必须成功");
-        assert_eq!(
-            takeover,
-            serde_json::to_value(&expected).unwrap(),
-            "host 返回的必须是 TakeoverStatus，不能退回成 status"
-        );
-        assert!(takeover["ide"]["applied"].is_boolean());
-        assert!(takeover["cli"]["applied"].is_boolean());
     }
 
     /// `configure` 的非法 input 必须在落库/启动监听之前被拒绝，已保存设置保持不变。

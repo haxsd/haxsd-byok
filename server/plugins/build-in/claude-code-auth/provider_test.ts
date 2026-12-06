@@ -808,3 +808,89 @@ Deno.test("concurrent requests on one account share a single refresh", async () 
   for (const value of authorizations) assertEquals(value, "Bearer fresh-token");
   for (const result of results) assertEquals(result.status, "completed");
 });
+
+Deno.test("a stream rate_limit_error cools the account instead of looking like an empty answer", async () => {
+  resetRuntimeForTests();
+  const events: ModelEvent[] = [];
+  const result = await claudeCodeProvider.invoke(
+    {
+      model: { id: "claude-opus-5-5", displayName: "Claude Opus 5.5" },
+      resource: snapshot(account("mock-access-token")),
+      request: request(),
+    },
+    { emit: (event) => events.push(event) },
+    context({
+      stream: () => ({
+        status: 200,
+        headers: {},
+        lines: sse([
+          'data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}',
+          'data: {"type":"error","error":{"type":"rate_limit_error","message":"5-hour limit reached"}}',
+        ]),
+      }),
+    }),
+  );
+
+  assert(
+    result.status === "resource-error",
+    `expected resource-error, received ${result.status}`,
+  );
+  assertEquals(result.patch?.state?.status, "cooling");
+  assert(result.message.includes("5-hour limit reached"), result.message);
+  assertEquals(events, []);
+});
+
+Deno.test("a stream invalid_request_error stays a request error", async () => {
+  resetRuntimeForTests();
+  const result = await claudeCodeProvider.invoke(
+    {
+      model: { id: "claude-opus-5-5", displayName: "Claude Opus 5.5" },
+      resource: snapshot(account("mock-access-token")),
+      request: request(),
+    },
+    { emit: () => undefined },
+    context({
+      stream: () => ({
+        status: 200,
+        headers: {},
+        lines: sse([
+          'data: {"type":"error","error":{"type":"invalid_request_error","message":"bad thinking block"}}',
+        ]),
+      }),
+    }),
+  );
+
+  assert(result.status === "request-error", `expected request-error, received ${result.status}`);
+  assert(result.message.includes("bad thinking block"), result.message);
+});
+
+Deno.test("a stream overloaded_error is retried before cooling", async () => {
+  resetRuntimeForTests();
+  let streams = 0;
+  const result = await claudeCodeProvider.invoke(
+    {
+      model: { id: "claude-opus-5-5", displayName: "Claude Opus 5.5" },
+      resource: snapshot(account("mock-access-token")),
+      request: request(),
+    },
+    { emit: () => undefined },
+    context({
+      stream: () => {
+        streams += 1;
+        return {
+          status: 200,
+          headers: {},
+          lines: sse([
+            'data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+          ]),
+        };
+      },
+    }),
+  );
+
+  assertEquals(streams, 3);
+  assert(
+    result.status === "resource-error",
+    `expected resource-error after retries, received ${result.status}`,
+  );
+});

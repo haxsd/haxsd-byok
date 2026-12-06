@@ -1,7 +1,7 @@
 // 集成插件的状态 pill 与摘要：从宿主事实派生，而不是把“插件声明了集成”当成“已配置”。
 //
 // 集成插件没有 provider/账号，插件安装成功不代表接入已启用。宿主事实包括网关开关、
-// 是否监听、模型数量，以及 IDE/CLI 两端是否已应用接管；卡片状态和摘要都只看这些事实。
+// 是否监听与模型数量；Hub 是当前目标客户端，CLI/IDE 不属于当前接入范围。
 
 import type { StatusTone } from "../../shared/ui/StatusPill";
 
@@ -9,13 +9,11 @@ import type { StatusTone } from "../../shared/ui/StatusPill";
 export interface IntegrationHostState {
   enabled: boolean;
   listening: boolean;
-  /** 任一客户端（IDE/CLI）已应用接管。 */
-  clientApplied: boolean;
-  /** 以下为卡片摘要字段；旧测试/局部数据可以省略。 */
+  /** Hub 接入已启用；当前由“网关已监听”派生。 */
+  hubApplied: boolean;
+  /** 以下为卡片摘要字段；局部数据可以省略。 */
   port?: number;
   models?: number;
-  ideApplied?: boolean;
-  cliApplied?: boolean;
   /** 宿主最近一次启动/接管错误；不直接展示原文。 */
   error?: string | null;
 }
@@ -34,10 +32,10 @@ export function integrationPill(state: IntegrationHostState | null): Integration
   if (!state) return { tone: "info", label: t("状态待确认") };
   const gatewayReady = state.enabled && state.listening;
   if (state.error && !gatewayReady) return { tone: "bad", label: t("需要处理") };
-  if (gatewayReady && state.clientApplied) return { tone: "ok", label: t("运行中") };
-  if (gatewayReady) return { tone: "warn", label: t("运行中·未接管") };
-  // 已写客户端但网关没在跑：端口被占用/启动失败后会停在这里，撤销仍然可用。
-  if (state.clientApplied) return { tone: "warn", label: t("已接管·网关未运行") };
+  if (gatewayReady && state.hubApplied) return { tone: "ok", label: t("运行中") };
+  if (gatewayReady) return { tone: "warn", label: t("运行中·未接入") };
+  // 已启用接入但网关没在跑：端口被占用/启动失败后会停在这里，撤销仍然可用。
+  if (state.hubApplied) return { tone: "warn", label: t("已接入·网关未运行") };
   if (state.enabled) return { tone: "warn", label: t("已启用·未监听") };
   return { tone: "idle", label: t("未启用") };
 }
@@ -57,17 +55,7 @@ export function integrationStatusSummary(state: IntegrationHostState | null): In
       : state.enabled
         ? t("网关已启用，但未监听")
         : t("网关未启用");
-  const clients = state.ideApplied !== undefined && state.cliApplied !== undefined
-    ? state.ideApplied && state.cliApplied
-      ? t("IDE 与 CLI 均已接管")
-      : state.ideApplied
-        ? t("IDE 已接管 · CLI 未接管")
-        : state.cliApplied
-          ? t("IDE 未接管 · CLI 已接管")
-          : t("IDE 与 CLI 均未接管")
-    : state.clientApplied
-      ? t("客户端已接管")
-      : t("客户端未接管");
+  const clients = state.hubApplied ? t("Hub 接入已启用") : t("Hub 接入未启用");
   return { gateway, clients };
 }
 

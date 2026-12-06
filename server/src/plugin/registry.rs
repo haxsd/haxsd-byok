@@ -1,5 +1,13 @@
 //! Orchestrates plugin capabilities: resources, model catalogs, and invocation.
-use std::{collections::HashMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use async_stream::try_stream;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -40,6 +48,11 @@ const OAUTH_POLL_MAX_MS: i64 = 300_000;
 /// 单个 OAuth 会话的最长存活时间。插件给的 `expiresAtMs` 同样不可信：一个远期时间戳
 /// 会让会话与授权码回调监听一直留着。
 const OAUTH_SESSION_MAX_MS: i64 = 30 * 60 * 1_000;
+/// 一次模型调用最多尝试几个账号。
+///
+/// 失败转移只在“还没发出任何事件”时发生，所以最坏情况是多打一次上游请求；不设上限时
+/// 所有账号都不健康会把一次调用拖成 N 次超时。
+const ACCOUNT_FAILOVER_LIMIT: usize = 2;
 
 #[derive(Clone)]
 pub struct PluginRegistry {
@@ -58,6 +71,8 @@ struct RegistryInner {
     /// 串行化 `oauth_begin`：它中间要等插件求值、又要绑 loopback 监听，两个并发 begin
     /// 会各自插进一个会话（授权码流程还会多一个监听）。
     oauth_begin: Mutex<()>,
+    /// 账号选择游标：让多账号轮流出场，而不是所有请求都压在最早创建的那个上。
+    resource_cursor: AtomicUsize,
 }
 
 /// 求值过的插件表 + 它对应的目录指纹（见 `PluginCatalog::fingerprint`）。
@@ -164,6 +179,7 @@ impl PluginRegistry {
                 antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),
                 oauth_begin: Mutex::new(()),
+                resource_cursor: AtomicUsize::new(0),
             }),
         })
     }
@@ -272,8 +288,11 @@ impl PluginRegistry {
         )))
     }
 
-    /// 插件模型的统一 Provider 流:选首个可用资源,经 Worker 执行,
-    /// 事件与内置 Provider 走同一管道。未来的负载均衡在这里换资源重试。
+    /// 插件模型的统一 Provider 流：按轮询顺序尝试可用账号，经 Worker 执行，
+    /// 事件与内置 Provider 走同一管道。
+    ///
+    /// 失败转移只发生在“还没发出任何事件”时：这时换号最多多打一次上游请求；
+    /// 一旦开始输出，重试会把同一轮生成做两遍，所以直接失败。
     pub fn stream_model(
         &self,
         invocation: ModelInvocation,
@@ -294,58 +313,101 @@ impl PluginRegistry {
                 .find(|model| model.id == upstream_id)
                 .ok_or_else(|| Error::RunNotFound(format!("plugin model {model_id}")))?;
             Self::ensure_invocable(stored.enabled, &model_id)?;
-            let resource = match &provider.resource_type {
-                Some(resource_type) => Some((
-                    resource_type.clone(),
-                    registry.select_resource(&plugin_id, resource_type).await?,
-                )),
-                None => None,
+            let resource_type = provider.resource_type.clone();
+            // 无资源的 Provider 也要走一次：用 `None` 占位，而不是让空列表把循环吞掉。
+            let plan: Vec<Option<ResourceRecord>> = match &resource_type {
+                Some(resource_type) => registry
+                    .ready_resources(&plugin_id, resource_type)
+                    .await?
+                    .into_iter()
+                    .map(Some)
+                    .take(ACCOUNT_FAILOVER_LIMIT)
+                    .collect(),
+                None => vec![None],
             };
             let request = wire::llm_request(&invocation)?;
-            let params = serde_json::json!({
-                "providerId": provider_id,
-                "model": stored.snapshot(),
-                "resource": resource.as_ref().map(|(resource_type, record)| record.snapshot(resource_type)),
-                "request": request,
-            });
             let worker = registry.worker(&entry, &executable).await;
-            let mut items = worker.invoke_streaming("provider.invoke", params, cancellation.clone(), Some(recorder)).await?;
-            yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
-            while let Some(item) = items.recv().await {
-                match item {
-                    WorkerStreamItem::Event(event) => {
-                        yield wire::model_event(&event)?;
-                    }
-                    WorkerStreamItem::Result(result) => {
-                        let value = result?;
-                        let status = value.get("status").and_then(serde_json::Value::as_str).unwrap_or_default();
-                        let patch = value.get("patch")
-                            .filter(|patch| !patch.is_null())
-                            .map(|patch| serde_json::from_value::<ResourcePatch>(patch.clone()))
-                            .transpose()?;
-                        if let (Some(patch), Some((resource_type, record))) = (patch, resource.as_ref()) {
-                            if let Err(error) = registry.inner.state
-                                .apply_patch(&plugin_id, resource_type, &record.id, patch).await
-                            {
-                                tracing::warn!(plugin = %plugin_id, %error, "failed to apply plugin resource patch");
+            let attempts = plan.len();
+            let mut started = false;
+
+            'accounts: for (index, candidate) in plan.into_iter().enumerate() {
+                let resource = match (&resource_type, candidate.as_ref()) {
+                    (Some(kind), Some(record)) => Some((kind.clone(), record.clone())),
+                    _ => None,
+                };
+                let params = serde_json::json!({
+                    "providerId": provider_id,
+                    "model": stored.snapshot(),
+                    "resource": resource.as_ref().map(|(kind, record)| record.snapshot(kind)),
+                    "request": &request,
+                });
+                let mut items = worker
+                    .invoke_streaming(
+                        "provider.invoke",
+                        params,
+                        cancellation.clone(),
+                        Some(recorder.clone()),
+                    )
+                    .await?;
+                while let Some(item) = items.recv().await {
+                    match item {
+                        WorkerStreamItem::Event(event) => {
+                            if !started {
+                                started = true;
+                                yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
                             }
+                            yield wire::model_event(&event)?;
                         }
-                        match status {
-                            "completed" => return,
-                            "resource-error" | "request-error" => {
-                                let message = value.get("message")
-                                    .and_then(serde_json::Value::as_str)
-                                    .unwrap_or("plugin provider call failed");
-                                Err(Error::Provider(message.to_owned()))?;
+                        WorkerStreamItem::Result(result) => {
+                            let value = result?;
+                            let status = value.get("status").and_then(serde_json::Value::as_str).unwrap_or_default();
+                            let patch = value.get("patch")
+                                .filter(|patch| !patch.is_null())
+                                .map(|patch| serde_json::from_value::<ResourcePatch>(patch.clone()))
+                                .transpose()?;
+                            if let (Some(patch), Some((resource_type, record))) = (patch, resource.as_ref()) {
+                                if let Err(error) = registry.inner.state
+                                    .apply_patch(&plugin_id, resource_type, &record.id, patch).await
+                                {
+                                    tracing::warn!(plugin = %plugin_id, %error, "failed to apply plugin resource patch");
+                                }
                             }
-                            status => {
-                                Err(Error::Protocol(format!("unknown plugin provider result: {status}")))?;
+                            let message = value.get("message")
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or("plugin provider call failed")
+                                .to_owned();
+                            match status {
+                                "completed" => {
+                                    if !started {
+                                        yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
+                                    }
+                                    return;
+                                }
+                                // 还没输出，且还有名额：换下一个账号再试一次。
+                                "resource-error" if !started && index + 1 < attempts => {
+                                    continue 'accounts;
+                                }
+                                "resource-error" | "request-error" => {
+                                    if !started {
+                                        yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
+                                    }
+                                    Err(Error::Provider(message))?;
+                                }
+                                status => {
+                                    Err(Error::Protocol(format!("unknown plugin provider result: {status}")))?;
+                                }
                             }
                         }
                     }
                 }
+                if !started {
+                    yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
+                }
+                Err(Error::Provider(format!("plugin '{plugin_id}' worker stopped mid-stream")))?;
             }
-            Err(Error::Provider(format!("plugin '{plugin_id}' worker stopped mid-stream")))?;
+            Err(Error::Provider(format!(
+                "plugin '{plugin_id}' has no account ready for this request"
+            )))?;
         })
     }
 
@@ -1301,12 +1363,15 @@ impl PluginRegistry {
         Ok(models.len())
     }
 
-    /// 第一版选择策略:按创建顺序取首个可用资源;冷却到期视为可用。
-    async fn select_resource(
+    /// 按轮询顺序取本轮可以出场的账号。
+    ///
+    /// 顺序每次前进一格，多账号把额度摊开；调用方拿到的是完整候选列表，首事件前失败
+    /// 可以接着试下一个。冷却到期视为可用，invalid 永不入选。
+    async fn ready_resources(
         &self,
         plugin_id: &str,
         resource_type: &str,
-    ) -> Result<ResourceRecord> {
+    ) -> Result<Vec<ResourceRecord>> {
         let records = self.inner.state.resources(plugin_id, resource_type).await?;
         if records.is_empty() {
             return Err(Error::Provider(format!(
@@ -1314,15 +1379,29 @@ impl PluginRegistry {
             )));
         }
         let now = now_ms();
-        records
-            .iter()
-            .find(|record| record.state.is_ready(now))
-            .cloned()
-            .ok_or_else(|| {
-                Error::Provider(
-                    "no plugin account is ready; wait for cooldown or sign in again".into(),
-                )
-            })
+        let mut ready: Vec<ResourceRecord> = records
+            .into_iter()
+            .filter(|record| record.state.is_ready(now))
+            .collect();
+        if ready.is_empty() {
+            return Err(Error::Provider(
+                "no plugin account is ready; wait for cooldown or sign in again".into(),
+            ));
+        }
+        let start = self.inner.resource_cursor.fetch_add(1, Ordering::Relaxed) % ready.len();
+        ready.rotate_left(start);
+        Ok(ready)
+    }
+
+    async fn select_resource(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+    ) -> Result<ResourceRecord> {
+        Ok(self
+            .ready_resources(plugin_id, resource_type)
+            .await?
+            .remove(0))
     }
 
     async fn find_record(
@@ -1603,6 +1682,7 @@ mod tests {
                 antigravity: RwLock::new(None),
                 oauth_sessions: Mutex::new(HashMap::new()),
                 oauth_begin: Mutex::new(()),
+                resource_cursor: AtomicUsize::new(0),
             }),
         };
         (directory, registry)
@@ -1684,14 +1764,75 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(
-            registry
-                .select_resource("test", "account")
-                .await
-                .unwrap()
-                .key,
-            "blocked"
+        // 冷却到期就重新进入候选；轮询顺序不保证它排第一，只要求它能被选中。
+        let ready = registry.ready_resources("test", "account").await.unwrap();
+        assert!(
+            ready.iter().any(|record| record.key == "blocked"),
+            "an expired cooldown must become selectable again: {:?}",
+            ready.iter().map(|record| &record.key).collect::<Vec<_>>()
         );
+    }
+
+    /// 多账号要轮流出场：连续选择覆盖全部可用账号，而不是永远选中最早创建的那个。
+    #[tokio::test]
+    async fn selection_rotates_across_ready_accounts() {
+        let (_directory, registry) = fixture().await;
+        registry
+            .inner
+            .state
+            .upsert_resources(
+                "test",
+                "account",
+                vec![
+                    resource("first", ResourceStateInput::Ready),
+                    resource("second", ResourceStateInput::Ready),
+                    resource("third", ResourceStateInput::Ready),
+                ],
+            )
+            .await
+            .unwrap();
+
+        let mut picked = Vec::new();
+        for _ in 0..3 {
+            picked.push(
+                registry
+                    .select_resource("test", "account")
+                    .await
+                    .unwrap()
+                    .key,
+            );
+        }
+        picked.sort();
+        assert_eq!(picked, ["first", "second", "third"]);
+    }
+
+    /// 失败转移只看排在前面的账号：冷却与失效账号不能挤占重试名额。
+    #[tokio::test]
+    async fn ready_resources_put_selectable_accounts_first() {
+        let (_directory, registry) = fixture().await;
+        registry
+            .inner
+            .state
+            .upsert_resources(
+                "test",
+                "account",
+                vec![
+                    resource(
+                        "cooling",
+                        ResourceStateInput::Cooling {
+                            retry_at_ms: Some(now_ms() + 60_000),
+                            message: None,
+                        },
+                    ),
+                    resource("ready", ResourceStateInput::Ready),
+                ],
+            )
+            .await
+            .unwrap();
+
+        let ready = registry.ready_resources("test", "account").await.unwrap();
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].key, "ready");
     }
 
     /// 停用必须挡住调用，而不只是从列表里消失：模型管理里关掉的模型，

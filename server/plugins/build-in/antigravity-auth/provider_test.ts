@@ -385,3 +385,162 @@ Deno.test("an expired credential with a failing refresh is never called", async 
   assertEquals(streams, 0);
   assert(result.status === "request-error", `expected request-error, received ${result.status}`);
 });
+
+Deno.test("MAX_TOKENS is reported as length instead of a normal stop", async () => {
+  const events: ModelEvent[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: (event) => events.push(event) },
+    context({
+      stream: () => ({
+        status: 200,
+        headers: {},
+        lines: sse([
+          'data: {"response":{"candidates":[{"content":{"parts":[{"text":"Half an answer"}]}}]}}',
+          'data: {"response":{"candidates":[{"finishReason":"MAX_TOKENS"}]}}',
+        ]),
+      }),
+    }),
+  );
+
+  assert(result.status === "completed", `expected completed, received ${result.status}`);
+  const done = events.filter((event) => event.type === "done");
+  assertEquals(done, [{ type: "done", reason: "length" }]);
+});
+
+Deno.test("a safety finish reason fails the turn instead of pretending the model stopped", async () => {
+  const events: ModelEvent[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: (event) => events.push(event) },
+    context({
+      stream: () => ({
+        status: 200,
+        headers: {},
+        lines: sse(['data: {"response":{"candidates":[{"finishReason":"SAFETY"}]}}']),
+      }),
+    }),
+  );
+
+  assert(result.status === "request-error", `expected request-error, received ${result.status}`);
+  assert(result.message.includes("blocked this response"), result.message);
+  assert(
+    !events.some((event) => event.type === "done"),
+    "a blocked response must not report a normal finish",
+  );
+});
+
+Deno.test("an empty 200 stream fails instead of returning a blank answer", async () => {
+  const events: ModelEvent[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: (event) => events.push(event) },
+    context({
+      stream: () => ({ status: 200, headers: {}, lines: sse([]) }),
+    }),
+  );
+
+  assert(result.status === "request-error", `expected request-error, received ${result.status}`);
+  assert(result.message.includes("no content"), result.message);
+  assert(
+    !events.some((event) => event.type === "done"),
+    "an empty response must not report a normal finish",
+  );
+});
+
+Deno.test("replayed tool calls carry a base64 thought signature", async () => {
+  let requestBody = "";
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: {
+        ...request(),
+        messages: [
+          { role: "user", content: [{ type: "text", text: "Run it" }] },
+          {
+            role: "assistant",
+            text: "ok",
+            thinking: "",
+            replayState: null,
+            toolCalls: [{
+              index: 0,
+              callId: "call-1",
+              name: "run_command",
+              arguments: { command: "ls" },
+            }],
+          },
+          {
+            role: "tool",
+            callId: "call-1",
+            name: "run_command",
+            content: "a.ts",
+            isError: false,
+            parts: [{ type: "text", text: "a.ts" }],
+          },
+        ],
+      },
+    },
+    { emit: () => undefined },
+    context({
+      stream: (_url, init) => {
+        requestBody = init?.body ?? "";
+        return {
+          status: 200,
+          headers: {},
+          lines: sse([
+            'data: {"response":{"candidates":[{"content":{"parts":[{"text":"done"}]},"finishReason":"STOP"}]}}',
+          ]),
+        };
+      },
+    }),
+  );
+
+  assert(result.status === "completed", `expected completed, received ${result.status}`);
+  const body = JSON.parse(requestBody) as {
+    request?: { contents?: Array<{ role: string; parts: Array<Record<string, unknown>> }> };
+  };
+  const model = body.request?.contents?.find((item) => item.role === "model");
+  assert(model, "the assistant turn must be replayed");
+  const call = model.parts.find((part) => "functionCall" in part);
+  assert(call, "the tool call must be replayed");
+  const signature = call.thoughtSignature;
+  assert(typeof signature === "string", "the tool call must carry a thoughtSignature");
+  assertEquals(atob(signature), "skip_thought_signature_validator");
+});

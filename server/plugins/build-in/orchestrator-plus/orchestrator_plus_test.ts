@@ -12,9 +12,9 @@ Deno.test("Orchestrator++ exposes only the read-only Antigravity integration", (
 
   const integration = plugin.integrations?.[0];
   assert(integration?.id === "antigravity", "integration id must be antigravity");
-  assert(integration.actions.length === 2, "only status and takeover-status are exposed");
+  assert(integration.actions.length === 1, "only the read-only status action is exposed");
   assert(
-    integration.actions.map((action) => action.id).join(",") === "status,takeover-status",
+    integration.actions.map((action) => action.id).join(",") === "status",
     "integration actions must stay read-only",
   );
   assert(

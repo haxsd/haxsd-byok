@@ -18,7 +18,7 @@ mod service;
 mod settings;
 mod slots;
 mod source;
-mod takeover;
+
 mod upstream;
 mod wire;
 
@@ -30,4 +30,3 @@ pub use service::{AntigravityModelStatus, AntigravityService, AntigravityStatus}
 pub use settings::AntigravitySettings;
 pub use slots::{slot_name, used_slots, SlotAllocator};
 pub use source::{AntigravityBinding, AntigravityCatalog};
-pub use takeover::TakeoverStatus;

@@ -26,13 +26,6 @@ export default defineProviderPlugin({
         "zh-CN": "读取状态",
         "ru-RU": "Прочитать состояние",
       },
-    }, {
-      id: "takeover-status",
-      displayName: {
-        "en-US": "Read takeover status",
-        "zh-CN": "读取接管状态",
-        "ru-RU": "Прочитать состояние подключения",
-      },
     }],
   }],
 });

@@ -376,6 +376,15 @@ export function presentAccount(resource: ResourceSnapshot): ResourceView {
   };
 }
 
+/**
+ * 刷新已成功、但随后的额度查询失败：轮换后的 refresh token 已被上游消费，必须写回，
+ * 否则下一次刷新会拿旧 token 换到 invalid_grant，账号会被误标失效。
+ * 额度保留旧值，账号状态不动。
+ */
+function keepRefreshed(data: AccountData): ResourcePatch {
+  return { privateData: data as unknown as JsonValue };
+}
+
 export async function refreshAccount(
   resource: ResourceSnapshot,
   context: PluginContext,
@@ -414,14 +423,19 @@ export async function refreshAccount(
   if (response.status < 200 || response.status >= 300) {
     // 计费接口的 403 不证明推理令牌失效;报告查询失败但保留账号状态。
     if (response.status === 401) {
-      return { state: { status: "invalid", message: AUTH_EXPIRED_MESSAGE } };
+      return {
+        ...(refreshed ? { privateData: data as unknown as JsonValue } : {}),
+        state: { status: "invalid", message: AUTH_EXPIRED_MESSAGE },
+      };
     }
+    if (refreshed) return keepRefreshed(data);
     throw new Error(`Grok usage lookup failed (HTTP ${response.status}): ${response.body}`);
   }
   let body: unknown;
   try {
     body = JSON.parse(response.body);
   } catch {
+    if (refreshed) return keepRefreshed(data);
     throw new Error("Grok usage lookup returned invalid JSON");
   }
   const quota = parseGrokUsage(body);

@@ -161,10 +161,6 @@ pub fn api_router(service: ControlService) -> Router {
             axum::routing::post(antigravity::launch),
         )
         .route(
-            "/__byok-api__/api/antigravity/takeover",
-            get(antigravity::takeover_status).post(antigravity::takeover),
-        )
-        .route(
             "/__byok-api__/api/app/prepare-update-exit",
             post(prepare_update_exit),
         )

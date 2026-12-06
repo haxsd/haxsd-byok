@@ -1,5 +1,5 @@
-// Demo 的 Antigravity 端点行为：GET/PUT 按端口与 bindings 更新模型状态，错误、接管
-// detail、部分接管失败态都按真实服务端的语义回应；插件描述符与内建插件定义一致。
+// Demo 的 Antigravity 端点行为：GET/PUT 按端口与 bindings 更新模型状态，错误语义
+// 与真实服务端一致；插件描述符与内建插件定义一致。
 //
 // 这些断言看响应语义，而不只是“路由存在”（后者由 demo-contract.test.mjs 覆盖）。
 
@@ -125,67 +125,6 @@ test("a busy port is reported with the server's listen sentence", async () => {
   const after = await get("/antigravity");
   assert.match(after.error, /cannot listen on 127\.0\.0\.1:43120/);
   assert.equal(after.listening, false);
-});
-
-test("takeover applies both clients and exposes per-client detail", async () => {
-  await freshDemo();
-  const rows = await models();
-
-  const refused = await send("POST", "/antigravity/takeover", { action: "apply" });
-  assert.equal(refused.status, 400);
-  assert.match(
-    (await refused.json()).message,
-    /configuration error: enable the Antigravity gateway before touching client settings/,
-  );
-
-  const enabled = await send("PUT", "/antigravity", {
-    enabled: true,
-    port: 43_200,
-    bindings: [both(rows[0].model_hash)],
-  });
-  assert.equal(enabled.status, 200);
-
-  const before = await get("/antigravity/takeover");
-  assert.equal(before.ide.applied, false);
-  assert.equal(before.cli.applied, false);
-  assert.equal(before.ide.detail, null);
-  assert.equal(before.cli.detail, "0/1 configured model(s)");
-
-  const applied = await send("POST", "/antigravity/takeover", { action: "apply" });
-  assert.equal(applied.status, 200);
-  const status = await applied.json();
-  assert.equal(status.ide.applied, true);
-  assert.equal(status.cli.applied, true);
-  assert.equal(status.ide.detail, "JSONC comments are not preserved on write");
-  assert.equal(status.cli.detail, "1/1 configured model(s)");
-  assert.ok(status.ide.path, "真实服务端会带路径；面板负责不展示它");
-});
-
-test("a CLI write failure keeps the IDE takeover as a partial state", async () => {
-  const demo = await freshDemo();
-  const rows = await models();
-  await send("PUT", "/antigravity", {
-    enabled: true,
-    port: 43_200,
-    bindings: [both(rows[0].model_hash)],
-  });
-
-  demo.setDemoAntigravityCliFault();
-  const failed = await send("POST", "/antigravity/takeover", { action: "apply" });
-  assert.equal(failed.status, 400);
-  const body = await failed.json();
-  assert.equal(body.code, "invalid_argument");
-  assert.match(body.message, /CLI settings\.json is not valid JSON/);
-
-  const partial = await get("/antigravity/takeover");
-  assert.equal(partial.ide.applied, true, "IDE 已经写下，失败后仍应看到真实状态");
-  assert.equal(partial.cli.applied, false);
-  assert.equal(partial.cli.detail, "0/1 configured model(s)");
-
-  demo.setDemoAntigravityCliFault(null);
-  const retried = await send("POST", "/antigravity/takeover", { action: "apply" });
-  assert.equal(retried.status, 200);
-  assert.equal((await retried.json()).cli.applied, true);
 });
 
 test("the demo Orchestrator++ descriptor matches the real built-in plugin", async () => {

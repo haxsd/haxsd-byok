@@ -727,6 +727,35 @@ Deno.test("usage refresh rotates a rejected credential instead of invalidating i
   assertEquals(patch.state, { status: "ready" });
 });
 
+Deno.test("a rotated token survives when the usage lookup keeps rejecting it", async () => {
+  const freshToken = jwt({ sub: "user-1", exp: Math.floor(Date.now() / 1000) + 3600 });
+  let usageCalls = 0;
+  const patch = await refreshAccount(
+    snapshot({
+      accessToken: jwt({ sub: "user-1" }),
+      refreshToken: "refresh-old",
+      displayName: "person@x.ai",
+      quota: null,
+    }),
+    context({
+      fetch: (url) => {
+        if (url === "https://auth.x.ai/oauth2/token") {
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({ access_token: freshToken, expires_in: 3600 }),
+          };
+        }
+        usageCalls += 1;
+        return { status: 401, headers: {}, body: "still rejected" };
+      },
+    }),
+  );
+  assertEquals(usageCalls, 2);
+  assertEquals(patch.state?.status, "invalid");
+  assertEquals((patch.privateData as Record<string, unknown>).accessToken, freshToken);
+});
+
 Deno.test("billing permission errors do not invalidate inference authorization", async () => {
   const resource = snapshot({
     accessToken: "fixture-only",

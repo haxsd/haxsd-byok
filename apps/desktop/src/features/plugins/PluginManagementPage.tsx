@@ -105,20 +105,18 @@ export function PluginManagementPage() {
     (plugin.integrations ?? []).some((integration) => integration.id === "antigravity"));
 
   useEffect(() => {
-    // 集成插件的卡片状态来自宿主，而不是“插件声明了集成”：网关开关/监听、模型数与两端接管聚合。
+    // 集成插件的卡片状态来自宿主，而不是“插件声明了集成”：网关开关/监听与模型数。
     // 目前只有 Antigravity 提供宿主状态；其他扩展先显示“状态待确认”，等通用集成状态契约出现再接。
     // 弹窗打开时跳过；关闭后重新读一次，把面板里刚做过的操作反映到卡片上。
     if (!ready || !hasAntigravity || selected !== null) return;
     let cancelled = false;
-    void Promise.all([api.antigravityStatus(), api.antigravityTakeover()])
-      .then(([status, takeover]) => {
+    void api.antigravityStatus()
+      .then((status) => {
         if (cancelled) return;
         setIntegrationHost({
           enabled: status.enabled,
           listening: status.listening,
-          clientApplied: takeover.ide.applied || takeover.cli.applied,
-          ideApplied: takeover.ide.applied,
-          cliApplied: takeover.cli.applied,
+          hubApplied: status.listening,
           port: status.port,
           models: status.models.length,
           error: status.error,

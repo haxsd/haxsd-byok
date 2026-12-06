@@ -19,12 +19,7 @@ use super::{
     host,
     settings::AntigravitySettings,
     source::{AntigravityBinding, AntigravityCatalog},
-    takeover::{self, TakeoverPaths, TakeoverStatus},
 };
-
-/// 接管写回涉及用户 IDE/CLI 配置文件；控制 API 与插件 worker 是两个入口，
-/// 必须用同一把进程级锁串行化，避免互相覆盖。
-static TAKEOVER_SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,55 +219,6 @@ impl AntigravityService {
         Ok(())
     }
 
-    pub async fn takeover_status(&self) -> Result<TakeoverStatus> {
-        let _serial = TAKEOVER_SERIAL.lock().await;
-        let endpoint = self.takeover_endpoint().await?;
-        let settings = self.inner.store.antigravity_settings().await?;
-        let models = self
-            .catalog(&settings)
-            .await
-            .map(|catalog| catalog.models)
-            .unwrap_or_default();
-        Ok(takeover::status(
-            &TakeoverPaths::discover(),
-            &endpoint,
-            &models,
-        ))
-    }
-
-    pub async fn apply_takeover(&self) -> Result<TakeoverStatus> {
-        let _serial = TAKEOVER_SERIAL.lock().await;
-        let (endpoint, models) = self.active_catalog().await?;
-        takeover::apply(&TakeoverPaths::discover(), &endpoint, &models)
-    }
-
-    pub async fn revert_takeover(&self) -> Result<TakeoverStatus> {
-        let _serial = TAKEOVER_SERIAL.lock().await;
-        // 撤销不能要求模型目录有效：用户可能已经删掉被绑定的模型，但 IDE/CLI
-        // 里的配置仍必须能还原。
-        let endpoint = self.takeover_endpoint().await?;
-        takeover::revert(&TakeoverPaths::discover(), &endpoint)
-    }
-
-    /// 退出收尾：仅当本产品确实写过接管状态时才恢复，避免误删用户自己的配置。
-    pub async fn shutdown_cleanup(&self) {
-        let _serial = TAKEOVER_SERIAL.lock().await;
-        let paths = TakeoverPaths::discover();
-        if !takeover::was_applied(&paths) {
-            return;
-        }
-        match self.takeover_endpoint().await {
-            Ok(endpoint) => {
-                if let Err(error) = takeover::revert(&paths, &endpoint) {
-                    tracing::warn!(%error, "failed to revert Antigravity takeover during shutdown");
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, "cannot resolve Antigravity endpoint for shutdown revert")
-            }
-        }
-    }
-
     /// 模型库增删改后刷新运行中网关的目录快照；失败只记录，不换监听器。
     pub async fn refresh_catalog(&self) -> Result<()> {
         let settings = self.inner.store.antigravity_settings().await?;
@@ -290,48 +236,6 @@ impl AntigravityService {
             state.last_error = None;
         }
         Ok(())
-    }
-
-    /// 端点的选择不依赖 listener：运行中端口优先，否则用持久化端口。
-    async fn takeover_endpoint(&self) -> Result<String> {
-        let running_port = {
-            let state = self.inner.state.lock().await;
-            state
-                .running
-                .as_ref()
-                .filter(|running| running.alive.load(Ordering::Acquire))
-                .map(|running| running.port)
-        };
-        let settings = self.inner.store.antigravity_settings().await?;
-        let port = running_port.unwrap_or(settings.port);
-        Ok(format!("http://127.0.0.1:{port}"))
-    }
-
-    #[cfg(test)]
-    async fn takeover_target(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
-        let endpoint = self.takeover_endpoint().await?;
-        let settings = self.inner.store.antigravity_settings().await?;
-        let catalog = self.catalog(&settings).await?;
-        Ok((endpoint, catalog.models))
-    }
-
-    async fn active_catalog(&self) -> Result<(String, Vec<super::model::AntigravityModel>)> {
-        let port = {
-            let state = self.inner.state.lock().await;
-            let Some(running) = state
-                .running
-                .as_ref()
-                .filter(|running| running.alive.load(Ordering::Acquire))
-            else {
-                return Err(Error::Config(
-                    "enable the Antigravity gateway before touching client settings".into(),
-                ));
-            };
-            running.port
-        };
-        let settings = self.inner.store.antigravity_settings().await?;
-        let catalog = self.catalog(&settings).await?;
-        Ok((format!("http://127.0.0.1:{port}"), catalog.models))
     }
 
     pub async fn stop(&self) {
@@ -570,32 +474,6 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         assert!(released, "关闭设置后端口应释放");
-    }
-
-    #[tokio::test]
-    async fn takeover_target_survives_a_stopped_gateway() {
-        let (_directory, store) = test_store().await;
-        store
-            .create_model(&test_config("ignored", "Model A").config_input("Model A".into(), 0))
-            .await
-            .unwrap();
-        let model_hash = store.models().await.unwrap()[0].model_hash.clone();
-        let port = free_port().await;
-        let service = service(store);
-        service
-            .update(AntigravitySettings {
-                enabled: true,
-                port,
-                bindings: vec![AntigravityBinding::both(model_hash)],
-            })
-            .await
-            .unwrap();
-        service.stop().await;
-        assert!(!service.status().await.unwrap().listening);
-
-        let (endpoint, models) = service.takeover_target().await.unwrap();
-        assert_eq!(endpoint, format!("http://127.0.0.1:{port}"));
-        assert_eq!(models.len(), 1);
     }
 
     #[tokio::test]

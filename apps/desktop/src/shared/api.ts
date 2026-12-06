@@ -1561,25 +1561,11 @@ export interface AntigravitySettingsInput {
   bindings: AntigravityBinding[];
 }
 
-export interface AntigravityClientTakeover {
-  path: string | null;
-  exists: boolean;
-  applied: boolean;
-  detail: string | null;
-}
-
-export interface AntigravityTakeover {
-  ide: AntigravityClientTakeover;
-  cli: AntigravityClientTakeover;
-}
-
 export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
   antigravityStatus: (signal?: AbortSignal) => request<AntigravityStatus>("/antigravity", { signal }),
   setAntigravity: (settings: AntigravitySettingsInput) => request<AntigravityStatus>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }),
   launchAntigravity: () => request<AntigravityStatus>("/antigravity/launch", { method: "POST" }),
-  antigravityTakeover: (signal?: AbortSignal) => request<AntigravityTakeover>("/antigravity/takeover", { signal }),
-  setAntigravityTakeover: (action: "apply" | "revert") => request<AntigravityTakeover>("/antigravity/takeover", { method: "POST", body: JSON.stringify({ action }) }),
   models: (signal?: AbortSignal) => request<unknown>("/models", { signal }).then(rows => usableRows<Model>(rows, "model_hash", "模型列表")),
   createModels: (models: ModelInput[]) => request<unknown>("/models", { method: "POST", body: JSON.stringify({ models }) }).then(rows => usableRows<Model>(rows, "model_hash", "模型库")),
   duplicateModel: (hash: string, displayName: string) => request<unknown>(`/models/${encodeURIComponent(hash)}/duplicate`, { method: "POST", body: JSON.stringify({ display_name: displayName }) }).then(row => requireRow<Model>(row, "model_hash", "复制模型")),

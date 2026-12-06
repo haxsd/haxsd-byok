@@ -391,8 +391,11 @@ async function streamMessages(
   const handle = (event: JsonObject): boolean => {
     const type = text(event.type) ?? "";
     if (type === "error") {
-      const error = object(event.error);
-      throw new Error(text(error?.message) ?? "Claude stream returned an error");
+      const payload = object(event.error);
+      const kind = text(payload?.type) ?? "api_error";
+      const message = text(payload?.message) ?? "Claude stream returned an error";
+      // 流内错误同样要进 401/429/5xx 分类，否则限流会被当成“模型没说话”。
+      throw new HttpError(streamErrorStatus(kind), `${kind}: ${message}`);
     }
     if (type === "message_start") {
       const message = object(event.message);
@@ -524,11 +527,52 @@ function sleep(ms: number): Promise<void> {
 }
 
 function explain(error: HttpError, accounts: Array<AccountData | null>): string {
-  const base = safeMessage(error.message, accounts);
+  const base = safeMessage(upstreamErrorText(error), accounts);
   if (error.body.includes("third-party") || error.body.includes("extra usage")) {
     return `${base}\nAnthropic may reject subscription OAuth from third-party clients; an API key is the supported path.`;
   }
   return base;
+}
+
+/**
+ * Anthropic 的错误体是 `{"type":"error","error":{"type","message"}}`；只取 message，
+ * 不把整段 JSON 甩给用户。流内错误事件没有结构化正文，沿用原始文本。
+ */
+function upstreamErrorText(error: HttpError): string {
+  try {
+    const parsed = object(JSON.parse(error.body));
+    const nested = object(parsed?.error);
+    const message = text(nested?.message) ?? text(parsed?.message);
+    if (message) return `HTTP ${error.status}: ${message}`;
+  } catch {
+    // 不是 JSON：保留原始错误文本。
+  }
+  return error.message;
+}
+
+/**
+ * Anthropic 在 200 流里用 `error` 事件报错，状态码只存在于 type 字段。
+ * 换算成 HttpError 后，401 刷新、5xx 重试与 429 冷却都复用现有失败路径。
+ */
+function streamErrorStatus(type: string): number {
+  switch (type) {
+    case "rate_limit_error":
+      return 429;
+    case "overloaded_error":
+      return 529;
+    case "authentication_error":
+      return 401;
+    case "permission_error":
+      return 403;
+    case "not_found_error":
+      return 404;
+    case "request_too_large":
+      return 413;
+    case "api_error":
+      return 500;
+    default:
+      return 400;
+  }
 }
 
 type RefreshOutcome = {

@@ -1,14 +1,11 @@
-// Antigravity 宿主错误的界面说法，以及接管状态里 detail 的本地化摘要。
+// Antigravity 宿主错误的界面说法。
 //
 // 管理接口的报错是英文服务端原句（服务端不知道界面语言），直接显示就是中文界面里的一行
 // 英文。这里按已知原因给出用户能照着做的说法；认不出的原因保留服务端原句，但折叠进
-// “详情”，主提示只给可读的兜底。takeover.detail 描述的是 IDE/CLI 配置的可写性（JSONC
-// 注释、解析失败、已写入模型数），同样翻成摘要后再展示。
+// “详情”，主提示只给可读的兜底。
 //
 // 表里的 match 是服务端原句里的稳定片段（server/src/antigravity/*）：改服务端文案时这里
 // 要跟着改，测试会盯住这些片段仍然被翻译。
-
-import type { AntigravityTakeover } from "../../shared/api";
 
 export interface AntigravityErrorText {
   /** 主提示：本地化、可照着做的说法。 */
@@ -85,65 +82,4 @@ export function antigravityErrorText(cause: unknown): AntigravityErrorText {
     message: t("Antigravity 操作失败，请重试；如果仍然失败，展开详情可以看到服务端原话。"),
     detail: raw.replace(errorPrefix, ""),
   };
-}
-
-export interface TakeoverDetailText {
-  text: string;
-  tone: "info" | "warn";
-}
-
-/**
- * IDE/CLI 接管状态 detail 的本地化摘要。
- *
- * 认不出的 detail 返回 null：detail 是服务端英文原句，直接渲染等于在中文界面里露出英文；
- * 认得出的情况已经覆盖了当前服务端能产生的全部 detail。
- */
-export function antigravityTakeoverDetail(detail: string | null): TakeoverDetailText | null {
-  if (!detail) return null;
-  if (detail.includes("JSONC comments are not preserved")) {
-    return { text: t("写回会丢失 IDE 设置里的 JSONC 注释。"), tone: "warn" };
-  }
-  if (detail.startsWith("Antigravity IDE still points at an earlier gateway endpoint")) {
-    return { text: t("IDE 还指向上一个网关地址；重新应用会改成当前地址。"), tone: "warn" };
-  }
-  if (detail.startsWith("Antigravity CLI still contains models from an earlier gateway endpoint")) {
-    return { text: t("CLI 里还留着上一个网关地址的模型；重新应用会清理。"), tone: "warn" };
-  }
-  if (detail.startsWith("Antigravity IDE settings path is not available")) {
-    return { text: t("找不到 IDE 的设置文件位置（可能尚未安装或从未启动）。"), tone: "warn" };
-  }
-  if (detail.startsWith("Antigravity CLI settings path is not available")) {
-    return { text: t("找不到 CLI 的设置文件位置。"), tone: "warn" };
-  }
-  if (detail.startsWith("settings.json cannot be parsed as JSONC")) {
-    return { text: t("IDE 设置无法按 JSONC 解析；写回会中止，文件保持原样。"), tone: "warn" };
-  }
-  if (detail.startsWith("cannot read settings.json")) {
-    return { text: t("读不到 IDE 的设置文件；写回会中止。"), tone: "warn" };
-  }
-  if (detail.startsWith("CLI settings.json is not valid JSON")) {
-    return { text: t("CLI 设置不是有效 JSON；写回会中止，文件保持原样。"), tone: "warn" };
-  }
-  if (detail.startsWith("cannot read CLI settings")) {
-    return { text: t("读不到 CLI 的设置文件；写回会中止。"), tone: "warn" };
-  }
-  const configured = /^(\d+)\/(\d+) configured model\(s\)$/.exec(detail);
-  if (configured) {
-    return {
-      text: t("CLI 已写入 {applied}/{total} 个模型。", { applied: configured[1], total: configured[2] }),
-      tone: "info",
-    };
-  }
-  return null;
-}
-
-/**
- * 应用接管前必须说清的风险。
- *
- * IDE 的 settings.json 允许注释，写回时会被重排掉；这一步发生在用户点“应用”之后，
- * 所以提示要出现在按钮之前。已应用过时 detail 会自己说明注释丢失，不再重复。
- */
-export function antigravityPreApplyWarning(takeover: AntigravityTakeover | null): string | null {
-  if (!takeover?.ide.exists || takeover.ide.applied) return null;
-  return t("应用会改写 IDE 的 settings.json，其中的 JSONC 注释不会被保留。");
 }
