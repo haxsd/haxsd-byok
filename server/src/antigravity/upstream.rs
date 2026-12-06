@@ -268,6 +268,7 @@ async fn read_json_limited(response: reqwest::Response, limit: usize) -> Result<
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
     fn outbound_headers_drop_hop_by_hop_fields() {
@@ -281,6 +282,49 @@ mod tests {
         assert!(!out.contains_key("content-length"));
         assert!(!out.contains_key("accept-encoding"));
         assert_eq!(out["authorization"], "Bearer token");
+    }
+
+    /// 生产透传路径必须真的用无总超时客户端；只测 `antigravity_client` 无法发现
+    /// `forward` 又改回 `default_client`。响应头已到、正文持续 31 秒仍不能被 30 秒总超时掐断。
+    #[tokio::test]
+    async fn forward_does_not_cap_a_slow_stream() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = socket.read(&mut request).await;
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n")
+                .await
+                .unwrap();
+            std::future::pending::<()>().await;
+        });
+        let store = crate::store::Store::connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let upstream =
+            Upstream::with_clients(&format!("http://{address}"), NetworkClients::new(store));
+        let response = tokio::time::timeout(
+            Duration::from_secs(5),
+            upstream.forward(
+                &Method::GET,
+                "/v1internal:stream",
+                &HeaderMap::new(),
+                Bytes::new(),
+            ),
+        )
+        .await
+        .expect("响应头必须及时到达")
+        .unwrap();
+
+        tokio::time::pause();
+        let body = response.text();
+        tokio::pin!(body);
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(31)) => {}
+            result = &mut body => panic!("31 秒内正文不应结束：{result:?}"),
+        }
     }
 
     #[test]
