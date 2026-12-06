@@ -309,13 +309,46 @@ pub(super) fn install(installed: &Path) -> Result<()> {
 }
 
 /// 版本号相同不代表内容没被改过；内置插件目录里的受管文件必须逐字节匹配，
-/// 否则恢复到嵌入副本。这样本地误改或替换不会在下次启动继续运行。
+/// 且目录里不得多出清单外的文件，否则恢复到嵌入副本。这样本地误改或替换不会在
+/// 下次启动继续运行，旧版本遗留的已删文件也不会一直躺着。
 fn directory_matches(directory: &Path, files: &[(&str, &str)]) -> bool {
-    files.iter().all(|(relative, content)| {
+    let contents_match = files.iter().all(|(relative, content)| {
         fs::read(directory.join(relative))
             .map(|actual| actual == content.as_bytes())
             .unwrap_or(false)
-    })
+    });
+    contents_match && only_known_files(directory, directory, files)
+}
+
+/// 目录树里只有清单内的文件且没有多余目录。
+fn only_known_files(root: &Path, directory: &Path, files: &[(&str, &str)]) -> bool {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            return false;
+        };
+        if file_type.is_dir() {
+            // 空目录也算多余：它是旧版本残留，不清理就会一直累积。
+            let empty = std::fs::read_dir(&path).is_ok_and(|mut items| items.next().is_none());
+            if empty || !only_known_files(root, &path, files) {
+                return false;
+            }
+            continue;
+        }
+        if !files
+            .iter()
+            .any(|(relative, _)| root.join(relative) == path)
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn embedded_version(files: &[(&str, &str)]) -> Result<String> {
@@ -434,6 +467,22 @@ mod tests {
             embedded_main()
         );
     }
+
+    /// 受管文件一字未改、只多出一个旧版本遗留的文件：也算不匹配，启动时清掉。
+    /// 只看清单里的文件会把这类残留一直留着，而它们可能被 import 到。
+    #[test]
+    fn a_stray_file_alone_triggers_a_restore() {
+        let root = tempfile::tempdir().unwrap();
+        let plugin = root.path().join("codex-auth");
+        install(root.path()).unwrap();
+        std::fs::write(plugin.join("legacy_helper.ts"), "extra").unwrap();
+        std::fs::create_dir_all(plugin.join("old_dir")).unwrap();
+
+        install(root.path()).unwrap();
+        assert!(!plugin.join("legacy_helper.ts").exists());
+        assert!(!plugin.join("old_dir").exists());
+    }
+
     #[test]
     fn every_built_in_manifest_is_in_the_release_allowlist() {
         let mut seen = std::collections::HashSet::new();

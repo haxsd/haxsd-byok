@@ -64,6 +64,35 @@ pub fn route_generation() -> u64 {
     ROUTE_GENERATION.load(Ordering::Relaxed)
 }
 
+/// 此刻构建出的路由指纹：路道快照 + 代次。
+///
+/// 自己握着长生命周期客户端的调用方（插件宿主网络就是典型例子）不能只比路道快照：
+/// 代次能接住“别的路径重建过缓存”这类不需要读库就能知道的变更。
+pub(crate) async fn route_fingerprint(store: &Store) -> Result<(RouteSnapshot, u64)> {
+    let settings = store.proxy_settings_secret().await?;
+    Ok((RouteSnapshot::of(&settings), route_generation()))
+}
+
+/// 缓存里的路由指纹是否已经不对应当前配置。
+///
+/// 先比代次（不读库、不摸系统代理指纹），再读设置比路道快照。读库失败时保留旧客户端：
+/// 配置读不出来不等于路由变了，按旧路由继续跑总比每次都重建好。
+pub(crate) async fn route_fingerprint_changed(
+    store: &Store,
+    cached: &(RouteSnapshot, u64),
+) -> bool {
+    if route_generation() != cached.1 {
+        return true;
+    }
+    match store.proxy_settings_secret().await {
+        Ok(settings) => cached.0 != RouteSnapshot::of(&settings),
+        Err(error) => {
+            tracing::warn!(%error, "cannot read proxy settings; keeping the cached route fingerprint");
+            false
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct NetworkClients {
     store: Store,
@@ -86,7 +115,7 @@ struct ClientCache {
 /// 就不再代表现在的选择：默认模式下关掉系统代理、自定义模式下设置被别的路径改掉、
 /// 或者系统代理刚被判定连不上而改为直连，都会命中这个判据。
 #[derive(Clone, PartialEq, Eq)]
-struct RouteSnapshot {
+pub(crate) struct RouteSnapshot {
     mode: ProxyMode,
     address: String,
     /// 只有默认模式会读系统代理，其余模式留空。
@@ -96,7 +125,7 @@ struct RouteSnapshot {
 }
 
 impl RouteSnapshot {
-    fn of(settings: &ProxySettingsSecret) -> Self {
+    pub(crate) fn of(settings: &ProxySettingsSecret) -> Self {
         let uses_system_proxy = settings.mode == ProxyMode::Default;
         Self {
             mode: settings.mode,

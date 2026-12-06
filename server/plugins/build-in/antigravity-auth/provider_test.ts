@@ -7,7 +7,7 @@ import type {
 import type { LlmRequest, ModelEvent } from "cursor-byok:provider";
 import type { ResourceSnapshot } from "cursor-byok:resource";
 import { antigravityProvider, isQuotaError, outputTokenLimit } from "./provider.ts";
-import { RESOURCE_TYPE } from "./resources.ts";
+import { RESOURCE_TYPE, resetRefreshStateForTests } from "./resources.ts";
 
 function assert(condition: unknown, message = "assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -20,7 +20,7 @@ function assertEquals(actual: unknown, expected: unknown): void {
 }
 
 type RequestInit = { body?: string; headers?: Record<string, string> };
-type FetchHandler = (url: string, init?: RequestInit) => NetworkResponse;
+type FetchHandler = (url: string, init?: RequestInit) => NetworkResponse | Promise<NetworkResponse>;
 type StreamHandler = (url: string, init?: RequestInit) => NetworkEventStream;
 
 function context(handlers: { fetch?: FetchHandler; stream?: StreamHandler }): PluginContext {
@@ -52,6 +52,14 @@ function snapshot(privateData: JsonValue): ResourceSnapshot {
 
 async function* sse(lines: string[]): AsyncGenerator<string> {
   for (const line of lines) yield line;
+}
+
+function completedStream(): NetworkEventStream {
+  return {
+    status: 200,
+    headers: {},
+    lines: sse(['data: {"response":{"candidates":[{"finishReason":"STOP"}]}}']),
+  };
 }
 
 function request(): LlmRequest {
@@ -312,6 +320,7 @@ Deno.test("a transient refresh failure aborts instead of reusing the stale token
 });
 
 Deno.test("an expired credential refreshes before the first request", async () => {
+  resetRefreshStateForTests();
   const refreshedToken = "preflight-access-token";
   let streams = 0;
   const result = await antigravityProvider.invoke(
@@ -359,6 +368,7 @@ Deno.test("an expired credential refreshes before the first request", async () =
 });
 
 Deno.test("an expired credential with a failing refresh is never called", async () => {
+  resetRefreshStateForTests();
   let streams = 0;
   const result = await antigravityProvider.invoke(
     {
@@ -543,4 +553,256 @@ Deno.test("replayed tool calls carry a base64 thought signature", async () => {
   const signature = call.thoughtSignature;
   assert(typeof signature === "string", "the tool call must carry a thoughtSignature");
   assertEquals(atob(signature), "skip_thought_signature_validator");
+});
+
+/** 端点回退只针对"这个端点挂了"；上游明确的 4xx 换端点重发只会变成重复请求。 */
+Deno.test("a 400 from the first endpoint is not replayed on the fallback", async () => {
+  resetRefreshStateForTests();
+  const endpoints: string[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({
+      stream: (url) => {
+        endpoints.push(url);
+        return { status: 400, headers: {}, lines: sse(['{"error":"invalid argument"}']) };
+      },
+    }),
+  );
+  assertEquals(endpoints.length, 1);
+  assertEquals(result.status, "request-error");
+});
+
+Deno.test("a 429 from the first endpoint starts the cooldown instead of retrying", async () => {
+  resetRefreshStateForTests();
+  const endpoints: string[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({
+      stream: (url) => {
+        endpoints.push(url);
+        return {
+          status: 429,
+          headers: {},
+          lines: sse(['{"error":"RESOURCE_EXHAUSTED: quota exceeded"}']),
+        };
+      },
+    }),
+  );
+  assertEquals(endpoints.length, 1);
+  assertEquals(result.status, "resource-error");
+  assertEquals(result.patch?.state?.status, "cooling");
+});
+
+/** 空 `data:` 是流里的心跳，不能当成流结束，否则后面所有正文都会丢。 */
+Deno.test("an empty data heartbeat does not truncate the stream", async () => {
+  resetRefreshStateForTests();
+  const events: ModelEvent[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: (event) => events.push(event) },
+    context({
+      stream: () => ({
+        status: 200,
+        headers: {},
+        lines: sse([
+          "data:",
+          "data: ",
+          'data: {"response":{"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}}',
+          'data: {"response":{"candidates":[{"finishReason":"STOP"}]}}',
+        ]),
+      }),
+    }),
+  );
+  assertEquals(result.status, "completed");
+  const text = events.filter((event) => event.type === "text-delta")
+    .map((event) => (event as { text: string }).text).join("");
+  assertEquals(text, "hello");
+});
+
+/** 上游回显的请求头与令牌不能落到调用记录里，超大错误页也不能整份读进内存。 */
+Deno.test("an oversized error page is truncated and redacted", async () => {
+  resetRefreshStateForTests();
+  const filler = "x".repeat(70 * 1024);
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "access-token",
+        refreshToken: null,
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() + 3600_000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({
+      stream: () => ({
+        status: 400,
+        headers: {},
+        lines: sse([
+          `{"error":"bad","authorization":"Bearer ya29.secret-token","refresh_token":"1//secret",` +
+          `"padding":"${filler}"}`,
+        ]),
+      }),
+    }),
+  );
+  assert(result.status === "request-error", `expected request-error, received ${result.status}`);
+  assert(!result.message.includes("ya29.secret-token"), "the bearer token must be redacted");
+  assert(!result.message.includes("1//secret"), "the refresh token must be redacted");
+  assert(result.message.includes("[redacted]"), "the redaction must be visible");
+  assert(result.message.includes("…[truncated]"), "the body must be truncated");
+});
+
+/** 刷新到的凭据必须在刷新成功的那一刻落盘，而不是等这次调用顺利结束。 */
+Deno.test("a refreshed credential is persisted before the request can fail", async () => {
+  resetRefreshStateForTests();
+  const persisted: JsonValue[] = [];
+  const result = await antigravityProvider.invoke(
+    {
+      model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+      resource: snapshot({
+        accessToken: "stale-access-token",
+        refreshToken: "refresh-secret",
+        displayName: "Fixture",
+        projectId: "test-project-123",
+        expiresAtMs: Date.now() - 1000,
+        quota: null,
+      }),
+      request: request(),
+    },
+    { emit: () => {} },
+    {
+      ...context({
+        fetch: (url) => {
+          if (url === "https://oauth2.googleapis.com/token") {
+            return {
+              status: 200,
+              headers: {},
+              body: JSON.stringify({
+                access_token: "fresh-access-token",
+                refresh_token: "refresh-new",
+                expires_in: 3600,
+              }),
+            };
+          }
+          return { status: 500, headers: {}, body: "unavailable" };
+        },
+        // 流式请求失败：凭据的落盘不能跟这次调用的结果绑定。
+        stream: () => ({ status: 500, headers: {}, lines: sse(['{"error":"upstream down"}']) }),
+      }),
+      persistResourcePatch: (patch) => {
+        persisted.push(patch.privateData as JsonValue);
+        return Promise.resolve();
+      },
+    },
+  );
+  assert(result.status !== "completed", "the turn must fail");
+  assertEquals(persisted.length, 1);
+  assertEquals((persisted[0] as Record<string, unknown>).refreshToken, "refresh-new");
+});
+
+/**
+ * 发起者被取消时它的刷新请求会跟着失败；共用同一账号刷新的另一个请求不能认领
+ * 这个 `aborted`，而要拿自己的上下文重发一次，否则账号再也换不到新凭据。
+ */
+Deno.test("a cancelled initiator does not abort a concurrent refresh", async () => {
+  resetRefreshStateForTests();
+  const controller = new AbortController();
+  let refreshes = 0;
+  const initiatingFetch: FetchHandler = (url) => {
+    if (url !== "https://oauth2.googleapis.com/token") {
+      return Promise.resolve({ status: 500, headers: {}, body: "quota unavailable" });
+    }
+    refreshes += 1;
+    return new Promise<NetworkResponse>((_resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(new Error("request cancelled")), {
+        once: true,
+      });
+    });
+  };
+  const survivorFetch: FetchHandler = (url) => {
+    if (url !== "https://oauth2.googleapis.com/token") {
+      return { status: 500, headers: {}, body: "quota unavailable" };
+    }
+    refreshes += 1;
+    return {
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        access_token: "fresh-access-token",
+        refresh_token: "refresh-new",
+        expires_in: 3600,
+      }),
+    };
+  };
+  const handlers = (fetch: FetchHandler, signal?: AbortSignal) => ({
+    ...context({ fetch, stream: () => completedStream() }),
+    ...(signal ? { signal } : {}),
+  });
+  const input = () => ({
+    model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
+    resource: snapshot({
+      accessToken: "stale-access-token",
+      refreshToken: "refresh-old",
+      displayName: "Fixture",
+      projectId: "test-project-123",
+      expiresAtMs: Date.now() - 1000,
+      quota: null,
+    }),
+    request: request(),
+  });
+  const cancelled = antigravityProvider.invoke(
+    input(),
+    { emit: () => {} },
+    handlers(initiatingFetch, controller.signal),
+  );
+  const survivor = antigravityProvider.invoke(
+    input(),
+    { emit: () => {} },
+    handlers(survivorFetch),
+  );
+  controller.abort();
+  const [first, second] = await Promise.all([cancelled, survivor]);
+  assertEquals(first.status, "request-error");
+  assert(!first.patch, "a cancelled call must not rewrite the account state");
+  assertEquals(second.status, "completed");
+  assertEquals(
+    (second.patch?.privateData as Record<string, unknown>).refreshToken,
+    "refresh-new",
+  );
+  // 发起者的请求被取消、未拿到凭据；接管的并发请求自己发了一次。
+  assertEquals(refreshes, 2);
 });

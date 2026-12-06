@@ -347,6 +347,9 @@ impl PluginRegistry {
                         params,
                         cancellation.clone(),
                         Some(recorder.clone()),
+                        resource
+                            .as_ref()
+                            .map(|(kind, record)| (kind.clone(), record.id.clone())),
                     )
                     .await?;
                 while let Some(item) = items.recv().await {
@@ -792,51 +795,73 @@ impl PluginRegistry {
             }
         };
 
-        let result = async {
-            let executable = self.executable()?;
-            let entry = self.find_entry(&executable, &plugin_id).await?;
-            let value = self
-                .worker(&entry, &executable)
-                .await
-                .invoke(
-                    "oauth.complete",
-                    serde_json::json!({
-                        "resourceType": resource_type,
-                        "methodId": method_id,
-                        "session": session,
-                        "authorization": {
-                            "code": code,
-                            "redirectUri": redirect_uri,
-                            "codeVerifier": code_verifier,
-                        },
-                    }),
-                    CancellationToken::new(),
-                )
-                .await?;
-            let resources: Vec<ResourceDraft> = serde_json::from_value(value)?;
-            self.persist_oauth_resources(&entry, &executable, &plugin_id, &resource_type, resources)
-                .await
-        }
-        .await;
-
-        self.inner.oauth_sessions.lock().await.remove(session_id);
-        match result {
-            Ok(completed) => {
-                let _ = response.send(CallbackOutcome {
-                    success: true,
-                    message: None,
-                });
-                Ok(completed)
+        let registry = self.clone();
+        let session_key = session_id.to_owned();
+        let outcome = tokio::spawn(async move {
+            let result = async {
+                let executable = registry.executable()?;
+                let entry = registry.find_entry(&executable, &plugin_id).await?;
+                let value = registry
+                    .worker(&entry, &executable)
+                    .await
+                    .invoke(
+                        "oauth.complete",
+                        serde_json::json!({
+                            "resourceType": resource_type,
+                            "methodId": method_id,
+                            "session": session,
+                            "authorization": {
+                                "code": code,
+                                "redirectUri": redirect_uri,
+                                "codeVerifier": code_verifier,
+                            },
+                        }),
+                        CancellationToken::new(),
+                    )
+                    .await?;
+                let resources: Vec<ResourceDraft> = serde_json::from_value(value)?;
+                registry
+                    .persist_oauth_resources(
+                        &entry,
+                        &executable,
+                        &plugin_id,
+                        &resource_type,
+                        resources,
+                    )
+                    .await
             }
-            Err(error) => {
-                let message = error.to_string();
-                let _ = response.send(CallbackOutcome {
-                    success: false,
-                    message: Some(message.clone()),
-                });
-                Ok(OAuthPollResponse::Failed { message })
+            .await;
+            // 无论成败都要移除会话：留着它，`exchanging` 永远是 true，轮询会一直
+            // 返回 `Pending`，用户看到的是一张永远停在“等待授权”的卡片。
+            registry
+                .inner
+                .oauth_sessions
+                .lock()
+                .await
+                .remove(&session_key);
+            match result {
+                Ok(completed) => {
+                    let _ = response.send(CallbackOutcome {
+                        success: true,
+                        message: None,
+                    });
+                    completed
+                }
+                Err(error) => {
+                    let message = error.to_string();
+                    let _ = response.send(CallbackOutcome {
+                        success: false,
+                        message: Some(message.clone()),
+                    });
+                    OAuthPollResponse::Failed { message }
+                }
             }
-        }
+        })
+        .await
+        .unwrap_or_else(|_| OAuthPollResponse::Failed {
+            message: "authorization completion task stopped unexpectedly".into(),
+        });
+        Ok(outcome)
     }
 
     async fn persist_oauth_resources(
@@ -955,13 +980,15 @@ impl PluginRegistry {
         let value = self
             .worker(&entry, &executable)
             .await
-            .invoke(
+            .invoke_with_resource(
                 "resource.refresh",
                 serde_json::json!({
                     "resourceType": resource_type,
                     "resource": record.snapshot(resource_type),
                 }),
                 CancellationToken::new(),
+                None,
+                Some((resource_type.to_owned(), resource_id.to_owned())),
             )
             .await?;
         let patch: ResourcePatch = serde_json::from_value(value)?;
@@ -1002,7 +1029,7 @@ impl PluginRegistry {
         let value = self
             .worker(&entry, &executable)
             .await
-            .invoke(
+            .invoke_with_resource(
                 "resource.action",
                 serde_json::json!({
                     "resourceType": resource_type,
@@ -1011,6 +1038,8 @@ impl PluginRegistry {
                     "input": input,
                 }),
                 CancellationToken::new(),
+                None,
+                Some((resource_type.to_owned(), resource_id.to_owned())),
             )
             .await?;
         let result: ResourceActionResult = serde_json::from_value(value)?;
@@ -1326,17 +1355,21 @@ impl PluginRegistry {
         let resource = match &provider.resource_type {
             Some(resource_type) => {
                 let record = self.select_resource(plugin_id, resource_type).await?;
-                Some(record.snapshot(resource_type))
+                let target = Some((resource_type.clone(), record.id.clone()));
+                (Some(record.snapshot(resource_type)), target)
             }
-            None => None,
+            None => (None, None),
         };
+        let (resource, target) = resource;
         let value = self
             .worker(entry, executable)
             .await
-            .invoke(
+            .invoke_with_resource(
                 "models.list",
                 serde_json::json!({ "providerId": provider.id, "resource": resource }),
                 CancellationToken::new(),
+                None,
+                target,
             )
             .await?;
         let definitions = value
@@ -1458,6 +1491,15 @@ impl PluginRegistry {
             fingerprint,
             entries: loaded.clone(),
         });
+        // 插件目录变了：旧 worker 还跑着旧代码，必须换掉。先放锁再 stop：停进程要等
+        // 子进程退出，拿着 `workers` 锁会把其他插件的并发调用一起堵住。
+        let stale: Vec<Arc<PluginWorker>> = {
+            let mut workers = self.inner.workers.lock().await;
+            std::mem::take(&mut *workers).into_values().collect()
+        };
+        for worker in stale {
+            worker.stop().await;
+        }
         loaded
     }
 
@@ -1481,6 +1523,7 @@ impl PluginRegistry {
                     self.inner.catalog.loader().clone(),
                     self.inner.store.clone(),
                     antigravity,
+                    Some(self.inner.state.clone()),
                 ))
             })
             .clone()

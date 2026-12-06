@@ -19,6 +19,7 @@ import {
   presentAccount,
   quotaState,
   refreshAccount,
+  resetRefreshStateForTests,
   RESOURCE_TYPE,
 } from "./resources.ts";
 
@@ -504,6 +505,7 @@ Deno.test("invoke streams normalized events from the xAI Chat Completions API", 
       },
     }),
   );
+  resetRefreshStateForTests();
   assertEquals(result, { status: "completed" });
   const body = JSON.parse(requestBody) as Record<string, unknown>;
   assertEquals(body.model, "grok-4");
@@ -561,6 +563,7 @@ Deno.test("invoke streams incremental tool calls and reasoning replay state", as
       }),
     }),
   );
+  resetRefreshStateForTests();
   assertEquals(result, { status: "completed" });
   assertEquals(events, [
     { type: "thinking-start" },
@@ -803,6 +806,8 @@ Deno.test("a forbidden model does not invalidate the entire Grok account", async
 });
 
 Deno.test("an unauthorized token still invalidates the Grok account", async () => {
+  // 进程内最新凭据缓存是全局的，用例之间必须清掉，否则上一轮刷出的令牌会顶掉本用例的夹具。
+  resetRefreshStateForTests();
   const result = await grokProvider.invoke(
     {
       model: { id: "grok-4", displayName: "Grok 4" },

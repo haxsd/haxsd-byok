@@ -248,10 +248,39 @@ function usageEvent(value: unknown): ModelEvent {
   };
 }
 
+/** 错误正文的采集上限（理由同 openai_chat）。 */
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
+
+const CREDENTIAL_PATTERNS: Array<[RegExp, string]> = [
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)"\s*:\s*")[^"]*"/g, "$1[redacted]\""],
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)=)[^&\s"]+/g, "$1[redacted]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/g, "$1[redacted]"],
+];
+
+function redactCredentials(body: string): string {
+  return CREDENTIAL_PATTERNS.reduce((current, [pattern, replacement]) =>
+    current.replace(pattern, replacement), body);
+}
+
 async function readBody(lines: AsyncIterable<string>): Promise<string> {
   const collected: string[] = [];
-  for await (const line of lines) collected.push(line);
-  return collected.join("\n");
+  let size = 0;
+  let truncated = false;
+  for await (const line of lines) {
+    const cost = line.length + 1;
+    if (size + cost > MAX_ERROR_BODY_BYTES) {
+      // 保留这一行能放下的前缀：压缩成单行的 JSON 错误体只有一行，整行丢弃会让
+      // 截断后的正文为空，失去判断原因的唯一线索。
+      const remaining = MAX_ERROR_BODY_BYTES - size;
+      if (remaining > 0) collected.push(line.slice(0, remaining));
+      truncated = true;
+      break;
+    }
+    size += cost;
+    collected.push(line);
+  }
+  const body = redactCredentials(collected.join("\n"));
+  return truncated ? `${body}\n…[truncated]` : body;
 }
 
 /**

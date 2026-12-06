@@ -14,7 +14,7 @@ import {
   REFRESH_AHEAD_MS,
   RESOURCE_TYPE,
 } from "./resources.ts";
-import { resetRuntimeForTests } from "./runtime.ts";
+import { cooldownUntil, resetRuntimeForTests } from "./runtime.ts";
 
 function assert(condition: unknown, message = "assertion failed"): asserts condition {
   if (!condition) throw new Error(message);
@@ -297,6 +297,8 @@ Deno.test("request uses Anthropic blocks and stream parses thinking, text, tools
       inputTokens: 10,
       outputTokens: 20,
       totalTokens: 37,
+      // 缓存读写也算进上下文消耗，否则宿主统计的上下文占用会远小于真实值。
+      contextInputTokens: 17,
       cacheReadTokens: 5,
       cacheWriteTokens: 2,
       reasoningTokens: null,
@@ -807,6 +809,191 @@ Deno.test("concurrent requests on one account share a single refresh", async () 
   assertEquals(authorizations.length, 2);
   for (const value of authorizations) assertEquals(value, "Bearer fresh-token");
   for (const result of results) assertEquals(result.status, "completed");
+});
+
+/** 排队拿并发槽的请求手里的快照已经过期；它必须看到前一个请求刚换到的令牌。 */
+Deno.test("a request that waited for a slot picks up the credential refreshed ahead of it", async () => {
+  resetRuntimeForTests();
+  let fetches = 0;
+  const authorizations: string[] = [];
+  // 第一个请求占住全部并发槽并触发主动刷新；第二个请求排队。
+  let releaseFirst: () => void = () => {};
+  const firstHolds = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const network = context({
+    fetch: () => {
+      fetches += 1;
+      return {
+        status: 200,
+        headers: {},
+        body: JSON.stringify({
+          access_token: "fresh-token",
+          refresh_token: "rotated-refresh",
+          expires_in: 3600,
+        }),
+      };
+    },
+    stream: (_url, init) => {
+      const authorization = init?.headers?.authorization ?? "";
+      authorizations.push(authorization);
+      if (authorizations.length === 1) {
+        // 首个请求在流上挂住，把槽位占满。
+        return {
+          status: 200,
+          headers: {},
+          lines: (async function* () {
+            await firstHolds;
+            yield* sse([
+              'data: {"type":"message_start","message":{"usage":{"input_tokens":1}}}',
+              'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+              'data: {"type":"message_stop"}',
+            ]);
+          })(),
+        };
+      }
+      return okStream();
+    },
+  });
+  const call = () =>
+    claudeCodeProvider.invoke(
+      {
+        model: { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5" },
+        resource: snapshot(expiringAccount(), "resource-slot"),
+        request: request(),
+      },
+      { emit: () => undefined },
+      network,
+    );
+  const first = call();
+  const second = call();
+  // 让第二个请求真正进入排队，再放行第一个。
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  releaseFirst();
+  const results = await Promise.all([first, second]);
+  assertEquals(fetches, 1);
+  for (const result of results) assertEquals(result.status, "completed");
+  assertEquals(authorizations, ["Bearer fresh-token", "Bearer fresh-token"]);
+});
+
+/** 刷新到的凭据必须在刷新成功的那一刻落盘，而不是等这次调用顺利结束。 */
+Deno.test("a refreshed credential is persisted before the request can fail", async () => {
+  resetRuntimeForTests();
+  const persisted: JsonValue[] = [];
+  const result = await claudeCodeProvider.invoke(
+    {
+      model: { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5" },
+      resource: snapshot(expiringAccount(), "resource-persist"),
+      request: request(),
+    },
+    { emit: () => undefined },
+    {
+      ...context({
+        fetch: () => ({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            access_token: "fresh-token",
+            refresh_token: "rotated-refresh",
+            expires_in: 3600,
+          }),
+        }),
+        stream: () => ({
+          status: 400,
+          headers: {},
+          lines: sse(['{"type":"error","error":{"type":"invalid_request_error"}}']),
+        }),
+      }),
+      persistResourcePatch: (patch) => {
+        persisted.push(patch.privateData as JsonValue);
+        return Promise.resolve();
+      },
+    },
+  );
+  assert(result.status !== "completed", "the turn must fail");
+  assertEquals(persisted.length, 1);
+  assertEquals((persisted[0] as Record<string, unknown>).refreshToken, "rotated-refresh");
+});
+
+/**
+ * 发起者被取消时它的刷新请求会跟着失败；共用同一账号刷新的另一个请求不能认领
+ * 这个取消，而要拿自己的上下文重发一次，并且不能因此写冷却。
+ */
+Deno.test("a cancelled initiator neither cools the account nor blocks a concurrent refresh", async () => {
+  resetRuntimeForTests();
+  const controller = new AbortController();
+  let refreshes = 0;
+  const initiatingFetch: FetchHandler = (url) => {
+    assert(url === CLAUDE_TOKEN_URL, "wrong refresh endpoint");
+    refreshes += 1;
+    return new Promise((_resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(new Error("request cancelled")), {
+        once: true,
+      });
+    });
+  };
+  const survivorFetch: FetchHandler = (url) => {
+    assert(url === CLAUDE_TOKEN_URL, "wrong refresh endpoint");
+    refreshes += 1;
+    return {
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        access_token: "fresh-token",
+        refresh_token: "rotated-refresh",
+        expires_in: 3600,
+      }),
+    };
+  };
+  const call = (fetch: FetchHandler, signal?: AbortSignal) =>
+    claudeCodeProvider.invoke(
+      {
+        model: { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5" },
+        resource: snapshot(expiringAccount(), "resource-cancel"),
+        request: request(),
+      },
+      { emit: () => undefined },
+      { ...context({ fetch, stream: () => okStream() }), ...(signal ? { signal } : {}) },
+    );
+  const cancelled = call(initiatingFetch, controller.signal);
+  const survivor = call(survivorFetch);
+  // 让两个请求都进入同一个刷新飞行，再取消发起者。
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  controller.abort();
+  const [first, second] = await Promise.all([cancelled, survivor]);
+  assertEquals(first.status, "request-error");
+  assertEquals(second.status, "completed");
+  assertEquals(refreshes, 2);
+  // 取消不是账号状态：30 秒的刷新冷却不能因为发起者被取消而被写上。
+  assertEquals(cooldownUntil("resource-cancel"), null);
+});
+
+/** 上游回显的令牌不能落到调用记录里，超大错误页也不能整份读进内存。 */
+Deno.test("an oversized error page is truncated and redacted", async () => {
+  resetRuntimeForTests();
+  const filler = "x".repeat(70 * 1024);
+  const result = await claudeCodeProvider.invoke(
+    {
+      model: { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5" },
+      resource: snapshot(account("access-token"), "resource-error-body"),
+      request: request(),
+    },
+    { emit: () => undefined },
+    context({
+      stream: () => ({
+        status: 400,
+        headers: {},
+        lines: sse([
+          `{"error":{"type":"invalid_request_error","message":"bad ${"y".repeat(200)} ` +
+          `Bearer sk-ant-oat01-secret refresh_token=1//secret ${filler}"}}`,
+        ]),
+      }),
+    }),
+  );
+  assert(result.status === "request-error", `expected request-error, received ${result.status}`);
+  assert(!result.message.includes("sk-ant-oat01-secret"), "the bearer token must be redacted");
+  assert(!result.message.includes("1//secret"), "the refresh token must be redacted");
+  assert(result.message.includes("[redacted]"), "the redaction must be visible");
 });
 
 Deno.test("a stream rate_limit_error cools the account instead of looking like an empty answer", async () => {

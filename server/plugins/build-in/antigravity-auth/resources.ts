@@ -25,9 +25,24 @@ const MAX_REFRESH_RETRIES = 2;
 const REFRESH_RETRY_BASE_MS = 400;
 export const AUTH_EXPIRED_MESSAGE = "Google authorization expired; sign in again";
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** 可取消的等待：`signal` 触发时立刻返回 false，不白等到超时。 */
+function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      resolve(false);
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
+
+const ABORTED_MESSAGE = "Google token refresh was cancelled";
 
 async function fetchText(
   network: PluginContext["network"] | undefined,
@@ -114,6 +129,10 @@ export async function fetchAccountProjectAndTier(
   return { projectId: "bamboo-precept-lgxtn", planLabel: "FREE" };
 }
 
+/**
+ * 所有端点都取不到配额时返回 `quota: null`：不能造一个空指标对象，否则会把
+ * 上一次的配额覆盖成“未知”。
+ */
 export async function queryAccountQuota(
   accessToken: string,
   network: PluginContext["network"],
@@ -187,17 +206,7 @@ export async function queryAccountQuota(
     }
   }
 
-  return {
-    projectId,
-    quota: {
-      planLabel,
-      limitReached: false,
-      coolingUntilMs: null,
-      updatedAtMs: Date.now(),
-      claude: null,
-      gemini: null,
-    },
-  };
+  return { projectId, quota: null };
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -381,7 +390,8 @@ export function presentAccount(resource: ResourceSnapshot): ResourceView {
 export type CredentialRefresh =
   | { status: "refreshed"; data: AccountData }
   | { status: "invalid"; message: string }
-  | { status: "failed"; message: string };
+  | { status: "failed"; message: string }
+  | { status: "aborted"; message: string };
 
 /**
  * 用 refresh_token 换新的 access token。只有上游明确 invalid_grant /
@@ -397,6 +407,7 @@ async function refreshCredential(
   if (!refreshToken) return { status: "invalid", message: AUTH_EXPIRED_MESSAGE };
 
   for (let attempt = 0;; attempt += 1) {
+    if (context.signal.aborted) return { status: "aborted", message: ABORTED_MESSAGE };
     let response;
     try {
       response = await context.network.fetch(REFRESH_TOKEN_URL, {
@@ -413,6 +424,7 @@ async function refreshCredential(
         }).toString(),
       });
     } catch (error) {
+      if (context.signal.aborted) return { status: "aborted", message: ABORTED_MESSAGE };
       return {
         status: "failed",
         message: `Google token refresh failed: ${
@@ -434,7 +446,9 @@ async function refreshCredential(
       if (
         (response.status === 429 || response.status >= 500) && attempt < MAX_REFRESH_RETRIES
       ) {
-        await sleep(REFRESH_RETRY_BASE_MS * 2 ** attempt);
+        if (!(await sleep(REFRESH_RETRY_BASE_MS * 2 ** attempt, context.signal))) {
+          return { status: "aborted", message: ABORTED_MESSAGE };
+        }
         continue;
       }
       // 其它失败不能继续用旧 token,也不能谎报 ready,而是抛出可诊断错误让调用方中止。
@@ -473,55 +487,172 @@ async function refreshCredential(
   }
 }
 
+/** 本进程内每个账号最近的刷新结果，连同被它替换掉的旧令牌。 */
+type CachedAccount = {
+  data: AccountData;
+  supersededAccessTokens: Set<string>;
+  supersededRefreshTokens: Set<string>;
+};
+
+const latestAccounts = new Map<string, CachedAccount>();
+
+/**
+ * 用进程内最新凭据替换快照里**已经确认作废**的令牌。
+ *
+ * 只有快照恰好持有被替换掉的旧值时才覆盖：用户重新登录或导入新凭据时快照与缓存
+ * 无关，不能被旧缓存顶掉。
+ */
+export function latestAccountData(accountKey: string, snapshot: AccountData): AccountData {
+  const entry = latestAccounts.get(accountKey);
+  if (!entry) return snapshot;
+  const stale = entry.supersededAccessTokens.has(snapshot.accessToken) ||
+    (snapshot.refreshToken !== null && entry.supersededRefreshTokens.has(snapshot.refreshToken));
+  if (!stale) return snapshot;
+  return {
+    ...snapshot,
+    accessToken: entry.data.accessToken,
+    refreshToken: entry.data.refreshToken,
+    projectId: entry.data.projectId ?? snapshot.projectId,
+    expiresAtMs: entry.data.expiresAtMs,
+  };
+}
+
+/** 刷新成功立刻记账并落盘：这条调用之后可能被取消或失败，等结果里回传就晚了。 */
+async function rememberRefreshed(
+  accountKey: string,
+  previous: AccountData,
+  fresh: AccountData,
+  context: PluginContext,
+): Promise<void> {
+  const existing = latestAccounts.get(accountKey);
+  const supersededAccessTokens = new Set(existing?.supersededAccessTokens ?? []);
+  const supersededRefreshTokens = new Set(existing?.supersededRefreshTokens ?? []);
+  supersededAccessTokens.add(previous.accessToken);
+  if (previous.refreshToken) supersededRefreshTokens.add(previous.refreshToken);
+  latestAccounts.set(accountKey, {
+    data: fresh,
+    supersededAccessTokens,
+    supersededRefreshTokens,
+  });
+  try {
+    await context.persistResourcePatch?.({ privateData: fresh as unknown as JsonValue });
+  } catch {
+    // 宿主未绑定资源或写入失败时不能丢掉内存里的新凭据，后续请求仍要用它。
+  }
+}
+
 /**
  * 同一账号的并发刷新共用一个 Promise。refresh token 会轮换：并发各发一次时，
  * 后到的一方拿着已经作废的旧值换回 invalid_grant，正常账号会被误标成 invalid。
- * 成功与失败都共享同一个结果，各调用方只负责回写。
  */
 const refreshFlights = new Map<string, Promise<CredentialRefresh>>();
 
-function refreshCredentialForAccount(
+export async function refreshCredentialForAccount(
   accountKey: string,
   data: AccountData,
   context: PluginContext,
 ): Promise<CredentialRefresh> {
-  const inflight = refreshFlights.get(accountKey);
-  if (inflight) return inflight;
-  const operation = refreshCredential(data, context).finally(() => {
-    if (refreshFlights.get(accountKey) === operation) refreshFlights.delete(accountKey);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (context.signal.aborted) return { status: "aborted", message: ABORTED_MESSAGE };
+    const existing = refreshFlights.get(accountKey);
+    if (!existing) {
+      const current = latestAccountData(accountKey, data);
+      return await raceWithAbort(startRefresh(accountKey, current, context), context.signal);
+    }
+    const waited = await raceWithAbort(existing, context.signal);
+    // 共享的刷新因发起者被取消而中止；本调用没取消，用自己的上下文重发一次。
+    if (waited.status === "aborted" && !context.signal.aborted) continue;
+    return waited;
+  }
+  return { status: "failed", message: ABORTED_MESSAGE };
+}
+
+function startRefresh(
+  accountKey: string,
+  data: AccountData,
+  context: PluginContext,
+): Promise<CredentialRefresh> {
+  const operation: Promise<CredentialRefresh> = refreshCredential(data, context).then(
+    async (result) => {
+      if (result.status === "refreshed") {
+        await rememberRefreshed(accountKey, data, result.data, context);
+      }
+      return result;
+    },
+    // 刷新请求本身出错（宿主取消、网络抛错）不能让飞行记录变成 rejected。
+    (error) => ({
+      status: "failed" as const,
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  );
+  const tracked = operation.finally(() => {
+    if (refreshFlights.get(accountKey) === tracked) refreshFlights.delete(accountKey);
   });
-  refreshFlights.set(accountKey, operation);
-  return operation;
+  refreshFlights.set(accountKey, tracked);
+  return tracked;
+}
+
+/** 本调用取消时不再等别人的刷新；否则一直等到同一个结果。 */
+function raceWithAbort(
+  operation: Promise<CredentialRefresh>,
+  signal: AbortSignal,
+): Promise<CredentialRefresh> {
+  if (signal.aborted) return Promise.resolve({ status: "aborted", message: ABORTED_MESSAGE });
+  return new Promise((resolve) => {
+    const onAbort = () => resolve({ status: "aborted", message: ABORTED_MESSAGE });
+    signal.addEventListener("abort", onAbort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve({
+          status: "failed",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+  });
 }
 
 /** 只给测试用：丢弃进程内刷新记录，避免用例之间互相影响。 */
 export function resetRefreshStateForTests(): void {
   refreshFlights.clear();
+  latestAccounts.clear();
 }
 
 export async function refreshAccount(
   resource: ResourceSnapshot,
   context: PluginContext,
 ): Promise<ResourcePatch> {
-  const data = accountData(resource);
-  let refreshed = data;
+  let data = latestAccountData(resource.key, accountData(resource));
+  let didRefresh = false;
 
   if (data.refreshToken) {
     const result = await refreshCredentialForAccount(resource.key, data, context);
     if (result.status === "invalid") {
       return { state: { status: "invalid", message: result.message } };
     }
-    if (result.status === "failed") throw new Error(result.message);
-    refreshed = result.data;
+    if (result.status !== "refreshed") throw new Error(result.message);
+    data = result.data;
+    didRefresh = true;
   }
 
-  // Fetch real-time quota and project ID
-  const result = await queryAccountQuota(refreshed.accessToken, context.network);
+  // 额度查询只是附加信息：刚换到的新凭据必须写回，不能因为配额接口故障就丢掉。
+  let quotaResult: { quota: AccountQuota | null; projectId: string };
+  try {
+    quotaResult = await queryAccountQuota(data.accessToken, context.network);
+  } catch (error) {
+    if (didRefresh) return { privateData: data as unknown as JsonValue };
+    throw error;
+  }
 
   const updatedData: AccountData = {
-    ...refreshed,
-    projectId: result.projectId || refreshed.projectId || "bamboo-precept-lgxtn",
-    quota: result.quota ?? refreshed.quota,
+    ...data,
+    projectId: quotaResult.projectId || data.projectId || "bamboo-precept-lgxtn",
+    quota: quotaResult.quota ?? data.quota,
   };
   return {
     privateData: updatedData as unknown as JsonValue,

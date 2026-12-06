@@ -18,8 +18,10 @@ import {
   AUTH_INVALID_MESSAGE,
   authHeaders,
   CLAUDE_API_URL,
+  ClaudeAuthError,
   isTokenExpired,
-  refreshTokens,
+  latestAccountData,
+  refreshAccountTokens,
   RESOURCE_TYPE,
 } from "./resources.ts";
 import {
@@ -31,7 +33,6 @@ import {
   noteSuccess,
   parseRetryAfterMs,
   SERVER_RETRY_BASE_MS,
-  singleFlight,
   withAccountSlot,
 } from "./runtime.ts";
 
@@ -249,10 +250,39 @@ export function buildRequestBody(input: ProviderInvokeInput): JsonObject {
   return body;
 }
 
+/** 错误正文的采集上限：上游错误页可能很大，全读会把内存与调用记录一起撑爆。 */
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
+
+/** 错误正文里常见的可复用凭据字段：上游偶尔把请求回显进报错里。 */
+const CREDENTIAL_PATTERNS: Array<[RegExp, string]> = [
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)"\s*:\s*")[^"]*"/g, "$1[redacted]\""],
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)=)[^&\s"]+/g, "$1[redacted]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/g, "$1[redacted]"],
+];
+
+function redactCredentials(body: string): string {
+  return CREDENTIAL_PATTERNS.reduce((current, [pattern, replacement]) =>
+    current.replace(pattern, replacement), body);
+}
+
 async function readBody(lines: AsyncIterable<string>): Promise<string> {
   const collected: string[] = [];
-  for await (const line of lines) collected.push(line);
-  return collected.join("\n");
+  let size = 0;
+  let truncated = false;
+  for await (const line of lines) {
+    const cost = line.length + 1;
+    if (size + cost > MAX_ERROR_BODY_BYTES) {
+      // 保留这一行能放下的前缀：单行 JSON 错误体整行丢弃会让截断后正文为空。
+      const remaining = MAX_ERROR_BODY_BYTES - size;
+      if (remaining > 0) collected.push(line.slice(0, remaining));
+      truncated = true;
+      break;
+    }
+    size += cost;
+    collected.push(line);
+  }
+  const body = redactCredentials(collected.join("\n"));
+  return truncated ? `${body}\n…[truncated]` : body;
 }
 
 function mergeUsage(
@@ -378,6 +408,7 @@ async function streamMessages(
           inputTokens: usage.input,
           outputTokens: usage.output,
           totalTokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
+          contextInputTokens: usage.input + usage.cacheRead + usage.cacheWrite,
           cacheReadTokens: usage.cacheRead,
           cacheWriteTokens: usage.cacheWrite,
           reasoningTokens: null,
@@ -630,6 +661,10 @@ function refreshFailureResult(
     [data],
   );
   const kind = (error as { kind?: string }).kind;
+  // 发起刷新的请求被取消：既不是账号问题也不是上游失败，绝不写冷却。
+  if (kind === "aborted") {
+    return { status: "request-error", message };
+  }
   if (kind === "invalid") {
     return invalidResult(message);
   }
@@ -648,10 +683,7 @@ async function refreshForAccount(
     return { data: null, result: invalidResult("Claude account has no refresh token") };
   }
   try {
-    const tokens = await singleFlight(
-      `claude-refresh:${accountKey}`,
-      () => refreshTokens(data.refreshToken!, context),
-    );
+    const tokens = await refreshAccountTokens(accountKey, data, context);
     return {
       data: {
         ...data,
@@ -823,7 +855,7 @@ export async function invoke(
           null,
         );
       }
-      return await execute(data, body, output, context, accountKey);
+      return await execute(latestAccountData(accountKey, data), body, output, context, accountKey);
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {

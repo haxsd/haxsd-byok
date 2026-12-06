@@ -156,7 +156,9 @@ pub fn model_event(value: &serde_json::Value) -> Result<ModelEvent> {
             let input_tokens = tokens("inputTokens");
             ModelEvent::Usage(Usage {
                 input_tokens,
-                context_input_tokens: input_tokens,
+                // 提供商报了“真正占住上下文”的输入量就用它：缓存命中部分不一定计入
+                // `inputTokens`，直接用它算占用会虚高。
+                context_input_tokens: tokens("contextInputTokens").or(input_tokens),
                 output_tokens: tokens("outputTokens"),
                 total_tokens: tokens("totalTokens"),
                 cache_read_tokens: tokens("cacheReadTokens"),
@@ -344,5 +346,23 @@ mod tests {
             })
         );
         assert!(model_event(&serde_json::json!({"type":"mystery"})).is_err());
+    }
+
+    /// 插件报了 `contextInputTokens` 就用它算上下文占用：缓存命中部分不计入
+    /// `inputTokens`，只看后者会把占用估低，压缩时机就会来得太晚。
+    #[test]
+    fn usage_prefers_the_context_input_tokens_the_plugin_reports() {
+        let usage = model_event(&serde_json::json!({
+            "type":"usage",
+            "usage":{"inputTokens":10,"contextInputTokens":4096,"outputTokens":2}
+        }))
+        .unwrap();
+        match usage {
+            ModelEvent::Usage(usage) => {
+                assert_eq!(usage.input_tokens, Some(10));
+                assert_eq!(usage.context_input_tokens, Some(4096));
+            }
+            other => panic!("expected a usage event, got {other:?}"),
+        }
     }
 }

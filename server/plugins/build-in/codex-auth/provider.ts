@@ -13,6 +13,7 @@ import {
   accountData,
   AUTH_EXPIRED_MESSAGE,
   chatGptAccountId,
+  latestAccountData,
   quotaExhaustedPatch,
   refreshCredentialForAccount,
   RESOURCE_TYPE,
@@ -117,7 +118,7 @@ async function streamCodex(
 }
 
 /** 普通 429 只表示短期限流：冷却到 Retry-After，而不是把账号标成额度耗尽。 */
-function rateLimitResult(error: HttpError): ProviderResult {
+function rateLimitResult(error: HttpError, persist: AccountData | null = null): ProviderResult {
   const now = Date.now();
   const retryAfter = new Headers(error.headers).get("retry-after")?.trim();
   const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : NaN;
@@ -130,6 +131,7 @@ function rateLimitResult(error: HttpError): ProviderResult {
     status: "resource-error",
     message: error.message,
     patch: {
+      ...(persist ? { privateData: persist as unknown as JsonValue } : {}),
       state: {
         status: "cooling",
         retryAtMs: Number.isFinite(deadline) && deadline > now ? deadline : now + 60_000,
@@ -155,7 +157,7 @@ function failure(
         patch: quotaExhaustedPatch(data, error.body),
       };
     }
-    if (error.status === 429) return rateLimitResult(error);
+    if (error.status === 429) return rateLimitResult(error, persist);
     return {
       status: "request-error",
       message: error.message,
@@ -183,7 +185,7 @@ async function invoke(
   }
   let data: AccountData;
   try {
-    data = accountData(input.resource);
+    data = latestAccountData(input.resource.key, accountData(input.resource));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return invalidResult(message, message);
@@ -198,7 +200,7 @@ async function invoke(
     if (refreshed.status === "invalid") {
       return invalidResult(refreshed.message, refreshed.message);
     }
-    if (refreshed.status === "failed") {
+    if (refreshed.status !== "refreshed") {
       return { status: "request-error", message: refreshed.message };
     }
     data = refreshed.data;
@@ -222,7 +224,7 @@ async function invoke(
     if (refreshed.status === "invalid") {
       return invalidResult(error.message, refreshed.message);
     }
-    if (refreshed.status === "failed") {
+    if (refreshed.status !== "refreshed") {
       return {
         status: "request-error",
         message: `${error.message}; ${refreshed.message}`,

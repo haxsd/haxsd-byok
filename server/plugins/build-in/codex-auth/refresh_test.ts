@@ -7,7 +7,12 @@ import type {
 import type { LlmRequest } from "cursor-byok:provider";
 import type { ResourceSnapshot } from "cursor-byok:resource";
 import { codexProvider } from "./provider.ts";
-import { AUTH_EXPIRED_MESSAGE, resetRefreshStateForTests, RESOURCE_TYPE } from "./resources.ts";
+import {
+  AUTH_EXPIRED_MESSAGE,
+  refreshAccount,
+  resetRefreshStateForTests,
+  RESOURCE_TYPE,
+} from "./resources.ts";
 
 const TOKEN_URL = "https://auth.openai.com/oauth/token";
 
@@ -33,7 +38,11 @@ type RequestInit = { body?: string; headers?: Record<string, string> };
 type FetchHandler = (url: string, init?: RequestInit) => NetworkResponse | Promise<NetworkResponse>;
 type StreamHandler = (url: string, init?: RequestInit) => NetworkEventStream;
 
-function context(handlers: { fetch?: FetchHandler; stream?: StreamHandler }): PluginContext {
+function context(
+  handlers: { fetch?: FetchHandler; stream?: StreamHandler; signal?: AbortSignal },
+  persisted: JsonValue[] = [],
+  persistFailure = false,
+): PluginContext {
   return {
     network: {
       fetch: (url, init) => {
@@ -46,7 +55,12 @@ function context(handlers: { fetch?: FetchHandler; stream?: StreamHandler }): Pl
       },
     },
     integrations: { call: () => Promise.reject(new Error("integrations are not expected in this test")) },
-    signal: new AbortController().signal,
+    persistResourcePatch: (patch) => {
+      if (persistFailure) return Promise.reject(new Error("the host rejected the patch"));
+      persisted.push(patch.privateData as JsonValue);
+      return Promise.resolve();
+    },
+    signal: handlers.signal ?? new AbortController().signal,
   };
 }
 
@@ -321,4 +335,158 @@ Deno.test("a shared refresh failure aborts both requests without invalidating th
     assert(item.status === "request-error", `expected request-error, received ${item.status}`);
     assert(!item.patch, "a transient refresh failure must not rewrite the resource state");
   }
+});
+
+/** 刷新成功的那一刻就要落盘：请求随后失败甚至被取消，旧 refresh token 也已经作废。 */
+Deno.test("a successful refresh is persisted before the request can fail", async () => {
+  resetRefreshStateForTests();
+  const fresh = freshToken();
+  const persisted: JsonValue[] = [];
+  const result = await codexProvider.invoke(
+    {
+      model: { id: "gpt-test", displayName: "GPT Test" },
+      resource: snapshot(account(staleToken(), "refresh-old")),
+      request: request(),
+    },
+    { emit: () => {} },
+    context(
+      {
+        fetch: () => ({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            access_token: fresh,
+            refresh_token: "refresh-new",
+            expires_in: 3600,
+          }),
+        }),
+        stream: () => ({ status: 500, headers: {}, lines: sse(['{"error":"boom"}']) }),
+      },
+      persisted,
+    ),
+  );
+  assertEquals(persisted.length, 1);
+  assertEquals(
+    (persisted[0] as Record<string, unknown>).refreshToken,
+    "refresh-new",
+  );
+  assert(result.status === "request-error", `expected request-error, got ${result.status}`);
+});
+
+/** 普通 429 只是限流，但刷新后的新凭据必须一起写回，否则下一轮会重复消费旧 refresh token。 */
+Deno.test("a rate-limited retry keeps the refreshed credential", async () => {
+  resetRefreshStateForTests();
+  const fresh = freshToken();
+  const result = await invoke(staleToken(), {
+    fetch: () => ({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        access_token: fresh,
+        refresh_token: "refresh-new",
+        expires_in: 3600,
+      }),
+    }),
+    stream: () => ({
+      status: 429,
+      headers: { "retry-after": "30" },
+      lines: sse(['{"error":"slow down"}']),
+    }),
+  });
+  assert(result.status === "resource-error", `expected resource-error, got ${result.status}`);
+  assertEquals(result.patch?.state?.status, "cooling");
+  assertEquals(
+    (result.patch?.privateData as Record<string, unknown>).refreshToken,
+    "refresh-new",
+  );
+});
+
+/** 额度接口本身挂了不能丢掉刚刚轮换成功的凭据。 */
+Deno.test("a usage lookup transport error keeps the refreshed credential", async () => {
+  resetRefreshStateForTests();
+  const fresh = freshToken();
+  const patch = await refreshAccount(
+    snapshot(account(staleToken(), "refresh-old")),
+    context({
+      fetch: (url) => {
+        if (url === TOKEN_URL) {
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              access_token: fresh,
+              refresh_token: "refresh-new",
+              expires_in: 3600,
+            }),
+          };
+        }
+        throw new Error("usage endpoint unreachable");
+      },
+    }),
+  );
+  assertEquals((patch.privateData as Record<string, unknown>).refreshToken, "refresh-new");
+  assert(!patch.state, "a usage transport error must not change the account state");
+});
+
+/** 发起者取消只中断它自己的等待：并发的另一个请求仍然要拿到新凭据，账号不能被标失效。 */
+Deno.test("a cancelled initiator does not abort a concurrent refresh", async () => {
+  resetRefreshStateForTests();
+  const fresh = freshToken();
+  const controller = new AbortController();
+  const requests: number[] = [];
+  let refreshes = 0;
+  // 真实宿主取消时，发起者的 network.fetch 会被直接 reject，而不只是 signal 变 aborted。
+  const initiatingFetch: FetchHandler = (url) => {
+    refreshes += 1;
+    assertEquals(url, TOKEN_URL);
+    return new Promise((_resolve, reject) => {
+      requests.push(1);
+      controller.signal.addEventListener("abort", () => reject(new Error("request cancelled")), {
+        once: true,
+      });
+    });
+  };
+  const survivorFetch: FetchHandler = (url) => {
+    refreshes += 1;
+    assertEquals(url, TOKEN_URL);
+    return {
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        access_token: fresh,
+        refresh_token: "refresh-new",
+        expires_in: 3600,
+      }),
+    };
+  };
+  const streamHandler: StreamHandler = () => completedStream();
+  const cancelled = codexProvider.invoke(
+    {
+      model: { id: "gpt-test", displayName: "GPT Test" },
+      resource: snapshot(account(staleToken(), "refresh-old")),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({ fetch: initiatingFetch, stream: streamHandler, signal: controller.signal }),
+  );
+  const survivor = codexProvider.invoke(
+    {
+      model: { id: "gpt-test", displayName: "GPT Test" },
+      resource: snapshot(account(staleToken(), "refresh-old")),
+      request: request(),
+    },
+    { emit: () => {} },
+    context({ fetch: survivorFetch, stream: streamHandler }),
+  );
+  controller.abort();
+  const [first, second] = await Promise.all([cancelled, survivor]);
+  assertEquals(first.status, "request-error");
+  assert(!first.patch, "a cancelled call must not rewrite the account state");
+  assertEquals(second.status, "completed");
+  assertEquals(
+    (second.patch?.privateData as Record<string, unknown>).refreshToken,
+    "refresh-new",
+  );
+  // 发起者的请求被取消、未拿到凭据；接管的并发请求自己发了一次。
+  assertEquals(refreshes, 2);
 });

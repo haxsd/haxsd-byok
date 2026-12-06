@@ -65,6 +65,8 @@ export type LlmRequest = {
 
 export type ModelUsage = {
   inputTokens: number | null;
+  /** 实际占住上下文的输入量（含缓存命中）。缺省时宿主回退到 inputTokens。 */
+  contextInputTokens?: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
   cacheReadTokens: number | null;

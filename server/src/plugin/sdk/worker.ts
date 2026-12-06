@@ -66,6 +66,9 @@ function contextFor(requestId: string, signal: AbortSignal): PluginContext {
         { integrationId, actionId, input },
       ) as Promise<JsonValue>,
     },
+    persistResourcePatch: async (patch) => {
+      await hostCall(requestId, "resource.patch", { patch });
+    },
     signal,
   };
 }

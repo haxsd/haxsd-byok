@@ -1,5 +1,5 @@
 import type { ProviderSupport } from "./provider.ts";
-import type { ResourceSupport } from "./resource.ts";
+import type { ResourcePatch, ResourceSupport } from "./resource.ts";
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
@@ -45,6 +45,16 @@ export type PluginContext = {
   integrations: {
     call(integrationId: string, actionId: string, input?: JsonValue): Promise<JsonValue>;
   };
+  /**
+   * 把本次调用绑定资源的补丁立刻交给宿主落盘。
+   *
+   * 刷新出来的新 refresh_token 往往在流式请求中途就能拿到，而这条请求之后可能被
+   * 取消、超时或上游报错——那时旧的 refresh_token 已经作废，等结果里再回传就晚了。
+   * SDK 对所有调用都注入这个方法；只有本次调用绑定了资源时宿主才受理，未绑定时
+   * 宿主返回 Protocol 错误，所以插件必须用 try/catch 包住且不能因此丢掉内存里的新
+   * 凭据。测试里的桩上下文可以不提供它。
+   */
+  persistResourcePatch?(patch: ResourcePatch): Promise<void>;
   signal: AbortSignal;
 };
 

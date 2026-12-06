@@ -9,12 +9,14 @@ import type {
 import { redactSecrets, truncate } from "./redact.ts";
 import {
   jitteredBackoffMs,
+  latestCredentials,
   MAX_CONCURRENT_REQUESTS,
   MAX_REFRESH_RETRIES,
   noteRateLimit,
   noteRefreshFailure,
   parseRetryAfterMs,
   REFRESH_RETRY_BASE_MS,
+  rememberCredentials,
   runtimeSnapshot,
   singleFlight,
 } from "./runtime.ts";
@@ -73,13 +75,14 @@ export type RefreshedTokens = {
   expiresAtMs: number | null;
 };
 
-export type ClaudeAuthFailureKind = "invalid" | "rate-limit" | "transient";
+export type ClaudeAuthFailureKind = "invalid" | "rate-limit" | "transient" | "aborted";
 
 /**
  * 刷新失败的分类：
  * - invalid：上游明确拒绝 refresh token（4xx / invalid_grant）→ 需要重新登录；
  * - rate-limit：429 → 保留旧令牌并冷却；
- * - transient：5xx、传输层错误或协议异常 → 保留旧令牌并短暂冷却。
+ * - transient：5xx、传输层错误或协议异常 → 保留旧令牌并短暂冷却；
+ * - aborted：发起刷新的一方被取消 → 既不是失败也不是账号问题，不得冷却或标 invalid。
  */
 export class ClaudeAuthError extends Error {
   constructor(
@@ -192,8 +195,23 @@ export function isTokenExpired(data: AccountData, nowMs = Date.now()): boolean {
   return nowMs >= data.expiresAtMs - REFRESH_AHEAD_MS;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+const ABORTED_MESSAGE = "Claude token refresh was cancelled";
+
+/** 可取消的等待：`signal` 触发时立刻返回 false，不白等到超时。 */
+function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      resolve(false);
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function failureKind(status: number, code: string): ClaudeAuthFailureKind {
@@ -239,6 +257,7 @@ export async function refreshTokens(
   context: PluginContext,
 ): Promise<RefreshedTokens> {
   for (let attempt = 0;; attempt += 1) {
+    if (context.signal.aborted) throw new ClaudeAuthError(ABORTED_MESSAGE, "aborted");
     let response: NetworkResponse;
     try {
       response = await context.network.fetch(CLAUDE_TOKEN_URL, {
@@ -252,6 +271,8 @@ export async function refreshTokens(
         }),
       });
     } catch (error) {
+      // 宿主取消时 fetch 直接 reject；这不是上游失败，不能拿去写冷却。
+      if (context.signal.aborted) throw new ClaudeAuthError(ABORTED_MESSAGE, "aborted");
       const message = redactSecrets(
         error instanceof Error ? error.message : String(error),
         [refreshToken],
@@ -293,11 +314,16 @@ export async function refreshTokens(
     // 令牌端点上的 429 也可能带很长的 retry-after；进程内只等一个短窗口，
     // 真正的冷却时间通过 ClaudeAuthError.retryAfterMs 交给资源状态。
     const retryAfter = parseRetryAfterMs(response.headers);
-    await sleep(
-      retryAfter !== null
-        ? Math.min(retryAfter, REFRESH_RETRY_BASE_MS * 2)
-        : jitteredBackoffMs(attempt, REFRESH_RETRY_BASE_MS),
-    );
+    if (
+      !(await sleep(
+        retryAfter !== null
+          ? Math.min(retryAfter, REFRESH_RETRY_BASE_MS * 2)
+          : jitteredBackoffMs(attempt, REFRESH_RETRY_BASE_MS),
+        context.signal,
+      ))
+    ) {
+      throw new ClaudeAuthError(ABORTED_MESSAGE, "aborted");
+    }
   }
 }
 
@@ -475,15 +501,100 @@ function refreshPatch(error: unknown, resource: ResourceSnapshot): ResourcePatch
   };
 }
 
+/** 用进程内最新凭据替换快照里**已经确认作废**的令牌，详见 runtime.ts。 */
+export function latestAccountData(accountKey: string, snapshot: AccountData): AccountData {
+  return latestCredentials(accountKey, snapshot);
+}
+
+/** 刷新成功立刻记账并落盘：这条调用之后可能被取消或失败，等结果里回传就晚了。 */
+async function persistRefreshedAccount(
+  accountKey: string,
+  previous: AccountData,
+  fresh: AccountData,
+  context: PluginContext,
+): Promise<void> {
+  rememberCredentials(accountKey, previous, fresh);
+  try {
+    await context.persistResourcePatch?.({ privateData: fresh as unknown as JsonValue });
+  } catch {
+    // 宿主未绑定资源或写入失败时不能丢掉内存里的新凭据，后续请求仍要用它。
+  }
+}
+
 /**
- * 用户主动刷新。与请求路径共用 single-flight：同一账号在同一时刻只有一次刷新
- * 网络请求，refresh token 不会被并发用两次。失败只更新状态，保留旧 privateData。
+ * 发起／加入一次共享刷新，带最多一轮“换手”：共用刷新的发起者被取消时结果抛
+ * `aborted`，没被取消的等待者不能认领它，而要拿自己的上下文重发一次。
+ */
+export async function refreshAccountTokens(
+  accountKey: string,
+  data: AccountData,
+  context: PluginContext,
+): Promise<RefreshedTokens> {
+  if (!data.refreshToken) throw new ClaudeAuthError(AUTH_INVALID_MESSAGE, "invalid");
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (context.signal.aborted) throw new ClaudeAuthError(ABORTED_MESSAGE, "aborted");
+    const current = latestAccountData(accountKey, data);
+    // singleFlight 在 promise settle 时才会摘掉 key，所以发起者取消后第 2 轮一定能重新发起。
+    const flight = singleFlight(`claude-refresh:${accountKey}`, async () => {
+      const tokens = await refreshTokens(current.refreshToken!, context);
+      const fresh: AccountData = {
+        ...current,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        expiresAtMs: tokens.expiresAtMs,
+      };
+      await persistRefreshedAccount(accountKey, current, fresh, context);
+      return tokens;
+    });
+    // 本调用可能先于飞行结束就退出（取消）；挂个空 handler 避免变成 unhandled rejection。
+    flight.catch(() => {});
+    try {
+      return await raceWithAbort(flight, context.signal);
+    } catch (error) {
+      // 共享的刷新因发起者取消而中止；本调用没取消，用自己的上下文重发一次。
+      if (
+        error instanceof ClaudeAuthError && error.kind === "aborted" &&
+        !context.signal.aborted
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new ClaudeAuthError(ABORTED_MESSAGE, "aborted");
+}
+
+/** 本调用取消时不再等别人的刷新；否则一直等到同一个结果。 */
+function raceWithAbort(
+  operation: Promise<RefreshedTokens>,
+  signal: AbortSignal,
+): Promise<RefreshedTokens> {
+  if (signal.aborted) return Promise.reject(new ClaudeAuthError(ABORTED_MESSAGE, "aborted"));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new ClaudeAuthError(ABORTED_MESSAGE, "aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
+ * 用户主动刷新。请求路径与这里共用同一个刷新飞行。失败只更新状态，保留旧 privateData；
+ * 发起者被取消时既不冷却也不标 invalid，而是把取消原样抛出。
  */
 export async function refreshAccount(
   resource: ResourceSnapshot,
   context: PluginContext,
 ): Promise<ResourcePatch> {
-  const data = accountData(resource);
+  const data = latestAccountData(resource.id, accountData(resource));
   if (!data.refreshToken) {
     return {
       state: { status: "invalid", message: AUTH_INVALID_MESSAGE },
@@ -491,10 +602,7 @@ export async function refreshAccount(
   }
 
   try {
-    const tokens = await singleFlight(
-      `claude-refresh:${resource.id}`,
-      () => refreshTokens(data.refreshToken!, context),
-    );
+    const tokens = await refreshAccountTokens(resource.id, data, context);
     const updated: AccountData = {
       ...data,
       accessToken: tokens.accessToken,
@@ -506,6 +614,8 @@ export async function refreshAccount(
       state: { status: "ready" },
     };
   } catch (error) {
+    // 取消不是账号状态：绝不写冷却、绝不标 invalid。
+    if (error instanceof ClaudeAuthError && error.kind === "aborted") throw error;
     return refreshPatch(error, resource);
   }
 }

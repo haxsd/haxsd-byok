@@ -175,3 +175,84 @@ Deno.test("a successful refresh rotates the access token and keeps the refresh t
   );
   assertEquals(patch.state, { status: "ready" });
 });
+
+/** 所有配额端点都失败时不能伪造一个空指标对象，否则会把上一次的真实配额覆盖掉。 */
+Deno.test("a quota lookup that fails everywhere keeps the previous quota", async () => {
+  const patch = await refreshAccount(
+    snapshot({
+      accessToken: "stale-access-token",
+      refreshToken: "refresh-token",
+      displayName: "Fixture",
+      projectId: "test-project-123",
+      expiresAtMs: Date.now() - 1000,
+      quota: {
+        planLabel: "Antigravity / Gemini",
+        limitReached: false,
+        coolingUntilMs: null,
+        updatedAtMs: 1,
+        claude: { remainingPercent: 42, resetAtMs: null },
+        gemini: null,
+      },
+    }),
+    {
+      ...pluginContext({
+        fetch: (url) => {
+          if (url === "https://oauth2.googleapis.com/token") {
+            return Promise.resolve({
+              status: 200,
+              headers: {},
+              body: JSON.stringify({ access_token: "fresh-access-token", expires_in: 3600 }),
+            });
+          }
+          return Promise.reject(new Error("network down"));
+        },
+        stream: () => Promise.reject(new Error("stream is not expected")),
+      }),
+      signal: new AbortController().signal,
+    },
+  );
+  const data = patch.privateData as Record<string, unknown>;
+  assertEquals(data.accessToken, "fresh-access-token");
+  const quota = data.quota as Record<string, unknown>;
+  assertEquals((quota.claude as Record<string, unknown>).remainingPercent, 42);
+  assertEquals(quota.gemini, null);
+});
+
+/** 刚换到的凭据必须写回：配额接口故障不能连带丢掉已经轮换的 refresh token。 */
+Deno.test("a quota transport failure still persists the refreshed credential", async () => {
+  const patch = await refreshAccount(
+    snapshot({
+      accessToken: "stale-access-token",
+      refreshToken: "refresh-old",
+      displayName: "Fixture",
+      projectId: "test-project-123",
+      expiresAtMs: Date.now() - 1000,
+      quota: null,
+    }),
+    pluginContext({
+      fetch: (url, init) => {
+        if (url === "https://oauth2.googleapis.com/token") {
+          return Promise.resolve({
+            status: 200,
+            headers: {},
+            body: JSON.stringify({
+              access_token: "fresh-access-token",
+              refresh_token: "refresh-new",
+              expires_in: 3600,
+            }),
+          });
+        }
+        // 配额接口在传输层直接失败：整个 refreshAccount 不能因此抛错。
+        if (init?.method === "POST" && url.endsWith(":fetchAvailableModels")) {
+          return Promise.reject(new Error("network down"));
+        }
+        return Promise.resolve({ status: 500, headers: {}, body: "unavailable" });
+      },
+      stream: () => Promise.reject(new Error("stream is not expected")),
+    }),
+  );
+  const data = patch.privateData as Record<string, unknown>;
+  assertEquals(data.accessToken, "fresh-access-token");
+  assertEquals(data.refreshToken, "refresh-new");
+  assertEquals(patch.state, { status: "ready" });
+});

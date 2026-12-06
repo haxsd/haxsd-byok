@@ -19,8 +19,9 @@ import {
   accountData,
   AUTH_EXPIRED_MESSAGE,
   isTokenExpired,
+  latestAccountData,
   quotaExhaustedPatch,
-  refreshAccount,
+  refreshCredentialForAccount,
   RESOURCE_TYPE,
 } from "./resources.ts";
 
@@ -33,7 +34,11 @@ export function isQuotaError(error: string): boolean {
     message.includes("rate limit") ||
     message.includes("model_capacity_exhausted") ||
     message.includes("too many requests") ||
-    message.includes("429");
+    (message.includes("429") &&
+      (message.includes("quota") ||
+        message.includes("rate") ||
+        message.includes("resource_exhausted") ||
+        message.includes("capacity")));
 }
 
 function isQuotaHttpError(error: HttpError): boolean {
@@ -78,11 +83,19 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** 不触发刷新的失败分类;刷新后的重试也走这里。 */
-function failure(error: unknown, data: AccountData): ProviderResult {
+/** 不触发刷新的失败分类;刷新后的重试也走这里。`carried` 是本次请求期间已经刷新出
+ * 的新凭据：普通失败也必须带上，否则宿主会把刚换到的 token 退回旧值。 */
+function failure(
+  error: unknown,
+  data: AccountData,
+  carried: ResourcePatch | null = null,
+): ProviderResult {
+  const carry = carried?.privateData ? { patch: { privateData: carried.privateData } } : {};
   if (error instanceof HttpError) {
     // 401 是授权失败;403 还可能是权限/模型限制,不能据此停用整个账号。
-    if (error.status === 401) return invalidResult(error.message, AUTH_EXPIRED_MESSAGE);
+    if (error.status === 401) {
+      return invalidResult(error.message, AUTH_EXPIRED_MESSAGE, carried?.privateData ?? null);
+    }
     if (isQuotaHttpError(error)) {
       return {
         status: "resource-error",
@@ -90,19 +103,50 @@ function failure(error: unknown, data: AccountData): ProviderResult {
         patch: quotaExhaustedPatch(data, error.body),
       };
     }
-    return { status: "request-error", message: error.message };
+    return { status: "request-error", message: error.message, ...carry };
   }
   const message = errorMessage(error);
   if (isQuotaError(message)) {
     return { status: "resource-error", message, patch: quotaExhaustedPatch(data, message) };
   }
-  return { status: "request-error", message };
+  return { status: "request-error", message, ...carry };
+}
+
+/** 错误正文的采集上限。上游错误页可能很大（HTML 页、调试转储），全读会把内存与
+ * 调用记录一起撑爆；截断后仍保留开头足以判断原因的部分。 */
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
+
+/** 错误正文里常见的可复用凭据字段：上游偶尔把请求回显进报错里。 */
+const CREDENTIAL_PATTERNS: Array<[RegExp, string]> = [
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)"\s*:\s*")[^"]*"/g, "$1[redacted]\""],
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|device_code)=)[^&\s"]+/g, "$1[redacted]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/g, "$1[redacted]"],
+];
+
+function redactCredentials(body: string): string {
+  return CREDENTIAL_PATTERNS.reduce((current, [pattern, replacement]) =>
+    current.replace(pattern, replacement), body);
 }
 
 async function readBody(lines: AsyncIterable<string>): Promise<string> {
   const collected: string[] = [];
-  for await (const line of lines) collected.push(line);
-  return collected.join("\n");
+  let size = 0;
+  let truncated = false;
+  for await (const line of lines) {
+    const cost = line.length + 1;
+    if (size + cost > MAX_ERROR_BODY_BYTES) {
+      // 保留这一行能放下的前缀：压缩成单行的 JSON 错误体只有一行，整行丢弃会让
+      // 截断后的正文为空，失去判断原因的唯一线索。
+      const remaining = MAX_ERROR_BODY_BYTES - size;
+      if (remaining > 0) collected.push(line.slice(0, remaining));
+      truncated = true;
+      break;
+    }
+    size += cost;
+    collected.push(line);
+  }
+  const body = redactCredentials(collected.join("\n"));
+  return truncated ? `${body}\n…[truncated]` : body;
 }
 
 function resolveAntigravityModel(modelId: string): string {
@@ -456,7 +500,7 @@ async function streamCloudCode(
 
       if (response.status < 200 || response.status >= 300) {
         const errorBody = await readBody(response.lines);
-        lastError = new HttpError(response.status, errorBody);
+        lastError = new HttpError(response.status, errorBody, response.headers);
         if (
           response.status === 503 || response.status === 502 || response.status === 504 ||
           response.status === 404
@@ -483,7 +527,9 @@ async function streamCloudCode(
       for await (const line of response.lines) {
         if (!line.startsWith("data:")) continue;
         const raw = line.slice(5).trim();
-        if (!raw || raw === "[DONE]") break;
+        // 空 `data:` 是上游心跳，不能当成结束；结束了就再也不读后续正文了。
+        if (!raw) continue;
+        if (raw === "[DONE]") break;
 
         let json: Record<string, unknown>;
         try {
@@ -690,12 +736,12 @@ async function streamCloudCode(
       return;
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
-      if (hasEmittedAnyChunk) {
+      if (hasEmittedAnyChunk || context.signal.aborted) {
         throw lastError;
       }
-      // 授权失败与端点无关:换端点重试只会把同一个 401 再发两遍。
-      // 交给上层刷新凭证后重试一次。
-      if (lastError instanceof HttpError && lastError.status === 401) {
+      // 上游给了响应（4xx/5xx）就别换端点：同一个 400/401/429 发到另一个端点
+      // 只会换来同样的拒绝，还会把一次请求变成多次。只有传输层失败才值得回退。
+      if (lastError instanceof HttpError) {
         throw lastError;
       }
     }
@@ -718,7 +764,7 @@ async function invoke(
   }
   let data: AccountData;
   try {
-    data = accountData(resource);
+    data = latestAccountData(resource.key, accountData(resource));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return invalidResult(message, message);
@@ -729,28 +775,15 @@ async function invoke(
   // Auto-refresh token if expired or close to expiration (skew 5 mins).
   // 失效结果必须原样上报:没有 privateData 的 patch 不意味着可以继续用旧 token。
   if (data.refreshToken && isTokenExpired(data)) {
-    try {
-      patch = await refreshAccount(resource, context);
-    } catch (error) {
-      return {
-        status: "request-error",
-        message: `Antigravity token refresh failed: ${errorMessage(error)}`,
-      };
+    const refreshed = await refreshCredentialForAccount(resource.key, data, context);
+    if (refreshed.status === "invalid") {
+      return invalidResult(refreshed.message, refreshed.message);
     }
-    if (patch.state?.status === "invalid") {
-      return {
-        status: "resource-error",
-        message: patch.state.message ?? AUTH_EXPIRED_MESSAGE,
-        patch,
-      };
+    if (refreshed.status !== "refreshed") {
+      return { status: "request-error", message: refreshed.message };
     }
-    if (!patch.privateData) {
-      return {
-        status: "request-error",
-        message: "Antigravity token refresh returned no credential",
-      };
-    }
-    data = patch.privateData as unknown as AccountData;
+    data = refreshed.data;
+    patch = { privateData: data as unknown as JsonValue, state: { status: "ready" } };
   }
 
   const projectId = data.projectId ?? "bamboo-precept-lgxtn";
@@ -765,7 +798,7 @@ async function invoke(
     ) {
       return await recoverAuthorization(error, resource, data, patch, input, output, context);
     }
-    return failure(error, data);
+    return failure(error, data, patch);
   }
 }
 
@@ -788,7 +821,11 @@ async function recoverAuthorization(
   if (patch !== null) {
     return authError.status === 401
       ? invalidResult(authError.message, AUTH_EXPIRED_MESSAGE, patch.privateData ?? null)
-      : { status: "request-error", message: authError.message };
+      : {
+        status: "request-error",
+        message: authError.message,
+        ...(patch.privateData ? { patch: { privateData: patch.privateData } } : {}),
+      };
   }
   if (!data.refreshToken) {
     // 没有刷新令牌时,401 只能重新登录;403 仍按请求错误上报。
@@ -796,29 +833,21 @@ async function recoverAuthorization(
       ? invalidResult(authError.message, AUTH_EXPIRED_MESSAGE)
       : { status: "request-error", message: authError.message };
   }
-  let refreshed: ResourcePatch;
-  try {
-    refreshed = await refreshAccount(resource, context);
-  } catch (error) {
+  const refreshed = await refreshCredentialForAccount(resource.key, data, context);
+  if (refreshed.status === "invalid") {
+    return invalidResult(refreshed.message, refreshed.message);
+  }
+  if (refreshed.status !== "refreshed") {
     return {
       status: "request-error",
-      message: `${authError.message}; token refresh failed: ${errorMessage(error)}`,
+      message: `${authError.message}; ${refreshed.message}`,
     };
   }
-  if (refreshed.state?.status === "invalid") {
-    return {
-      status: "resource-error",
-      message: refreshed.state.message ?? AUTH_EXPIRED_MESSAGE,
-      patch: refreshed,
-    };
-  }
-  if (!refreshed.privateData) {
-    return {
-      status: "request-error",
-      message: `${authError.message}; token refresh returned no credential`,
-    };
-  }
-  const fresh = refreshed.privateData as unknown as AccountData;
+  const fresh = refreshed.data;
+  const freshPatch: ResourcePatch = {
+    privateData: fresh as unknown as JsonValue,
+    state: { status: "ready" },
+  };
   try {
     await streamCloudCode(
       fresh.accessToken,
@@ -828,9 +857,9 @@ async function recoverAuthorization(
       output,
       context,
     );
-    return { status: "completed", patch: refreshed };
+    return { status: "completed", patch: freshPatch };
   } catch (retryError) {
-    return failure(retryError, fresh);
+    return failure(retryError, fresh, freshPatch);
   }
 }
 

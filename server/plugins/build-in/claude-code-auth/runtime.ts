@@ -45,6 +45,65 @@ type AccountRuntime = {
 const accounts = new Map<string, AccountRuntime>();
 const refreshFlights = new Map<string, Promise<unknown>>();
 
+/** 进程内每个账号最近一次刷新结果，连同被它替换掉的旧令牌。
+ *
+ * 刷新是 single-flight 的，但等待者拿到结果之前各自手里的快照已经过期；
+ * 排队拿并发槽的请求就属于这种情况，它必须能看到前一个请求刚换到的令牌。 */
+export type CachedCredentials = {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAtMs: number | null;
+};
+
+type CredentialEntry = {
+  latest: CachedCredentials;
+  supersededAccessTokens: Set<string>;
+  supersededRefreshTokens: Set<string>;
+};
+
+const credentialCache = new Map<string, CredentialEntry>();
+
+export function rememberCredentials(
+  accountKey: string,
+  previous: CachedCredentials,
+  fresh: CachedCredentials,
+): void {
+  const existing = credentialCache.get(accountKey);
+  const supersededAccessTokens = new Set(existing?.supersededAccessTokens ?? []);
+  const supersededRefreshTokens = new Set(existing?.supersededRefreshTokens ?? []);
+  supersededAccessTokens.add(previous.accessToken);
+  if (previous.refreshToken) supersededRefreshTokens.add(previous.refreshToken);
+  credentialCache.set(accountKey, {
+    latest: fresh,
+    supersededAccessTokens,
+    supersededRefreshTokens,
+  });
+}
+
+/**
+ * 用进程内最新凭据替换快照里**已经确认作废**的令牌。
+ *
+ * 只有快照恰好持有被替换掉的旧值时才覆盖：用户重新登录或导入新凭据时快照
+ * 与缓存无关，不能被旧缓存顶掉。
+ */
+export function latestCredentials<T extends CachedCredentials>(
+  accountKey: string,
+  snapshot: T,
+): T {
+  const entry = credentialCache.get(accountKey);
+  if (!entry) return snapshot;
+  const stale = entry.supersededAccessTokens.has(snapshot.accessToken) ||
+    (snapshot.refreshToken !== null &&
+      entry.supersededRefreshTokens.has(snapshot.refreshToken));
+  if (!stale) return snapshot;
+  return {
+    ...snapshot,
+    accessToken: entry.latest.accessToken,
+    refreshToken: entry.latest.refreshToken,
+    expiresAtMs: entry.latest.expiresAtMs,
+  };
+}
+
 function runtime(accountKey: string): AccountRuntime {
   let state = accounts.get(accountKey);
   if (!state) {
@@ -213,4 +272,5 @@ export function runtimeSnapshot(accountKey: string): AccountRuntimeSnapshot {
 export function resetRuntimeForTests(): void {
   accounts.clear();
   refreshFlights.clear();
+  credentialCache.clear();
 }
