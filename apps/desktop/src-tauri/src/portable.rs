@@ -72,7 +72,8 @@ fn create_dir(path: &Path) -> Result<(), String> {
 /// 写一个探测文件确认目录可写。服务端启动时建库失败只会体现在日志里，用户看到的是"什么都没发生"，
 /// 所以这里先失败并告诉用户目录不可写。
 fn probe_writable(directory: &Path) -> Result<(), String> {
-    let probe = directory.join(".write-probe");
+    // 主进程和退出清理助手可能同时激活便携模式；固定文件名会互相删除探测文件。
+    let probe = directory.join(format!(".write-probe-{}", std::process::id()));
     fs::write(&probe, b"")
         .map_err(|error| format!("{} is not writable: {error}", directory.display()))?;
     fs::remove_file(&probe).map_err(|error| {

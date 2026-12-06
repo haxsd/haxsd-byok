@@ -201,7 +201,9 @@ fn derive_conversation_id(
             _ => String::new(),
         })
         .unwrap_or_default();
-    if first_user_text.is_empty() && instructions.is_empty() {
+    // 没有首条用户文本（例如首轮只发图片）时无法区分会话；宁可回退随机 call_id，
+    // 也不要让多个会话共享同一个 conversation_id、把缓存与统计混在一起。
+    if first_user_text.is_empty() {
         return None;
     }
     let mut hasher = Sha256::new();
@@ -1660,5 +1662,19 @@ mod tests {
             first.conversation_id, first.call_id,
             "会话 id 不能等于随机的 call id"
         );
+    }
+
+    /// 首轮只有图片时没有可用于区分会话的前缀，不能让多个会话共享同一个 id。
+    #[test]
+    fn image_only_first_turn_falls_back_to_the_random_call_id() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "be brief" }] },
+            "contents": [{ "role": "user", "parts": [
+                { "inlineData": { "mimeType": "image/png", "data": "AA==" } }
+            ] }]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        assert_eq!(invocation.conversation_id, invocation.call_id);
     }
 }

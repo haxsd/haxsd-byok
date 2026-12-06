@@ -364,7 +364,16 @@ pub async fn reject_cross_site(request: Request<Body>, next: Next) -> Response<B
             return (StatusCode::FORBIDDEN, "remote management access rejected").into_response();
         }
     }
-    if cross_site_request(request.headers()) {
+    // HTTP/2 用 `:authority` 而不是 `Host`；没有回退时同一道 Host 校验会被整体跳过。
+    let authority_host = request
+        .uri()
+        .authority()
+        .and_then(|authority| HeaderValue::from_str(authority.as_str()).ok());
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .or(authority_host.as_ref());
+    if cross_site_request(request.headers(), host) {
         return (StatusCode::FORBIDDEN, "cross-site request rejected").into_response();
     }
     next.run(request).await
@@ -400,8 +409,8 @@ fn is_tauri_origin(origin: &HeaderValue) -> bool {
     })
 }
 
-fn cross_site_request(headers: &axum::http::HeaderMap) -> bool {
-    if let Some(host) = headers.get(header::HOST) {
+fn cross_site_request(headers: &axum::http::HeaderMap, host: Option<&HeaderValue>) -> bool {
+    if let Some(host) = host {
         if !is_loopback_host(host) {
             return true;
         }
@@ -424,10 +433,7 @@ fn cross_site_request(headers: &axum::http::HeaderMap) -> bool {
     if !local_origin(origin) {
         return true;
     }
-    if let Some(host) = headers.get(header::HOST) {
-        return !same_service_origin(origin, Some(host));
-    }
-    false
+    host.is_some_and(|host| !same_service_origin(origin, Some(host)))
 }
 
 fn desktop_cors() -> CorsLayer {

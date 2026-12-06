@@ -35,7 +35,12 @@ export function AppLifecycleSettingsCard() {
     setLoadError(null);
     void api.appInfo()
       .then(info => { if (!disposed) setPortable(info.portable); })
-      .catch(() => undefined);
+      .catch((cause) => {
+        if (disposed) return;
+        // 读不到运行模式时不能把开关永久锁死又不给原因；复用下面的错误行重试。
+        setLoadError(clientErrorText(cause));
+        message.error(cause);
+      });
     if (native) {
       setLoadingAutostart(true);
       setLoadingDesktopSettings(true);

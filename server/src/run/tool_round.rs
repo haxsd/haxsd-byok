@@ -177,6 +177,10 @@ async fn execute_with_timeouts(
                     &tool_starts,
                     last_progress,
                 );
+                // 先把本轮所有到期调用标记完，再逐条提交：提交会 await，输出任务
+                // 可能在这期间把同一文件队列里的下一个编辑派发出去；如果那条编辑
+                // 也已到期但尚未标记，就会被客户端执行一次本应直接结算的编辑。
+                let mut expired = Vec::new();
                 for call in &calls {
                     if completed_call_ids.contains(&call.call_id) {
                         continue;
@@ -187,10 +191,12 @@ async fn execute_with_timeouts(
                     let started = tool_starts
                         .get(&call.call_id)
                         .unwrap_or(undispatched_start);
-                    if started + timeout > now {
-                        continue;
+                    if started + timeout <= now {
+                        tool_starts.mark_timed_out(&call.call_id);
+                        expired.push((call, timeout));
                     }
-                    tool_starts.mark_timed_out(&call.call_id);
+                }
+                for (call, timeout) in expired {
                     tracing::warn!(
                         round_id = %round_id,
                         call_id = %call.call_id,

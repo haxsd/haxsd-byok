@@ -939,11 +939,10 @@ fn apply_inner(
         provider.insert("requires_openai_auth", value(false));
         provider.insert("experimental_bearer_token", value(route.token.as_str()));
     }
-    // 全部校验已过，现在才允许落盘：建目录 → 目录快照 → 配置 → 待提交收据 → 最终收据。
+    // 全部校验已过，现在才允许落盘：建目录 → 一致性检查 → 目录快照 → 配置 →
+    // 待提交收据 → 最终收据。目录快照不能早于一致性检查，否则被拒绝的应用会留下
+    // 一个没有配置引用的孤儿文件。
     fs::create_dir_all(home)?;
-    if let Some(bytes) = catalog {
-        write_catalog(home, bytes)?;
-    }
     let applied = doc.to_string();
     let receipt_original = rebased_original.or_else(|| original.clone());
     let receipt = serde_json::to_vec(&Receipt {
@@ -970,6 +969,9 @@ fn apply_inner(
         return Err(Error::Config(
             "Codex config changed before replacement; restore receipt retained".into(),
         ));
+    }
+    if let Some(bytes) = catalog {
+        write_catalog(home, bytes)?;
     }
     atomic_write(&home.join(PENDING), &receipt)?;
     atomic_write(&path, applied.as_bytes())?;
@@ -1204,7 +1206,7 @@ pub(super) fn republish_catalog(home: &Path, catalog: &[u8]) -> Result<PathBuf> 
         .get("model_catalog_json")
         .and_then(Item::as_str)
         .map(PathBuf::from);
-    let catalog_path = write_catalog(home, catalog)?;
+    let catalog_path = catalog_path_for(home, catalog);
     let pointer = catalog_path.to_string_lossy().into_owned();
     doc["model_catalog_json"] = value(pointer.as_str());
     // 恢复收据里的 applied 快照必须跟着换指针：`inspect`/`restore` 靠它判断配置
@@ -1217,6 +1219,12 @@ pub(super) fn republish_catalog(home: &Path, catalog: &[u8]) -> Result<PathBuf> 
             "Codex config changed while preparing the update".into(),
         ));
     }
+    if read(&path)? != original {
+        return Err(Error::Config(
+            "Codex config changed before replacement; restore receipt retained".into(),
+        ));
+    }
+    write_catalog(home, catalog)?;
     atomic_write(
         &home.join(RECEIPT),
         &serde_json::to_vec(&Receipt {
@@ -1225,11 +1233,6 @@ pub(super) fn republish_catalog(home: &Path, catalog: &[u8]) -> Result<PathBuf> 
             applied: applied.to_string(),
         })?,
     )?;
-    if read(&path)? != original {
-        return Err(Error::Config(
-            "Codex config changed before replacement; restore receipt retained".into(),
-        ));
-    }
     atomic_write(&path, updated.as_bytes())?;
     // 上一份目录是本应用的产物，留着只会让人分不清哪份在用。
     if let Some(previous) = previous.filter(|previous| previous != &catalog_path) {

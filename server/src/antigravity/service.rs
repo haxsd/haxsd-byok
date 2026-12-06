@@ -240,12 +240,17 @@ impl AntigravityService {
         let catalog = match self.catalog(&settings).await {
             Ok(catalog) => catalog,
             Err(error) => {
-                if let Some(running) = state
-                    .running
-                    .as_ref()
-                    .filter(|running| running.alive.load(Ordering::Acquire))
-                {
-                    running.gateway.set_catalog(AntigravityCatalog::default());
+                // 只有“绑定/模型为空”这类配置错误才代表目录确实不该再服务。
+                // 瞬时读库失败若也清空目录，网关会停掉全部宿主模型直到下一次
+                // 模型 CRUD 才恢复；这时保留旧目录、只报错更安全。
+                if matches!(error, Error::Config(_)) {
+                    if let Some(running) = state
+                        .running
+                        .as_ref()
+                        .filter(|running| running.alive.load(Ordering::Acquire))
+                    {
+                        running.gateway.set_catalog(AntigravityCatalog::default());
+                    }
                 }
                 state.last_error = Some(error.to_string());
                 return Err(error);
