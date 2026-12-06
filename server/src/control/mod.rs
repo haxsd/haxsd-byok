@@ -545,6 +545,36 @@ mod tests {
         }
     }
 
+    /// HTTP/2 只有 `:authority`、没有 `Host`；不能因为取不到 Host 就整体跳过来源校验。
+    #[tokio::test]
+    async fn authority_is_checked_when_host_is_absent() {
+        let router = Router::new()
+            .route("/write", post(|| async { "done" }))
+            .layer(middleware::from_fn(reject_cross_site));
+
+        for (authority, expected) in [
+            ("evil.example:49234", StatusCode::FORBIDDEN),
+            ("127.0.0.1:49234", StatusCode::OK),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri(format!("http://{authority}/write"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                expected,
+                "authority={authority} 必须按回环/非回环判定"
+            );
+        }
+    }
+
     /// 本机页面(curl 式无来源请求、`tauri://localhost`、动态端口的回环页面)照常放行。
     #[tokio::test]
     async fn local_callers_keep_management_access() {

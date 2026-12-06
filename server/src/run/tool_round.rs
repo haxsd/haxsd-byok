@@ -80,6 +80,36 @@ pub(super) async fn execute(
     .await
 }
 
+/// 标记本轮所有已到期调用，并返回需要逐条提交的 (调用, 超时)。
+///
+/// 必须在提交任何一条之前调用：提交会 await，输出任务可能在这期间把同文件队列
+/// 里的下一个编辑派发出去；如果那条编辑也已到期却尚未标记，就会被客户端执行一次
+/// 本应直接结算的编辑。
+fn mark_expired_calls<'a>(
+    calls: &'a [ToolCall],
+    completed: &HashSet<String>,
+    tool_starts: &ToolStartTimes,
+    undispatched_start: tokio::time::Instant,
+    now: tokio::time::Instant,
+    timeout_for: fn(&str) -> Duration,
+) -> Vec<(&'a ToolCall, Duration)> {
+    let mut expired = Vec::new();
+    for call in calls {
+        if completed.contains(&call.call_id) {
+            continue;
+        }
+        // 重新按“实际派发时刻”算一遍：等待期间排队的编辑可能刚被放行，
+        // 它的窗口应从出队时刻起算，而不是整轮开始时刻。
+        let timeout = timeout_for(&call.name);
+        let started = tool_starts.get(&call.call_id).unwrap_or(undispatched_start);
+        if started + timeout <= now {
+            tool_starts.mark_timed_out(&call.call_id);
+            expired.push((call, timeout));
+        }
+    }
+    expired
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn execute_with_timeouts(
     store: &Store,
@@ -177,25 +207,15 @@ async fn execute_with_timeouts(
                     &tool_starts,
                     last_progress,
                 );
-                // 先把本轮所有到期调用标记完，再逐条提交：提交会 await，输出任务
-                // 可能在这期间把同一文件队列里的下一个编辑派发出去；如果那条编辑
-                // 也已到期但尚未标记，就会被客户端执行一次本应直接结算的编辑。
-                let mut expired = Vec::new();
-                for call in &calls {
-                    if completed_call_ids.contains(&call.call_id) {
-                        continue;
-                    }
-                    // 重新按“实际派发时刻”算一遍：等待期间排队的编辑可能刚被放行，
-                    // 它的窗口应从出队时刻起算，而不是整轮开始时刻。
-                    let timeout = timeout_for(&call.name);
-                    let started = tool_starts
-                        .get(&call.call_id)
-                        .unwrap_or(undispatched_start);
-                    if started + timeout <= now {
-                        tool_starts.mark_timed_out(&call.call_id);
-                        expired.push((call, timeout));
-                    }
-                }
+                // 先在同步段标记完，再进入下面的提交循环。
+                let expired = mark_expired_calls(
+                    &calls,
+                    &completed_call_ids,
+                    &tool_starts,
+                    undispatched_start,
+                    now,
+                    timeout_for,
+                );
                 for (call, timeout) in expired {
                     tracing::warn!(
                         round_id = %round_id,
@@ -761,6 +781,46 @@ mod tests {
         let shell_result = results.iter().find(|r| r.call_id == "call-shell").unwrap();
         assert!(!shell_result.is_error);
         assert_eq!(shell_result.content, "shell finished");
+    }
+
+    /// 批量标记必须覆盖同一截止时刻的所有到期调用；提交任何一条之前就要完成，
+    /// 否则提交 await 期间输出任务可能派发同文件队列里的下一条编辑。
+    #[test]
+    fn all_expired_calls_are_marked_before_any_commit() {
+        fn short_timeouts(name: &str) -> Duration {
+            match name {
+                "Edit" => Duration::from_millis(10),
+                _ => Duration::from_secs(60),
+            }
+        }
+
+        let calls = vec![
+            call("edit-1", "Edit"),
+            call("edit-2", "Edit"),
+            call("read-1", "Read"),
+        ];
+        let tool_starts = ToolStartTimes::default();
+        let started = tokio::time::Instant::now();
+        let expired = mark_expired_calls(
+            &calls,
+            &HashSet::new(),
+            &tool_starts,
+            started,
+            started + Duration::from_millis(50),
+            short_timeouts,
+        );
+
+        let expired_ids: Vec<_> = expired
+            .iter()
+            .map(|(call, _)| call.call_id.as_str())
+            .collect();
+        assert_eq!(expired_ids, vec!["edit-1", "edit-2"]);
+        assert!(tool_starts.is_timed_out("edit-1"));
+        assert!(tool_starts.is_timed_out("edit-2"));
+        assert!(
+            !tool_starts.is_timed_out("read-1"),
+            "未到期的调用不能被顺手标记"
+        );
     }
 
     /// 回归(M2)：同一文件的编辑在服务端串行，第二个调用在前一个结算后才真正派发。

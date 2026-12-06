@@ -168,6 +168,27 @@ pub struct PluginInvocationPlan {
     pub request_url: String,
 }
 
+/// 重载后哪些插件的 worker 必须换代：目录指纹变了、插件消失，或者此前根本没有
+/// 对应条目。未变化的插件继续用旧 worker，避免改一个插件打断其他插件在飞的调用。
+fn stale_worker_ids(
+    previous: Option<&[PluginEntry]>,
+    loaded: &[PluginEntry],
+    worker_ids: &[String],
+) -> Vec<String> {
+    worker_ids
+        .iter()
+        .filter(|plugin_id| {
+            let plugin_id = plugin_id.as_str();
+            let unchanged = previous
+                .and_then(|old| old.iter().find(|entry| entry.manifest.id == plugin_id))
+                .zip(loaded.iter().find(|entry| entry.manifest.id == plugin_id))
+                .is_some_and(|(old, new)| old.fingerprint == new.fingerprint);
+            !unchanged
+        })
+        .cloned()
+        .collect()
+}
+
 impl PluginRegistry {
     pub fn managed(store: Store, runtime: PluginRuntime, app_version: String) -> Result<Self> {
         let data = PluginDataStore::managed()?;
@@ -1521,19 +1542,8 @@ impl PluginRegistry {
         // worker。摘除后放锁再 stop，避免停进程的等待堵住其他插件的调用。
         let stale: Vec<Arc<PluginWorker>> = {
             let mut workers = self.inner.workers.lock().await;
-            let stale_ids: Vec<String> = workers
-                .keys()
-                .filter(|plugin_id| {
-                    let unchanged = previous
-                        .as_ref()
-                        .and_then(|old| old.iter().find(|entry| &entry.manifest.id == *plugin_id))
-                        .zip(loaded.iter().find(|entry| &entry.manifest.id == *plugin_id))
-                        .is_some_and(|(old, new)| old.fingerprint == new.fingerprint);
-                    !unchanged
-                })
-                .cloned()
-                .collect();
-            stale_ids
+            let worker_ids: Vec<String> = workers.keys().cloned().collect();
+            stale_worker_ids(previous.as_deref(), &loaded, &worker_ids)
                 .into_iter()
                 .filter_map(|plugin_id| workers.remove(&plugin_id))
                 .collect()
@@ -1783,6 +1793,51 @@ mod tests {
             private_data: serde_json::json!({"accessToken": "fixture-only"}),
             state: Some(state),
         }
+    }
+
+    fn reload_entry(plugin_id: &str, fingerprint: &str) -> PluginEntry {
+        PluginEntry {
+            directory: Path::new(plugin_id).to_path_buf(),
+            entry: Path::new(plugin_id).join("main.ts"),
+            fingerprint: fingerprint.into(),
+            manifest: crate::plugin::manifest::PluginManifest {
+                api_version: crate::plugin::manifest::PLUGIN_API_VERSION,
+                id: plugin_id.into(),
+                name: plugin_id.into(),
+                version: "1.0.0".into(),
+                author: None,
+                min_app_version: None,
+                icon: String::new(),
+                entry: "main.ts".into(),
+                permissions: Default::default(),
+            },
+            definition: serde_json::from_value(
+                serde_json::json!({ "providers": [], "resources": [] }),
+            )
+            .unwrap(),
+            icon: String::new(),
+        }
+    }
+
+    #[test]
+    fn only_changed_or_missing_plugin_workers_are_stale() {
+        let previous = vec![reload_entry("alpha", "v1"), reload_entry("beta", "v1")];
+        let loaded = vec![
+            reload_entry("alpha", "v1"),
+            reload_entry("beta", "v2"),
+            reload_entry("gamma", "v1"),
+        ];
+        let workers = vec!["alpha".to_owned(), "beta".to_owned(), "removed".to_owned()];
+        assert_eq!(
+            stale_worker_ids(Some(&previous), &loaded, &workers),
+            vec!["beta".to_owned(), "removed".to_owned()],
+            "只换变化/消失的插件，未变化的 alpha 不能被误停"
+        );
+        assert_eq!(
+            stale_worker_ids(None, &loaded, &workers),
+            workers,
+            "没有旧表时所有已有 worker 都必须换代"
+        );
     }
 
     #[tokio::test]

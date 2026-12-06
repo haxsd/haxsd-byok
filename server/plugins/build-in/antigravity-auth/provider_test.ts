@@ -429,7 +429,9 @@ Deno.test("MAX_TOKENS is reported as length instead of a normal stop", async () 
 });
 
 Deno.test("a safety finish reason fails the turn instead of pretending the model stopped", async () => {
+  resetRefreshStateForTests();
   const events: ModelEvent[] = [];
+  const endpoints: string[] = [];
   const result = await antigravityProvider.invoke(
     {
       model: { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash" },
@@ -444,14 +446,21 @@ Deno.test("a safety finish reason fails the turn instead of pretending the model
     },
     { emit: (event) => events.push(event) },
     context({
-      stream: () => ({
-        status: 200,
-        headers: {},
-        lines: sse(['data: {"response":{"candidates":[{"finishReason":"SAFETY"}]}}']),
-      }),
+      stream: (url) => {
+        endpoints.push(url);
+        return {
+          status: 200,
+          headers: {},
+          lines: sse(['data: {"response":{"candidates":[{"finishReason":"SAFETY"}]}}']),
+        };
+      },
     }),
   );
 
+  assert(
+    endpoints.length === 1,
+    "安全拦截已经得到上游结论，不能再换端点重发",
+  );
   assert(result.status === "request-error", `expected request-error, received ${result.status}`);
   assert(result.message.includes("blocked this response"), result.message);
   assert(

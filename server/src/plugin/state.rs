@@ -517,7 +517,10 @@ mod tests {
                 vec![ResourceDraft {
                     key: "acct-1".into(),
                     private_data: serde_json::json!({"token":"old"}),
-                    state: None,
+                    state: Some(ResourceStateInput::Cooling {
+                        retry_at_ms: Some(now_ms() + 60_000),
+                        message: None,
+                    }),
                 }],
             )
             .await
@@ -543,7 +546,7 @@ mod tests {
                 &record.id,
                 ResourcePatch {
                     private_data: Some(serde_json::json!({"token":"stale"})),
-                    state: None,
+                    state: Some(ResourceStateInput::Ready),
                 },
                 record.updated_at_ms,
             )
@@ -551,6 +554,11 @@ mod tests {
             .unwrap();
         let current = store.resources("dev.example", "account").await.unwrap();
         assert_eq!(current[0].private_data["token"], "fresh");
+        assert_eq!(
+            current[0].state,
+            ResourceState::Ready,
+            "旧补丁的 privateData 被丢弃，但本次调用给出的状态仍要生效"
+        );
     }
 
     #[tokio::test]
