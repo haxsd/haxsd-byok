@@ -269,7 +269,7 @@ const orchestratorPlusIcon = `data:image/svg+xml,${encodeURIComponent(
 const demoPlugins: PluginDescriptor[] = [{
   id: "dev.cursorbyok.plugins.orchestrator-plus",
   name: "Orchestrator++",
-  version: "0.2.2",
+  version: "0.2.3",
   author: "haxsd",
   icon: orchestratorPlusIcon,
   providers: [],

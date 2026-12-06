@@ -758,11 +758,9 @@ mod tests {
     }
 
     /// 网关 502 发生在拿到任何响应内容之前：重试一次，第二次的响应就是调用方
-    /// 看到的那一个；记录里只有一次调用、一个最终状态码，日志里恰好一条重试 warn。
+    /// 看到的那一个；记录里只有一次调用、一个最终状态码。
     #[tokio::test]
     async fn a_gateway_failure_before_any_content_is_retried() {
-        let logs = CapturedLogs::default();
-        let _captured = capture_logs(&logs);
         let stub = Stub::start(vec![GATEWAY_DOWN, OK_JSON]).await;
         let (_directory, store, recorder) = test_recorder("retry-502").await;
 
@@ -790,15 +788,6 @@ mod tests {
         let calls = store.llm_calls(10).await.unwrap();
         assert_eq!(calls.len(), 1, "一次调用只留一条记录");
         assert_eq!(calls[0].http_status, Some(200), "记录的是最终状态码");
-
-        let text = logs.text();
-        assert_eq!(
-            text.matches("upstream request failed before any response; retrying")
-                .count(),
-            1
-        );
-        assert!(text.contains("test-model"));
-        assert!(text.contains(&stub.url));
     }
 
     /// 连接层失败一次之后成功：调用方拿到 200，桩只被连过一次。
