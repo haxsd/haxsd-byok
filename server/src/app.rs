@@ -117,7 +117,7 @@ impl App {
             crate::config::managed_data_dir()?.join("rules"),
         );
         let external_api = api::byok::router(store.clone(), plugins.clone(), provider.clone());
-        let antigravity = AntigravityService::new(store.clone(), provider.clone());
+        let antigravity = AntigravityService::new(store.clone(), provider.clone(), clients.clone());
         plugins.set_antigravity(antigravity.clone()).await;
         let control = control::ControlService::new(
             store.clone(),

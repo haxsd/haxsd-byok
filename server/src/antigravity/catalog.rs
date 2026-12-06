@@ -60,7 +60,6 @@ pub fn inject_models(
             continue;
         };
         let base_key = model.catalog_key();
-        live.insert(base_key.clone());
 
         if model.exposes_variants() {
             let levels = model.exposed_levels();
@@ -515,5 +514,33 @@ mod tests {
         let entry = &doc["models"]["haxsd/unbounded"];
         assert_eq!(entry["maxTokens"], 240_000);
         assert_eq!(entry["maxOutputTokens"], 40_000);
+    }
+
+    /// 变体模型只在具体档位上占槽位：`base_key` 是分组键，不是目录条目。
+    /// 若把 `base_key` 记成 live，槽位注册表会永久保留一个永不渲染的条目。
+    #[test]
+    fn variant_models_do_not_reserve_the_base_key_slot() {
+        let mut slots = SlotAllocator::default_range();
+        let mut doc = json!({ "models": {} });
+        inject_models(&mut doc, &[reasoning_model()], &mut slots);
+
+        assert!(
+            doc["models"].get("haxsd/abc").is_none(),
+            "变体模型没有 base 条目"
+        );
+        assert!(
+            slots.get("haxsd/abc").is_none(),
+            "base key 不能进槽位注册表: {:?}",
+            slots.snapshot()
+        );
+        assert_eq!(slots.get("haxsd/abc-high"), Some(336));
+
+        // 换成一个不暴露档位的模型后，旧档位槽位要被回收。
+        let mut plain = reasoning_model();
+        plain.thinking = None;
+        let mut doc = json!({ "models": {} });
+        inject_models(&mut doc, &[plain], &mut slots);
+        assert!(slots.get("haxsd/abc-high").is_none());
+        assert!(slots.get("haxsd/abc").is_some());
     }
 }

@@ -202,12 +202,16 @@ pub enum Action {
     CountTokens,
 }
 
-/// 解析 `/v1beta/models/<model>:<action>`；同时接受 `/models/` 前缀。
+/// 解析 `/v1beta/models/<model>:<action>`；同时接受 `/v1/models/` 与 `/models/`。
+///
+/// 前缀必须白名单匹配：原先用 `rfind("/models/")`，任何 `/evil/models/x` 都会被
+/// 当成合法模型入口。`..` 段也要拒掉，避免解码后的模型名被下游当成路径片段。
 pub fn parse_action_path(path: &str) -> Option<(String, Action)> {
-    let index = path.rfind("/models/")?;
-    let rest = &path[index + "/models/".len()..];
+    let rest = ["/v1beta/models/", "/v1/models/", "/models/"]
+        .iter()
+        .find_map(|prefix| path.strip_prefix(prefix))?;
     let (model, action) = rest.rsplit_once(':')?;
-    if model.is_empty() {
+    if model.is_empty() || model.contains('/') {
         return None;
     }
     let action = match action {
@@ -216,7 +220,11 @@ pub fn parse_action_path(path: &str) -> Option<(String, Action)> {
         "countTokens" => Action::CountTokens,
         _ => return None,
     };
-    Some((percent_decode(model), action))
+    let decoded = percent_decode(model);
+    if decoded.is_empty() || decoded.split('/').any(|segment| segment == "..") {
+        return None;
+    }
+    Some((decoded, action))
 }
 
 pub fn percent_decode(raw: &str) -> String {
@@ -253,6 +261,21 @@ mod tests {
             Some(("abc".into(), Action::Generate))
         );
         assert_eq!(parse_action_path("/v1beta/models/abc"), None);
+        assert_eq!(parse_action_path("/v1beta/models/:generateContent"), None);
+    }
+
+    /// `/evil/models/x` 这类带任意前缀的路径必须拒绝，否则任何路径都能被当模型入口。
+    #[test]
+    fn rejects_paths_outside_the_known_prefixes() {
+        assert_eq!(parse_action_path("/evil/models/abc:generateContent"), None);
+        assert_eq!(
+            parse_action_path("/v1beta/models/a/b:generateContent"),
+            None
+        );
+        assert_eq!(
+            parse_action_path("/v1beta/models/..%2Fsecret:generateContent"),
+            None
+        );
         assert_eq!(parse_action_path("/v1beta/models/:generateContent"), None);
     }
 

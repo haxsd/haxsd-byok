@@ -37,7 +37,10 @@ use super::{
     response::GeminiResponseState,
     roles::{inject_ai_code_config, inject_experiments},
     slots::SlotAllocator,
-    upstream::{self, Upstream, AI_CODE_BASE, CLOUD_CODE_BASE, GEMINI_BASE},
+    upstream::{
+        self, ForwardJsonError, Upstream, UpstreamFailure, AI_CODE_BASE, CLOUD_CODE_BASE,
+        GEMINI_BASE,
+    },
     wire::{self, Action, GenerateContentRequest},
     AntigravityCatalog,
 };
@@ -55,14 +58,44 @@ struct GatewayState {
     slots: Mutex<SlotAllocator>,
     provider: RwLock<Option<Arc<dyn Provider>>>,
     started_at: Instant,
+    /// 监听器级取消：服务关闭时连带取消所有在途生成请求。
+    shutdown: CancellationToken,
     cloud_code: Upstream,
     ai_code: Upstream,
     gemini: Upstream,
 }
 
+/// 请求结束后取消本次生成；客户端断开时流被 drop，守卫随之生效。
+struct CancelOnDrop(CancellationToken);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
 impl AntigravityGateway {
     pub fn new(catalog: AntigravityCatalog) -> Self {
         Self::build(catalog, CLOUD_CODE_BASE, AI_CODE_BASE, GEMINI_BASE)
+    }
+
+    /// 生产构造：上游请求跟随用户代理设置。
+    pub fn new_with_clients(
+        catalog: AntigravityCatalog,
+        clients: crate::network::NetworkClients,
+    ) -> Self {
+        Self {
+            state: Arc::new(GatewayState {
+                catalog: RwLock::new(catalog),
+                slots: Mutex::new(SlotAllocator::default_range()),
+                provider: RwLock::new(None),
+                started_at: Instant::now(),
+                shutdown: CancellationToken::new(),
+                cloud_code: Upstream::with_clients(CLOUD_CODE_BASE, clients.clone()),
+                ai_code: Upstream::with_clients(AI_CODE_BASE, clients.clone()),
+                gemini: Upstream::with_clients(GEMINI_BASE, clients),
+            }),
+        }
     }
 
     fn build(catalog: AntigravityCatalog, cloud_code: &str, ai_code: &str, gemini: &str) -> Self {
@@ -72,6 +105,7 @@ impl AntigravityGateway {
                 slots: Mutex::new(SlotAllocator::default_range()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
+                shutdown: CancellationToken::new(),
                 cloud_code: Upstream::new(cloud_code),
                 ai_code: Upstream::new(ai_code),
                 gemini: Upstream::new(gemini),
@@ -83,6 +117,28 @@ impl AntigravityGateway {
     #[cfg(test)]
     fn for_test(catalog: AntigravityCatalog, base: &str) -> Self {
         Self::build(catalog, base, base, base)
+    }
+
+    /// 测试用：让真实构造路径（含代理客户端）把上游指到一个假的本地地址，
+    /// 免得服务层测试真的去打公网。
+    #[cfg(test)]
+    pub(crate) fn for_test_with_clients(
+        catalog: AntigravityCatalog,
+        clients: crate::network::NetworkClients,
+        base: &str,
+    ) -> Self {
+        Self {
+            state: Arc::new(GatewayState {
+                catalog: RwLock::new(catalog),
+                slots: Mutex::new(SlotAllocator::default_range()),
+                provider: RwLock::new(None),
+                started_at: Instant::now(),
+                shutdown: CancellationToken::new(),
+                cloud_code: Upstream::with_clients(base, clients.clone()),
+                ai_code: Upstream::with_clients(base, clients.clone()),
+                gemini: Upstream::with_clients(base, clients),
+            }),
+        }
     }
 
     /// 接上生成能力；未接时元数据仍可用，生成请求返回 503。
@@ -118,8 +174,13 @@ impl AntigravityGateway {
 
     pub async fn serve_on(self, listener: TcpListener, shutdown: CancellationToken) -> Result<()> {
         let graceful = shutdown.clone();
+        let state_shutdown = self.state.shutdown.clone();
         axum::serve(listener, self.router())
-            .with_graceful_shutdown(async move { graceful.cancelled().await })
+            .with_graceful_shutdown(async move {
+                graceful.cancelled().await;
+                // 只停接受新连接不够：在途生成的 provider 流也必须收到取消。
+                state_shutdown.cancel();
+            })
             .await?;
         Ok(())
     }
@@ -259,15 +320,16 @@ async fn generate(
             "Antigravity generation is not wired to a provider".into(),
         );
     };
-    let cancellation = CancellationToken::new();
-    let provider_stream = provider.stream(invocation, cancellation);
+    let cancellation = state.shutdown.child_token();
+    let provider_stream = provider.stream(invocation, cancellation.clone());
+    let guard = CancelOnDrop(cancellation);
     match action {
         // 先等第一个上游事件再决定响应头：鉴权/限流/上下文错误必须能用非 2xx
         // 状态码表达，而不是先发 200 再塞一个 502 的 SSE 帧。
-        Action::Stream if sse => stream_response(provider_stream).await,
+        Action::Stream if sse => stream_response(provider_stream, guard).await,
         // Gemini REST 语义：没有 alt=sse 的流式接口返回 JSON 数组。
-        Action::Stream => collected_stream_response(provider_stream).await,
-        _ => collected_response(provider_stream).await,
+        Action::Stream => collected_stream_response(provider_stream, guard).await,
+        _ => collected_response(provider_stream, guard).await,
     }
 }
 
@@ -289,29 +351,49 @@ fn provider_error_response(error: &crate::Error) -> Response {
     (response.status, Json(response.body)).into_response()
 }
 
-async fn stream_response(mut provider_stream: crate::provider::ProviderStream) -> Response {
-    let first = match provider_stream.next().await {
-        Some(Ok(event)) => event,
-        Some(Err(error)) => return provider_error_response(&error),
-        None => {
-            return provider_error_response(&crate::Error::Provider(
-                "provider stream ended without Done".into(),
-            ))
+async fn stream_response(
+    mut provider_stream: crate::provider::ProviderStream,
+    guard: CancelOnDrop,
+) -> Response {
+    // 只要没产出任何内容帧，就还有机会用非 2xx 表达失败；`Start`/`Usage` 这类
+    // 无正文事件不能提前锁死 200，否则紧随其后的错误就只能塞进 SSE 里的 502 帧。
+    let mut state = GeminiResponseState::new();
+    let (initial_chunks, already_done) = loop {
+        match provider_stream.next().await {
+            Some(Ok(event)) => {
+                let done = matches!(event, crate::provider::ModelEvent::Done(_));
+                let mut chunks = state.apply(event);
+                if done {
+                    if let Some(chunk) = state.finish() {
+                        chunks.push(chunk);
+                    }
+                    break (chunks, true);
+                }
+                if !chunks.is_empty() {
+                    break (chunks, false);
+                }
+            }
+            Some(Err(error)) => return provider_error_response(&error),
+            None => {
+                return provider_error_response(&crate::Error::Provider(
+                    "provider stream ended without Done".into(),
+                ))
+            }
         }
     };
     let stream = async_stream::stream! {
-        let mut state = GeminiResponseState::new();
-        let mut next = Some(Ok::<_, crate::Error>(first));
+        // 守卫随流一起存活：客户端断开时流被 drop，provider 立即收到取消。
+        let _guard = guard;
+        let mut state = state;
+        for chunk in initial_chunks {
+            yield Ok::<Bytes, std::io::Error>(sse_chunk(&chunk));
+        }
+        if already_done {
+            return;
+        }
         loop {
-            let event = match next.take() {
-                Some(event) => event,
-                None => match provider_stream.next().await {
-                    Some(event) => event,
-                    None => break,
-                },
-            };
-            match event {
-                Ok(event) => {
+            match provider_stream.next().await {
+                Some(Ok(event)) => {
                     let done = matches!(event, crate::provider::ModelEvent::Done(_));
                     for chunk in state.apply(event) {
                         yield Ok::<Bytes, std::io::Error>(sse_chunk(&chunk));
@@ -323,10 +405,11 @@ async fn stream_response(mut provider_stream: crate::provider::ProviderStream) -
                         return;
                     }
                 }
-                Err(error) => {
+                Some(Err(error)) => {
                     yield Ok::<Bytes, std::io::Error>(sse_error(&error));
                     return;
                 }
+                None => break,
             }
         }
         yield Ok::<Bytes, std::io::Error>(sse_error(&crate::Error::Provider(
@@ -345,7 +428,11 @@ fn request_error_response(error: request::RequestError) -> Response {
     (error.http_status(), Json(error.gemini_body())).into_response()
 }
 
-async fn collected_response(mut provider_stream: crate::provider::ProviderStream) -> Response {
+async fn collected_response(
+    mut provider_stream: crate::provider::ProviderStream,
+    guard: CancelOnDrop,
+) -> Response {
+    let _guard = guard;
     let mut events = Vec::new();
     let mut saw_done = false;
     while let Some(event) = provider_stream.next().await {
@@ -370,7 +457,9 @@ async fn collected_response(mut provider_stream: crate::provider::ProviderStream
 
 async fn collected_stream_response(
     mut provider_stream: crate::provider::ProviderStream,
+    guard: CancelOnDrop,
 ) -> Response {
+    let _guard = guard;
     let mut events = Vec::new();
     let mut saw_done = false;
     while let Some(event) = provider_stream.next().await {
@@ -415,7 +504,11 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
             inject_models(&mut doc, &models, &mut slots);
             Json(doc).into_response()
         }
-        Err(error) => {
+        Err(ForwardedJsonError::InvalidRequest(message)) => bad_request(message),
+        Err(ForwardedJsonError::UpstreamStatus(failure)) => {
+            passthrough_upstream_error(*failure, "catalog")
+        }
+        Err(ForwardedJsonError::Degradable(error)) => {
             tracing::warn!(%error, "Antigravity catalog upstream unavailable; serving host models");
             let mut doc = json!({ "models": {} });
             let mut slots = state.slots.lock();
@@ -435,7 +528,11 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
             inject_experiments(&mut doc, &models, true);
             Json(doc).into_response()
         }
-        Err(error) => {
+        Err(ForwardedJsonError::InvalidRequest(message)) => bad_request(message),
+        Err(ForwardedJsonError::UpstreamStatus(failure)) => {
+            passthrough_upstream_error(*failure, "experiments")
+        }
+        Err(ForwardedJsonError::Degradable(error)) => {
             tracing::warn!(%error, "Antigravity experiments upstream unavailable; serving host roles");
             let mut doc = json!({ "flags": [] });
             inject_experiments(&mut doc, &models, true);
@@ -459,13 +556,52 @@ async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> R
             inject_ai_code_config(&mut doc, &models, true);
             Json(doc).into_response()
         }
-        Err(error) => {
+        Err(ForwardedJsonError::InvalidRequest(message)) => bad_request(message),
+        Err(ForwardedJsonError::UpstreamStatus(failure)) => {
+            passthrough_upstream_error(*failure, "config")
+        }
+        Err(ForwardedJsonError::Degradable(error)) => {
             tracing::warn!(%error, "Antigravity config upstream unavailable; serving host roles");
             let mut doc = json!({ "experimentConfig": { "experimentFlags": [] } });
             inject_ai_code_config(&mut doc, &models, true);
             degraded(Json(doc).into_response())
         }
     }
+}
+
+fn bad_request(message: String) -> Response {
+    gemini_error(
+        StatusCode::BAD_REQUEST,
+        format!("cannot read Antigravity request body: {message}"),
+    )
+}
+
+/// 上游的 4xx 必须原样透传：401/403 是客户端登录态问题，伪装成 200 降级目录
+/// 会让客户端把“未登录”表现成“没有可用模型”。
+fn passthrough_upstream_error(failure: UpstreamFailure, label: &str) -> Response {
+    let UpstreamFailure {
+        status,
+        headers,
+        body,
+    } = failure;
+    tracing::warn!(
+        status = status.as_u16(),
+        kind = label,
+        "Antigravity metadata upstream rejected the request; passing it through"
+    );
+    let mut response = Response::builder()
+        .status(status)
+        .body(Body::from(body))
+        .unwrap_or_else(|error| {
+            gemini_error(
+                StatusCode::BAD_GATEWAY,
+                format!("cannot build Antigravity response: {error}"),
+            )
+        });
+    for (name, value) in headers.iter() {
+        response.headers_mut().append(name.clone(), value.clone());
+    }
+    response
 }
 
 /// 原样转发请求，响应（含 SSE）流式回传。
@@ -517,11 +653,19 @@ async fn passthrough(upstream: &Upstream, request: Request<Body>) -> Response {
     }
 }
 
-/// 转发并读取 JSON；失败只返回错误字符串，由调用方决定降级。
+/// 元数据转发的失败分类：请求本身坏了、上游明确拒绝、以及可以降级。
+enum ForwardedJsonError {
+    InvalidRequest(String),
+    // 同 [ForwardJsonError]：错误变体装箱，不让每次 `Result<Value, _>` 都背着 130 字节。
+    UpstreamStatus(Box<UpstreamFailure>),
+    Degradable(String),
+}
+
+/// 转发并读取 JSON；失败由调用方按类别决定降级还是透传。
 async fn forwarded_json(
     upstream: &Upstream,
     request: Request<Body>,
-) -> std::result::Result<Value, String> {
+) -> std::result::Result<Value, ForwardedJsonError> {
     let method = request.method().clone();
     let headers = request.headers().clone();
     let path_and_query = request
@@ -531,10 +675,16 @@ async fn forwarded_json(
         .unwrap_or_else(|| request.uri().path().to_owned());
     let body = axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| ForwardedJsonError::InvalidRequest(error.to_string()))?;
     upstream
         .forward_json(&method, &path_and_query, &headers, body)
         .await
+        .map_err(|error| match error {
+            ForwardJsonError::UpstreamStatus(failure) => {
+                ForwardedJsonError::UpstreamStatus(failure)
+            }
+            ForwardJsonError::Transport(message) => ForwardedJsonError::Degradable(message),
+        })
 }
 
 fn degraded(mut response: Response) -> Response {
@@ -545,6 +695,26 @@ fn degraded(mut response: Response) -> Response {
     response
 }
 
+/// HTTP 状态 → Gemini 协议状态名。
+///
+/// 客户端按 `status` 分支处理错误；`canonical_reason()` 给出的 "Bad Request"、
+/// "Service Unavailable" 这类英文句子不是协议状态名，它认不出来。同一份代码里
+/// `response::GeminiErrorResponse` 已经用协议名，这里保持一致。
+fn gemini_status(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::BAD_REQUEST => "INVALID_ARGUMENT",
+        StatusCode::UNAUTHORIZED => "UNAUTHENTICATED",
+        StatusCode::FORBIDDEN => "PERMISSION_DENIED",
+        StatusCode::NOT_FOUND => "NOT_FOUND",
+        StatusCode::TOO_MANY_REQUESTS => "RESOURCE_EXHAUSTED",
+        StatusCode::NOT_IMPLEMENTED => "UNIMPLEMENTED",
+        StatusCode::BAD_GATEWAY => "BAD_GATEWAY",
+        StatusCode::SERVICE_UNAVAILABLE => "UNAVAILABLE",
+        StatusCode::INTERNAL_SERVER_ERROR => "INTERNAL",
+        _ => "UNKNOWN",
+    }
+}
+
 fn gemini_error(status: StatusCode, message: String) -> Response {
     (
         status,
@@ -552,7 +722,7 @@ fn gemini_error(status: StatusCode, message: String) -> Response {
             "error": {
                 "code": status.as_u16(),
                 "message": message,
-                "status": status.canonical_reason().unwrap_or("ERROR"),
+                "status": gemini_status(status),
             }
         })),
     )
@@ -1166,5 +1336,181 @@ mod tests {
             send_json(&gateway, "/v1beta/models/abc:countTokens", text_request()).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body["totalTokens"].as_u64().unwrap() >= 1);
+    }
+
+    /// 启动一个按状态码回应的假上游，用于验证元数据请求的透传/降级分支。
+    async fn status_upstream(status: StatusCode, body: &'static str) -> String {
+        // 捕获式闭包不实现 axum 的 Handler；包一层 async fn 才是合法 handler。
+        async fn handler(
+            request: Request<Body>,
+            status: StatusCode,
+            body: &'static str,
+        ) -> Response {
+            let _ = request;
+            let mut response = Response::new(Body::from(body));
+            *response.status_mut() = status;
+            response.headers_mut().insert(
+                "x-upstream-marker",
+                HeaderValue::from_static("upstream-value"),
+            );
+            response
+        }
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let router = Router::new().fallback(move |request: Request<Body>| async move {
+                handler(request, status, body).await
+            });
+            let _ = axum::serve(listener, router).await;
+        });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn metadata_upstream_client_errors_are_passed_through_verbatim() {
+        let upstream = status_upstream(
+            StatusCode::UNAUTHORIZED,
+            r#"{"error":{"message":"login required"}}"#,
+        )
+        .await;
+        let gateway = AntigravityGateway::for_test(catalog_only(), &upstream);
+        let response = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            None,
+            "{}",
+        )
+        .await;
+        // 401 必须原样透传：伪装成 200 降级目录会让客户端把“未登录”看成“没有模型”。
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.headers()["x-upstream-marker"],
+            "upstream-value",
+            "上游响应头要一起透传"
+        );
+        assert!(
+            response.headers().get("x-haxsd-degraded").is_none(),
+            "透传分支不能标记降级"
+        );
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("login required"));
+    }
+
+    #[tokio::test]
+    async fn metadata_upstream_server_errors_degrade_to_the_host_catalog() {
+        let upstream = status_upstream(StatusCode::SERVICE_UNAVAILABLE, "upstream down").await;
+        let gateway = AntigravityGateway::for_test(catalog_only(), &upstream);
+        let response = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            None,
+            "{}",
+        )
+        .await;
+        // 5xx 属于“上游暂时不可用”，降级成本地目录才不会让客户端整屏没有模型。
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()["x-haxsd-degraded"],
+            "upstream-unavailable"
+        );
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(body["models"]["haxsd/aaa-high"].is_object());
+    }
+
+    #[tokio::test]
+    async fn unreadable_inbound_bodies_are_rejected_instead_of_degraded() {
+        let gateway = gateway();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/v1internal:fetchAvailableModels")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from_stream(futures_util::stream::once(async {
+                Err::<Bytes, std::io::Error>(std::io::Error::other("broken upload"))
+            })))
+            .unwrap();
+        let response = gateway.router().oneshot(request).await.unwrap();
+        // 读体失败是客户端自己的问题，降级成 200 会让客户端以为请求成功。
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"]["status"], "INVALID_ARGUMENT");
+    }
+
+    #[tokio::test]
+    async fn a_preamble_event_does_not_lock_the_stream_to_200() {
+        // Start 没有任何正文：先发 200 再在 SSE 里塞错误帧，客户端只能看到“空回复”。
+        let gateway = scripted_gateway(vec![
+            Ok(ModelEvent::Start {
+                model_call_id: "call-1".into(),
+            }),
+            Err(upstream_error(429)),
+        ]);
+        let (status, body) = send_json(
+            &gateway,
+            "/v1beta/models/abc:streamGenerateContent?alt=sse",
+            text_request(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"]["code"], 429);
+    }
+
+    /// 记录 provider 收到的取消令牌，用来断言客户端断开时取消真的传播下去。
+    struct CancelProbe {
+        seen: Arc<tokio::sync::Mutex<Option<CancellationToken>>>,
+    }
+
+    impl Provider for CancelProbe {
+        fn stream(
+            &self,
+            _invocation: ModelInvocation,
+            cancellation: CancellationToken,
+        ) -> ProviderStream {
+            let seen = self.seen.clone();
+            tokio::spawn(async move {
+                *seen.lock().await = Some(cancellation);
+            });
+            // 先吐一个内容块把响应锁进 200 的流式分支，再永不结束：
+            // 只有取消才能让它退出，模拟真实的长生成。
+            Box::pin(
+                futures_util::stream::iter([Ok(ModelEvent::TextDelta("hi".into()))])
+                    .chain(futures_util::stream::pending()),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_the_response_stream_cancels_the_provider() {
+        let seen = Arc::new(tokio::sync::Mutex::new(None));
+        let catalog = AntigravityCatalog::from_configs(&[test_config("abc", "Model A")], &[]);
+        let gateway = AntigravityGateway::for_test(catalog, OFFLINE)
+            .with_provider(Arc::new(CancelProbe { seen: seen.clone() }));
+        let response = gateway
+            .router()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/v1beta/models/abc:streamGenerateContent?alt=sse")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(text_request().to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        // 客户端中途断开：响应被丢掉，守卫 drop → 取消 token 生效。
+        drop(response);
+        for _ in 0..100 {
+            if let Some(token) = seen.lock().await.as_ref() {
+                assert!(token.is_cancelled(), "客户端断开后必须取消 provider");
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("provider 没有收到取消令牌");
     }
 }

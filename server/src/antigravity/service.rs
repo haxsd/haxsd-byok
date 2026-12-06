@@ -12,7 +12,7 @@ use serde::Serialize;
 use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use crate::{provider::Provider, store::Store, Error, Result};
+use crate::{network::NetworkClients, provider::Provider, store::Store, Error, Result};
 
 use super::{
     gateway::AntigravityGateway,
@@ -50,6 +50,11 @@ pub struct AntigravityService {
 struct Inner {
     store: Store,
     provider: Arc<dyn Provider>,
+    /// 上游转发跟随用户代理设置，与其它网关共用同一套客户端。
+    clients: NetworkClients,
+    /// 只有测试才会设：把上游指到假的本地地址，测试不走公网。
+    #[cfg(test)]
+    upstream_base: Option<String>,
     state: Mutex<State>,
 }
 
@@ -68,11 +73,14 @@ struct Running {
 }
 
 impl AntigravityService {
-    pub fn new(store: Store, provider: Arc<dyn Provider>) -> Self {
+    pub fn new(store: Store, provider: Arc<dyn Provider>, clients: NetworkClients) -> Self {
         Self {
             inner: Arc::new(Inner {
                 store,
                 provider,
+                clients,
+                #[cfg(test)]
+                upstream_base: None,
                 state: Mutex::new(State::default()),
             }),
         }
@@ -110,13 +118,13 @@ impl AntigravityService {
     pub async fn update(&self, settings: AntigravitySettings) -> Result<AntigravityStatus> {
         let settings = settings.normalized();
         settings.validate()?;
+        // 先拿锁再读库：否则两次并发 update 可能各自拿到旧运行态，换出两个监听器。
+        let mut state = self.inner.state.lock().await;
         let catalog = if settings.enabled {
             Some(self.catalog(&settings).await?)
         } else {
             None
         };
-
-        let mut state = self.inner.state.lock().await;
 
         if let Some(catalog) = catalog {
             if state.running.as_ref().is_some_and(|running| {
@@ -141,19 +149,19 @@ impl AntigravityService {
                 }
             };
             if let Err(error) = self.inner.store.set_antigravity_settings(&settings).await {
-                stop_running(running);
+                stop_running(running).await;
                 state.last_error = Some(error.to_string());
                 return Err(error);
             }
             if let Some(previous) = state.running.replace(running) {
-                stop_running(previous);
+                stop_running(previous).await;
             }
             state.last_error = None;
         } else {
             // 停用：先落库，成功后再停监听器；写库失败时保持原运行态。
             self.inner.store.set_antigravity_settings(&settings).await?;
             if let Some(running) = state.running.take() {
-                stop_running(running);
+                stop_running(running).await;
             }
             state.last_error = None;
         }
@@ -219,14 +227,30 @@ impl AntigravityService {
         Ok(())
     }
 
-    /// 模型库增删改后刷新运行中网关的目录快照；失败只记录，不换监听器。
+    /// 模型库增删改后刷新运行中网关的目录快照。
+    ///
+    /// 目录构建失败时必须清掉网关里的旧目录：留着过期模型会让客户端继续调用
+    /// 已经不存在的绑定，错误反而更难定位。
     pub async fn refresh_catalog(&self) -> Result<()> {
+        let mut state = self.inner.state.lock().await;
         let settings = self.inner.store.antigravity_settings().await?;
         if !settings.enabled {
             return Ok(());
         }
-        let catalog = self.catalog(&settings).await?;
-        let mut state = self.inner.state.lock().await;
+        let catalog = match self.catalog(&settings).await {
+            Ok(catalog) => catalog,
+            Err(error) => {
+                if let Some(running) = state
+                    .running
+                    .as_ref()
+                    .filter(|running| running.alive.load(Ordering::Acquire))
+                {
+                    running.gateway.set_catalog(AntigravityCatalog::default());
+                }
+                state.last_error = Some(error.to_string());
+                return Err(error);
+            }
+        };
         if let Some(running) = state
             .running
             .as_ref()
@@ -241,7 +265,7 @@ impl AntigravityService {
     pub async fn stop(&self) {
         let mut state = self.inner.state.lock().await;
         if let Some(running) = state.running.take() {
-            stop_running(running);
+            stop_running(running).await;
         }
     }
 
@@ -281,7 +305,16 @@ impl AntigravityService {
         settings: &AntigravitySettings,
         catalog: AntigravityCatalog,
     ) -> Result<Running> {
-        let gateway = AntigravityGateway::new(catalog).with_provider(self.inner.provider.clone());
+        #[cfg(test)]
+        let gateway = match self.inner.upstream_base.as_deref() {
+            Some(base) => {
+                AntigravityGateway::for_test_with_clients(catalog, self.inner.clients.clone(), base)
+            }
+            None => AntigravityGateway::new_with_clients(catalog, self.inner.clients.clone()),
+        };
+        #[cfg(not(test))]
+        let gateway = AntigravityGateway::new_with_clients(catalog, self.inner.clients.clone());
+        let gateway = gateway.with_provider(self.inner.provider.clone());
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, settings.port))
             .await
             .map_err(|error| {
@@ -312,10 +345,20 @@ impl AntigravityService {
     }
 }
 
-fn stop_running(running: Running) {
+// 先打标记再取消：取消后 serve 循环退出，监控会立刻看到 alive=false。
+// 用 async fn 而不是返回 impl Future，避免调用点重复写 .await 的样板。
+async fn stop_running(running: Running) {
     running.alive.store(false, Ordering::Release);
     running.cancellation.cancel();
-    running.task.abort();
+    let mut task = running.task;
+    // 先给在途请求一个收尾窗口；超时再强制中止，避免端口被占着不放。
+    if tokio::time::timeout(std::time::Duration::from_secs(2), &mut task)
+        .await
+        .is_err()
+    {
+        task.abort();
+        let _ = task.await;
+    }
 }
 
 fn build_status(
@@ -344,6 +387,7 @@ fn build_status(
                 .find(|binding| binding.model_hash == hash)
         }
     };
+    let default_allowed = settings.bindings.is_empty();
     let model_status = models
         .iter()
         .map(|model| {
@@ -351,9 +395,15 @@ fn build_status(
             AntigravityModelStatus {
                 model_hash: model.model_hash.clone(),
                 display_name: model.display_name.clone(),
-                enabled: binding.map(|binding| binding.enabled).unwrap_or(true),
-                orchestrator: binding.map(|binding| binding.orchestrator).unwrap_or(true),
-                executor: binding.map(|binding| binding.executor).unwrap_or(true),
+                enabled: binding
+                    .map(|binding| binding.enabled)
+                    .unwrap_or(default_allowed),
+                orchestrator: binding
+                    .map(|binding| binding.orchestrator)
+                    .unwrap_or(default_allowed),
+                executor: binding
+                    .map(|binding| binding.executor)
+                    .unwrap_or(default_allowed),
             }
         })
         .collect();
@@ -404,7 +454,17 @@ mod tests {
     }
 
     fn service(store: Store) -> AntigravityService {
-        AntigravityService::new(store, Arc::new(FakeProvider))
+        let clients = NetworkClients::new(store.clone());
+        AntigravityService {
+            inner: Arc::new(Inner {
+                store,
+                provider: Arc::new(FakeProvider),
+                clients,
+                // 上游指向不可达的本地端口：测试要的是离线降级，不打公网。
+                upstream_base: Some("http://127.0.0.1:1".into()),
+                state: Mutex::new(State::default()),
+            }),
+        }
     }
 
     #[tokio::test]
@@ -526,5 +586,83 @@ mod tests {
             .unwrap_err();
         assert!(error.to_string().contains("cannot listen"));
         assert!(!service.status().await.unwrap().listening);
+    }
+
+    /// 显式绑定列表就是“用户选中的模型”；后加进模型库的模型默认不参与，
+    /// 否则新模型会悄悄出现在 Antigravity 的模型列表里。
+    #[tokio::test]
+    async fn models_outside_the_explicit_bindings_report_disabled() {
+        let (_directory, store) = test_store().await;
+        store
+            .create_model(&test_config("one", "Model A").config_input("Model A".into(), 0))
+            .await
+            .unwrap();
+        let first = store.models().await.unwrap()[0].model_hash.clone();
+        store
+            .create_model(&test_config("two", "Model B").config_input("Model B".into(), 1))
+            .await
+            .unwrap();
+
+        let status = service(store)
+            .update(AntigravitySettings {
+                enabled: true,
+                port: free_port().await,
+                bindings: vec![AntigravityBinding::both(first.clone())],
+            })
+            .await
+            .unwrap();
+
+        let bound = status
+            .models
+            .iter()
+            .find(|model| model.model_hash == first)
+            .expect("bound model is listed");
+        assert!(bound.enabled && bound.orchestrator && bound.executor);
+        let unbound = status
+            .models
+            .iter()
+            .find(|model| model.model_hash != first)
+            .expect("unbound model is still listed");
+        assert!(
+            !unbound.enabled && !unbound.orchestrator && !unbound.executor,
+            "显式绑定之外的模型必须默认关闭"
+        );
+    }
+
+    /// 模型库删干净后目录构建失败：运行中的网关必须丢掉过期目录并留下错误，
+    /// 否则客户端还会继续调用已经不存在的模型。
+    #[tokio::test]
+    async fn a_failed_catalog_refresh_clears_the_running_gateway() {
+        let (_directory, store) = test_store().await;
+        store
+            .create_model(&test_config("abc", "Model A").config_input("Model A".into(), 0))
+            .await
+            .unwrap();
+        let model_hash = store.models().await.unwrap()[0].model_hash.clone();
+        let service = service(store.clone());
+        let status = service
+            .update(AntigravitySettings {
+                enabled: true,
+                port: free_port().await,
+                bindings: vec![AntigravityBinding::both(model_hash.clone())],
+            })
+            .await
+            .unwrap();
+        assert!(!status.models.is_empty());
+
+        store.delete_model(&model_hash).await.unwrap();
+
+        let error = service.refresh_catalog().await.unwrap_err();
+        assert!(
+            error.to_string().contains("deleted models"),
+            "unexpected error: {error}"
+        );
+        // 运行中的监听器还在，只是目录被清空并记录了原因。
+        let state = service.inner.state.lock().await;
+        let running = state.running.as_ref().expect("gateway keeps running");
+        assert!(running.gateway.catalog().models.is_empty());
+        assert!(state.last_error.is_some());
+        drop(state);
+        service.stop().await;
     }
 }

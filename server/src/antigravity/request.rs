@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use axum::http::StatusCode;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::model::{
@@ -153,10 +154,15 @@ pub fn build_invocation(
     }
 
     let call_id = format!("antigravity:{}", Uuid::new_v4());
+    // 客户端每轮都重新发全部历史，且 `call_id` 逐轮随机；若把随机 id 当对话 id，
+    // 同一会话的每一轮都会开一个“新对话”，缓存前缀与统计都失效。
+    // 用「模型 + 系统提示 + 首条用户文本」派生：只要客户端沿用同一段开头就稳定。
+    let conversation_id = derive_conversation_id(&config.model_hash, &instructions, &history)
+        .unwrap_or_else(|| call_id.clone());
     Ok(ModelInvocation {
         client_source: CallClient::Antigravity,
         run_id: call_id.clone(),
-        conversation_id: call_id.clone(),
+        conversation_id,
         call_id,
         provider_call_index: 0,
         purpose: CallPurpose::Chat,
@@ -169,6 +175,43 @@ pub fn build_invocation(
             history,
         },
     })
+}
+
+/// 会话 id 的稳定派生。
+///
+/// 客户端每轮重发完整历史、`call_id` 却是随机 UUID，直接用 call id 会把同一会话
+/// 拆成无数个“新对话”。这里只取不随轮次变化的三要素求哈希。
+fn derive_conversation_id(
+    model_hash: &str,
+    instructions: &str,
+    history: &[ProjectedMessage],
+) -> Option<String> {
+    let first_user_text = history
+        .iter()
+        .find(|message| message.role == Role::User)
+        .map(|message| match &message.content {
+            ProjectedContent::Parts(parts) => parts
+                .iter()
+                .filter_map(|part| match part {
+                    ContentPart::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        })
+        .unwrap_or_default();
+    if first_user_text.is_empty() && instructions.is_empty() {
+        return None;
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(model_hash.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(instructions.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(first_user_text.as_bytes());
+    let digest = hex::encode(hasher.finalize());
+    Some(format!("ag-{}", &digest[..32]))
 }
 
 /// `countTokens` 的近似值；与目录里的预算估算使用同一套共享实现。
@@ -248,9 +291,9 @@ fn build_request(
                     },
                 });
             }
-            for result in results {
+            for (pos, result) in results.into_iter().enumerate() {
                 history.push(ProjectedMessage {
-                    message_id: format!("antigravity:{index}:tool"),
+                    message_id: format!("antigravity:{index}:tool:{pos}"),
                     role: Role::Tool,
                     content: ProjectedContent::ToolResult(result),
                 });
@@ -300,18 +343,20 @@ fn build_request(
             }
             // thoughtSignature / 未知空 part 不进入宿主历史。
         }
+        // 工具结果必须先于同一条 content 里的文本落位：它属于上一条 assistant
+        // 的 call，排在 user 文本之后会变成“先问再答”，provider 会判调用无人应答。
+        for (pos, result) in results.into_iter().enumerate() {
+            history.push(ProjectedMessage {
+                message_id: format!("antigravity:{index}:tool:{pos}"),
+                role: Role::Tool,
+                content: ProjectedContent::ToolResult(result),
+            });
+        }
         if !parts.is_empty() {
             history.push(ProjectedMessage {
                 message_id,
                 role: Role::User,
                 content: ProjectedContent::Parts(parts),
-            });
-        }
-        for result in results {
-            history.push(ProjectedMessage {
-                message_id: format!("antigravity:{index}:tool"),
-                role: Role::Tool,
-                content: ProjectedContent::ToolResult(result),
             });
         }
     }
@@ -667,6 +712,8 @@ fn apply_level(spec: &mut ModelSpec, level: Option<&str>) {
     if level == "off" {
         spec.reasoning.enabled = Some(false);
         spec.reasoning.effort = None;
+        // 档位是“关闭思考”，残留的预算会让 provider 继续按预算思考。
+        spec.reasoning.thinking_budget_tokens = None;
     } else {
         spec.reasoning.enabled = Some(true);
         spec.reasoning.effort = Some(level.to_owned());
@@ -677,7 +724,8 @@ fn apply_generation_config(spec: &mut ModelSpec, config: Option<&GenerationConfi
     let Some(config) = config else {
         return;
     };
-    if let Some(max_output) = config.max_output_tokens {
+    // 0 是客户端的“未设置”占位（部分 SDK 会填 0），当作显式上限会直接卡死生成。
+    if let Some(max_output) = config.max_output_tokens.filter(|&value| value > 0) {
         spec.max_output_tokens = Some(u64::from(max_output));
     }
     if let Some(stop_sequences) = &config.stop_sequences {
@@ -826,9 +874,9 @@ fn warn_unsupported_request_fields(body: &GenerateContentRequest) {
 }
 
 fn apply_thinking_config(spec: &mut ModelSpec, thinking: &ThinkingConfig) {
-    if let Some(level) = thinking.thinking_level.as_deref() {
-        apply_level(spec, Some(level));
-    }
+    // 先预算后档位：档位是显式的强度表态，预算只是它的一种量化写法。
+    // 反过来的话 `thinkingLevel: "off"` + 残留 `thinkingBudget` 会先关掉再被预算
+    // 打开，最后留下 `enabled=true` 却没档位的自相矛盾配置。
     match thinking.thinking_budget {
         Some(budget) if budget > 0 => {
             spec.reasoning.enabled = Some(true);
@@ -836,12 +884,18 @@ fn apply_thinking_config(spec: &mut ModelSpec, thinking: &ThinkingConfig) {
         }
         Some(0) => {
             spec.reasoning.enabled = Some(false);
+            // 预算 0 表示关闭：档位与预算都必须清掉，否则 provider 仍按旧档位思考。
+            spec.reasoning.effort = None;
+            spec.reasoning.thinking_budget_tokens = None;
         }
         Some(_) => {
             // -1 是 Gemini 的“动态预算”；保留开启，具体预算交给 provider。
             spec.reasoning.enabled = Some(true);
         }
         None => {}
+    }
+    if let Some(level) = thinking.thinking_level.as_deref() {
+        apply_level(spec, Some(level));
     }
 }
 
@@ -1498,5 +1552,113 @@ mod tests {
             ]
         }));
         assert_eq!(calls, ["call_1", "call_2"]);
+    }
+
+    /// 同一 content 里既有工具结果又有文本时，结果必须先落位：它属于上一条
+    /// assistant 的 call，排在 user 文本之后就成了“先问再答”。
+    #[test]
+    fn tool_results_are_projected_before_the_user_text_of_the_same_content() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [
+                { "role": "user", "parts": [{ "text": "do both" }] },
+                { "role": "model", "parts": [
+                    { "functionCall": { "name": "a", "id": "call-a" } },
+                    { "functionCall": { "name": "b", "id": "call-b" } }
+                ] },
+                { "role": "user", "parts": [
+                    { "text": "here are the results" },
+                    { "functionResponse": { "name": "a", "response": { "v": 1 }, "id": "call-a" } },
+                    { "functionResponse": { "name": "b", "response": { "v": 2 }, "id": "call-b" } }
+                ] }
+            ]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        let history = &invocation.request.history;
+        assert_eq!(history.len(), 5, "{history:#?}");
+        assert_eq!(history[2].role, Role::Tool);
+        assert_eq!(history[3].role, Role::Tool);
+        assert_eq!(history[4].role, Role::User);
+        assert_eq!(history[2].message_id, "antigravity:2:tool:0");
+        assert_eq!(history[3].message_id, "antigravity:2:tool:1");
+    }
+
+    #[test]
+    fn thinking_off_clears_the_effort_and_the_budget() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "think" }] }],
+            "generationConfig": { "thinkingConfig": { "thinkingBudget": 4096, "thinkingLevel": "off" } }
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        let reasoning = &invocation.request.model.reasoning;
+        assert_eq!(reasoning.enabled, Some(false));
+        assert_eq!(reasoning.effort, None);
+        assert_eq!(reasoning.thinking_budget_tokens, None);
+    }
+
+    #[test]
+    fn a_zero_thinking_budget_disables_reasoning_entirely() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "think" }] }],
+            "generationConfig": { "thinkingConfig": { "thinkingBudget": 0 } }
+        }))
+        .unwrap();
+        let invocation =
+            build_invocation(&test_config("abc", "Model A"), "abc-high", body).unwrap();
+        let reasoning = &invocation.request.model.reasoning;
+        assert_eq!(reasoning.enabled, Some(false));
+        assert_eq!(reasoning.effort, None);
+        assert_eq!(reasoning.thinking_budget_tokens, None);
+    }
+
+    /// 部分 SDK 把“没设置”填成 0；当成显式上限会让生成直接被截断。
+    #[test]
+    fn a_zero_max_output_tokens_is_ignored() {
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hello" }] }],
+            "generationConfig": { "maxOutputTokens": 0 }
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        assert_ne!(invocation.request.model.max_output_tokens, Some(0));
+    }
+
+    /// 客户端每轮重发完整历史且 call id 随机：会话 id 必须由稳定内容派生，
+    /// 否则同一会话每一轮都会开一个新对话。
+    #[test]
+    fn conversation_ids_are_derived_from_the_stable_prompt_prefix() {
+        let config = test_config("abc", "Model A");
+        let first: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "be brief" }] },
+            "contents": [{ "role": "user", "parts": [{ "text": "hello" }] }]
+        }))
+        .unwrap();
+        let continued: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "be brief" }] },
+            "contents": [
+                { "role": "user", "parts": [{ "text": "hello" }] },
+                { "role": "model", "parts": [{ "text": "hi" }] },
+                { "role": "user", "parts": [{ "text": "more" }] }
+            ]
+        }))
+        .unwrap();
+        let other: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "be brief" }] },
+            "contents": [{ "role": "user", "parts": [{ "text": "different" }] }]
+        }))
+        .unwrap();
+
+        let first = build_invocation(&config, "abc", first).unwrap();
+        let continued = build_invocation(&config, "abc", continued).unwrap();
+        let other = build_invocation(&config, "abc", other).unwrap();
+
+        assert!(first.conversation_id.starts_with("ag-"));
+        assert_eq!(first.conversation_id, continued.conversation_id);
+        assert_ne!(first.conversation_id, other.conversation_id);
+        assert_ne!(
+            first.conversation_id, first.call_id,
+            "会话 id 不能等于随机的 call id"
+        );
     }
 }

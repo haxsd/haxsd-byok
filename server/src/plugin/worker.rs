@@ -1951,7 +1951,8 @@ mod tests {
             "antigravity".into(),
             actions.iter().map(|action| (*action).into()).collect(),
         )]));
-        let service = AntigravityService::new(store, Arc::new(IdleProvider));
+        let clients = crate::network::NetworkClients::new(store.clone());
+        let service = AntigravityService::new(store, Arc::new(IdleProvider), clients);
         host.antigravity = Some(service.clone());
         (host, service)
     }
