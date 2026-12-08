@@ -2,9 +2,11 @@ import { autoUpdate, computePosition, flip, offset, shift, size } from "@floatin
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { timeRangeProblem } from "../../../shared/utils/parseTimeInput";
+import { callClientLabel, callClientSources } from "../../../shared/utils/callStatus";
 import controls from "../../../shared/ui/Controls.module.scss";
 import { Icon } from "../../../shared/ui/Icon";
 import { ModelSelect, type ModelSelectOption } from "../../../shared/ui/ModelSelect";
+import { Select } from "../../../shared/ui/Select";
 import { Segmented } from "../../../shared/ui/Segmented";
 import { TooltipTrigger } from "../../../shared/ui/TooltipTrigger";
 import { refreshIcon } from "../../../shared/ui/icons";
@@ -13,7 +15,7 @@ import styles from "./OverviewTimeRangeFilter.module.scss";
 export type OverviewRangePreset = "ten-minutes" | "hour" | "today" | "week" | "month" | "custom";
 export type QuickPreset = "four-hours" | "twenty-four-hours";
 
-export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart, customEnd, modelOptions, selectedModels, busy, onSelect, onQuickSelect, onCustomOpenChange, onCustomStartChange, onCustomEndChange, onSelectedModelsChange, onCustomApply, onRefresh }: {
+export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart, customEnd, modelOptions, selectedModels, selectedClient, busy, onSelect, onQuickSelect, onCustomOpenChange, onCustomStartChange, onCustomEndChange, onSelectedModelsChange, onSelectedClientChange, onCustomApply, onRefresh }: {
   value: OverviewRangePreset;
   quick: QuickPreset | null;
   customOpen: boolean;
@@ -21,6 +23,8 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   customEnd: string;
   modelOptions: ModelSelectOption[];
   selectedModels: string[];
+  /** "all" 表示不按客户端筛选；其余值对应 `client_source`。 */
+  selectedClient: string;
   busy: boolean;
   onSelect: (value: Exclude<OverviewRangePreset, "custom">) => void;
   onQuickSelect: (durationMs: number) => void;
@@ -28,6 +32,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   onCustomStartChange: (value: string) => void;
   onCustomEndChange: (value: string) => void;
   onSelectedModelsChange: (value: string[]) => void;
+  onSelectedClientChange: (value: string) => void;
   onCustomApply: () => void;
   onRefresh: () => void;
 }) {
@@ -126,6 +131,18 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
           ? t("开始时间必须早于结束时间。")
           : t("时间格式无法识别：请填 2026-08-23 09:00 这样的时间，或用「现在」「1小时前」。")}
       </small>}
+      <div className={styles.filterRow}><label>
+        <span>{t("客户端")}</span>
+        <Select
+          ariaLabel={t("客户端来源")}
+          value={selectedClient}
+          options={[
+            { value: "all", label: t("全部客户端") },
+            ...callClientSources.map((source) => ({ value: source, label: callClientLabel(source) })),
+          ]}
+          onChange={onSelectedClientChange}
+        />
+      </label></div>
       <div className={styles.filterRow}><ModelSelect mode="multiple" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
       <div className={styles.popoverActions}>
         <button type="button" className={controls.secondary} onClick={() => onCustomOpenChange(false)}>{t("取消")}</button>

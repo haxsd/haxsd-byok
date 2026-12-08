@@ -75,7 +75,11 @@ export function sumHourlyCost(series: OverviewTokenUsageBucket[], pricing: Token
 }
 
 /** Chunk on aligned hour boundaries so neither usage nor model identity is lost. */
-export async function fetchHourlyUsage(range: { startMs: number; endMs: number }, modelHashes: string[]): Promise<OverviewTokenUsageBucket[]> {
+export async function fetchHourlyUsage(
+  range: { startMs: number; endMs: number },
+  modelHashes: string[],
+  clientSource?: string,
+): Promise<OverviewTokenUsageBucket[]> {
   const { startMs, endMs } = range;
   if (startMs < endMs - MAX_LOOKBACK_DAYS * 24 * HOUR_MS) {
     throw new RangeError("Pricing range exceeds 660 days");
@@ -89,6 +93,7 @@ export async function fetchHourlyUsage(range: { startMs: number; endMs: number }
   }
   const windowMs = CHUNK_HOURS * HOUR_MS;
   for (; cursor < endMs; cursor += windowMs) windows.push({ startMs: cursor, endMs: Math.min(cursor + windowMs, endMs) });
-  const responses = await Promise.all(windows.map(window => api.overview({ startMs: window.startMs, endMs: window.endMs, modelHashes, bucketMs: HOUR_MS })));
+  // 费用估算和区间概览必须用同一套筛选：漏掉客户端来源会让费用按全部客户端算。
+  const responses = await Promise.all(windows.map(window => api.overview({ startMs: window.startMs, endMs: window.endMs, modelHashes, clientSource, bucketMs: HOUR_MS })));
   return responses.flatMap(overview => overview.token_usage_series);
 }

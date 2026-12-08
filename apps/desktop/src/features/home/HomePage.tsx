@@ -104,6 +104,9 @@ export function HomePage() {
   const [customEnd, setCustomEnd] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [appliedModels, setAppliedModels] = useState<string[]>([]);
+  // 客户端筛选是单选："" 表示全部客户端，其余值直接对应 `client_source`。
+  const [selectedClient, setSelectedClient] = useState("");
+  const [appliedClient, setAppliedClient] = useState("");
   const [rangeOverview, setRangeOverview] = useState<Overview | null>(null);
   const [loadedRange, setLoadedRange] = useState<TimeRange | null>(null);
   const [rangeError, setRangeError] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export function HomePage() {
     setRangeOverview(null);
     setLoadedRange(null);
     setRangeError(null);
-  }, [preset, customRange, appliedModels]);
+  }, [preset, customRange, appliedModels, appliedClient]);
 
   useEffect(() => {
     if (!selectedRange) return;
@@ -142,7 +145,7 @@ export function HomePage() {
     // 并且让旧的那一发回来后不再落地（失败时清掉区间数据并留下错误：`overview` 是全量
     // 数据，拿它兜底会把"近30天"的徽标挂到全量数字上——宁可什么都不显示，也不能显示
     // 错口径的数字）。
-    return requestRangeOverview({ range: selectedRange, modelHashes: appliedModels }, {
+    return requestRangeOverview({ range: selectedRange, modelHashes: appliedModels, clientSource: appliedClient || undefined }, {
       onLoaded: (next, range) => {
         setRangeOverview(next);
         setLoadedRange(range);
@@ -159,7 +162,7 @@ export function HomePage() {
     });
     // overview 只在渲染里当兜底数据用，不参与这次请求；把它列进依赖会让每次
     // store 刷新都重复抓同一段范围。
-  }, [preset, customRange, refreshVersion, appliedModels]);
+  }, [preset, customRange, refreshVersion, appliedModels, appliedClient]);
 
   useEffect(() => {
     if (location.pathname !== "/") return;
@@ -201,7 +204,7 @@ export function HomePage() {
     setPricingFailure(null);
     if (!loadedRange || rangeOverview?.token_usage_granularity !== "day") return;
     let active = true;
-    void fetchHourlyUsage(loadedRange, appliedModels)
+    void fetchHourlyUsage(loadedRange, appliedModels, appliedClient || undefined)
       .then(series => {
         if (active) {
           setPricingSeries(series);
@@ -213,7 +216,7 @@ export function HomePage() {
         if (active) setPricingFailure(cause instanceof RangeError ? "range" : "read");
       });
     return () => { active = false; };
-  }, [rangeOverview, loadedRange, appliedModels]);
+  }, [rangeOverview, loadedRange, appliedModels, appliedClient]);
 
   const filteredOverview = rangeOverview ?? overview;
   const granularity = filteredOverview.token_usage_granularity;
@@ -270,6 +273,7 @@ export function HomePage() {
     if (startMs === null || endMs === null || startMs >= endMs) return;
     setCustomRange({ startMs, endMs });
     setAppliedModels(selectedModels);
+    setAppliedClient(selectedClient);
     setQuick(null);
     setPreset("custom");
     setCustomOpen(false);
@@ -281,12 +285,14 @@ export function HomePage() {
     setCustomEnd(formatTimeInput(end));
     setCustomRange({ startMs: start.getTime(), endMs: end.getTime() });
     setAppliedModels(selectedModels);
+    setAppliedClient(selectedClient);
     setQuick(durationMs === 4 * 60 * 60_000 ? "four-hours" : "twenty-four-hours");
     setPreset("custom");
     setCustomOpen(false);
   };
   const selectPreset = (value: Exclude<OverviewRangePreset, "custom">) => {
     setAppliedModels(selectedModels);
+    setAppliedClient(selectedClient);
     setPreset(value);
     setQuick(null);
     setCustomOpen(false);
@@ -297,6 +303,7 @@ export function HomePage() {
     setCustomEnd(formatTimeInput(new Date(endMs)));
     setCustomRange({ startMs, endMs });
     setAppliedModels(selectedModels);
+    setAppliedClient(selectedClient);
     setQuick(null);
     setPreset("custom");
   };
@@ -500,6 +507,7 @@ export function HomePage() {
       customEnd={customEnd}
       modelOptions={modelOptions}
       selectedModels={selectedModels}
+      selectedClient={selectedClient || "all"}
       busy={busy || rangeBusy}
       onSelect={selectPreset}
       onQuickSelect={selectQuick}
@@ -507,6 +515,7 @@ export function HomePage() {
       onCustomStartChange={setCustomStart}
       onCustomEndChange={setCustomEnd}
       onSelectedModelsChange={setSelectedModels}
+      onSelectedClientChange={(next) => setSelectedClient(next === "all" ? "" : next)}
       onCustomApply={applyCustom}
       onRefresh={() => void refresh()}
     /></PageActions>

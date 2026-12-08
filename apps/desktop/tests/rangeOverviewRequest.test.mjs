@@ -103,3 +103,27 @@ test("a failed range read reports the reason and still settles the busy state", 
     { kind: "settled" },
   ]);
 });
+
+test("the chosen client rides along on the overview request and is dropped when cleared", async () => {
+  const { backend } = installAppBackend();
+  backend.route("GET", `${API_ROOT}/overview`, () => ({ body: overviewFixture(3) }));
+  const { requestRangeOverview } = await request();
+  const log = recorder();
+
+  requestRangeOverview({ range: RANGE_A, modelHashes: ["hash-1"], clientSource: "cursor" }, log.handlers);
+  await new Promise((resolve) => setImmediate(resolve));
+  requestRangeOverview({ range: RANGE_A, modelHashes: [] }, log.handlers);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const [scoped, unscoped] = backend.requestsFor("GET", `${API_ROOT}/overview`);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(scoped.search)), {
+    start_ms: "1000",
+    end_ms: "2000",
+    model_hashes: '["hash-1"]',
+    client_source: "cursor",
+  }, "选了客户端就必须带上 client_source，和模型筛选同时存在");
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(unscoped.search)), {
+    start_ms: "1000",
+    end_ms: "2000",
+  }, "清掉筛选后不能留一个空串，服务端会把它当成一个不存在的客户端");
+});

@@ -16,6 +16,7 @@ pub struct OverviewRange {
     start_ms: Option<i64>,
     end_ms: Option<i64>,
     model_hashes: Option<String>,
+    client_source: Option<String>,
     bucket_ms: Option<i64>,
 }
 
@@ -29,6 +30,7 @@ pub async fn get(
                 range.start_ms,
                 range.end_ms,
                 range.model_hashes.as_deref(),
+                range.client_source.as_deref(),
                 range.bucket_ms,
             )
             .await?,

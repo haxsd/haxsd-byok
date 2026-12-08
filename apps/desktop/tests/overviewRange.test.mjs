@@ -101,3 +101,15 @@ test("the overview defaults to today on launch and on every re-entry", async () 
   assert.match(source, /active && !wasActive\.current/, "keepalive 页面重新激活时要重置范围");
   assert.match(source, /setPreset\("today"\)/, "重新进入时要回到今天");
 });
+
+test("the client filter is applied by every entry point that changes the range", async () => {
+  const source = await readFile(new URL("../src/features/home/HomePage.tsx", import.meta.url), "utf8");
+  for (const entry of ["applyCustom", "selectQuick", "selectPreset", "zoomToRange"]) {
+    const start = source.indexOf(`const ${entry}`);
+    assert.ok(start >= 0, `${entry} 必须存在`);
+    const body = source.slice(start, source.indexOf("};", start));
+    assert.match(body, /setAppliedClient\(selectedClient\)/, `${entry} 必须把弹窗里的客户端选择同步到请求口径`);
+  }
+  assert.match(source, /clientSource: appliedClient \|\| undefined/, "请求里空选择要变成不传，而不是传空串");
+  assert.match(source, /fetchHourlyUsage\(loadedRange, appliedModels, appliedClient \|\| undefined\)/, "费用估算必须用同一套客户端筛选");
+});

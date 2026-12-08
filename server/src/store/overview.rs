@@ -26,6 +26,7 @@ impl Store {
         start_ms: Option<i64>,
         end_ms: Option<i64>,
         model_hashes: Option<&str>,
+        client_source: Option<&str>,
         bucket_ms: Option<i64>,
     ) -> Result<Overview> {
         let (token_usage_granularity, bucket_ms, series_start_ms, bucket_count) =
@@ -45,7 +46,11 @@ impl Store {
             (None, Some(end_ms)) => Some((earliest_call_ms(&self.pool).await?, end_ms)),
             (None, None) => None,
         };
-        let aggregate = aggregate_predicates(range.is_some(), model_hashes.is_some());
+        let aggregate = aggregate_predicates(
+            range.is_some(),
+            model_hashes.is_some(),
+            client_source.is_some(),
+        );
 
         let call_sql = format!(
             "SELECT
@@ -53,7 +58,11 @@ impl Store {
                 COALESCE(SUM(status = 'completed'), 0) AS successful_calls,
                 COALESCE(SUM(status != 'completed'), 0) AS failed_calls
              FROM llm_calls{}",
-            where_clause(&call_predicates(range.is_some(), model_hashes.is_some()))
+            where_clause(&call_predicates(
+                range.is_some(),
+                model_hashes.is_some(),
+                client_source.is_some()
+            ))
         );
         let mut call_query = sqlx::query(&call_sql);
         if let Some((start_ms, end_ms)) = range {
@@ -61,6 +70,9 @@ impl Store {
         }
         if let Some(model_hashes) = model_hashes {
             call_query = call_query.bind(model_hashes);
+        }
+        if let Some(client_source) = client_source {
+            call_query = call_query.bind(client_source);
         }
         let call_row = call_query.fetch_one(&self.pool).await?;
 
@@ -80,6 +92,9 @@ impl Store {
         }
         if let Some(model_hashes) = model_hashes {
             token_query = token_query.bind(model_hashes);
+        }
+        if let Some(client_source) = client_source {
+            token_query = token_query.bind(client_source);
         }
         let token_row = token_query.fetch_one(&self.pool).await?;
 
@@ -116,7 +131,11 @@ impl Store {
              FROM llm_calls{}
              GROUP BY bucket_start_ms, model_hash, model_id
              ORDER BY bucket_start_ms, model_hash, model_id",
-            where_clause(&aggregate_predicates(true, model_hashes.is_some())),
+            where_clause(&aggregate_predicates(
+                true,
+                model_hashes.is_some(),
+                client_source.is_some()
+            )),
             fresh_input = fresh_input_sql(),
         );
         let mut series_query = sqlx::query(&series_sql)
@@ -124,6 +143,9 @@ impl Store {
             .bind(end_ms.unwrap_or(i64::MAX));
         if let Some(model_hashes) = model_hashes {
             series_query = series_query.bind(model_hashes);
+        }
+        if let Some(client_source) = client_source {
+            series_query = series_query.bind(client_source);
         }
         let rows = series_query.fetch_all(&self.pool).await?;
         let mut recorded = BTreeMap::<i64, TokenUsageBucket>::new();
@@ -188,12 +210,18 @@ async fn earliest_call_ms(pool: &sqlx::SqlitePool) -> Result<i64> {
     )
 }
 
-/// 合计的时间/模型谓词：只在真有边界时才出现。
+/// 合计的时间/模型/客户端谓词：只在真有边界或筛选时才出现。
 ///
 /// `created_at_ms >= ? AND created_at_ms < ?` 对 `llm_calls_created` 是可 sarg 的范围条件；
-/// 模型筛选只在请求真的带了筛选时才拼。两者都缺时谓词表为空，SQL 里连 `WHERE` 都不出现
-/// ——合计要读整行，绑一个覆盖全表的宽区间反而会把计划推成"索引 + 回表"。
-fn aggregate_predicates(has_range: bool, has_model_filter: bool) -> Vec<&'static str> {
+/// 模型与客户端筛选只在请求真的带了筛选时才拼。全部缺失时谓词表为空，SQL 里连 `WHERE`
+/// 都不出现——合计要读整行，绑一个覆盖全表的宽区间反而会把计划推成"索引 + 回表"。
+///
+/// 绑定顺序必须与这里追加谓词的顺序一致（时间、模型、客户端），三处查询共用这一规则。
+fn aggregate_predicates(
+    has_range: bool,
+    has_model_filter: bool,
+    has_client_filter: bool,
+) -> Vec<&'static str> {
     let mut predicates: Vec<&'static str> = Vec::new();
     if has_range {
         predicates.push("created_at_ms >= ? AND created_at_ms < ?");
@@ -201,13 +229,24 @@ fn aggregate_predicates(has_range: bool, has_model_filter: bool) -> Vec<&'static
     if has_model_filter {
         predicates.push("model_hash IN (SELECT value FROM json_each(?))");
     }
+    if has_client_filter {
+        predicates.push("client_source = ?");
+    }
     predicates
 }
 
 /// 调用计数的谓词：在合计谓词前再钉上"跑完的调用才算数"。
-fn call_predicates(has_range: bool, has_model_filter: bool) -> Vec<&'static str> {
+fn call_predicates(
+    has_range: bool,
+    has_model_filter: bool,
+    has_client_filter: bool,
+) -> Vec<&'static str> {
     let mut predicates = vec!["status != 'running'"];
-    predicates.extend(aggregate_predicates(has_range, has_model_filter));
+    predicates.extend(aggregate_predicates(
+        has_range,
+        has_model_filter,
+        has_client_filter,
+    ));
     predicates
 }
 
@@ -325,15 +364,42 @@ mod tests {
         created_at_ms: i64,
         tokens: (i64, i64, i64, i64),
     ) {
+        insert_call_from(
+            store,
+            call_id,
+            model_hash,
+            model_id,
+            display_name,
+            status,
+            "internal",
+            created_at_ms,
+            tokens,
+        )
+        .await;
+    }
+
+    /// 带客户端来源的写入：首页按客户端筛选读的就是 `client_source`。
+    #[allow(clippy::too_many_arguments)]
+    async fn insert_call_from(
+        store: &Store,
+        call_id: &str,
+        model_hash: Option<&str>,
+        model_id: &str,
+        display_name: &str,
+        status: &str,
+        client_source: &str,
+        created_at_ms: i64,
+        tokens: (i64, i64, i64, i64),
+    ) {
         let (input_tokens, cache_read_tokens, cache_write_tokens, output_tokens) = tokens;
         sqlx::query(
             "INSERT INTO llm_calls(
                 call_id, run_id, conversation_id, provider_call_index, model_hash,
                 provider_type, provider_url, request_type, request_url, model_id, display_name,
                 status, created_at_ms, message_count, tool_count, detailed,
-                input_tokens, cache_read_tokens, cache_write_tokens, output_tokens
+                input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, client_source
             ) VALUES (?, 'run', 'conversation', 0, ?, 'openai-responses', 'https://example.test',
-                      'openai-responses', 'https://example.test/v1/responses', ?, ?, ?, ?, 1, 0, 0, ?, ?, ?, ?)",
+                      'openai-responses', 'https://example.test/v1/responses', ?, ?, ?, ?, 1, 0, 0, ?, ?, ?, ?, ?)",
         )
         .bind(call_id)
         .bind(model_hash)
@@ -345,6 +411,7 @@ mod tests {
         .bind(cache_read_tokens)
         .bind(cache_write_tokens)
         .bind(output_tokens)
+        .bind(client_source)
         .execute(store.pool())
         .await
         .unwrap();
@@ -392,6 +459,7 @@ mod tests {
             .overview(
                 Some(START_MS),
                 Some(START_MS + 2 * HOUR_MS),
+                None,
                 None,
                 Some(HOUR_MS),
             )
@@ -463,6 +531,7 @@ mod tests {
                 Some(START_MS),
                 Some(START_MS + HOUR_MS),
                 None,
+                None,
                 Some(HOUR_MS),
             )
             .await
@@ -512,6 +581,7 @@ mod tests {
                 Some(START_MS),
                 Some(START_MS + HOUR_MS),
                 None,
+                None,
                 Some(HOUR_MS),
             )
             .await
@@ -558,6 +628,7 @@ mod tests {
             .overview(
                 Some(START_MS),
                 Some(START_MS + HOUR_MS),
+                None,
                 None,
                 Some(HOUR_MS),
             )
@@ -607,6 +678,7 @@ mod tests {
                 Some(START_MS),
                 Some(START_MS + HOUR_MS),
                 Some(r#"["aaaa"]"#),
+                None,
                 Some(HOUR_MS),
             )
             .await
@@ -654,6 +726,7 @@ mod tests {
                 Some(START_MS),
                 Some(START_MS + HOUR_MS),
                 None,
+                None,
                 Some(HOUR_MS),
             )
             .await
@@ -699,7 +772,7 @@ mod tests {
         )
         .await;
 
-        let overview = store.overview(None, None, None, None).await.unwrap();
+        let overview = store.overview(None, None, None, None, None).await.unwrap();
 
         assert_eq!(overview.metrics.llm_calls, 2, "无区间的合计仍然是全部历史");
         assert_eq!(overview.metrics.input_tokens, 8_000);
@@ -730,17 +803,153 @@ mod tests {
     /// 从顺序扫推成"索引 + 回表"（实测 13.2ms vs 8.2ms）。
     #[test]
     fn aggregate_predicates_appear_only_when_they_can_be_sarged() {
-        assert_eq!(aggregate_predicates(false, false), Vec::<&str>::new());
-        assert_eq!(call_predicates(false, false), vec!["status != 'running'"]);
         assert_eq!(
-            where_clause(&call_predicates(false, false)),
+            aggregate_predicates(false, false, false),
+            Vec::<&str>::new()
+        );
+        assert_eq!(
+            call_predicates(false, false, false),
+            vec!["status != 'running'"]
+        );
+        assert_eq!(
+            where_clause(&call_predicates(false, false, false)),
             " WHERE status != 'running'"
         );
-        assert_eq!(where_clause(&aggregate_predicates(false, false)), "");
+        assert_eq!(where_clause(&aggregate_predicates(false, false, false)), "");
 
-        assert!(aggregate_predicates(true, false)[0].starts_with("created_at_ms >= ?"));
-        assert!(aggregate_predicates(true, true)[1].starts_with("model_hash IN"));
-        assert_eq!(call_predicates(true, true).len(), 3);
+        assert!(aggregate_predicates(true, false, false)[0].starts_with("created_at_ms >= ?"));
+        assert!(aggregate_predicates(true, true, false)[1].starts_with("model_hash IN"));
+        assert_eq!(call_predicates(true, true, false).len(), 3);
+
+        // 客户端筛选排在最末：绑定顺序是时间、模型、客户端，三处查询共用这条规则。
+        assert_eq!(
+            aggregate_predicates(false, false, true),
+            vec!["client_source = ?"]
+        );
+        assert_eq!(
+            aggregate_predicates(true, true, true),
+            vec![
+                "created_at_ms >= ? AND created_at_ms < ?",
+                "model_hash IN (SELECT value FROM json_each(?))",
+                "client_source = ?",
+            ]
+        );
+        assert_eq!(call_predicates(false, false, true).len(), 2);
+    }
+
+    /// 首页按客户端筛选：合计、Token 与分桶序列都只算这一个客户端；不传客户端时不受影响。
+    #[tokio::test]
+    async fn a_client_filter_scopes_every_aggregate_to_that_client() {
+        let (_directory, store) = temp_store().await;
+        insert_call_from(
+            &store,
+            "call-cursor",
+            Some("aaaa"),
+            "gpt-5",
+            "GPT-5",
+            "completed",
+            "cursor",
+            START_MS + 60_000,
+            (1_000, 0, 0, 100),
+        )
+        .await;
+        insert_call_from(
+            &store,
+            "call-claude",
+            Some("aaaa"),
+            "gpt-5",
+            "GPT-5",
+            "completed",
+            "claude",
+            START_MS + 120_000,
+            (2_000, 0, 0, 200),
+        )
+        .await;
+
+        let cursor_only = store
+            .overview(
+                Some(START_MS),
+                Some(START_MS + HOUR_MS),
+                None,
+                Some("cursor"),
+                Some(HOUR_MS),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cursor_only.metrics.llm_calls, 1);
+        assert_eq!(cursor_only.metrics.input_tokens, 1_000);
+        assert_eq!(cursor_only.metrics.output_tokens, 100);
+        let bucket = &cursor_only.token_usage_series[0];
+        assert_eq!(bucket.models.len(), 1);
+        assert_eq!(bucket.input_tokens, 1_000);
+
+        // 同一个客户端 + 模型两道筛选同时生效：绑参顺序错一位就会这里失败。
+        let both = store
+            .overview(
+                Some(START_MS),
+                Some(START_MS + HOUR_MS),
+                Some(r#"["aaaa"]"#),
+                Some("cursor"),
+                Some(HOUR_MS),
+            )
+            .await
+            .unwrap();
+        assert_eq!(both.metrics.llm_calls, 1);
+        assert_eq!(both.metrics.input_tokens, 1_000);
+
+        let other_model = store
+            .overview(
+                Some(START_MS),
+                Some(START_MS + HOUR_MS),
+                Some(r#"["bbbb"]"#),
+                Some("cursor"),
+                Some(HOUR_MS),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other_model.metrics.llm_calls, 0);
+        assert_eq!(other_model.metrics.input_tokens, 0);
+
+        let unfiltered = store
+            .overview(
+                Some(START_MS),
+                Some(START_MS + HOUR_MS),
+                None,
+                None,
+                Some(HOUR_MS),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unfiltered.metrics.llm_calls, 2);
+        assert_eq!(unfiltered.metrics.input_tokens, 3_000);
+    }
+
+    /// 只给客户端筛选时，时间条件不能跟着出现（否则会退回"索引 + 回表"）：
+    /// 客户端走 `llm_calls_client_source`，时间走 `llm_calls_created`。
+    #[tokio::test]
+    async fn a_client_filter_alone_still_reaches_the_client_source_index() {
+        let (_directory, store) = temp_store().await;
+
+        let sql = format!(
+            "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM llm_calls{}",
+            where_clause(&call_predicates(false, false, true))
+        );
+        let plan = sqlx::query(&sql)
+            .fetch_all(store.pool())
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| row.try_get::<String, _>("detail").unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            plan.contains("llm_calls_client_source"),
+            "只按客户端筛选要走 client_source 索引：{plan}"
+        );
+        assert!(
+            !plan.contains("llm_calls_created"),
+            "没有时间区间时不许绑时间条件：{plan}"
+        );
     }
 
     /// 时间条件必须真的落到 `llm_calls_created` 上（有人把可选区间写回 `? IS NULL OR …`
@@ -751,7 +960,7 @@ mod tests {
 
         let ranged_sql = format!(
             "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM llm_calls{}",
-            where_clause(&call_predicates(true, false))
+            where_clause(&call_predicates(true, false, false))
         );
         let ranged = sqlx::query(&ranged_sql).bind(START_MS).bind(i64::MAX);
         let ranged_plan = ranged
@@ -769,7 +978,7 @@ mod tests {
 
         let default_sql = format!(
             "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM llm_calls{}",
-            where_clause(&call_predicates(false, false))
+            where_clause(&call_predicates(false, false, false))
         );
         let default_plan = sqlx::query(&default_sql)
             .fetch_all(store.pool())

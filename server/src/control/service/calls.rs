@@ -25,10 +25,11 @@ impl ControlService {
         start_ms: Option<i64>,
         end_ms: Option<i64>,
         model_hashes: Option<&str>,
+        client_source: Option<&str>,
         bucket_ms: Option<i64>,
     ) -> Result<Overview> {
         self.store
-            .overview(start_ms, end_ms, model_hashes, bucket_ms)
+            .overview(start_ms, end_ms, model_hashes, client_source, bucket_ms)
             .await
     }
 
