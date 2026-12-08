@@ -74,6 +74,24 @@ impl BlobSynchronizer {
 
     pub async fn persist(&self, data: &[u8], edges: &[BlobEdge]) -> Result<BlobId> {
         let id = self.inner.store.put_blob(data, edges).await?;
+        self.finish_persist(id, data, edges).await
+    }
+
+    /// 与 [`Self::persist`] 相同，但只在子内容块已存在时写入引用边。
+    ///
+    /// 轮前状态快照会引用只存在客户端本地的内容块（`file_states` / `file_states_v2`）；
+    /// 边的存在性判断在 `put_blob_with_optional_edges` 的同一个事务里完成，避免与回收（GC）
+    /// 竞态时撞外键失败。
+    pub async fn persist_optional_edges(&self, data: &[u8], edges: &[BlobEdge]) -> Result<BlobId> {
+        let id = self
+            .inner
+            .store
+            .put_blob_with_optional_edges(data, edges)
+            .await?;
+        self.finish_persist(id, data, edges).await
+    }
+
+    async fn finish_persist(&self, id: BlobId, data: &[u8], edges: &[BlobEdge]) -> Result<BlobId> {
         let result = self.ensure_set(&id, data).await;
         if let Some(trace) = self.inner.handle.trace() {
             trace.linked_blob(

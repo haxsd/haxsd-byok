@@ -35,6 +35,12 @@ struct ActionProjection {
     starts_turn: bool,
     compacting: bool,
     background_completion: bool,
+    /// 客户端显式携带**空** `conversation_state` 时，是否应当回退到会话空根。
+    ///
+    /// 只有普通用户消息（编辑第 0 轮重发，`engine.cjs::iQ` 路径①）有这个语义。
+    /// 后台完成、执行计划、`/summarize` 即使 state 为空也保留已有历史：把它们的空 state
+    /// 当成"重写历史"会把整段对话叉到一个空根上。
+    rewinds_on_empty_state: bool,
 }
 
 pub struct CursorRunContext {
@@ -141,6 +147,7 @@ pub(crate) async fn prepare(
         starts_turn,
         compacting,
         background_completion,
+        rewinds_on_empty_state,
     } = action(request)?;
     // C02：新用户动作携带的 pending 调用真实结果。只有客户端把 checkpoint 里那一个
     // pending 批次的每个调用都显式收尾时才接管；缺一条就保留原有行为，不凭空补结果。
@@ -226,6 +233,11 @@ pub(crate) async fn prepare(
             });
             store.import_checkpoint(&conversation_id, messages).await?
         }
+        // 客户端显式携带空 conversation_state 发起的**普通用户消息**新 turn（如编辑第 0 轮重发）：
+        // 回退到会话空根，而不是沿用本地已有历史头。后台完成、执行计划、`/summarize` 即使带了
+        // 空 state 也保留已有历史（`rewinds_on_empty_state`）；ResumeAction（starts_turn == false）
+        // 保持原语义。
+        Some(_) if rewinds_on_empty_state => store.import_checkpoint(&conversation_id, &[]).await?,
         Some(_) | None => store.ensure_conversation(&conversation_id).await?,
     };
     let base_checkpoint_id = match input_id.as_deref() {
@@ -693,6 +705,7 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
             starts_turn: false,
             compacting: false,
             background_completion: false,
+            rewinds_on_empty_state: false,
         });
     };
     match action {
@@ -721,6 +734,7 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                     starts_turn: false,
                     compacting: true,
                     background_completion: false,
+                    rewinds_on_empty_state: false,
                 });
             }
             let mut context = action
@@ -747,6 +761,9 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                 starts_turn: true,
                 compacting: false,
                 background_completion: false,
+                // 唯一会把空 `conversation_state` 读成"回退到空根"的分支：客户端编辑
+                // 第 0 轮重发时下发空 state（`engine.cjs::iQ` 路径①）。
+                rewinds_on_empty_state: true,
             })
         }
         pb::conversation_action::Action::BackgroundTaskCompletionAction(action) => {
@@ -762,6 +779,7 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                     starts_turn: false,
                     compacting: false,
                     background_completion: false,
+                    rewinds_on_empty_state: false,
                 });
             };
             let event_id = projection.turn_user.message_id.clone();
@@ -774,6 +792,8 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                 starts_turn: true,
                 compacting: false,
                 background_completion: true,
+                // 后台完成事件推不出"用户要重写历史"的意图：空 state 时保留已有历史。
+                rewinds_on_empty_state: false,
             })
         }
         pb::conversation_action::Action::ExecutePlanAction(action) => execute_plan(action),
@@ -786,6 +806,7 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
             starts_turn: false,
             compacting: true,
             background_completion: false,
+            rewinds_on_empty_state: false,
         }),
         _ => Ok(ActionProjection {
             mode,
@@ -796,6 +817,7 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
             starts_turn: false,
             compacting: false,
             background_completion: false,
+            rewinds_on_empty_state: false,
         }),
     }
 }
@@ -845,6 +867,8 @@ fn execute_plan(action: &pb::ExecutePlanAction) -> Result<ActionProjection> {
         starts_turn: true,
         compacting: false,
         background_completion: false,
+        // 执行计划事件同样推不出"重写历史"的意图：空 state 时保留已有历史。
+        rewinds_on_empty_state: false,
     })
 }
 

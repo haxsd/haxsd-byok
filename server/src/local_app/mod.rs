@@ -391,10 +391,14 @@ impl CursorHarness {
             } else {
                 None
             };
+            // 先探测、后结束：探测失败（绿色版、非标准安装位置、`HAXSD_BYOK_CURSOR_PATH`
+            // 指错）时一个进程都还没动，用户手上的 Cursor 还在；反过来的顺序会让失败变成
+            // "已经关掉、没能启动"。
+            let executable = process::resolve_cursor_executable()?;
             if restart {
                 process::terminate_cursor().await?;
             }
-            let executable = process::launch_cursor(target_proxy.as_deref()).await?;
+            process::launch_executable(&executable, target_proxy.as_deref()).await?;
             tracing::info!(
                 mode = ?mode,
                 proxy = target_proxy.as_deref().unwrap_or("direct"),
@@ -529,6 +533,15 @@ impl CursorHarness {
         self.inner.shutting_down.store(true, Ordering::Release);
         // 与读状态的补齐互斥：退出时撤掉的东西不能被一次并发刷新又补回来。
         let _transition = self.inner.transition.lock().await;
+        let proxy_running = self.inner.proxy.lock().await.running();
+        if should_terminate_cursor_on_shutdown(manages_settings(), proxy_running) {
+            if let Err(error) = process::terminate_cursor().await {
+                tracing::warn!(
+                    error = %crate::diagnostics::error_chain(&error),
+                    "failed to terminate Cursor during shutdown"
+                );
+            }
+        }
         if manages_settings() {
             // 先撤账号：即使下面写配置失败（文件被占、解析不了），也不会留下
             // "假账号 + 没有代理"这个最坏组合。
@@ -556,6 +569,13 @@ fn reject_isolated_integration() -> Result<()> {
 /// 绿色版同样设置了该变量（数据落程序目录），但它对用户目录的接管是正常功能，不能跳过。
 fn manages_settings() -> bool {
     !crate::config::isolated_data_dir_mode()
+}
+
+/// 退出时是否联动关闭 Cursor：只在本应用负责真实用户目录、且代理确实在跑
+/// （说明处于接管态，Cursor 及其守护进程可能指向即将停止的本机端口）时才关。
+/// 官方模式与测试用的隔离数据目录绝不动用户的 Cursor。
+fn should_terminate_cursor_on_shutdown(manages_settings: bool, proxy_running: bool) -> bool {
+    manages_settings && proxy_running
 }
 
 /// 读状态时是否允许收敛。
@@ -817,5 +837,13 @@ mod tests {
         assert!(!CursorMode::Official.takes_over());
         assert!(CursorMode::Local.takes_over());
         assert!(CursorMode::Mixed.takes_over());
+    }
+
+    #[test]
+    fn shutdown_terminates_cursor_only_when_taking_over_real_user_dir() {
+        assert!(should_terminate_cursor_on_shutdown(true, true));
+        assert!(!should_terminate_cursor_on_shutdown(true, false));
+        assert!(!should_terminate_cursor_on_shutdown(false, true));
+        assert!(!should_terminate_cursor_on_shutdown(false, false));
     }
 }

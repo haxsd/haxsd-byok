@@ -62,7 +62,12 @@ pub(crate) fn body_too_large_response(limit: usize) -> Response<Body> {
 /// `reject_cross_site_cursor` 在进入 handler 前拒绝。
 /// Cursor 渲染进程的真实 origin。只允许 Electron 的自定义 scheme；网页的
 /// `http(s)://`、沙箱 iframe 的 `null` 以及其它本机端口都不在名单里。
-const CURSOR_ORIGIN_SCHEMES: [&str; 3] = ["vscode-file://", "vscode-webview://", "cursor://"];
+const CURSOR_ORIGIN_SCHEMES: [&str; 4] = [
+    "vscode-file://",
+    "vscode-webview://",
+    "cursor://",
+    "cursor-file://",
+];
 
 fn cursor_origin_allowed(origin: &axum::http::HeaderValue) -> bool {
     origin.to_str().is_ok_and(|origin| {
@@ -371,19 +376,52 @@ mod tests {
             );
         }
 
-        let allowed = app
+        for allowed_origin in ["vscode-file://vscode-app", "cursor-file://renderer"] {
+            let allowed = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method(axum::http::Method::POST)
+                        .uri("/aiserver.v1.AiService/AvailableModels")
+                        .header("origin", allowed_origin)
+                        .header("sec-fetch-site", "cross-site")
+                        .header("host", "127.0.0.1:43110")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(allowed.status(), StatusCode::OK, "{allowed_origin}");
+            assert_eq!(
+                allowed
+                    .headers()
+                    .get(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .and_then(|value| value.to_str().ok()),
+                Some(allowed_origin)
+            );
+        }
+
+        let preflight = app
             .oneshot(
                 axum::http::Request::builder()
-                    .method(axum::http::Method::POST)
+                    .method(axum::http::Method::OPTIONS)
                     .uri("/aiserver.v1.AiService/AvailableModels")
-                    .header("origin", "vscode-file://vscode-app")
+                    .header("origin", "cursor-file://renderer")
+                    .header("sec-fetch-site", "cross-site")
                     .header("host", "127.0.0.1:43110")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(allowed.status(), StatusCode::OK);
+        assert_eq!(preflight.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            preflight
+                .headers()
+                .get(axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|value| value.to_str().ok()),
+            Some("cursor-file://renderer")
+        );
     }
 
     /// 上限之内的正文原样收下(边界包含:正好等于上限也要通过)。

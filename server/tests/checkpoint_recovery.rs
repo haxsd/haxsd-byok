@@ -915,8 +915,52 @@ async fn run_request_to_end(
         if let Some(pb::agent_server_message::Message::KvServerMessage(kv)) = &server.message {
             acknowledge(&handle, &mut append_seqno, kv.id).await;
         }
+        // 后台完成 / 执行计划这类不带 `request_context_parts` 的动作，服务端会向客户端要
+        // 请求上下文（`compile/context.rs::hydrate` → `context_sync.load`）。真实客户端会回
+        // `RequestContextResult`；测试里的假客户端必须照做，否则这一轮会一直等上下文。
+        if let Some(pb::agent_server_message::Message::ExecServerMessage(exec)) = &server.message {
+            if matches!(
+                &exec.message,
+                Some(pb::exec_server_message::Message::RequestContextArgs(_))
+            ) {
+                reply_request_context(&handle, &mut append_seqno, exec).await;
+            }
+        }
         seen.push(server);
     }
+}
+
+async fn reply_request_context(
+    handle: &cursor_server::cursor::TransportHandle,
+    append_seqno: &mut i64,
+    exec: &pb::ExecServerMessage,
+) {
+    handle
+        .command(TransportCommand::Append {
+            seqno: *append_seqno,
+            message: Box::new(pb::AgentClientMessage {
+                message: Some(pb::agent_client_message::Message::ExecClientMessage(
+                    pb::ExecClientMessage {
+                        id: exec.id,
+                        exec_id: exec.exec_id.clone(),
+                        message: Some(pb::exec_client_message::Message::RequestContextResult(
+                            pb::RequestContextResult {
+                                result: Some(pb::request_context_result::Result::Success(
+                                    pb::RequestContextSuccess {
+                                        request_context: Some(pb::RequestContext::default()),
+                                        served_from_disk_cache: None,
+                                    },
+                                )),
+                            },
+                        )),
+                        ..Default::default()
+                    },
+                )),
+            }),
+        })
+        .await
+        .unwrap();
+    *append_seqno += 1;
 }
 
 fn request_context(marker: &str) -> pb::RequestContext {
@@ -1035,4 +1079,544 @@ fn contains_text(message: &cursor_server::model::ProjectedMessage, needle: &str)
         }),
         _ => false,
     }
+}
+
+/// 客户端携带**空** `conversation_state` 的后台完成 / 执行计划事件不得把已有历史叉到空根。
+///
+/// 只有普通用户消息（编辑第 0 轮重发）才把空 state 读成"回退到空根"；后台完成与执行计划
+/// 在真实客户端上也可能不带 state，把它们当成历史重写会把整段对话丢掉。
+#[tokio::test]
+async fn empty_state_on_background_completion_and_execute_plan_preserves_history() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for reply in ["answer-0", "background-follow-up", "plan-follow-up"] {
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: format!("call-{reply}"),
+            },
+            ModelEvent::TextStart,
+            ModelEvent::TextDelta(reply.into()),
+            ModelEvent::TextEnd,
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+
+    let _ = run_request_to_end(
+        &registry,
+        "empty-state-turn-0",
+        user_message_request(
+            "empty-state-guard",
+            "empty-state-turn-0",
+            "m0",
+            "keep turn zero",
+            None,
+        ),
+    )
+    .await;
+
+    let _ = run_request_to_end(
+        &registry,
+        "empty-state-background",
+        background_completion_request("empty-state-guard", "empty-state-background"),
+    )
+    .await;
+    let background_history = &provider.requests()[1].history;
+    assert!(
+        background_history
+            .iter()
+            .any(|message| contains_text(message, "keep turn zero")),
+        "an empty-state background completion must keep the existing history"
+    );
+
+    let _ = run_request_to_end(
+        &registry,
+        "empty-state-execute-plan",
+        execute_plan_request("empty-state-guard", "empty-state-execute-plan"),
+    )
+    .await;
+    let plan_history = &provider.requests()[2].history;
+    assert!(
+        plan_history
+            .iter()
+            .any(|message| contains_text(message, "keep turn zero")),
+        "an empty-state execute-plan must keep the existing history"
+    );
+}
+
+fn empty_state_request(
+    conversation_id: &str,
+    run_id: &str,
+    action: pb::conversation_action::Action,
+) -> pb::AgentClientMessage {
+    pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                // 空 ConversationStateStructure：既没有 turns，也没有 root 条目。
+                conversation_state: Some(pb::ConversationStateStructure::default()),
+                action: Some(pb::ConversationAction {
+                    action: Some(action),
+                    ..Default::default()
+                }),
+                conversation_id: Some(conversation_id.into()),
+                run_id: Some(run_id.into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    }
+}
+
+fn background_completion_request(conversation_id: &str, run_id: &str) -> pb::AgentClientMessage {
+    empty_state_request(
+        conversation_id,
+        run_id,
+        pb::conversation_action::Action::BackgroundTaskCompletionAction(
+            pb::BackgroundTaskCompletionAction {
+                completions: vec![pb::BackgroundTaskCompletion {
+                    task_id: "task-1".into(),
+                    kind: pb::BackgroundTaskKind::Shell as i32,
+                    status: pb::BackgroundTaskStatus::Success as i32,
+                    title: "background shell".into(),
+                    detail: Some("done".into()),
+                    output_path: None,
+                    thread_id: None,
+                    reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+                    subagent_id: None,
+                    tool_call_id: Some("tool-call-1".into()),
+                    notification_context: pb::BackgroundTaskNotificationContext::Unspecified as i32,
+                }],
+            },
+        ),
+    )
+}
+
+fn execute_plan_request(conversation_id: &str, run_id: &str) -> pb::AgentClientMessage {
+    empty_state_request(
+        conversation_id,
+        run_id,
+        pb::conversation_action::Action::ExecutePlanAction(pb::ExecutePlanAction {
+            request_context: None,
+            plan: None,
+            plan_file_uri: None,
+            plan_file_content: Some("1. do the thing".into()),
+            execution_mode: pb::AgentMode::Agent as i32,
+            kickoff_message_id: None,
+            plan_id: Some("plan-1".into()),
+            plan_file_path: None,
+        }),
+    )
+}
+
+fn user_message_request(
+    conversation_id: &str,
+    run_id: &str,
+    message_id: &str,
+    text: &str,
+    state: Option<pb::ConversationStateStructure>,
+) -> pb::AgentClientMessage {
+    pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                conversation_state: state,
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: text.into(),
+                                message_id: message_id.into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                conversation_id: Some(conversation_id.into()),
+                run_id: Some(run_id.into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    }
+}
+
+fn collect_set_blobs(
+    events: &[pb::AgentServerMessage],
+    blobs: &mut std::collections::HashMap<Vec<u8>, Vec<u8>>,
+) {
+    for server in events {
+        if let Some(pb::agent_server_message::Message::KvServerMessage(kv)) = &server.message {
+            if let Some(pb::kv_server_message::Message::SetBlobArgs(set)) = &kv.message {
+                blobs.insert(set.blob_id.clone(), set.blob_data.clone());
+            }
+        }
+    }
+}
+
+fn decode_turn_user_message(
+    blobs: &std::collections::HashMap<Vec<u8>, Vec<u8>>,
+    turn_blob_id: &[u8],
+) -> pb::UserMessage {
+    let turn_bytes = blobs
+        .get(turn_blob_id)
+        .expect("turn blob must have been SetBlob'd to client");
+    let wrapper = pb::ConversationTurnStructure::decode(turn_bytes.as_slice()).unwrap();
+    let Some(pb::conversation_turn_structure::Turn::AgentConversationTurn(turn)) = wrapper.turn
+    else {
+        panic!("expected agent conversation turn");
+    };
+    let user_bytes = blobs
+        .get(&turn.user_message)
+        .expect("user message blob must have been SetBlob'd to client");
+    pb::UserMessage::decode(user_bytes.as_slice()).unwrap()
+}
+
+#[tokio::test]
+async fn each_turn_stamps_pre_turn_conversation_state_blob_id_and_retains_it() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for reply in ["reply-0", "reply-1"] {
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: format!("call-{reply}"),
+            },
+            ModelEvent::TextStart,
+            ModelEvent::TextDelta(reply.into()),
+            ModelEvent::TextEnd,
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store.clone(),
+        Arc::new(provider),
+        PromptCompiler::new(assets),
+    );
+    let mut blobs = std::collections::HashMap::new();
+
+    let (turn0_state, events0) = run_request_to_end(
+        &registry,
+        "anchor-run-0",
+        user_message_request("anchor-conv", "anchor-run-0", "u0", "first turn", None),
+    )
+    .await;
+    collect_set_blobs(&events0, &mut blobs);
+    assert_eq!(turn0_state.turns.len(), 1);
+    let user0 = decode_turn_user_message(&blobs, &turn0_state.turns[0]);
+    assert_eq!(user0.conversation_state_blob_id.len(), 32);
+    let pre_state_0_bytes = blobs
+        .get(&user0.conversation_state_blob_id)
+        .expect("Turn 0 pre-turn snapshot blob must be sent via SetBlob");
+    let pre_state_0 = pb::ConversationStateStructure::decode(pre_state_0_bytes.as_slice()).unwrap();
+    assert!(pre_state_0.turns.is_empty());
+    assert!(pre_state_0.root_prompt_messages_json.is_empty());
+    assert!(pre_state_0.pending_tool_calls.is_empty());
+
+    let mut dirty_turn0_state = turn0_state.clone();
+    dirty_turn0_state
+        .pending_tool_calls
+        .push("{\"role\":\"assistant\",\"content\":[]}".into());
+    let (turn1_state, events1) = run_request_to_end(
+        &registry,
+        "anchor-run-1",
+        user_message_request(
+            "anchor-conv",
+            "anchor-run-1",
+            "u1",
+            "second turn",
+            Some(dirty_turn0_state),
+        ),
+    )
+    .await;
+    collect_set_blobs(&events1, &mut blobs);
+    assert_eq!(turn1_state.turns.len(), 2);
+    let user1 = decode_turn_user_message(&blobs, &turn1_state.turns[1]);
+    assert_eq!(user1.conversation_state_blob_id.len(), 32);
+    let pre_state_1_bytes = blobs
+        .get(&user1.conversation_state_blob_id)
+        .expect("Turn 1 pre-turn snapshot blob must be sent via SetBlob");
+    let pre_state_1 = pb::ConversationStateStructure::decode(pre_state_1_bytes.as_slice()).unwrap();
+    assert_eq!(pre_state_1.turns, turn0_state.turns);
+    assert_eq!(
+        pre_state_1.root_prompt_messages_json,
+        turn0_state.root_prompt_messages_json
+    );
+    assert!(
+        pre_state_1.pending_tool_calls.is_empty(),
+        "pre-turn snapshot must clear pending_tool_calls like engine.cjs iQ expects"
+    );
+
+    // 等运行收尾后把所有 blob 的最后使用时间拨零再执行回收：pre_state_0 / pre_state_1 必须经
+    // `user_message.conversation_state_blob_id` 边继续存活。
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT active_run_id FROM conversations WHERE conversation_id = ?")
+                .bind("anchor-conv")
+                .fetch_optional(store.pool())
+                .await
+                .unwrap()
+                .flatten();
+        if active.is_none() || tokio::time::Instant::now() >= deadline {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    sqlx::query("UPDATE blobs SET last_used_at_ms = 0")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store
+        .prune_inactive_storage(1_700_000_000_000)
+        .await
+        .unwrap();
+
+    let pre0_id = BlobId::from_bytes(&user0.conversation_state_blob_id).unwrap();
+    let pre1_id = BlobId::from_bytes(&user1.conversation_state_blob_id).unwrap();
+    assert!(
+        store.get_blob(&pre0_id).await.unwrap().is_some(),
+        "Turn 0 pre-turn snapshot must survive pruning via blob_edges"
+    );
+    assert!(
+        store.get_blob(&pre1_id).await.unwrap().is_some(),
+        "Turn 1 pre-turn snapshot must survive pruning via blob_edges"
+    );
+}
+
+#[tokio::test]
+async fn edit_resend_on_later_turn_and_turn_zero_rewinds_provider_history() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for reply in ["answer-0", "answer-1", "answer-1-edited", "answer-0-edited"] {
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: format!("call-{reply}"),
+            },
+            ModelEvent::TextStart,
+            ModelEvent::TextDelta(reply.into()),
+            ModelEvent::TextEnd,
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+    let mut blobs = std::collections::HashMap::new();
+
+    let (turn0_state, events0) = run_request_to_end(
+        &registry,
+        "edit-run-0",
+        user_message_request("edit-conv", "edit-run-0", "m0", "original turn 0", None),
+    )
+    .await;
+    collect_set_blobs(&events0, &mut blobs);
+    let user0 = decode_turn_user_message(&blobs, &turn0_state.turns[0]);
+    let pre_state_0 = pb::ConversationStateStructure::decode(
+        blobs
+            .get(&user0.conversation_state_blob_id)
+            .unwrap()
+            .as_slice(),
+    )
+    .unwrap();
+
+    let (turn1_state, events1) = run_request_to_end(
+        &registry,
+        "edit-run-1",
+        user_message_request(
+            "edit-conv",
+            "edit-run-1",
+            "m1",
+            "original turn 1",
+            Some(turn0_state),
+        ),
+    )
+    .await;
+    collect_set_blobs(&events1, &mut blobs);
+    let user1 = decode_turn_user_message(&blobs, &turn1_state.turns[1]);
+    let pre_state_1 = pb::ConversationStateStructure::decode(
+        blobs
+            .get(&user1.conversation_state_blob_id)
+            .unwrap()
+            .as_slice(),
+    )
+    .unwrap();
+
+    // 按 engine.cjs::iQ 路径 ① 还原到 Turn 1 之前再重发：不能带回旧的 Turn 1。
+    let (edited_turn1_state, events1_edited) = run_request_to_end(
+        &registry,
+        "edit-run-1b",
+        user_message_request(
+            "edit-conv",
+            "edit-run-1b",
+            "m1-edited",
+            "edited turn 1",
+            Some(pre_state_1),
+        ),
+    )
+    .await;
+    collect_set_blobs(&events1_edited, &mut blobs);
+    let requests = provider.requests();
+    let edit1_history = &requests[2].history;
+    assert!(edit1_history
+        .iter()
+        .any(|msg| contains_text(msg, "original turn 0")));
+    assert!(!edit1_history
+        .iter()
+        .any(|msg| contains_text(msg, "original turn 1")));
+    assert!(edit1_history
+        .iter()
+        .any(|msg| contains_text(msg, "edited turn 1")));
+    let user1_edited = decode_turn_user_message(&blobs, &edited_turn1_state.turns[1]);
+    assert_eq!(
+        user1_edited.conversation_state_blob_id,
+        user1.conversation_state_blob_id
+    );
+
+    // 按 engine.cjs::iQ 路径 ① 还原到 Turn 0 之前（空 ConversationStateStructure）再重发：
+    // 必须退回空历史，不能沿用本地库里已有的历史。
+    let (_edited_turn0_state, _events0_edited) = run_request_to_end(
+        &registry,
+        "edit-run-0b",
+        user_message_request(
+            "edit-conv",
+            "edit-run-0b",
+            "m0-edited",
+            "edited turn 0",
+            Some(pre_state_0),
+        ),
+    )
+    .await;
+    let requests = provider.requests();
+    let edit0_history = &requests[3].history;
+    assert!(!edit0_history
+        .iter()
+        .any(|msg| contains_text(msg, "original turn 0")));
+    assert!(!edit0_history
+        .iter()
+        .any(|msg| contains_text(msg, "edited turn 1")));
+    assert!(edit0_history
+        .iter()
+        .any(|msg| contains_text(msg, "edited turn 0")));
+}
+
+#[tokio::test]
+async fn fork_from_turn_hydrates_into_new_conversation_and_continues() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for reply in ["parent-0", "parent-1", "fork-followup"] {
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: format!("call-{reply}"),
+            },
+            ModelEvent::TextStart,
+            ModelEvent::TextDelta(reply.into()),
+            ModelEvent::TextEnd,
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+    let mut blobs = std::collections::HashMap::new();
+
+    let (turn0_state, events0) = run_request_to_end(
+        &registry,
+        "fork-src-0",
+        user_message_request("fork-src-conv", "fork-src-0", "p0", "parent q0", None),
+    )
+    .await;
+    collect_set_blobs(&events0, &mut blobs);
+    let (turn1_state, events1) = run_request_to_end(
+        &registry,
+        "fork-src-1",
+        user_message_request(
+            "fork-src-conv",
+            "fork-src-1",
+            "p1",
+            "parent q1",
+            Some(turn0_state),
+        ),
+    )
+    .await;
+    collect_set_blobs(&events1, &mut blobs);
+
+    // 模拟 Cursor 从 turn 0 之后分叉（读取 turn 1 的 conversation_state_blob_id）：
+    // 创建新会话 fork-dst-conv 并发送第一条分叉消息。
+    let user1 = decode_turn_user_message(&blobs, &turn1_state.turns[1]);
+    let forked_base = pb::ConversationStateStructure::decode(
+        blobs
+            .get(&user1.conversation_state_blob_id)
+            .unwrap()
+            .as_slice(),
+    )
+    .unwrap();
+    let (fork_state, fork_events) = run_request_to_end(
+        &registry,
+        "fork-dst-0",
+        user_message_request(
+            "fork-dst-conv",
+            "fork-dst-0",
+            "f0",
+            "forked branch question",
+            Some(forked_base),
+        ),
+    )
+    .await;
+    collect_set_blobs(&fork_events, &mut blobs);
+
+    let requests = provider.requests();
+    let fork_history = &requests[2].history;
+    assert!(fork_history
+        .iter()
+        .any(|msg| contains_text(msg, "parent q0")));
+    assert!(!fork_history
+        .iter()
+        .any(|msg| contains_text(msg, "parent q1")));
+    assert!(fork_history
+        .iter()
+        .any(|msg| contains_text(msg, "forked branch question")));
+
+    assert_eq!(fork_state.turns.len(), 2);
+    let forked_user = decode_turn_user_message(&blobs, &fork_state.turns[1]);
+    assert_eq!(forked_user.conversation_state_blob_id.len(), 32);
+    assert!(blobs.contains_key(&forked_user.conversation_state_blob_id));
 }

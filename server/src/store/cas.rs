@@ -121,6 +121,38 @@ impl Store {
         .await?;
         Ok(())
     }
+
+    /// 与 [`Self::put_blob`] 相同，但边只在子内容块**已经存在**时才写入。
+    ///
+    /// 轮前状态快照的引用面里包含只存在于客户端本地的内容块（`file_states` /
+    /// `file_states_v2`）。先查存在性、再另开事务写边，会在两步之间撞上回收（GC）：
+    /// 子块在查询之后被删，插入 `blob_edges` 就触发 `child_blob_id -> blobs(blob_id)`
+    /// 外键失败，整轮 turn 硬失败。这里把判断写进 INSERT 本身，与写入共享同一把写锁
+    /// 和同一个事务，不存在检查与写入之间的窗口。
+    pub async fn put_blob_with_optional_edges(
+        &self,
+        data: &[u8],
+        edges: &[BlobEdge],
+    ) -> Result<BlobId> {
+        let _write = self.writes.lock().await;
+        let blob_id = BlobId::digest(data);
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        Self::put_blob_tx(&mut tx, &blob_id, data, &[]).await?;
+        for edge in edges {
+            sqlx::query(
+                "INSERT OR IGNORE INTO blob_edges(parent_blob_id, child_blob_id, field_name) \
+                 SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM blobs WHERE blob_id = ?)",
+            )
+            .bind(blob_id.as_bytes().as_slice())
+            .bind(edge.child.as_bytes().as_slice())
+            .bind(&edge.field_name)
+            .bind(edge.child.as_bytes().as_slice())
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(blob_id)
+    }
 }
 
 #[cfg(test)]
@@ -198,6 +230,48 @@ mod tests {
         assert_eq!(
             untouched, inside_window,
             "窗口内的读不改写 last_used_at_ms，也不该拿写锁"
+        );
+    }
+
+    /// 引用只存在于客户端本地的内容块时，可选边必须被**原子忽略**：不写边、不报外键错，
+    /// 同在边表里的已存在子块不受影响。
+    #[tokio::test]
+    async fn put_blob_with_optional_edges_records_only_existing_children_atomically() {
+        let (_directory, store) = temp_store().await;
+        let present = store.put_blob(b"present", &[]).await.unwrap();
+        let external = BlobId::digest(b"client-only-file-state");
+
+        let parent = store
+            .put_blob_with_optional_edges(
+                b"pre-turn snapshot",
+                &[
+                    BlobEdge {
+                        child: present.clone(),
+                        field_name: "conversation_state_snapshot.ref".into(),
+                    },
+                    BlobEdge {
+                        child: external.clone(),
+                        field_name: "conversation_state_snapshot.ref".into(),
+                    },
+                ],
+            )
+            .await
+            .expect("a missing external child must not fail the write");
+
+        let children: Vec<Vec<u8>> =
+            sqlx::query_scalar("SELECT child_blob_id FROM blob_edges WHERE parent_blob_id = ?")
+                .bind(parent.as_bytes().as_slice())
+                .fetch_all(store.pool())
+                .await
+                .unwrap();
+        assert_eq!(
+            children,
+            vec![present.as_bytes().to_vec()],
+            "only the already-stored child may be linked"
+        );
+        assert!(
+            store.get_blob(&parent).await.unwrap().is_some(),
+            "the parent blob is stored regardless of optional edges"
         );
     }
 }

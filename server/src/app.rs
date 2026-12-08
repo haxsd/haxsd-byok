@@ -25,9 +25,10 @@ use crate::{
 };
 
 /// "关键清理"阶段的上界：Codex 路由撤回（它的监听器排水最多 10 秒）、Claude 接管撤销
-/// （纯文件操作，落在 `SHUTDOWN_BUDGET_MARGIN` 里）与 Cursor 撤回（本机代理 stop 最多
-/// 5 秒）。这一段决定用户机器上还留不留下指向死端口的配置，不能被退出预算砍掉。
-pub const CRITICAL_CLEANUP_BUDGET: Duration = Duration::from_secs(15);
+/// （纯文件操作，落在 `SHUTDOWN_BUDGET_MARGIN` 里）与 Cursor 撤回（接管态会先联动关闭
+/// Cursor 及其守护进程，再清配置并停本机代理）。这一段决定用户机器上还留不留下指向
+/// 死端口的配置或仍在指着死端口的客户端进程，不能被退出预算砍掉。
+pub const CRITICAL_CLEANUP_BUDGET: Duration = Duration::from_secs(20);
 
 /// 排水阶段的上界：主服务与 Codex 监听器各自最多 10 秒（两者并行）。
 pub const DRAIN_BUDGET: Duration = Duration::from_secs(10);
@@ -335,7 +336,8 @@ impl App {
 /// Codex 那份是用户**下一次在本应用之外**跑 Codex CLI 时要读的配置，撤回几乎是纯文件
 /// 操作；Claude 接管同理，正常退出时必须撤销，否则客户端会一直指向已经停止的网关。
 /// 崩溃或强杀没有机会运行这里，下次启动网关会重新监听同一端口，客户端继续可用。
-/// 而 `CursorHarness::disable()` 要清客户端的 `state.vscdb`、再停本机代理（最多 5 秒）。
+/// 而 `CursorHarness::disable()` 在接管态会先联动关闭 Cursor（含 detached daemon）、
+/// 清客户端 `state.vscdb`、再停本机代理。
 /// 预算不够时被砍掉的应该是"给客户端撤代理"，不该是"让用户的 Codex/Claude 指向一个
 /// 没人监听的端口"。
 ///

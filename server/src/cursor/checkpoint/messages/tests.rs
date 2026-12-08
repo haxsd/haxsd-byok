@@ -338,3 +338,141 @@ fn opaque_cursor_reasoning_signature_round_trips_without_decoding() {
     let encoded = wire_message(&projected[0], "model", None).unwrap();
     assert_eq!(encoded["content"][0]["signature"], signature);
 }
+
+/// staged（中间阶段）编码同样必须把 `role` 放在首字段。
+///
+/// 客户端 `engine.cjs` 的若干路径对 wire 字符串做前缀判断；`providerOptions` 在
+/// `WireMessage` 里排在 `role`/`content`/`id` 之后，但只要结构体字段顺序被改动、
+/// 或有人把 `providerOptions` 塞到最前面，前缀就变成 `{"providerOptions"`，
+/// 那些判断会静默失效。这里对 `staged_tool_round` 与 `staged_final` 各断言一次。
+#[test]
+fn staged_wire_messages_place_role_first_with_provider_options() {
+    let allowed_tools = vec!["Read".to_string()];
+    let dynamic_tools = HashSet::new();
+    let calls = vec![ToolCall {
+        index: 0,
+        call_id: "call-1".into(),
+        model_call_id: "call-round-1".into(),
+        name: "Read".into(),
+        arguments_text: r#"{"path":"src/main.rs","offset":10}"#.into(),
+        arguments: json!({"path": "src/main.rs", "offset": 10}),
+        argument_error: None,
+    }];
+    let assistant = ToolRoundAssistant {
+        text: "reading".into(),
+        thinking: String::new(),
+        model_call_id: "call-round-1".into(),
+        replay_state: None,
+    };
+
+    let staged_round = staged_tool_round(
+        &assistant,
+        &calls,
+        "test-model",
+        &allowed_tools,
+        &dynamic_tools,
+        1_700_000_000_000,
+    )
+    .unwrap();
+    assert!(
+        staged_round.starts_with(r#"{"role":"assistant""#),
+        "staged tool round must lead with role: {staged_round}"
+    );
+    let round_json: Value = serde_json::from_str(&staged_round).unwrap();
+    assert_eq!(round_json["role"], json!("assistant"));
+    // assistant 的 wire `id` 固定为字面量 `"1"`（与客户端自身形状一致），
+    // `model_call_id` 不作为 wire id 出现。断言它只用于避免误以为改的是 id。
+    assert_eq!(round_json["id"], json!("1"));
+    assert!(
+        round_json.get("providerOptions").is_some(),
+        "a staged tool round carries providerOptions: {staged_round}"
+    );
+
+    let final_message = CanonicalMessage {
+        message_id: "call-final-1".into(),
+        role: Role::Assistant,
+        origin: Origin::Assistant,
+        content: MessageContent::Assistant {
+            text: "done".into(),
+            thinking: "hmm".into(),
+            tool_round_id: None,
+            replay_state: None,
+            tool_calls: Vec::new(),
+        },
+        runtime_event_id: None,
+    };
+    let staged_final = super::staged_final(
+        &final_message,
+        "test-model",
+        &allowed_tools,
+        &dynamic_tools,
+        1_700_000_000_000,
+    )
+    .unwrap();
+    assert!(
+        staged_final.starts_with(r#"{"role":"assistant""#),
+        "staged final must lead with role: {staged_final}"
+    );
+    let final_json: Value = serde_json::from_str(&staged_final).unwrap();
+    assert_eq!(final_json["role"], json!("assistant"));
+    assert_eq!(final_json["id"], json!("1"));
+    assert!(
+        final_json.get("providerOptions").is_some(),
+        "a staged final carries providerOptions: {staged_final}"
+    );
+}
+
+#[test]
+fn serialized_wire_messages_place_role_first_for_all_roles() {
+    let messages = vec![
+        CanonicalMessage::text("u1", Role::User, Origin::User, "hello"),
+        CanonicalMessage {
+            message_id: "a1".into(),
+            role: Role::Assistant,
+            origin: Origin::Assistant,
+            content: MessageContent::Assistant {
+                text: String::new(),
+                thinking: String::new(),
+                tool_round_id: Some(crate::model::ToolRoundId::new("round")),
+                replay_state: None,
+                tool_calls: vec![ToolCallContent {
+                    index: 0,
+                    call_id: "call-1".into(),
+                    name: "Read".into(),
+                    arguments: json!({"path": "src/main.rs"}),
+                }],
+            },
+            runtime_event_id: None,
+        },
+        CanonicalMessage {
+            message_id: "t1".into(),
+            role: Role::Tool,
+            origin: Origin::Tool,
+            content: MessageContent::ToolResult(ToolResultContent {
+                call_id: "call-1".into(),
+                name: "Read".into(),
+                content: "file body".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+            runtime_event_id: None,
+        },
+    ];
+    let wire = stable_messages("system prompt", &messages, "model").unwrap();
+    let expected_prefixes: [&[u8]; 4] = [
+        br#"{"role":"system""#,
+        br#"{"role":"user""#,
+        br#"{"role":"assistant""#,
+        br#"{"role":"tool""#,
+    ];
+    assert_eq!(wire.len(), expected_prefixes.len());
+    for (entry, prefix) in wire.iter().zip(expected_prefixes) {
+        assert!(
+            entry.starts_with(prefix),
+            "expected leading {:?}, got {}",
+            String::from_utf8_lossy(prefix),
+            String::from_utf8_lossy(entry)
+        );
+    }
+}

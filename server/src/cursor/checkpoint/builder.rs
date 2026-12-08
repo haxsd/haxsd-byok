@@ -23,6 +23,10 @@ pub struct CheckpointBuilder {
     pub(super) sync: BlobSynchronizer,
     pub(super) parent_tool_call_id: Option<String>,
     pub(super) base: pb::ConversationStateStructure,
+    /// 本轮开始前的干净会话状态快照，用于在新建 turn 时锚定 `UserMessage.conversation_state_blob_id`。
+    /// 只在本轮确定带有 `turn_user` 时在 `configure()` 阶段按需捕获（`ResumeAction` 轮不克隆），
+    /// 并清空 `pending_tool_calls`，供客户端编辑重发或分叉回退（`engine.cjs::iQ`）直接还原。
+    pub(super) pre_turn_state: Option<pb::ConversationStateStructure>,
     pub(super) model: String,
     pub(super) max_context_tokens: Option<u64>,
     pub(super) instructions: String,
@@ -51,6 +55,7 @@ impl CheckpointBuilder {
             sync,
             parent_tool_call_id,
             base: base.unwrap_or_default(),
+            pre_turn_state: None,
             model: String::new(),
             max_context_tokens: None,
             instructions: String::new(),
@@ -73,6 +78,7 @@ impl CheckpointBuilder {
     /// `clone()` 一份，长会话 + 多文件状态的每一轮都白拷一整份状态结构（审计 05/P2-1）。
     pub fn adopt(&mut self, state: Option<pb::ConversationStateStructure>) {
         self.base = state.unwrap_or_default();
+        self.pre_turn_state = None;
     }
 
     pub fn configure(
@@ -94,6 +100,10 @@ impl CheckpointBuilder {
         self.tool_definitions = tool_definitions;
         self.dynamic_tools = dynamic_tools;
         self.turn_user = turn_user;
+        self.pre_turn_state = self
+            .turn_user
+            .as_ref()
+            .map(|_| snapshot_pre_turn(&self.base));
         // 上面三项变了，量测必须跟着重算；下一次 breakdown 用到时再算。
         self.static_measures = None;
     }
@@ -459,7 +469,15 @@ impl CheckpointBuilder {
     }
 }
 
-fn checkpoint_blob_roots(
+pub(super) fn snapshot_pre_turn(
+    state: &pb::ConversationStateStructure,
+) -> pb::ConversationStateStructure {
+    let mut snapshot = state.clone();
+    snapshot.pending_tool_calls.clear();
+    snapshot
+}
+
+pub(super) fn checkpoint_blob_roots(
     state: &pb::ConversationStateStructure,
 ) -> Result<Vec<crate::store::BlobId>> {
     let mut states = vec![state];
