@@ -120,7 +120,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 263,
+          "line": 276,
           "column": 16
         }
       ]
@@ -226,12 +226,12 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 251,
+          "line": 264,
           "column": 32
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 432,
+          "line": 446,
           "column": 51
         }
       ]
@@ -364,7 +364,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 355,
+          "line": 369,
           "column": 54
         }
       ]
@@ -486,7 +486,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 358,
+          "line": 365,
           "column": 22
         }
       ]
@@ -561,12 +561,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 468,
+          "line": 482,
           "column": 36
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 471,
+          "line": 485,
           "column": 29
         }
       ]
@@ -700,7 +700,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 200,
+          "line": 213,
           "column": 13
         },
         {
@@ -762,7 +762,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 403,
+          "line": 410,
           "column": 21
         }
       ]
@@ -1076,7 +1076,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 189,
+          "line": 202,
           "column": 11
         }
       ]
@@ -1339,7 +1339,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 332,
+          "line": 345,
           "column": 64
         }
       ]
@@ -1387,12 +1387,12 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 541,
+          "line": 550,
           "column": 45
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 43,
+          "line": 48,
           "column": 42
         }
       ]
@@ -1551,7 +1551,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 328,
+          "line": 335,
           "column": 7
         }
       ]
@@ -1659,7 +1659,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 501,
+          "line": 515,
           "column": 53
         }
       ]
@@ -1918,7 +1918,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 319,
+          "line": 332,
           "column": 19
         }
       ]
@@ -1945,7 +1945,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 282,
+          "line": 295,
           "column": 23
         },
         {
@@ -2010,7 +2010,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 35,
+          "line": 40,
           "column": 36
         }
       ]
@@ -2065,7 +2065,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 117,
+          "line": 122,
           "column": 37
         }
       ]
@@ -2281,7 +2281,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 364,
+          "line": 378,
           "column": 50
         }
       ]
@@ -2377,12 +2377,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 205,
+          "line": 218,
           "column": 12
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 374,
+          "line": 388,
           "column": 42
         }
       ]
@@ -2423,7 +2423,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 257,
+          "line": 270,
           "column": 52
         }
       ]
@@ -2459,7 +2459,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 260,
+          "line": 273,
           "column": 39
         }
       ]
@@ -2572,7 +2572,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 378,
+          "line": 392,
           "column": 79
         }
       ]
@@ -2644,7 +2644,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 392,
+          "line": 406,
           "column": 25
         }
       ]
@@ -2656,7 +2656,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 117,
+          "line": 122,
           "column": 62
         }
       ]
@@ -2974,13 +2974,25 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 394,
+          "line": 401,
           "column": 19
         },
         {
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 497,
           "column": 50
+        }
+      ]
+    },
+    "21c2ecc54c07318f": {
+      "source": "已重新打开 Grok Build",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 185,
+          "column": 21
         }
       ]
     },
@@ -3015,7 +3027,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 530,
+          "line": 555,
           "column": 13
         }
       ]
@@ -3276,7 +3288,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 288,
+          "line": 301,
           "column": 23
         }
       ]
@@ -3338,7 +3350,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 397,
+          "line": 404,
           "column": 21
         }
       ]
@@ -3427,7 +3439,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "line": 413,
           "column": 28
         }
       ]
@@ -3605,7 +3617,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 226,
+          "line": 239,
           "column": 11
         }
       ]
@@ -3629,7 +3641,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 210,
+          "line": 223,
           "column": 12
         }
       ]
@@ -3713,6 +3725,18 @@
           "file": "shell/connectionStatus.ts",
           "line": 22,
           "column": 52
+        }
+      ]
+    },
+    "2ae2be3e96154a96": {
+      "source": "会先结束正在运行的 Grok Build（未保存的编辑会丢失），再由本应用带着本机代理设置重新打开它。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 547,
+          "column": 11
         }
       ]
     },
@@ -3880,12 +3904,17 @@
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 131,
+          "line": 148,
           "column": 105
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 502,
+          "line": 516,
+          "column": 20
+        },
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 542,
           "column": 20
         },
         {
@@ -4294,7 +4323,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 343,
+          "line": 356,
           "column": 94
         }
       ]
@@ -4354,7 +4383,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 197,
+          "line": 210,
           "column": 11
         }
       ]
@@ -4458,7 +4487,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 506,
+          "line": 520,
           "column": 13
         }
       ]
@@ -4605,7 +4634,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 568,
+          "line": 583,
           "column": 35
         }
       ]
@@ -4641,7 +4670,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 436,
+          "line": 450,
           "column": 17
         }
       ]
@@ -4653,7 +4682,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 504,
+          "line": 518,
           "column": 11
         }
       ]
@@ -4689,7 +4718,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 421,
+          "line": 428,
           "column": 73
         }
       ]
@@ -4725,7 +4754,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 259,
+          "line": 272,
           "column": 69
         }
       ]
@@ -4751,7 +4780,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 209,
+          "line": 222,
           "column": 12
         }
       ]
@@ -4843,17 +4872,17 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 193,
+          "line": 206,
           "column": 7
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 213,
+          "line": 226,
           "column": 7
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 324,
+          "line": 337,
           "column": 48
         },
         {
@@ -4941,7 +4970,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 464,
+          "line": 478,
           "column": 39
         }
       ]
@@ -5038,7 +5067,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 445,
+          "line": 459,
           "column": 14
         }
       ]
@@ -5339,7 +5368,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 38,
+          "line": 43,
           "column": 29
         }
       ]
@@ -5413,7 +5442,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 521,
+          "line": 535,
           "column": 11
         }
       ]
@@ -5625,7 +5654,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 105,
+          "line": 110,
           "column": 45
         }
       ]
@@ -5825,7 +5854,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 113,
+          "line": 118,
           "column": 45
         }
       ]
@@ -5928,7 +5957,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 524,
+          "line": 549,
           "column": 80
         },
         {
@@ -6315,7 +6344,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 348,
+          "line": 362,
           "column": 38
         }
       ]
@@ -6482,7 +6511,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 347,
+          "line": 361,
           "column": 61
         },
         {
@@ -6553,7 +6582,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 266,
+          "line": 279,
           "column": 13
         }
       ]
@@ -6674,6 +6703,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 135,
+          "column": 16
+        },
+        {
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 209,
           "column": 35
@@ -6716,7 +6750,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 129,
+          "line": 134,
           "column": 17
         }
       ]
@@ -6764,7 +6798,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 409,
+          "line": 423,
           "column": 49
         }
       ]
@@ -6875,7 +6909,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 458,
+          "line": 465,
           "column": 22
         }
       ]
@@ -7286,7 +7320,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 424,
+          "line": 431,
           "column": 22
         }
       ]
@@ -7474,12 +7508,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 360,
+          "line": 374,
           "column": 22
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 369,
+          "line": 383,
           "column": 26
         }
       ]
@@ -7501,12 +7535,12 @@
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 548,
+          "line": 557,
           "column": 21
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 93,
+          "line": 98,
           "column": 7
         },
         {
@@ -7528,7 +7562,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 439,
+          "line": 446,
           "column": 20
         }
       ]
@@ -7540,7 +7574,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 352,
+          "line": 359,
           "column": 16
         }
       ]
@@ -7552,7 +7586,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 381,
+          "line": 395,
           "column": 65
         }
       ]
@@ -7603,7 +7637,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 251,
+          "line": 264,
           "column": 74
         }
       ]
@@ -7667,7 +7701,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 403,
+          "line": 417,
           "column": 25
         }
       ]
@@ -7708,7 +7742,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 545,
+          "line": 554,
           "column": 26
         }
       ]
@@ -7758,7 +7792,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 123,
+          "line": 128,
           "column": 70
         }
       ]
@@ -7840,7 +7874,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 332,
+          "line": 345,
           "column": 53
         },
         {
@@ -8021,7 +8055,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 36,
+          "line": 41,
           "column": 29
         }
       ]
@@ -8168,8 +8202,20 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 421,
+          "line": 435,
           "column": 22
+        }
+      ]
+    },
+    "573b56a1341a62d1": {
+      "source": "重启 Grok Build",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 357,
+          "column": 128
         }
       ]
     },
@@ -8531,7 +8577,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 238,
+          "line": 251,
           "column": 13
         }
       ]
@@ -8583,7 +8629,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 294,
+          "line": 307,
           "column": 37
         }
       ]
@@ -8607,7 +8653,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 257,
+          "line": 270,
           "column": 30
         }
       ]
@@ -8665,7 +8711,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 78,
+          "line": 83,
           "column": 41
         }
       ]
@@ -8752,7 +8798,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 149,
+          "line": 151,
           "column": 17
         }
       ]
@@ -8820,7 +8866,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 114,
+          "line": 119,
           "column": 56
         }
       ]
@@ -8832,7 +8878,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 410,
+          "line": 424,
           "column": 20
         }
       ]
@@ -9007,7 +9053,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 492,
+          "line": 506,
           "column": 15
         }
       ]
@@ -9162,12 +9208,12 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 132,
+          "line": 149,
           "column": 109
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 507,
+          "line": 521,
           "column": 46
         },
         {
@@ -9488,7 +9534,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 354,
+          "line": 368,
           "column": 14
         }
       ]
@@ -9500,7 +9546,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 313,
+          "line": 326,
           "column": 13
         }
       ]
@@ -9560,7 +9606,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 399,
+          "line": 406,
           "column": 17
         }
       ]
@@ -9614,12 +9660,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 140,
+          "line": 145,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 146,
+          "line": 151,
           "column": 16
         }
       ]
@@ -9710,7 +9756,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 315,
+          "line": 328,
           "column": 15
         }
       ]
@@ -9824,7 +9870,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 122,
+          "line": 127,
           "column": 21
         }
       ]
@@ -10084,7 +10130,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 265,
+          "line": 278,
           "column": 13
         }
       ]
@@ -10188,7 +10234,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1710,
+          "line": 1712,
           "column": 23
         }
       ]
@@ -10265,7 +10311,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 321,
+          "line": 334,
           "column": 21
         }
       ]
@@ -10313,7 +10359,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 484,
+          "line": 491,
           "column": 24
         }
       ]
@@ -10462,6 +10508,18 @@
         }
       ]
     },
+    "71bfbbb45f9f42ed": {
+      "source": "结束并重新打开",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 543,
+          "column": 21
+        }
+      ]
+    },
     "722ed4780851b278": {
       "source": "接入模块",
       "kind": "text",
@@ -10543,7 +10601,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 220,
+          "line": 233,
           "column": 13
         }
       ]
@@ -10555,12 +10613,12 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 414,
+          "line": 429,
           "column": 23
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 421,
+          "line": 436,
           "column": 25
         }
       ]
@@ -10572,7 +10630,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 527,
+          "line": 552,
           "column": 13
         }
       ]
@@ -10596,7 +10654,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 409,
+          "line": 423,
           "column": 70
         }
       ]
@@ -10656,7 +10714,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 76,
+          "line": 81,
           "column": 23
         }
       ]
@@ -10716,7 +10774,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 317,
+          "line": 330,
           "column": 17
         }
       ]
@@ -10913,7 +10971,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1697,
+          "line": 1699,
           "column": 43
         }
       ]
@@ -11182,7 +11240,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 270,
+          "line": 283,
           "column": 16
         }
       ]
@@ -11353,7 +11411,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 425,
+          "line": 432,
           "column": 21
         }
       ]
@@ -11807,7 +11865,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 236,
+          "line": 249,
           "column": 11
         }
       ]
@@ -11819,12 +11877,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 116,
+          "line": 121,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 122,
+          "line": 127,
           "column": 16
         }
       ]
@@ -11903,7 +11961,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 39,
+          "line": 44,
           "column": 30
         }
       ]
@@ -11915,7 +11973,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 442,
+          "line": 449,
           "column": 22
         }
       ]
@@ -12048,7 +12106,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 92,
+          "line": 97,
           "column": 25
         }
       ]
@@ -12084,7 +12142,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 434,
+          "line": 441,
           "column": 22
         }
       ]
@@ -12244,7 +12302,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 227,
+          "line": 240,
           "column": 11
         }
       ]
@@ -12407,7 +12465,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 500,
+          "line": 514,
           "column": 11
         }
       ]
@@ -12489,7 +12547,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1648,
+          "line": 1650,
           "column": 23
         }
       ]
@@ -12539,7 +12597,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 113,
+          "line": 118,
           "column": 29
         },
         {
@@ -12609,7 +12667,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 353,
+          "line": 360,
           "column": 22
         }
       ]
@@ -12798,7 +12856,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 476,
+          "line": 483,
           "column": 18
         }
       ]
@@ -12810,7 +12868,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 404,
+          "line": 418,
           "column": 25
         }
       ]
@@ -12909,7 +12967,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 330,
+          "line": 337,
           "column": 9
         }
       ]
@@ -13235,7 +13293,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 501,
+          "line": 515,
           "column": 40
         }
       ]
@@ -13527,7 +13585,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 190,
+          "line": 203,
           "column": 11
         }
       ]
@@ -14002,12 +14060,12 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 250,
+          "line": 263,
           "column": 14
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 431,
+          "line": 445,
           "column": 22
         },
         {
@@ -14116,7 +14174,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 92,
+          "line": 97,
           "column": 40
         }
       ]
@@ -14154,7 +14212,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 122,
+          "line": 127,
           "column": 70
         }
       ]
@@ -14166,7 +14224,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 127,
+          "line": 132,
           "column": 13
         }
       ]
@@ -14259,7 +14317,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 285,
+          "line": 298,
           "column": 23
         }
       ]
@@ -14271,7 +14329,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 546,
+          "line": 555,
           "column": 25
         }
       ]
@@ -14307,7 +14365,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 507,
+          "line": 521,
           "column": 33
         }
       ]
@@ -14405,7 +14463,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 224,
+          "line": 237,
           "column": 62
         }
       ]
@@ -14417,12 +14475,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 128,
+          "line": 133,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 134,
+          "line": 139,
           "column": 16
         }
       ]
@@ -14434,7 +14492,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 311,
+          "line": 324,
           "column": 11
         }
       ]
@@ -14730,7 +14788,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 430,
+          "line": 437,
           "column": 15
         }
       ]
@@ -14920,7 +14978,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 392,
+          "line": 399,
           "column": 17
         }
       ]
@@ -15026,7 +15084,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 260,
+          "line": 273,
           "column": 63
         }
       ]
@@ -15067,7 +15125,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 487,
+          "line": 494,
           "column": 58
         }
       ]
@@ -15312,7 +15370,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 195,
+          "line": 208,
           "column": 9
         },
         {
@@ -15406,7 +15464,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 78,
+          "line": 83,
           "column": 26
         }
       ]
@@ -15574,7 +15632,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 388,
+          "line": 402,
           "column": 28
         }
       ]
@@ -15685,7 +15743,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 141,
+          "line": 146,
           "column": 17
         }
       ]
@@ -15697,12 +15755,12 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 94,
+          "line": 99,
           "column": 28
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 94,
+          "line": 99,
           "column": 89
         },
         {
@@ -15765,7 +15823,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 425,
+          "line": 439,
           "column": 15
         }
       ]
@@ -15916,7 +15974,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 446,
+          "line": 460,
           "column": 20
         }
       ]
@@ -15964,7 +16022,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 413,
+          "line": 427,
           "column": 20
         }
       ]
@@ -16096,12 +16154,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 144,
+          "line": 146,
           "column": 15
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 177,
+          "line": 190,
           "column": 15
         }
       ]
@@ -16125,7 +16183,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 339,
+          "line": 352,
           "column": 15
         }
       ]
@@ -16184,7 +16242,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 304,
+          "line": 317,
           "column": 21
         }
       ]
@@ -16290,7 +16348,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 323,
+          "line": 336,
           "column": 23
         }
       ]
@@ -16362,7 +16420,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 477,
+          "line": 484,
           "column": 24
         }
       ]
@@ -16374,7 +16432,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 435,
+          "line": 442,
           "column": 20
         }
       ]
@@ -16455,7 +16513,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 454,
+          "line": 468,
           "column": 23
         }
       ]
@@ -16479,7 +16537,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 105,
+          "line": 110,
           "column": 25
         }
       ]
@@ -16633,7 +16691,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 208,
+          "line": 221,
           "column": 15
         }
       ]
@@ -16675,7 +16733,7 @@
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 362,
+          "line": 369,
           "column": 38
         },
         {
@@ -16685,7 +16743,7 @@
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 152,
+          "line": 157,
           "column": 76
         },
         {
@@ -16751,7 +16809,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 524,
+          "line": 549,
           "column": 103
         }
       ]
@@ -17037,7 +17095,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 414,
+          "line": 428,
           "column": 20
         }
       ]
@@ -17075,7 +17133,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1721,
+          "line": 1723,
           "column": 43
         }
       ]
@@ -17132,7 +17190,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 224,
+          "line": 237,
           "column": 9
         }
       ]
@@ -17185,7 +17243,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 271,
+          "line": 284,
           "column": 15
         }
       ]
@@ -17197,7 +17255,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 396,
+          "line": 403,
           "column": 21
         }
       ]
@@ -17336,12 +17394,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 204,
+          "line": 217,
           "column": 12
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 373,
+          "line": 387,
           "column": 42
         }
       ]
@@ -17384,12 +17442,12 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 77,
+          "line": 82,
           "column": 51
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 79,
+          "line": 84,
           "column": 18
         }
       ]
@@ -17401,7 +17459,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 447,
+          "line": 454,
           "column": 92
         },
         {
@@ -17569,7 +17627,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 448,
+          "line": 455,
           "column": 76
         }
       ]
@@ -17670,7 +17728,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 215,
+          "line": 228,
           "column": 9
         }
       ]
@@ -17759,7 +17817,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 384,
+          "line": 391,
           "column": 16
         }
       ]
@@ -17990,7 +18048,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 401,
+          "line": 415,
           "column": 23
         }
       ]
@@ -18014,8 +18072,20 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 390,
+          "line": 404,
           "column": 23
+        }
+      ]
+    },
+    "c6cf4d446bad4aae": {
+      "source": "重启 Grok Build？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorSettingsPage.tsx",
+          "line": 541,
+          "column": 14
         }
       ]
     },
@@ -18064,7 +18134,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 126,
+          "line": 131,
           "column": 13
         }
       ]
@@ -18119,7 +18189,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 302,
+          "line": 315,
           "column": 23
         }
       ]
@@ -18232,7 +18302,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 199,
+          "line": 212,
           "column": 13
         }
       ]
@@ -18271,7 +18341,7 @@
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 129,
+          "line": 146,
           "column": 77
         },
         {
@@ -18380,7 +18450,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 342,
+          "line": 355,
           "column": 104
         }
       ]
@@ -18421,7 +18491,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 338,
+          "line": 345,
           "column": 11
         }
       ]
@@ -18433,12 +18503,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 293,
+          "line": 306,
           "column": 51
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 299,
+          "line": 312,
           "column": 23
         }
       ]
@@ -18455,7 +18525,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 332,
+          "line": 339,
           "column": 11
         }
       ]
@@ -18491,7 +18561,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 443,
+          "line": 450,
           "column": 20
         }
       ]
@@ -18893,7 +18963,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 457,
+          "line": 464,
           "column": 16
         }
       ]
@@ -18917,7 +18987,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 547,
+          "line": 556,
           "column": 26
         }
       ]
@@ -19068,7 +19138,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 244,
+          "line": 257,
           "column": 14
         }
       ]
@@ -19266,7 +19336,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 426,
+          "line": 440,
           "column": 15
         }
       ]
@@ -19360,7 +19430,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 37,
+          "line": 42,
           "column": 30
         }
       ]
@@ -19452,7 +19522,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 239,
+          "line": 252,
           "column": 13
         }
       ]
@@ -19531,7 +19601,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 437,
+          "line": 451,
           "column": 17
         }
       ]
@@ -19700,7 +19770,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 332,
+          "line": 345,
           "column": 29
         }
       ]
@@ -19724,7 +19794,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 525,
+          "line": 550,
           "column": 47
         }
       ]
@@ -19748,7 +19818,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 544,
+          "line": 553,
           "column": 25
         }
       ]
@@ -19774,7 +19844,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 397,
           "column": 23
         }
       ]
@@ -19851,7 +19921,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 185,
+          "line": 198,
           "column": 7
         }
       ]
@@ -20012,6 +20082,11 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 109,
           "column": 28
+        },
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 137,
+          "column": 22
         }
       ]
     },
@@ -20053,7 +20128,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 222,
+          "line": 235,
           "column": 7
         }
       ]
@@ -20130,7 +20205,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 217,
+          "line": 230,
           "column": 11
         }
       ]
@@ -20142,7 +20217,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 293,
+          "line": 306,
           "column": 37
         }
       ]
@@ -20190,7 +20265,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 337,
+          "line": 350,
           "column": 13
         }
       ]
@@ -20217,7 +20292,7 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 438,
+          "line": 452,
           "column": 76
         }
       ]
@@ -20428,6 +20503,11 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 110,
           "column": 34
+        },
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 140,
+          "column": 36
         }
       ]
     },
@@ -20498,7 +20578,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 259,
+          "line": 272,
           "column": 46
         }
       ]
@@ -20709,7 +20789,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 483,
+          "line": 490,
           "column": 18
         }
       ]
@@ -20733,7 +20813,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 478,
+          "line": 485,
           "column": 112
         }
       ]
@@ -20837,7 +20917,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 543,
+          "line": 552,
           "column": 32
         }
       ]
@@ -21049,12 +21129,12 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 203,
+          "line": 216,
           "column": 15
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 372,
+          "line": 386,
           "column": 45
         },
         {
@@ -21412,7 +21492,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 514,
+          "line": 523,
           "column": 47
         }
       ]
@@ -21524,7 +21604,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 362,
+          "line": 369,
           "column": 26
         },
         {
@@ -21541,7 +21621,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 438,
+          "line": 445,
           "column": 22
         }
       ]
@@ -21603,7 +21683,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 524,
+          "line": 549,
           "column": 53
         }
       ]
@@ -21656,7 +21736,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 309,
+          "line": 322,
           "column": 9
         }
       ]
@@ -21742,7 +21822,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 404,
+          "line": 411,
           "column": 21
         }
       ]
@@ -21794,7 +21874,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 294,
+          "line": 307,
           "column": 52
         }
       ]
@@ -21859,7 +21939,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 528,
+          "line": 553,
           "column": 13
         }
       ]
@@ -22032,7 +22112,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 219,
+          "line": 232,
           "column": 13
         }
       ]
@@ -22080,7 +22160,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 123,
+          "line": 128,
           "column": 21
         }
       ]
@@ -22169,12 +22249,12 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 540,
+          "line": 549,
           "column": 38
         },
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 42,
+          "line": 47,
           "column": 35
         }
       ]
@@ -22186,7 +22266,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 531,
+          "line": 556,
           "column": 13
         }
       ]
@@ -22246,7 +22326,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 102,
+          "line": 107,
           "column": 19
         }
       ]
@@ -22270,7 +22350,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 393,
+          "line": 407,
           "column": 25
         }
       ]
@@ -22400,7 +22480,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 307,
+          "line": 320,
           "column": 7
         }
       ]
@@ -22628,7 +22708,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 453,
+          "line": 467,
           "column": 24
         }
       ]
@@ -22818,12 +22898,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 459,
+          "line": 473,
           "column": 36
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 462,
+          "line": 476,
           "column": 29
         }
       ]
@@ -22835,7 +22915,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 514,
+          "line": 523,
           "column": 32
         },
         {

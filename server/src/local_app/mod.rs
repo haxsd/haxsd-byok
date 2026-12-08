@@ -139,6 +139,13 @@ pub struct SetMode {
     pub force: bool,
 }
 
+/// 启动（或重启）客户端。只决定要不要先结束正在跑的那一个，代理地址由当前模式决定。
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct LaunchCursor {
+    #[serde(default)]
+    pub restart: bool,
+}
+
 #[derive(Clone)]
 pub struct CursorHarness {
     inner: Arc<Inner>,
@@ -350,6 +357,50 @@ impl CursorHarness {
                 self.enter_official(previous).await?;
             }
             self.inner.store.set_cursor_mode(mode).await?;
+        }
+        self.status().await
+    }
+
+    /// 以本机代理（或官方模式的"不带代理"）启动 Cursor，可选地先结束正在运行的那个。
+    ///
+    /// 为什么需要这个入口，而不是让用户自己双击：Cursor 3.33 起把模型请求交给 Agent Host
+    /// 守护进程，守护进程首推时可能还没拿到 Electron 侧算好的代理路由（异步加载），这时它只看
+    /// 环境变量。我们写的 `settings.json` 只影响 Electron 那一层——原生启动没有代理环境变量，
+    /// 守护进程就直连官方，首轮请求被我们认成"未知模型"。带 `HTTPS_PROXY` 启动能从根上避开
+    /// 这个竞态；而这件事用户自己做不了（桌面快捷方式不传变量），所以由我们代劳。
+    ///
+    /// 与 `set_mode` 一样持 `transition` 锁：启动和"切换模式的副作用"必须串行，否则刚结束旧进程
+    /// 、模式刚好切到官方，就会用一份已经作废的代理地址把客户端拉起来。
+    pub async fn launch_cursor(&self, restart: bool) -> Result<CursorHarnessStatus> {
+        {
+            let _transition = self.inner.transition.lock().await;
+            let mode = self.inner.store.cursor_mode().await?;
+            let proxy_url = {
+                let proxy = self.inner.proxy.lock().await;
+                proxy.url()
+            };
+            // 接管模式没有代理地址时启动没有意义：客户端会走一个不存在的端口，比不开更糟。
+            // 官方模式反而必须不带代理启动，所以两种情况按 mode 分开判断。
+            let target_proxy = if mode.takes_over() {
+                Some(proxy_url.ok_or_else(|| {
+                    Error::Config(
+                        "the local Cursor proxy is not running; enable local or mixed mode first"
+                            .into(),
+                    )
+                })?)
+            } else {
+                None
+            };
+            if restart {
+                process::terminate_cursor().await?;
+            }
+            let executable = process::launch_cursor(target_proxy.as_deref()).await?;
+            tracing::info!(
+                mode = ?mode,
+                proxy = target_proxy.as_deref().unwrap_or("direct"),
+                executable = %executable.display(),
+                "launched the Cursor desktop application"
+            );
         }
         self.status().await
     }

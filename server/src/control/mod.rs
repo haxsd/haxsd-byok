@@ -309,6 +309,10 @@ pub fn api_router(service: ControlService) -> Router {
             put(harness::set_mode),
         )
         .route(
+            "/__byok-api__/api/harness/cursor/launch",
+            post(harness::launch_cursor),
+        )
+        .route(
             "/__byok-api__/api/harness/devin/host/status",
             get(devin_config::host_status),
         )

@@ -340,6 +340,21 @@ export const appStore = {
     catch (cause) { update({ error: cause instanceof Error ? cause.message : String(cause) }); }
     finally { update({ cursorBusy: false }); }
   },
+  /**
+   * 由本应用带着本机代理环境变量启动（或重启）Cursor，返回是否成功。
+   *
+   * 错误既要进全局 `error` 条，也要回给调用方：按钮那一步在失败时要保持对话框关闭、让用户自己决定重试。
+   */
+  async launchCursor(restart = true) {
+    update({ cursorBusy: true, error: null });
+    try {
+      update({ cursorHarness: await api.launchCursor(restart) });
+      return true;
+    } catch (cause) {
+      update({ error: cause instanceof Error ? cause.message : String(cause) });
+      return false;
+    } finally { update({ cursorBusy: false }); }
+  },
   async createModels(models: ModelInput[]) {
     update({ cursorBusy: true, error: null });
     try {

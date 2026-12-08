@@ -52,6 +52,8 @@ export function CursorSettingsPage() {
   const [waitingForCaRefresh, setWaitingForCaRefresh] = useState(false);
   const [pendingMode, setPendingMode] = useState<CursorMode | null>(null);
   const [pendingForce, setPendingForce] = useState(false);
+  /** 用户点了「重启 Grok Build」：先确认，因为会结束正在运行的客户端。 */
+  const [confirmRestart, setConfirmRestart] = useState(false);
   /**
    * 模式选择先落在草稿里，不立刻写配置、不结束 Cursor。真正生效只由状态卡里的
    * 主动作触发；这样页面只有一条接管路径，切换模式不会在后台偷偷改系统。
@@ -170,6 +172,17 @@ export function CursorSettingsPage() {
     if (mode === "official") return;
     setPendingForce(false);
     setPendingMode("official");
+  };
+  /**
+   * 由本应用带着本机代理环境变量重新打开客户端。
+   *
+   * 为什么不能让用户自己双击：官方桌面启动方式不传代理环境变量，Agent Host 守护进程首推
+   * 缺代理路由时只能直连，首轮请求会被识别成「模型不可用」。这一步替用户补上变量。
+   */
+  const restartCursor = async () => {
+    setConfirmRestart(false);
+    const ok = await appStore.launchCursor(true);
+    if (ok) message(t("已重新打开 Grok Build"));
   };
   /** 外部配置挡路时，明确覆盖它；原配置由保管键保存，撤销时恢复。 */
   const forceTakeover = () => {
@@ -341,6 +354,7 @@ export function CursorSettingsPage() {
         action={<>
           {foreignConfiguration && <Button size="small" disabled={cursorBusy} onClick={forceTakeover}>{t("强制接管")}</Button>}
           {takesOver && <Button size="small" disabled={cursorBusy} onClick={revokeTakeover}>{t("撤销接管")}</Button>}
+          {takesOver && cursorTakenOver && <Button size="small" disabled={cursorBusy} onClick={() => setConfirmRestart(true)}>{t("重启 Grok Build")}</Button>}
           <Button size="small" variant="primary" disabled={cursorBusy} onClick={primaryAction.run}>{primaryAction.label}</Button>
         </>}
         aside={<>
@@ -520,6 +534,17 @@ export function CursorSettingsPage() {
       <p>{pendingForce
         ? t("检测到其它工具留下的代理配置。强制接管会覆盖它，并在撤销时恢复原配置；同时会结束正在运行的 Grok Build，未保存的编辑会丢失。")
         : switchWarning}</p>
+    </ConfirmDialog>
+    <ConfirmDialog
+      open={confirmRestart}
+      destructive
+      title={t("重启 Grok Build？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("结束并重新打开")}
+      onCancel={() => setConfirmRestart(false)}
+      onConfirm={() => void restartCursor()}
+    >
+      <p>{t("会先结束正在运行的 Grok Build（未保存的编辑会丢失），再由本应用带着本机代理设置重新打开它。")}</p>
     </ConfirmDialog>
     <ConfirmDialog open={caCommand !== null} title={t("安装本地 CA")} cancelLabel={t("关闭")} confirmLabel={t("打开终端")} onCancel={() => setCaCommand(null)} onConfirm={openCaTerminal}>
       <div className={styles.editor}><strong>{t("需要授权安装证书")}</strong><span>{windows

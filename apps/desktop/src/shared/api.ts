@@ -1610,12 +1610,14 @@ export const api = {
   // 连通性测试可能跑几十秒，关掉默认超时，沿用调用方传进来的取消信号。
   testModel: (hash: string, testId: string, signal?: AbortSignal) => request<ModelConnectivityResult>(`/models/${encodeURIComponent(hash)}/test/${encodeURIComponent(testId)}`, { method: "POST", signal, timeoutMs: null }),
   cancelModelTest: (hash: string, testId: string) => request<void>(`/models/${encodeURIComponent(hash)}/test/${encodeURIComponent(testId)}`, { method: "DELETE" }),
-  overview: (filter?: { startMs: number; endMs: number; modelHashes?: string[]; bucketMs?: number }, signal?: AbortSignal) => {
+  overview: (filter?: { startMs: number; endMs: number; modelHashes?: string[]; clientSource?: string; bucketMs?: number }, signal?: AbortSignal) => {
     const params = new URLSearchParams();
     if (filter) {
       params.set("start_ms", String(filter.startMs));
       params.set("end_ms", String(filter.endMs));
       if (filter.modelHashes?.length) params.set("model_hashes", JSON.stringify(filter.modelHashes));
+      // 客户端来源是单选：不传就是全部客户端，和模型多选是两套语义。
+      if (filter.clientSource) params.set("client_source", filter.clientSource);
       if (filter.bucketMs) params.set("bucket_ms", String(filter.bucketMs));
     }
     const query = params.toString();
@@ -1723,6 +1725,8 @@ export const api = {
     await invoke("open_log_directory");
   },
   setCursorMode: (mode: CursorMode, force = false) => request<CursorHarnessStatus>("/harness/cursor/mode", { method: "PUT", body: JSON.stringify({ mode, force }) }),
+  /** 带本机代理环境变量启动 Cursor；`restart` 为真时先结束正在运行的那个。 */
+  launchCursor: (restart = true) => request<CursorHarnessStatus>("/harness/cursor/launch", { method: "POST", body: JSON.stringify({ restart }) }),
   calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   harnessCalls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200&per_client=true", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   /**
