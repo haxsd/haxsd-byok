@@ -397,6 +397,7 @@ fn installed_cursor_from_entry(entry: &windows_registry::Key) -> Option<std::pat
 }
 
 /// `DisplayIcon` 通常是 `"C:\path\Cursor.exe",0`，也可能只是裸路径。
+#[cfg(any(windows, test))]
 fn parse_display_icon_path(raw: &str) -> Option<std::path::PathBuf> {
     let trimmed = raw.trim();
     let unquoted = trimmed
@@ -428,11 +429,6 @@ fn detect_platform_cursor() -> Option<std::path::PathBuf> {
 #[cfg(windows)]
 fn cursor_executable_name() -> &'static str {
     "Cursor.exe"
-}
-
-#[cfg(not(windows))]
-fn cursor_executable_name() -> &'static str {
-    "Cursor"
 }
 
 /// 没有安装登记时的兜底路径。只覆盖各家安装器的默认位置。
