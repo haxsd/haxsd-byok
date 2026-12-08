@@ -75,6 +75,43 @@ Monaco 当前版本内置一份 DOMPurify 源码。两个 Vite 配置通过 `plu
 
 Windows 检出保持 LF，避免 CRLF 改变提示词前缀。可设置 `git config core.autocrlf false` 与 `git config core.eol lf`；不要为了改行尾覆盖工作区修改。
 
+## 本机构建与覆盖安装
+
+安装版通常在跑，安装包没法覆盖被进程锁住的主程序，而停掉它又可能切断正在代理的会话。可靠顺序是：构建 → 换文件 → **由 agent 自动重启**，用户不需要做任何操作。
+
+```powershell
+npm --prefix apps/desktop run tauri:build -- --bundles nsis
+# 产物：target\release\haxsd-byok-desktop.exe
+#       target\release\bundle\nsis\haxsd byok_<版本>_x64-setup.exe
+# 没有更新签名私钥时加 --config '{"bundle":{"createUpdaterArtifacts":false}}'，否则 makensis 之后会报错退出
+```
+
+安装目录从注册表读，不写死盘符：
+
+```powershell
+$entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+  Where-Object DisplayName -eq 'haxsd byok'
+$dir = $entry.InstallLocation.Trim('"')
+```
+
+替换正在运行的安装（不停应用）：
+
+```powershell
+$dst = Join-Path $dir 'haxsd-byok-desktop.exe'
+$src = 'target\release\haxsd-byok-desktop.exe'
+$bak = Join-Path $dir 'haxsd-byok-desktop-<旧版本>-backup.exe'
+Move-Item -LiteralPath $dst -Destination $bak        # 运行中的镜像可改名，占用跟着句柄走
+Copy-Item -LiteralPath $src -Destination $dst -Force # 新文件落在原路径
+(Get-Item $dst).VersionInfo.FileVersion               # 期望新版本
+```
+
+最后由 agent 启动一个独立的后台脚本：先等 20–30 秒让当前会话收到说明，再停掉主进程并用新 exe 重新拉起。重启会切断这一段代理会话，是预期行为，不要留给用户手动点。
+
+- 只换主程序即可让下次启动用上新版本；`uninstall.exe`、快捷方式与注册表只随安装包更新，不影响运行。
+- 回滚：把 `-backup.exe` 改回 `haxsd-byok-desktop.exe`。
+- 必须真正停止应用的场景（例如要验证安装器本身）：先停进程再跑安装器，并计划好一段会话中断；静默安装 `/S` 返回 0 并不代表覆盖成功，仍要核对主程序版本。
+- 构建完成后核对产物版本与大小；发布签名私钥报错不影响本机安装，但本机包不是签名包。
+
 ## 发布
 
 1. 同步 `apps/desktop/package.json`、`apps/desktop/src-tauri/Cargo.toml`、`tauri.conf.json` 的版本，同时更新两个 lock 文件的对应条目。

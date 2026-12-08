@@ -55,13 +55,17 @@ test("the model menu sits above its host popover, not underneath it", async () =
     return Number(value);
   };
 
-  const [modelSelect, timeRange] = await Promise.all([
+  const [modelSelect, select, timeRange] = await Promise.all([
     read("../src/shared/ui/ModelSelect.module.scss"),
+    read("../src/shared/ui/Select.module.scss"),
     read("../src/features/home/overview/OverviewTimeRangeFilter.module.scss"),
   ]);
 
   assert.ok(zIndex(modelSelect, ".menu") > zIndex(timeRange, ".popover"));
   assert.ok(zIndex(modelSelect, ".menu") < 15_000, "global tooltips and notifications stay above the picker");
+  // 普通下拉（例如自定义范围里的「客户端」）同样会开在弹窗里，层级低于它就会被弹窗盖住。
+  assert.ok(zIndex(select, ".menu") > zIndex(timeRange, ".popover"), "a plain select opened inside a popover must paint above it");
+  assert.ok(zIndex(select, ".menu") < zIndex(modelSelect, ".menu"), "the model picker keeps the top slot among dropdowns");
 });
 
 test("the pending update check compares the installed version with the requested target", async () => {

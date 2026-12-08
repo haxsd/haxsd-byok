@@ -98,7 +98,9 @@
 
 .menu {
   position: fixed;
-  z-index: 14000;
+  /* 既要在页面和弹窗之上，又要在嵌套下拉之上：这个选择器本身会出现在「自定义时间范围」
+     弹窗里，和 ModelSelect 同一层。14100/14150 与 ModelSelect 的 14200 之间留出空隙。 */
+  z-index: 14150;
   overflow: hidden;
   padding: 4px;
   background: var(--vscode-dropdown-background);
