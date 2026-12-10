@@ -41,7 +41,7 @@ const MAX_CONTROL_BODY_BYTES: usize = 33 * 1024 * 1024;
 use crate::devin::gateway::DevinListening;
 
 pub use service::{
-    CallDetail, CallSummary, ControlService, DevinStatus, DiscoveredModels,
+    CallDetail, CallPage, CallSummary, ControlService, DevinStatus, DiscoveredModels,
     LegacyModelImportPreview, LegacyModelImportResult, ModelConnectivityResult,
     ModelDiscoveryInput, ObservabilitySettings,
 };
@@ -188,6 +188,7 @@ pub fn api_router(service: ControlService) -> Router {
             post(models::test).delete(models::cancel),
         )
         .route("/__byok-api__/api/llm-calls", get(calls::list))
+        .route("/__byok-api__/api/llm-calls/page", get(calls::page))
         .route("/__byok-api__/api/llm-calls/{call_id}", get(calls::detail))
         .route("/__byok-api__/api/plugins", get(plugins::list))
         .route(

@@ -8,7 +8,7 @@ use crate::{
 
 use super::{now_ms, Store};
 
-const CALL_COLUMNS: &str = "client_source, call_id, run_id, conversation_id, provider_call_index, model_hash, provider_type, provider_url, request_type, request_url, model_id, display_name, reasoning_effort, fast, status, finish_reason, created_at_ms, request_started_at_ms, response_headers_at_ms, first_event_at_ms, first_text_at_ms, first_valid_response_at_ms, finished_at_ms, queue_ms, ttfb_ms, ttft_ms, ttfr_ms, duration_ms, input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, http_status, error_kind, error_message, detailed, purpose";
+pub(super) const CALL_COLUMNS: &str = "client_source, call_id, run_id, conversation_id, provider_call_index, model_hash, provider_type, provider_url, request_type, request_url, model_id, display_name, reasoning_effort, fast, status, finish_reason, created_at_ms, request_started_at_ms, response_headers_at_ms, first_event_at_ms, first_text_at_ms, first_valid_response_at_ms, finished_at_ms, queue_ms, ttfb_ms, ttft_ms, ttfr_ms, duration_ms, input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, http_status, error_kind, error_message, detailed, purpose";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ContextUsageAnchor {
@@ -470,7 +470,7 @@ fn as_i64(value: Option<u64>) -> Option<i64> {
     value.map(|value| value.min(i64::MAX as u64) as i64)
 }
 
-fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
+pub(super) fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
     let usage: Option<serde_json::Value> = row
         .try_get::<Option<String>, _>("usage_json")?
         .map(|value| serde_json::from_str(&value))

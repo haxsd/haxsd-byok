@@ -1,4 +1,5 @@
 //! Exposes the local persistence interface.
+mod calls_page;
 mod cas;
 mod checkpoints;
 mod claude;
@@ -22,6 +23,10 @@ mod storage;
 mod tool_rounds;
 mod writer;
 
+pub use calls_page::{
+    CallModelOption, CallPageEntry, CallPageQuery, CallPageSummary, StoreCallPage,
+    CALL_PAGE_DEFAULT_LIMIT, CALL_PAGE_MAX_LIMIT,
+};
 pub use cas::*;
 pub use compactions::{CompactionEvent, NewCompactionEvent};
 pub(crate) use cursor_traces::BufferedCursorTraceChunk;

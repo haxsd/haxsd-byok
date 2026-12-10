@@ -398,6 +398,7 @@ export function installDemoApi() {
     }
     if (path === "/overview") return json(createOverview(url.searchParams));
     if (path === "/llm-calls") return json(calls);
+    if (path === "/llm-calls/page") return json(createCallPage(url.searchParams));
     if (path.startsWith("/llm-calls/")) return json(createCallDetail(path.slice("/llm-calls/".length)));
     if (path === "/harness/cursor/status") return json(harnessStatus);
     if (path === "/harness/cursor/launch") return json(harnessStatus);
@@ -852,6 +853,65 @@ function createCallDetail(id: string): CallDetail {
     cursor_trace: null,
     compaction: null,
   };
+}
+
+/** 演示里的服务端分页：筛选口径与后端一致，统计覆盖全匹配集而不是当页。 */
+function createCallPage(params: URLSearchParams) {
+  const limit = clampInt(params.get("limit"), 50, 1, 200);
+  const offset = clampInt(params.get("offset"), 0, 0, Number.MAX_SAFE_INTEGER);
+  const client = params.get("client");
+  const status = params.get("status");
+  const route = params.get("route");
+  const model = params.get("model");
+  const from = params.get("from_ms");
+  const to = params.get("to_ms");
+  const term = params.get("q")?.trim().toLowerCase() || "";
+
+  const matchesStatus = (call: LlmCall) => status === "completed" ? call.status === "completed"
+    : status === "failed" ? call.status === "failed" || call.status === "error"
+    : status === "other" ? call.status !== "completed" && call.status !== "failed" && call.status !== "error"
+    : true;
+
+  const base = calls.filter((call) => {
+    if (client && call.client_source !== client) return false;
+    if (!matchesStatus(call)) return false;
+    if (route === "byok" && call.route !== "local_byok") return false;
+    if (route === "official" && call.route !== "cursor_official") return false;
+    if (from && call.created_at_ms < Number(from)) return false;
+    if (to && call.created_at_ms > Number(to)) return false;
+    if (term && ![call.display_name, call.model_id, call.call_id, call.conversation_id, call.status]
+      .some((field) => String(field ?? "").toLowerCase().includes(term))) return false;
+    return true;
+  });
+  // 模型下拉完全不受筛选影响（与后端一致）：下拉跟着筛选走时，选中值一旦不在其中就会被前端静默改回「全部」。
+  const modelOptions = [...new Map(calls.map((call) => [call.model_hash ?? call.model_id, call.display_name || call.model_id])).entries()]
+    .map(([value, label]) => ({ value, label }));
+  const matched = model ? base.filter((call) => (call.model_hash ?? call.model_id) === model) : base;
+  const durations = matched.map((call) => call.duration_ms).filter((value): value is number => value !== null);
+  const ttfb = matched.map((call) => call.ttfb_ms).filter((value): value is number => value !== null);
+  const average = (values: number[]) => values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+
+  return {
+    items: matched.slice(offset, offset + limit),
+    total: matched.length,
+    limit,
+    offset,
+    summary: {
+      calls: matched.length,
+      completed: matched.filter((call) => call.status === "completed").length,
+      average_duration_ms: average(durations),
+      average_ttfb_ms: average(ttfb),
+      total_tokens: matched.reduce((sum, call) => sum + (call.total_tokens ?? 0), 0),
+    },
+    models: modelOptions,
+  };
+}
+
+function clampInt(raw: string | null, fallback: number, min: number, max: number) {
+  if (raw === null || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
 async function readBody(input: RequestInfo | URL, init?: RequestInit): Promise<unknown> {

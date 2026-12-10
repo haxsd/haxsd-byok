@@ -998,6 +998,49 @@ export interface CallDetail {
   compaction: CompactionRecord | null;
 }
 
+/**
+ * 调用记录一页的筛选条件。
+ *
+ * 筛选、分页与聚合都在服务端做：本地只拉最新一批再筛，会让「成功率」只是那一批的结论，
+ * 搜索也永远搜不到更早的调用。
+ */
+export interface CallPageQuery {
+  limit?: number;
+  offset?: number;
+  client?: string;
+  status?: "completed" | "failed" | "other";
+  route?: "byok" | "official";
+  model?: string;
+  from_ms?: number;
+  to_ms?: number;
+  q?: string;
+}
+
+/** 全匹配集的统计：翻到第几页，这几个数字都是同一份口径。 */
+export interface CallPageSummary {
+  calls: number;
+  completed: number;
+  average_duration_ms: number | null;
+  average_ttfb_ms: number | null;
+  total_tokens: number;
+}
+
+/** 模型下拉项；它不受当前模型筛选影响，否则选中一个就会把其他模型从下拉里挤掉。 */
+export interface CallModelOption {
+  value: string;
+  label: string;
+}
+
+/** 一页调用记录：当页行、全匹配集统计与模型下拉项。 */
+export interface CallPage {
+  items: LlmCall[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: CallPageSummary;
+  models: CallModelOption[];
+}
+
 const packagedDesktop = "__TAURI_INTERNALS__" in window
   || window.location.protocol === "tauri:"
   || window.location.hostname === "tauri.localhost";
@@ -1593,6 +1636,28 @@ function usableAntigravityStatus(payload: unknown): AntigravityStatus {
   return status as AntigravityStatus;
 }
 
+/** 调用记录一页的请求：结构不对时按空页处理，不把渲染带崩。 */
+function usableCallPage(payload: unknown): CallPage {
+  if (typeof payload !== "object" || payload === null) throw unusableRead("调用记录分页");
+  const page = payload as Record<string, unknown>;
+  const summary = (typeof page.summary === "object" && page.summary !== null ? page.summary : {}) as Record<string, unknown>;
+  const numberOrNull = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
+  return {
+    items: usableRows<LlmCall>(page.items, "call_id", "调用记录").map(normalizeLlmCall),
+    total: numberOrNull(page.total) ?? 0,
+    limit: numberOrNull(page.limit) ?? 0,
+    offset: numberOrNull(page.offset) ?? 0,
+    summary: {
+      calls: numberOrNull(summary.calls) ?? 0,
+      completed: numberOrNull(summary.completed) ?? 0,
+      average_duration_ms: numberOrNull(summary.average_duration_ms),
+      average_ttfb_ms: numberOrNull(summary.average_ttfb_ms),
+      total_tokens: numberOrNull(summary.total_tokens) ?? 0,
+    },
+    models: usableRows<CallModelOption>(page.models, "value", "模型选项").map(option => ({ value: option.value, label: option.label || option.value })),
+  };
+}
+
 export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
   antigravityStatus: (signal?: AbortSignal) => request<unknown>("/antigravity", { signal }).then(usableAntigravityStatus),
@@ -1728,6 +1793,16 @@ export const api = {
   /** 带本机代理环境变量启动 Cursor；`restart` 为真时先结束正在运行的那个。 */
   launchCursor: (restart = true) => request<CursorHarnessStatus>("/harness/cursor/launch", { method: "POST", body: JSON.stringify({ restart }) }),
   calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
+  /** 服务端筛选 + 分页：返回当页行、全匹配集统计与模型下拉项。 */
+  callsPage: (query: CallPageQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value === "undefined" || value === "") continue;
+      params.set(key, String(value));
+    }
+    const search = params.toString();
+    return request<unknown>(search ? `/llm-calls/page?${search}` : "/llm-calls/page", { signal }).then(usableCallPage);
+  },
   harnessCalls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200&per_client=true", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   /**
    * 一次调用的完整记录。

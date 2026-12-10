@@ -8,8 +8,8 @@ use crate::{
 };
 
 use super::{
-    CallDetail, CallSummary, ControlService, CursorTraceArtifactDetail, CursorTraceDetail,
-    ObservabilitySettings,
+    CallDetail, CallPage, CallSummary, ControlService, CursorTraceArtifactDetail,
+    CursorTraceDetail, ObservabilitySettings,
 };
 
 const HARNESS_CLIENTS: [CallClient; 4] = [
@@ -70,6 +70,30 @@ impl ControlService {
                 route: "local_byok",
             })
             .collect())
+    }
+
+    /// 服务端筛选分页：统计与模型下拉项都覆盖全部匹配记录，不只是当前页。
+    pub async fn calls_page(&self, query: &crate::store::CallPageQuery) -> Result<CallPage> {
+        let page = self.store.query_calls_page(query).await?;
+        Ok(CallPage {
+            items: page
+                .items
+                .into_iter()
+                .map(|entry| match entry {
+                    crate::store::CallPageEntry::Llm(call) => CallSummary {
+                        call: *call,
+                        call_kind: "provider_llm",
+                        route: "local_byok",
+                    },
+                    crate::store::CallPageEntry::Official(trace) => official_call(*trace),
+                })
+                .collect(),
+            total: page.total,
+            limit: page.limit,
+            offset: page.offset,
+            summary: page.summary,
+            models: page.models,
+        })
     }
 
     pub async fn call(&self, call_id: &str) -> Result<CallDetail> {

@@ -345,11 +345,12 @@ impl Store {
 /// `SELECT *` 与 `database-schema` 技能的约定相反（表结构变化时会悄悄改变取回的列，
 /// 读列名的地方出错要等到运行期才发现）。这里显式列清单就是 `trace_from_row` 的输入契约：
 /// 少写一列它会在 `try_get` 上立刻报错。
-const TRACE_COLUMNS: &str = "request_id, conversation_id, route, model_id, status, request_bytes,
+pub(super) const TRACE_COLUMNS: &str =
+    "request_id, conversation_id, route, model_id, status, request_bytes,
      response_bytes, response_event_count, http_status, received_at_ms, first_response_at_ms,
      finished_at_ms, error_message";
 
-fn trace_from_row(row: sqlx::sqlite::SqliteRow) -> Result<CursorRunTraceSummary> {
+pub(super) fn trace_from_row(row: sqlx::sqlite::SqliteRow) -> Result<CursorRunTraceSummary> {
     Ok(CursorRunTraceSummary {
         request_id: row.try_get("request_id")?,
         conversation_id: row.try_get("conversation_id")?,

@@ -79,6 +79,17 @@ pub struct CallSummary {
     pub route: &'static str,
 }
 
+/// 一页调用记录：完整的筛选、全匹配集统计与模型下拉项。
+#[derive(Clone, Debug, Serialize)]
+pub struct CallPage {
+    pub items: Vec<CallSummary>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+    pub summary: crate::store::CallPageSummary,
+    pub models: Vec<crate::store::CallModelOption>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct CursorTraceDetail {
     pub trace: CursorRunTraceSummary,

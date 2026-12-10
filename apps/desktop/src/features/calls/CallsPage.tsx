@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import type { LlmCall } from "../../shared/api";
+import { useEffect, useRef, useState } from "react";
+import { api, ServiceUnreachableError, type CallPage } from "../../shared/api";
 import { CallTable } from "./CallTable";
 import { PageContent } from "../../shell/layout/PageContent";
-import { appStore, useAppStore } from "../../shared/store/appStore";
+import { appStore } from "../../shared/store/appStore";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { Segmented } from "../../shared/ui/Segmented";
@@ -16,86 +16,125 @@ import toolbar from "../../shared/ui/Toolbar.module.scss";
 import styles from "./CallsPage.module.scss";
 
 const CALL_REFRESH_INTERVAL_MS = 2_000;
+/** 搜索防抖：每敲一个字符就打一次库没有必要，但停顿后要立刻出结果。 */
+const SEARCH_DEBOUNCE_MS = 250;
+const DEFAULT_PAGE_SIZE = 50;
 
 type StatusFilter = "all" | "completed" | "failed" | "other";
 type RouteFilter = "all" | "byok" | "official";
 
+/**
+ * 调用记录页。
+ *
+ * 筛选、分页与统计都交给服务端：以前这里只拉最新 200 条再在本地筛，于是「成功率」「平均耗时」
+ * 只是那一批数字的结论，搜索也永远搜不到更早的调用。现在每次请求带筛选条件，服务端回来
+ * 当页行 + 全匹配集统计，翻到第几页这些数字都是同一份口径。
+ *
+ * 首屏还没拿到数据时摘要显示 `-` 而不是 `0`：一个假的零会让人以为「没有任何调用」。
+ */
 export function CallsPage() {
-  const { calls, offline, overview } = useAppStore();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [route, setRoute] = useState<RouteFilter>("all");
   const [model, setModel] = useState("all");
   const [client, setClient] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageData, setPageData] = useState<CallPage | null>(null);
+  const [offline, setOffline] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // 选中的模型不因选项里一时缺它就回落成「全部」：那等于在用户没操作时静默清除筛选。
+  // 下拉项已不再跟着筛选变，缺项只剩一种可能：这个模型已不在最近 200 个模型里，
+  // 此时用键值本身当作可读名，也比把筛选静默改成「全部模型」诚实。
+  const modelOptions = [...(pageData?.models ?? [])];
+  if (model !== "all" && !modelOptions.some((option) => option.value === model)) {
+    modelOptions.unshift({ value: model, label: model });
+  }
+  const showModelFilter = modelOptions.length > 1 || model !== "all";
+
+  // 筛选条件或每页条数变了就回到第一页：停在第 7 页却只剩 1 页结果，会是一片空白。
+  useEffect(() => {
+    setPage(1);
+  }, [client, status, route, model, debouncedSearch, pageSize]);
 
   useEffect(() => {
     let disposed = false;
-    const refreshCalls = () => {
-      if (!disposed && document.visibilityState === "visible") {
-        void appStore.refreshCalls();
-      }
+    let timer: number | null = null;
+
+    const load = () => {
+      if (disposed || document.visibilityState !== "visible") return;
+      // 上一次还在飞就先取消：慢响应不能覆盖新的筛选结果。
+      requestRef.current?.abort();
+      const controller = new AbortController();
+      requestRef.current = controller;
+      void api.callsPage({
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        client: client === "all" ? undefined : client,
+        status: status === "all" ? undefined : status,
+        route: route === "all" ? undefined : route,
+        model: model === "all" ? undefined : model,
+        q: debouncedSearch || undefined,
+      }, controller.signal).then((data) => {
+        if (disposed || controller.signal.aborted) return;
+        setPageData(data);
+        setOffline(false);
+      }).catch((cause) => {
+        if (disposed || controller.signal.aborted) return;
+        if (cause instanceof ServiceUnreachableError) setOffline(true);
+      });
     };
 
-    refreshCalls();
-    const interval = window.setInterval(refreshCalls, CALL_REFRESH_INTERVAL_MS);
-    window.addEventListener("focus", refreshCalls);
-    document.addEventListener("visibilitychange", refreshCalls);
+    load();
+    // 翻到第 2 页及以后就停掉轮询：每 2 秒用 offset 重查会在新调用插入头部时整体错位，
+    // 用户正在看的那一行会跳走，翻页时还会看到重复或遗漏的行。
+    if (page > 1) {
+      return () => {
+        disposed = true;
+        requestRef.current?.abort();
+      };
+    }
+    timer = window.setInterval(load, CALL_REFRESH_INTERVAL_MS);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", load);
     return () => {
       disposed = true;
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refreshCalls);
-      document.removeEventListener("visibilitychange", refreshCalls);
+      requestRef.current?.abort();
+      if (timer !== null) window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", load);
     };
-  }, []);
+  }, [client, status, route, model, debouncedSearch, page, pageSize]);
 
-  const modelOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const call of calls) {
-      const key = call.model_hash ?? call.model_id;
-      if (!seen.has(key)) seen.set(key, call.display_name || call.model_id);
-    }
-    return [...seen.entries()].map(([value, label]) => ({ value, label }));
-  }, [calls]);
-  const effectiveModel = model === "all" || modelOptions.some((option) => option.value === model) ? model : "all";
-
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return calls.filter((call) => {
-      if (client !== "all" && call.client_source !== client) return false;
-      if (status === "completed" && call.status !== "completed") return false;
-      if (status === "failed" && call.status !== "failed" && call.status !== "error") return false;
-      if (status === "other" && (call.status === "completed" || call.status === "failed" || call.status === "error")) return false;
-      if (route === "byok" && call.route !== "local_byok") return false;
-      if (route === "official" && call.route !== "cursor_official") return false;
-      if (effectiveModel !== "all" && (call.model_hash ?? call.model_id) !== effectiveModel) return false;
-      if (!query) return true;
-      // 字段缺失时按空串比对：服务端少给一个字段不该让整张表抛错。
-      return [call.display_name, call.model_id, call.call_id, call.conversation_id, call.status]
-        .some((field) => String(field ?? "").toLowerCase().includes(query));
-    });
-  }, [calls, client, effectiveModel, route, search, status]);
-
-  const summary = useMemo(() => summarize(filtered), [filtered]);
-  const filteredOut = filtered.length !== calls.length;
-  // 服务端只返回最新一批记录，所以这里的数字和统计都只覆盖已加载的那一批。
-  // 全量条数取概览里的计数（它是对整张表的 COUNT），两者不一致时说清差异，
-  // 否则「成功率」「平均耗时」会被读成全部历史的结论。
-  const loaded = calls.length;
-  const totalCalls = Math.max(overview.metrics.llm_calls, loaded);
-  const truncated = totalCalls > loaded;
+  const hasActiveFilter = client !== "all"
+    || status !== "all"
+    || route !== "all"
+    || model !== "all"
+    || debouncedSearch.length > 0;
+  const items = pageData?.items ?? [];
+  const summary = pageData?.summary ?? null;
+  const successRate = summary === null || summary.calls === 0 ? null : summary.completed / summary.calls;
 
   const content = <div className={styles.page}>
     <Card className={styles.summary}>
       <div className={toolbar.facts}>
-        <Fact label={t("调用")} value={formatCompactInteger(summary.calls)} />
-        <Fact label={t("成功率")} value={summary.successRate === null ? "-" : `${(summary.successRate * 100).toFixed(1)}%`} tone={summary.successRate === null ? "none" : summary.successRate >= 0.95 ? "ok" : "warn"} />
-        <Fact label={t("平均耗时")} value={formatDuration(summary.averageDuration)} />
-        <Fact label={t("平均 TTFB")} value={formatDuration(summary.averageTtfb)} />
-        <Fact label="Token" value={formatCompactInteger(summary.tokens)} />
+        <Fact label={t("调用")} value={summary === null ? "-" : formatCompactInteger(summary.calls)} />
+        <Fact
+          label={t("成功率")}
+          value={successRate === null ? "-" : `${(successRate * 100).toFixed(1)}%`}
+          tone={successRate === null ? "none" : successRate >= 0.95 ? "ok" : "warn"}
+        />
+        <Fact label={t("平均耗时")} value={formatDuration(summary?.average_duration_ms ?? null)} />
+        <Fact label={t("平均 TTFB")} value={formatDuration(summary?.average_ttfb_ms ?? null)} />
+        <Fact label="Token" value={summary === null ? "-" : formatCompactInteger(summary.total_tokens)} />
       </div>
-      {truncated && <small className={styles.summaryNote}>
-        {t("只统计已加载的最新 {loaded} 条，一共 {total} 条；更早的记录不计入。", { loaded, total: totalCalls })}
-      </small>}
     </Card>
     <div className={styles.toolbar}>
       <SearchInput
@@ -132,36 +171,54 @@ export function CallsPage() {
         ]}
         onChange={setRoute}
       />
-      {modelOptions.length > 1 && <div className={styles.modelFilter}><Select
+      {showModelFilter && <div className={styles.modelFilter}><Select
         ariaLabel={t("按模型筛选")}
-        value={effectiveModel}
+        value={model}
         options={[{ value: "all", label: t("全部模型") }, ...modelOptions]}
         onChange={setModel}
       /></div>}
       <span className={toolbar.spacer} />
       <span className={toolbar.count}>
-        {filteredOut
-          ? t("筛出 {count} / {total} 条", { count: filtered.length, total: loaded })
-          : truncated
-            ? t("已加载 {count} 条", { count: loaded })
-            : t("共 {count} 条", { count: loaded })}
+        {pageData === null ? "-" : t("共 {count} 条", { count: pageData.total })}
       </span>
     </div>
     <div className={styles.tableRegion}>
-      {offline && calls.length === 0
+      {offline && items.length === 0
         ? <div className={styles.offline}><ServiceOfflineState /></div>
-        : <CallTable calls={filtered} noCallsYet={loaded === 0} onDetails={(call) => void appStore.openCallDetails(call.call_id)} />}
+        : <CallTable
+          calls={items}
+          noCallsYet={!hasActiveFilter && pageData !== null && pageData.total === 0}
+          onDetails={(call) => void appStore.openCallDetails(call.call_id)}
+          pagination={{
+            page,
+            pageSize,
+            total: pageData?.total ?? 0,
+            onPageChange: setPage,
+            onPageSizeChange: (next) => {
+              setPageSize(next);
+              setPage(1);
+            },
+          }}
+        />}
     </div>
   </div>;
 
   return <PageContent
     fixed
-    title={<PageTitle title={t("调用")} meta={truncated
-      ? t("显示最新 {loaded} 条（共 {total} 条），每 2 秒刷新", { loaded, total: totalCalls })
-      : t("最近 {count} 条实时记录，每 2 秒刷新", { count: loaded })} />}
+    title={<PageTitle title={t("调用")} meta={refreshMeta(page, pageData?.total ?? null)} />}
     contentClassName={styles.pageContent}
     sections={[{ key: "calls", estimatedHeight: 720, content }]}
   />;
+}
+
+function refreshMeta(page: number, total: number | null) {
+  // 第 2 页以后没有自动刷新，标题里必须说清楚，否则用户会以为数据在实时更新。
+  if (page > 1) {
+    return total === null
+      ? t("第 {page} 页，已暂停自动刷新", { page })
+      : t("第 {page} 页（共 {count} 条），已暂停自动刷新", { page, count: total });
+  }
+  return total === null ? t("每 2 秒刷新") : t("共 {count} 条匹配记录，每 2 秒刷新", { count: total });
 }
 
 function Fact({ label, value, tone = "none" }: { label: string; value: string; tone?: "none" | "ok" | "warn" | "bad" }) {
@@ -169,21 +226,4 @@ function Fact({ label, value, tone = "none" }: { label: string; value: string; t
     <span className={toolbar.factLabel}>{label}</span>
     <span className={toolbar.factValue} data-tone={tone}>{value}</span>
   </div>;
-}
-
-/**
- * 统计的是筛选后的那一批，不是全部历史：筛选条和数字在同一屏上，它们必须说同一件事。
- */
-function summarize(calls: LlmCall[]) {
-  const durations = calls.map((call) => call.duration_ms).filter((value): value is number => value !== null);
-  const ttfb = calls.map((call) => call.ttfb_ms).filter((value): value is number => value !== null);
-  const successful = calls.filter((call) => call.status === "completed").length;
-  const tokens = calls.reduce((total, call) => total + (call.total_tokens ?? (call.input_tokens ?? 0) + (call.output_tokens ?? 0)), 0);
-  return {
-    calls: calls.length,
-    successRate: calls.length > 0 ? successful / calls.length : null,
-    averageDuration: durations.length > 0 ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null,
-    averageTtfb: ttfb.length > 0 ? ttfb.reduce((sum, value) => sum + value, 0) / ttfb.length : null,
-    tokens,
-  };
 }

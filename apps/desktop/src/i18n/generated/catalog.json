@@ -132,7 +132,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 138,
+          "line": 183,
           "column": 42
         }
       ]
@@ -469,7 +469,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 119,
+          "line": 164,
           "column": 40
         },
         {
@@ -664,7 +664,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 116,
+          "line": 133,
           "column": 98
         }
       ]
@@ -676,7 +676,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 126,
+          "line": 171,
           "column": 20
         }
       ]
@@ -841,7 +841,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 129,
+          "line": 174,
           "column": 34
         }
       ]
@@ -908,7 +908,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 118,
+          "line": 163,
           "column": 34
         }
       ]
@@ -989,7 +989,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 107,
+          "line": 124,
           "column": 38
         }
       ]
@@ -1170,7 +1170,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 136,
+          "line": 153,
           "column": 87
         },
         {
@@ -1363,7 +1363,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 106,
+          "line": 151,
           "column": 22
         }
       ]
@@ -3326,7 +3326,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 131,
+          "line": 148,
           "column": 32
         }
       ]
@@ -3550,7 +3550,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 120,
+          "line": 165,
           "column": 37
         },
         {
@@ -4409,21 +4409,6 @@
           "file": "features/claude/ClaudeGatewayCard.tsx",
           "line": 118,
           "column": 32
-        }
-      ]
-    },
-    "318e194e746a1418": {
-      "source": "只统计已加载的最新 {loaded} 条，一共 {total} 条；更早的记录不计入。",
-      "kind": "template",
-      "placeholders": [
-        "loaded",
-        "total"
-      ],
-      "refs": [
-        {
-          "file": "features/calls/CallsPage.tsx",
-          "line": 97,
-          "column": 10
         }
       ]
     },
@@ -5454,7 +5439,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 92,
+          "line": 140,
           "column": 22
         }
       ]
@@ -5490,7 +5475,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 134,
+          "line": 151,
           "column": 94
         },
         {
@@ -5796,6 +5781,20 @@
           "file": "features/models/CursorGates.tsx",
           "line": 44,
           "column": 11
+        }
+      ]
+    },
+    "3cd589aa4ee16f49": {
+      "source": "共 {count} 条匹配记录，每 2 秒刷新",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 227,
+          "column": 42
         }
       ]
     },
@@ -6233,7 +6232,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 133,
+          "line": 150,
           "column": 85
         },
         {
@@ -6260,7 +6259,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 105,
+          "line": 150,
           "column": 20
         }
       ]
@@ -6762,8 +6761,8 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 91,
-          "column": 22
+          "line": 136,
+          "column": 18
         }
       ]
     },
@@ -6836,8 +6835,8 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 147,
-          "column": 15
+          "line": 188,
+          "column": 36
         },
         {
           "file": "shared/ui/Pagination.tsx",
@@ -7205,7 +7204,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 107,
+          "line": 124,
           "column": 50
         }
       ]
@@ -7308,7 +7307,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 93,
+          "line": 141,
           "column": 22
         }
       ]
@@ -7395,7 +7394,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 80,
+          "line": 97,
           "column": 62
         },
         {
@@ -7622,6 +7621,21 @@
           "file": "features/codex/CodexSettingsForm.tsx",
           "line": 19,
           "column": 14
+        }
+      ]
+    },
+    "50228675fc3ee4c7": {
+      "source": "第 {page} 页（共 {count} 条），已暂停自动刷新",
+      "kind": "template",
+      "placeholders": [
+        "page",
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 225,
+          "column": 9
         }
       ]
     },
@@ -8582,20 +8596,6 @@
         }
       ]
     },
-    "5d021989c7257a28": {
-      "source": "已加载 {count} 条",
-      "kind": "template",
-      "placeholders": [
-        "count"
-      ],
-      "refs": [
-        {
-          "file": "features/calls/CallsPage.tsx",
-          "line": 146,
-          "column": 15
-        }
-      ]
-    },
     "5d66e36a70ae29d3": {
       "source": "超过 {seconds} 秒的连通性测试上限，已按取消收尾；这次测试没有算作失败。",
       "kind": "template",
@@ -8827,7 +8827,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 135,
+          "line": 152,
           "column": 96
         },
         {
@@ -9140,22 +9140,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1075,
+          "line": 1118,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1243,
+          "line": 1286,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1268,
+          "line": 1311,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1386,
+          "line": 1429,
           "column": 29
         }
       ]
@@ -9167,7 +9167,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 83,
+          "line": 100,
           "column": 38
         },
         {
@@ -9389,12 +9389,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 90,
+          "line": 134,
           "column": 22
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 159,
+          "line": 214,
           "column": 30
         },
         {
@@ -9416,6 +9416,20 @@
           "file": "shell/commandPaletteCommands.ts",
           "line": 96,
           "column": 12
+        }
+      ]
+    },
+    "657181e12edcbcc0": {
+      "source": "第 {page} 页，已暂停自动刷新",
+      "kind": "template",
+      "placeholders": [
+        "page"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 224,
+          "column": 9
         }
       ]
     },
@@ -9942,22 +9956,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1083,
+          "line": 1126,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1243,
+          "line": 1286,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1268,
+          "line": 1311,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1386,
+          "line": 1429,
           "column": 41
         }
       ]
@@ -10048,21 +10062,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 321,
           "column": 11
-        }
-      ]
-    },
-    "6b3bad9dde2afbc0": {
-      "source": "筛出 {count} / {total} 条",
-      "kind": "template",
-      "placeholders": [
-        "count",
-        "total"
-      ],
-      "refs": [
-        {
-          "file": "features/calls/CallsPage.tsx",
-          "line": 144,
-          "column": 13
         }
       ]
     },
@@ -10234,7 +10233,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1712,
+          "line": 1777,
           "column": 23
         }
       ]
@@ -10971,7 +10970,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1699,
+          "line": 1764,
           "column": 43
         }
       ]
@@ -11570,7 +11569,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1015,
+          "line": 1058,
           "column": 11
         },
         {
@@ -12511,7 +12510,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 86,
+          "line": 103,
           "column": 14
         }
       ]
@@ -12547,7 +12546,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1650,
+          "line": 1715,
           "column": 23
         }
       ]
@@ -13711,7 +13710,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1028,
+          "line": 1071,
           "column": 11
         }
       ]
@@ -14432,6 +14431,18 @@
         }
       ]
     },
+    "a131c8aa97fa069f": {
+      "source": "每 2 秒刷新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 227,
+          "column": 27
+        }
+      ]
+    },
     "a173cc1cded91242": {
       "source": "读取图片识别设置失败",
       "kind": "text",
@@ -14863,21 +14874,6 @@
         }
       ]
     },
-    "a66c2f331f655073": {
-      "source": "显示最新 {loaded} 条（共 {total} 条），每 2 秒刷新",
-      "kind": "template",
-      "placeholders": [
-        "loaded",
-        "total"
-      ],
-      "refs": [
-        {
-          "file": "features/calls/CallsPage.tsx",
-          "line": 160,
-          "column": 9
-        }
-      ]
-    },
     "a66e11477dcc97c1": {
       "source": "添加 {name} 账号",
       "kind": "template",
@@ -15023,12 +15019,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 142,
+          "line": 159,
           "column": 40
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 143,
+          "line": 160,
           "column": 82
         },
         {
@@ -16859,7 +16855,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 88,
+          "line": 105,
           "column": 38
         }
       ]
@@ -17133,7 +17129,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1723,
+          "line": 1788,
           "column": 43
         }
       ]
@@ -18326,7 +18322,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 84,
+          "line": 101,
           "column": 38
         },
         {
@@ -19059,20 +19055,6 @@
         }
       ]
     },
-    "d2579d80f68dd3ec": {
-      "source": "最近 {count} 条实时记录，每 2 秒刷新",
-      "kind": "template",
-      "placeholders": [
-        "count"
-      ],
-      "refs": [
-        {
-          "file": "features/calls/CallsPage.tsx",
-          "line": 161,
-          "column": 9
-        }
-      ]
-    },
     "d2588b25b0d9c4a4": {
       "source": "覆盖并接管",
       "kind": "text",
@@ -19114,7 +19096,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 121,
+          "line": 166,
           "column": 36
         }
       ]
@@ -20080,7 +20062,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 109,
+          "line": 154,
           "column": 28
         },
         {
@@ -20343,7 +20325,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 115,
+          "line": 160,
           "column": 20
         }
       ]
@@ -20501,7 +20483,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 110,
+          "line": 155,
           "column": 34
         },
         {
@@ -21109,7 +21091,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 131,
+          "line": 176,
           "column": 39
         },
         {
@@ -21156,7 +21138,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 90,
+          "line": 107,
           "column": 14
         }
       ]
@@ -21633,7 +21615,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 96,
+          "line": 113,
           "column": 69
         }
       ]
@@ -22071,7 +22053,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 136,
+          "line": 181,
           "column": 20
         }
       ]

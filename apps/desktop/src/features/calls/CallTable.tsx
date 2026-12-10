@@ -37,7 +37,21 @@ export function callListEmptyCopy(noCallsYet: boolean) {
     };
 }
 
-export function CallTable({ calls, noCallsYet = false, onDetails }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void }) {
+/**
+ * 受控分页：由外部持有页码与每页条数（服务端分页时，本地只能看到当页）。
+ *
+ * 传入时本组件不再自己切页——它只有当页的行，再切一次就是空表；排序仍然作用在
+ * 当页内（服务端默认按时间倒序，与默认排序一致）。
+ */
+export interface CallTablePagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+}
+
+export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void; pagination?: CallTablePagination }) {
   const { locale } = useI18n();
   const palette = chartPalette();
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -51,12 +65,15 @@ export function CallTable({ calls, noCallsYet = false, onDetails }: { calls: Llm
       : call.total_tokens ?? (call.input_tokens ?? 0) + (call.output_tokens ?? 0);
     return [...calls].sort((left, right) => (value(left) - value(right)) * (sort.descending ? -1 : 1));
   }, [calls, sort]);
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
+  const effectivePageSize = pagination?.pageSize ?? pageSize;
+  const totalCount = pagination?.total ?? sorted.length;
+  const pageCount = Math.max(1, Math.ceil(totalCount / effectivePageSize));
+  const boundedPage = pagination?.page ?? page;
+  const currentPage = Math.min(Math.max(1, boundedPage), pageCount);
   useEffect(() => {
-    if (page > pageCount) setPage(pageCount);
-  }, [page, pageCount]);
-  const rows = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    if (!pagination && page > pageCount) setPage(pageCount);
+  }, [page, pageCount, pagination]);
+  const rows = pagination ? sorted : sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const toggleSort = (key: SortKey) => setSort((current) => current.key === key
     ? { key, descending: !current.descending }
@@ -154,10 +171,12 @@ export function CallTable({ calls, noCallsYet = false, onDetails }: { calls: Llm
     <Pagination
       page={currentPage}
       pageCount={pageCount}
-      pageSize={pageSize}
-      total={sorted.length}
-      onPageChange={setPage}
-      onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      pageSize={effectivePageSize}
+      total={totalCount}
+      onPageChange={pagination ? pagination.onPageChange : setPage}
+      onPageSizeChange={pagination
+        ? pagination.onPageSizeChange
+        : (next) => { setPageSize(next); setPage(1); }}
     />
   </div>;
 }
