@@ -17,7 +17,7 @@ use crate::{
     },
     model::{
         CanonicalMessage, ContentPart, ConversationId, MessageContent, Origin, PreparedRun,
-        PromptSpec, Role, RunAction, RunId, RunKind, ToolCallContent, ToolResult,
+        PromptSpec, Role, RunAction, RunId, RunKind, ToolCallContent, ToolDefinition, ToolResult,
         ToolResultContent, ToolRoundId,
     },
     store::{BlobId, Store},
@@ -428,6 +428,7 @@ pub(crate) async fn prepare(
     let exec = exec_context(
         request,
         &request_context,
+        &dynamic,
         &conversation_id,
         &model.model_id,
         subagents_disabled,
@@ -897,6 +898,7 @@ pub(super) fn mode_from_proto(mode: i32) -> Result<Mode> {
 fn exec_context(
     request: &pb::AgentRunRequest,
     request_context: &pb::RequestContext,
+    dynamic: &BTreeMap<String, (pb::McpToolDefinition, ToolDefinition)>,
     conversation_id: &ConversationId,
     model_id: &str,
     subagents_disabled: bool,
@@ -941,7 +943,7 @@ fn exec_context(
             .map(|env| env.workspace_paths.clone())
             .unwrap_or_default(),
         admin_command_denylist: request_context.admin_command_denylist.clone(),
-        mcp_routes: context::meta_mcp_routes(request_context),
+        mcp_routes: context::mcp_routes(request_context, dynamic),
     }
 }
 
@@ -978,6 +980,43 @@ mod tests {
                 SubagentModelOverride::Inherit
             ),
         ]));
+    }
+
+    /// 内置浏览器(cursor-ide-browser)以动态 MCP 定义送来,不在 meta descriptor 里;模型照
+    /// `CallMcpTool` 的写法按 server/toolName 调它时,也必须能路由到这份定义(issue #12)。
+    #[test]
+    fn dynamic_mcp_definitions_are_routable_through_call_mcp_tool() {
+        let request = pb::AgentRunRequest {
+            mcp_tools: Some(pb::McpTools {
+                mcp_tools: vec![pb::McpToolDefinition {
+                    name: "cursor-ide-browser-browser_tabs".into(),
+                    provider_identifier: "cursor-ide-browser".into(),
+                    tool_name: "browser_tabs".into(),
+                    description: "List browser tabs".into(),
+                    input_schema_json: Some(r#"{"type":"object"}"#.into()),
+                    ..Default::default()
+                }],
+            }),
+            ..Default::default()
+        };
+        let request_context = pb::RequestContext::default();
+        let dynamic = context::dynamic_mcp(&request, &request_context).unwrap();
+        let exec = exec_context(
+            &request,
+            &request_context,
+            &dynamic,
+            &ConversationId::new("conversation".to_string()),
+            "model",
+            false,
+            &[],
+        );
+        let route = exec
+            .mcp_routes
+            .get(&("cursor-ide-browser".to_string(), "browser_tabs".to_string()))
+            .expect("dynamic MCP tool must have a CallMcpTool route");
+        assert_eq!(route.name, "cursor-ide-browser-browser_tabs");
+        assert_eq!(route.provider_identifier, "cursor-ide-browser");
+        assert_eq!(route.tool_name, "browser_tabs");
     }
 
     /// 客户端会发未指定/triage/project/custom 这几种模式,提示词资产里没有对应的一套。
