@@ -27,23 +27,69 @@ static BINDING: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn tokenize(text: &str) -> Vec<String> {
-    let bytes = text.as_bytes();
     let mut output = Vec::new();
     let mut index = 0;
-    while index < bytes.len() {
-        if !bytes[index].is_ascii_alphabetic() && bytes[index] != b'_' {
+    while index < text.len() {
+        let character = text[index..]
+            .chars()
+            .next()
+            .expect("index is a char boundary");
+        // CJK 没有空格分词：连续的 CJK 字串先整段取出，再按 bigram 展开。
+        if is_cjk(character) {
+            let mut end = index;
+            for (offset, current) in text[index..].char_indices() {
+                if !is_cjk(current) {
+                    break;
+                }
+                end = index + offset + current.len_utf8();
+            }
+            output.extend(cjk_tokens(&text[index..end]));
+            index = end;
+            continue;
+        }
+        // 全角标点等其他非 ASCII 字符按字符宽度跳过，绝不停在字节中间。
+        if !character.is_ascii() {
+            index += character.len_utf8();
+            continue;
+        }
+        if !character.is_ascii_alphabetic() && character != '_' {
             index += 1;
             continue;
         }
         let start = index;
         index += 1;
-        while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_')
-        {
+        while index < text.len() {
+            let current = text.as_bytes()[index];
+            if !current.is_ascii_alphanumeric() && current != b'_' {
+                break;
+            }
             index += 1;
         }
         output.extend(split_identifier(&text[start..index]));
     }
     output
+}
+
+fn is_cjk(character: char) -> bool {
+    matches!(character as u32,
+        0x3040..=0x30FF     // 平假名、片假名
+        | 0x3400..=0x4DBF   // CJK 扩展 A
+        | 0x4E00..=0x9FFF   // CJK 统一表意文字
+        | 0xAC00..=0xD7AF   // 韩文音节
+        | 0xF900..=0xFAFF   // CJK 兼容表意文字
+    )
+}
+
+/// 单字独立保留，多字按相邻 bigram 展开（不出跨标点、跨 ASCII 的伪词项）。
+fn cjk_tokens(run: &str) -> Vec<String> {
+    let characters: Vec<char> = run.chars().collect();
+    if characters.len() == 1 {
+        return vec![characters[0].to_string()];
+    }
+    characters
+        .windows(2)
+        .map(|pair| pair.iter().collect())
+        .collect()
 }
 
 fn split_identifier(token: &str) -> Vec<String> {
@@ -436,6 +482,33 @@ mod tests {
                 "parse",
                 "request"
             ]
+        );
+    }
+
+    #[test]
+    fn tokenizer_expands_cjk_runs_into_bigrams() {
+        assert_eq!(tokenize("索引"), vec!["索引"]);
+        assert_eq!(tokenize("建索引"), vec!["建索", "索引"]);
+        // 单字也要保留，否则搜单个字永远没有词项。
+        assert_eq!(tokenize("码"), vec!["码"]);
+    }
+
+    #[test]
+    fn cjk_runs_do_not_cross_punctuation_or_ascii() {
+        let tokens = tokenize("检索，SemanticSearch索引");
+        assert!(tokens.contains(&"检索".to_owned()), "{tokens:?}");
+        assert!(tokens.contains(&"索引".to_owned()), "{tokens:?}");
+        assert!(tokens.contains(&"semanticsearch".to_owned()), "{tokens:?}");
+        // “索Semantic”这类跨文字系统的伪 bigram 不允许出现。
+        assert!(
+            tokens.iter().all(|token| !token.contains("索s")),
+            "{tokens:?}"
+        );
+        assert!(
+            tokens
+                .iter()
+                .all(|token| token.chars().count() <= 2 || token.is_ascii()),
+            "{tokens:?}"
         );
     }
 

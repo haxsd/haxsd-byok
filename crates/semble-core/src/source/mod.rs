@@ -7,3 +7,4 @@ mod security;
 pub use local::{discover_files, FileStamp, SourceFile};
 pub use remote_git::RemoteRepository;
 pub use security::canonical_source_root;
+pub(crate) use security::SourceReader;

@@ -2,7 +2,6 @@
 
 use std::{
     collections::HashMap,
-    fs,
     num::NonZeroUsize,
     path::Path,
     sync::Arc,
@@ -14,12 +13,12 @@ use parking_lot::Mutex;
 
 use crate::{
     cache::{load_runtime, load_snapshot, save_runtime, save_snapshot, CacheLayout},
-    chunk::chunk_source,
+    chunk::chunk_source_with_context,
     config::{SembleConfig, INDEX_FORMAT_VERSION},
     embedding::Embedder,
     index::extract_definitions,
     language::detect_language,
-    source::discover_files,
+    source::{discover_files, SourceReader},
     ContentType, Error, Result,
 };
 
@@ -57,6 +56,12 @@ impl IndexRepository {
         identity: &str,
         content: &[ContentType],
     ) -> Result<Arc<LoadedIndex>> {
+        // 后续所有相对路径都以 canonical 根为基准：`SourceReader` 用它判断是否越界，
+        // 拿未规范化的根去比对会让合法文件在符号链接/短路径下被误判。
+        let root = root
+            .canonicalize()
+            .map_err(|error| Error::io(root, error))?;
+        let root = root.as_path();
         let layout = CacheLayout::new(
             &self.config.cache_dir,
             identity,
@@ -126,6 +131,10 @@ impl IndexRepository {
                     .collect::<HashMap<_, _>>()
             })
             .unwrap_or_default();
+        let reader = SourceReader {
+            root,
+            max_bytes: self.config.max_file_bytes,
+        };
         let mut indexed = Vec::new();
         for file in files {
             if let Some(cached) = old
@@ -135,32 +144,33 @@ impl IndexRepository {
                 indexed.push(cached);
                 continue;
             }
-            let bytes = fs::read(&file.absolute_path)
-                .map_err(|error| Error::io(&file.absolute_path, error))?;
+            let bytes = reader.read(Path::new(&file.relative_path))?;
             if bytes.iter().take(8192).any(|byte| *byte == 0) {
                 continue;
             }
             let source = String::from_utf8_lossy(&bytes);
             let language = detect_language(&file.absolute_path);
-            let chunks = chunk_source(
+            let sections = chunk_source_with_context(
                 &source,
                 &file.relative_path,
                 language,
                 self.config.desired_chunk_bytes,
             );
-            if chunks.is_empty() {
+            if sections.is_empty() {
                 continue;
             }
-            let texts = chunks
+            // 嵌入与词法索引用带标题面包屑的上下文文本；返回给客户端的 `Chunk` 仍是纯原文。
+            let texts = sections
                 .iter()
-                .map(|chunk| chunk.content.clone())
+                .map(|(_, context)| context.clone())
+                .collect::<Vec<_>>();
+            let chunks = sections
+                .into_iter()
+                .map(|(chunk, _)| chunk)
                 .collect::<Vec<_>>();
             let vectors =
                 quantize_vectors(self.embedder.encode(&texts)?, self.embedder.dimensions())?;
-            let lexical_documents = chunks
-                .iter()
-                .map(|chunk| lexical_document(&chunk.content))
-                .collect();
+            let lexical_documents = texts.iter().map(|text| lexical_document(text)).collect();
             indexed.push(IndexedFile {
                 path: file.relative_path,
                 stamp: file.stamp,
@@ -274,6 +284,7 @@ fn unchanged_loaded(files: &[crate::source::SourceFile], indexed: &[super::Loade
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
