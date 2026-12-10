@@ -2,6 +2,8 @@
 //! Storage accounting and cleanup for disposable observability data.
 
 use std::{
+    io,
+    path::Path,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
@@ -47,6 +49,15 @@ const TRACE_RECORD_BYTES_ESTIMATE: i64 = 128;
 const INCREMENTAL_VACUUM_PAGES_PER_PASS: i64 = 2_048;
 /// 少于这么多空闲页（约 1 MiB）时先不动，避免维护循环为几页反复重排 B 树。
 const MIN_FREE_PAGES_TO_RECLAIM: i64 = 256;
+
+/// 自动整库压缩的体积上限。
+///
+/// 维护循环自己发起的重写只是“把空闲页还给磁盘”，几百 MiB 以上的库重写一遍动辄数十秒，
+/// 还会写出一份同样大的临时副本；超过这个体积就把页留给后续写复用，让用户手动决定。
+const MAX_AUTO_VACUUM_DB_BYTES: u64 = 512 * 1024 * 1024;
+
+/// `VACUUM` 需要重建副本、journal/WAL 之外的安全余量。
+const VACUUM_HEADROOM_BYTES: u64 = 32 * 1024 * 1024;
 
 /// 是否已经大到值得整库压缩；单独抽出来让阈值语义可以在单元测试里钉住。
 fn auto_compaction_needed(free_bytes: i64) -> bool {
@@ -141,6 +152,9 @@ pub(crate) struct StorageMaintenanceState {
     deleted_rows: AtomicU64,
     deleted_files: AtomicU64,
     compaction_requested: AtomicBool,
+    /// 本次排队是否由维护循环自动发起：自动压缩受体积上限与磁盘预算约束，失败不报错；
+    /// 用户在设置页点的压缩只受磁盘预算约束，空间不足要明确拒绝。
+    compaction_auto: AtomicBool,
     compacting: AtomicBool,
     compaction_failed: AtomicBool,
     wake: Arc<Notify>,
@@ -416,6 +430,9 @@ impl Store {
             .compaction_requested
             .store(true, Ordering::SeqCst);
         self.storage_maintenance
+            .compaction_auto
+            .store(true, Ordering::SeqCst);
+        self.storage_maintenance
             .compaction_failed
             .store(false, Ordering::SeqCst);
         tracing::info!(
@@ -440,6 +457,9 @@ impl Store {
         self.storage_maintenance
             .compaction_requested
             .store(true, Ordering::SeqCst);
+        self.storage_maintenance
+            .compaction_auto
+            .store(false, Ordering::SeqCst);
         self.storage_maintenance
             .compaction_failed
             .store(false, Ordering::SeqCst);
@@ -473,7 +493,11 @@ impl Store {
         self.storage_maintenance
             .compacting
             .store(true, Ordering::SeqCst);
-        let result = self.vacuum_database().await;
+        let automatic = self
+            .storage_maintenance
+            .compaction_auto
+            .load(Ordering::SeqCst);
+        let result = self.vacuum_database(automatic).await;
         self.storage_maintenance
             .compacting
             .store(false, Ordering::SeqCst);
@@ -481,12 +505,65 @@ impl Store {
         self.storage_maintenance
             .compaction_failed
             .store(result.is_err(), Ordering::SeqCst);
-        result?;
-        tracing::info!("database compaction completed");
-        Ok(true)
+        let compacted = result?;
+        if compacted {
+            tracing::info!(automatic, "database compaction completed");
+        }
+        Ok(compacted)
     }
 
-    async fn vacuum_database(&self) -> Result<()> {
+    /// 整库压缩；返回是否真的重写了文件。
+    ///
+    /// 重写会同时写出一份与库同等大小的临时副本，磁盘不够时 `VACUUM` 会把库写到一半失败。
+    /// 所以先做预算预检：自动发起的压缩超过库体积上限或磁盘吃紧就保持原样（空闲页仍可被
+    /// 后续写入复用），用户手动请求则把原因报回去，而不是让他看不到任何反馈。
+    async fn vacuum_database(&self, automatic: bool) -> Result<bool> {
+        self.vacuum_database_with(automatic, available_disk_bytes)
+            .await
+    }
+
+    /// 真正的重写链路；`available_bytes` 参数化只是让用例能把“磁盘不够”变成可重现的读数。
+    /// 生产只有一个调用点，恒用 [`available_disk_bytes`]。
+    async fn vacuum_database_with(
+        &self,
+        automatic: bool,
+        available_bytes: fn(&Path) -> io::Result<u64>,
+    ) -> Result<bool> {
+        let (logical_bytes, file): (i64, String) = sqlx::query_as(
+            "SELECT COALESCE((SELECT page_count * page_size
+                              FROM pragma_page_count(), pragma_page_size()), 0),
+                    COALESCE((SELECT file FROM pragma_database_list() WHERE name = 'main'), '')",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        if !file.is_empty() {
+            // 读目录与磁盘剩余空间都在阻塞线程池里做：设置页一挂载就会问统计，
+            // 不能让一次盘查询占住 async 工作线程。
+            let budget = tokio::task::spawn_blocking(move || {
+                check_vacuum_budget(
+                    Path::new(&file),
+                    u64::try_from(logical_bytes).unwrap_or(u64::MAX),
+                    automatic.then_some(MAX_AUTO_VACUUM_DB_BYTES),
+                    available_bytes,
+                )
+                .map_err(|error| format!("VACUUM preflight for {file}: {error}"))
+            })
+            .await
+            .map_err(|error| {
+                crate::Error::Store(format!("VACUUM preflight task failed: {error}"))
+            })?;
+            if let Err(reason) = budget {
+                if automatic {
+                    tracing::info!(
+                        %reason,
+                        "skipping automatic VACUUM; free pages remain reusable"
+                    );
+                    return Ok(false);
+                }
+                return Err(crate::Error::Store(reason));
+            }
+        }
+
         let mut connection = self.pool.acquire().await?;
         let auto_vacuum: i64 = sqlx::query_scalar("PRAGMA auto_vacuum")
             .fetch_one(&mut *connection)
@@ -513,11 +590,12 @@ impl Store {
                 "database compacted, but WAL truncation was busy"
             );
         }
-        Ok(())
+        Ok(true)
     }
 
-    /// 已启用增量 `auto_vacuum` 时，每次空闲维护最多归还 8 MiB，让后续删除不再长期
-    /// 堆积成第二个 1 GiB 空闲页池。第一次启用仍由用户触发的整库压缩完成。
+    /// 已启用增量 `auto_vacuum` 时，每次空闲维护最多归还 8 MiB，让后续删除不再长期堆积成第二个 1 GiB 空闲页池。
+    ///
+    /// 第一次启用仍由用户触发的整库压缩完成。
     pub(crate) async fn reclaim_free_pages(&self) -> Result<()> {
         if self.storage_maintenance.clearing.load(Ordering::SeqCst)
             || self
@@ -731,6 +809,119 @@ impl Store {
     }
 }
 
+/// 整库重写前的预算预检。
+///
+/// `logical_bytes` 含未 checkpoint 的 WAL 页，可能大于主库文件，所以取两者较大值。
+/// `auto_limit` 存在时表示这是维护循环自己发起的压缩：超体积就不重写，也不去探盘。
+fn check_vacuum_budget(
+    file: &Path,
+    logical_bytes: u64,
+    auto_limit: Option<u64>,
+    available_bytes: fn(&Path) -> io::Result<u64>,
+) -> io::Result<()> {
+    let file = file.canonicalize()?;
+    // WAL 里还没 checkpoint 的页让逻辑体积大于主库文件。
+    let db_bytes = logical_bytes.max(file.metadata()?.len());
+    if let Some(limit) = auto_limit.filter(|limit| db_bytes > *limit) {
+        return Err(io::Error::other(format!(
+            "database is {db_bytes} bytes; automatic rewrite limit is {limit} bytes"
+        )));
+    }
+    let directory = file
+        .parent()
+        .ok_or_else(|| io::Error::other("database has no parent directory"))?;
+    let available = available_bytes(directory)?;
+    // SQLite 需要一份重建副本和一份 journal/WAL，再留一段余量。
+    let required = db_bytes
+        .saturating_mul(2)
+        .saturating_add(VACUUM_HEADROOM_BYTES);
+    if available < required {
+        return Err(io::Error::other(format!(
+            "{required} bytes required for rewrite and reserve; {available} bytes available"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn available_disk_bytes(directory: &Path) -> io::Result<u64> {
+    // POSIX df 避免依赖各目标平台 struct statvfs 的布局。
+    let output = std::process::Command::new("/bin/df")
+        .env("LC_ALL", "C")
+        .current_dir(directory)
+        .args(["-Pk", "."])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(format!(
+            "df failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    parse_df_available(&output.stdout)
+}
+
+#[cfg(unix)]
+fn parse_df_available(output: &[u8]) -> io::Result<u64> {
+    let text = String::from_utf8_lossy(output);
+    let columns: Vec<_> = text
+        .lines()
+        .nth(1)
+        .unwrap_or_default()
+        .split_ascii_whitespace()
+        .collect();
+    // 文件系统与挂载名可能带空格：只接受无歧义的 blocks/used/available/capacity 组合，
+    // 绝不猜一个尺寸。
+    let mut matches = columns.windows(4).filter_map(|fields| {
+        fields[0].parse::<u64>().ok()?;
+        fields[1].parse::<u64>().ok()?;
+        fields[3].strip_suffix('%')?.parse::<u64>().ok()?;
+        fields[2].parse::<i64>().ok()
+    });
+    match (matches.next(), matches.next()) {
+        (Some(kib), None) => Ok((kib.max(0) as u64).saturating_mul(1024)),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "df reported no unambiguous available space",
+        )),
+    }
+}
+
+#[cfg(windows)]
+fn available_disk_bytes(directory: &Path) -> io::Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let mut path = directory.as_os_str().encode_wide().collect::<Vec<_>>();
+    // UNC 共享根需要尾部分隔符。
+    if !path.ends_with(&[u16::from(b'\\')]) {
+        path.push(u16::from(b'\\'));
+    }
+    path.push(0);
+    let mut available = 0_u64;
+    // SAFETY: 路径以 NUL 结尾，`available` 可写，其余两个输出指针可为空。
+    if unsafe {
+        GetDiskFreeSpaceExW(
+            path.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(available)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn available_disk_bytes(_directory: &Path) -> io::Result<u64> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "available disk space is not implemented for this target",
+    ))
+}
+
 /// 落盘的大工具结果与压缩历史合计多大。
 ///
 /// 两个目录都在数据目录下、都按 [`crate::model::ARTIFACT_RETENTION_DAYS`] 天惰性清理；
@@ -786,6 +977,86 @@ mod tests {
         .await
         .unwrap();
         (directory, store)
+    }
+
+    /// 重写预算的四个分支：边界值刚好够、自动压缩超过库体积上限（不该去探盘）、
+    /// 磁盘吃紧、手动压缩不受自动上限约束但磁盘不足要明确拒绝。
+    #[test]
+    fn the_rewrite_budget_requires_db_size_limits_and_free_space() {
+        const LIMIT: u64 = MAX_AUTO_VACUUM_DB_BYTES;
+        const REQUIRED: u64 = 2 * LIMIT + VACUUM_HEADROOM_BYTES;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path();
+        assert!(check_vacuum_budget(path, LIMIT, Some(LIMIT), |_| Ok(REQUIRED)).is_ok());
+        assert!(
+            check_vacuum_budget(path, LIMIT + 1, Some(LIMIT), |_| Ok(u64::MAX)).is_err(),
+            "an oversized automatic rewrite must not even probe disk space"
+        );
+        assert!(
+            check_vacuum_budget(path, LIMIT, Some(LIMIT), |_| Ok(REQUIRED - 1)).is_err(),
+            "one byte short of the rewrite reserve is still a refusal"
+        );
+        assert!(
+            check_vacuum_budget(path, LIMIT + 1, None, |_| Ok(u64::MAX)).is_ok(),
+            "a manual rewrite has no size limit"
+        );
+        assert!(
+            check_vacuum_budget(path, LIMIT, None, |_| Ok(0)).is_err(),
+            "a manual rewrite without free space must be refused"
+        );
+    }
+
+    /// 自动压缩的空间不够时优雅跳过：文件不变、不报错，空闲页留给后续写入复用。
+    #[tokio::test]
+    async fn an_automatic_compaction_without_free_space_keeps_the_file() {
+        let (_directory, store) = temp_store().await;
+        sqlx::query(
+            "INSERT INTO blobs(blob_id, data, created_at_ms, last_used_at_ms)
+             VALUES (randomblob(32), randomblob(1048576), 1, 1)",
+        )
+        .execute(store.pool())
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM blobs")
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let before = store.statistics_storage().await.unwrap().database_bytes;
+
+        // 把真实盘预算换成一个永远不够的读数：其余链路保持真实。
+        store
+            .storage_maintenance
+            .compaction_requested
+            .store(true, Ordering::SeqCst);
+        store
+            .storage_maintenance
+            .compaction_auto
+            .store(true, Ordering::SeqCst);
+        let skipped = store.vacuum_database_with(true, |_| Ok(0)).await.unwrap();
+
+        assert!(
+            !skipped,
+            "an automatic rewrite without space must be skipped"
+        );
+        assert_eq!(
+            store.statistics_storage().await.unwrap().database_bytes,
+            before,
+            "skipping must not touch the file"
+        );
+    }
+
+    /// 手动压缩没有自动体积上限，但磁盘不够时必须报错，让设置页能说清原因。
+    #[tokio::test]
+    async fn a_manual_compaction_without_free_space_reports_the_preflight() {
+        let (_directory, store) = temp_store().await;
+        let error = store
+            .vacuum_database_with(false, |_| Ok(0))
+            .await
+            .expect_err("manual rewrite without space must fail loudly");
+        assert!(
+            matches!(&error, crate::Error::Store(message) if message.contains("VACUUM preflight")),
+            "the refusal must name the preflight: {error}"
+        );
     }
 
     /// 把内容块拨回观测窗口之前：只有这时它们才是"清理详细记录"的候选，
