@@ -402,6 +402,111 @@ async fn unknown_mcp_descriptor_returns_a_tool_error_without_client_discovery() 
 }
 
 #[tokio::test]
+async fn get_mcp_tools_discovery_enables_subsequent_call_mcp_tool() {
+    let runtime = CursorToolRuntime::default();
+    let dispatcher = ToolDispatcher::new(runtime.clone());
+    let completed = HashSet::new();
+    let mut discovery = call("call-get-mcp", "GetMcpTools");
+    discovery.arguments = json!({ "server": "cursor-ide-browser" });
+
+    let dispatched = dispatcher
+        .start_batch(
+            &[discovery],
+            ToolBatchState {
+                completed: &completed,
+                response_text: "",
+                response_thinking: "",
+            },
+            0,
+            &BTreeMap::new(),
+            &exec_context(),
+        )
+        .await
+        .unwrap();
+    let exec_id = dispatched[0]
+        .messages
+        .iter()
+        .find_map(|msg| match &msg.message {
+            Some(pb::agent_server_message::Message::ExecServerMessage(exec)) => Some(exec.id),
+            _ => None,
+        })
+        .expect("GetMcpTools must send ExecServerMessage");
+
+    let client_msg = pb::ExecClientMessage {
+        id: exec_id,
+        exec_id: "call-get-mcp".into(),
+        message: Some(pb::exec_client_message::Message::McpStateExecResult(
+            pb::McpStateExecResult {
+                result: Some(pb::mcp_state_exec_result::Result::Success(
+                    pb::McpStateSuccess {
+                        servers: vec![pb::McpStateServer {
+                            server_name: "cursor-ide-browser".into(),
+                            server_identifier: "cursor-ide-browser".into(),
+                            tools: vec![pb::McpToolDefinition {
+                                name: "cursor-ide-browser-browser_tabs".into(),
+                                provider_identifier: "cursor-ide-browser".into(),
+                                tool_name: "browser_tabs".into(),
+                                description: "List browser tabs".into(),
+                                ..Default::default()
+                            }],
+                            status: Some("connected".into()),
+                            ..Default::default()
+                        }],
+                    },
+                )),
+            },
+        )),
+        ..Default::default()
+    };
+    let event = codec::client_event(&client_msg, &runtime).await.unwrap();
+    assert!(matches!(event, codec::ClientExecEvent::Completed(_)));
+
+    // 下一轮上下文可能依然没有预载这批描述符，但同传输共享的 runtime 必须留着发现结果。
+    let next_runtime = runtime.next_run();
+    let next_dispatcher = ToolDispatcher::new(next_runtime);
+    let mut browser_call = call("call-browser-tabs", "CallMcpTool");
+    browser_call.arguments = json!({
+        "server": "cursor-ide-browser",
+        "toolName": "browser_tabs",
+        "arguments": { "action": "list" }
+    });
+    let dispatched = next_dispatcher
+        .start_batch(
+            &[browser_call],
+            ToolBatchState {
+                completed: &completed,
+                response_text: "",
+                response_thinking: "",
+            },
+            0,
+            &BTreeMap::new(),
+            &exec_context(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        dispatched[0].completion.is_none(),
+        "discovered MCP tool must be dispatched rather than failing locally"
+    );
+    let mcp_args = dispatched[0]
+        .messages
+        .iter()
+        .find_map(|msg| match &msg.message {
+            Some(pb::agent_server_message::Message::ExecServerMessage(exec)) => {
+                match &exec.message {
+                    Some(pb::exec_server_message::Message::McpArgs(args)) => Some(args),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .expect("CallMcpTool must emit McpArgs");
+    assert_eq!(mcp_args.server_identifier, "cursor-ide-browser");
+    assert_eq!(mcp_args.tool_name, "browser_tabs");
+    assert_eq!(mcp_args.name, "cursor-ide-browser-browser_tabs");
+}
+
+#[tokio::test]
 async fn invalid_tool_arguments_complete_as_tool_errors() {
     let dispatcher = ToolDispatcher::new(CursorToolRuntime::default());
     let completed = HashSet::new();

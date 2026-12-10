@@ -23,10 +23,15 @@ pub(super) async fn start(
         "callmcptool" => {
             let server = required(call, "server")?;
             let tool = required(call, "toolName")?;
-            let Some(route) = context
+            let route = match context
                 .mcp_routes
                 .get(&(server.to_string(), tool.to_string()))
-            else {
+                .cloned()
+            {
+                Some(route) => Some(route),
+                None => runtime.mcp_route(server, tool).await,
+            };
+            let Some(route) = route else {
                 return Ok(ToolStart {
                     messages: Vec::new(),
                     completion: Some(result::mcp_failure(
@@ -39,7 +44,7 @@ pub(super) async fn start(
             encode(
                 runtime,
                 id,
-                codec::mcp_meta_request(id, call, server, route),
+                codec::mcp_meta_request(id, call, server, &route),
             )
             .await?
         }

@@ -55,6 +55,9 @@ pub async fn client_event(
         return match entry.stage {
             ExecStage::EditRead => advance_edit(entry, wire_result, pending).await,
             ExecStage::Direct | ExecStage::DynamicMcp(_) | ExecStage::EditWrite(_) => {
+                if let pb::exec_client_message::Message::McpStateExecResult(state) = wire_result {
+                    pending.remember_mcp_state(state).await;
+                }
                 completed(entry, pending.context_window_tokens(), wire_result.clone())
             }
         };

@@ -402,64 +402,102 @@ fn mcp_input_schema(tool: &pb::McpToolDescriptor) -> Option<String> {
         })
 }
 
-/// `CallMcpTool` 按 server/toolName 找路由:先看 meta descriptor,再看动态 MCP 定义。
-/// 内置浏览器(cursor-ide-browser)这类工具只以动态定义送来,模型照样会用 `CallMcpTool`
-/// 调它;两边同名时以 meta descriptor 为准。都没有的仍按工具错误返回,不交给客户端去猜。
+/// `CallMcpTool` 按 `(server, toolName)` 找路由，覆盖客户端送来的三条路径（先到先得）：
+/// 1. `context.mcp_meta_tool_options.mcp_descriptors`
+/// 2. `context.mcp_file_system_options.mcp_descriptors` 与 `request.mcp_file_system_options.mcp_descriptors`
+/// 3. 动态 MCP 定义（`mcp_tools` / `context.tools`，含 `cursor-ide-browser` 等内置服务），
+///    按派生的 `server_identifier`（剥去 `-{tool_name}` 后缀）与 `provider_identifier` 双键建路由，
+///    避免 `serverName != serverIdentifier` 时按标识符调 `CallMcpTool` 找不到描述符。
+///
+/// 都没有的仍按工具错误返回，不交给客户端去猜。
 pub fn mcp_routes(
+    request: &pb::AgentRunRequest,
     context: &pb::RequestContext,
     dynamic: &BTreeMap<String, (pb::McpToolDefinition, ToolDefinition)>,
 ) -> HashMap<(String, String), McpRoute> {
-    let mut routes = meta_mcp_routes(context);
+    let mut routes = HashMap::new();
+    if let Some(options) = context.mcp_meta_tool_options.as_ref() {
+        insert_descriptor_routes(&mut routes, &options.mcp_descriptors);
+    }
+    if let Some(options) = context.mcp_file_system_options.as_ref() {
+        insert_descriptor_routes(&mut routes, &options.mcp_descriptors);
+    }
+    if let Some(options) = request.mcp_file_system_options.as_ref() {
+        insert_descriptor_routes(&mut routes, &options.mcp_descriptors);
+    }
     for (definition, _) in dynamic.values() {
-        if definition.provider_identifier.trim().is_empty()
-            || definition.tool_name.trim().is_empty()
-        {
+        insert_dynamic_mcp_route(&mut routes, definition);
+    }
+    routes
+}
+
+fn insert_descriptor_routes(
+    routes: &mut HashMap<(String, String), McpRoute>,
+    descriptors: &[pb::McpDescriptor],
+) {
+    for server in descriptors {
+        if server.server_identifier.trim().is_empty() {
             continue;
         }
+        let provider_identifier = if server.server_name.trim().is_empty() {
+            server.server_identifier.clone()
+        } else {
+            server.server_name.clone()
+        };
+        for tool in &server.tools {
+            if tool.tool_name.trim().is_empty() {
+                continue;
+            }
+            routes
+                .entry((server.server_identifier.clone(), tool.tool_name.clone()))
+                .or_insert_with(|| McpRoute {
+                    name: format!("{}-{}", server.server_identifier, tool.tool_name),
+                    provider_identifier: provider_identifier.clone(),
+                    tool_name: tool.tool_name.clone(),
+                    description: tool.description.clone().unwrap_or_default(),
+                });
+        }
+    }
+}
+
+fn insert_dynamic_mcp_route(
+    routes: &mut HashMap<(String, String), McpRoute>,
+    definition: &pb::McpToolDefinition,
+) {
+    if definition.tool_name.trim().is_empty() {
+        return;
+    }
+    let derived_server = definition
+        .name
+        .strip_suffix(&format!("-{}", definition.tool_name))
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let provider_raw = definition.provider_identifier.trim();
+    let Some(provider_identifier) = (!provider_raw.is_empty())
+        .then_some(definition.provider_identifier.as_str())
+        .or(derived_server)
+    else {
+        return;
+    };
+    let route = McpRoute {
+        name: definition.name.clone(),
+        provider_identifier: provider_identifier.to_string(),
+        tool_name: definition.tool_name.clone(),
+        description: definition.description.clone(),
+    };
+    if let Some(server_identifier) = derived_server {
+        routes
+            .entry((server_identifier.to_string(), definition.tool_name.clone()))
+            .or_insert_with(|| route.clone());
+    }
+    if !provider_raw.is_empty() {
         routes
             .entry((
                 definition.provider_identifier.clone(),
                 definition.tool_name.clone(),
             ))
-            .or_insert_with(|| McpRoute {
-                name: definition.name.clone(),
-                provider_identifier: definition.provider_identifier.clone(),
-                tool_name: definition.tool_name.clone(),
-                description: definition.description.clone(),
-            });
+            .or_insert(route);
     }
-    routes
-}
-
-fn meta_mcp_routes(context: &pb::RequestContext) -> HashMap<(String, String), McpRoute> {
-    context
-        .mcp_meta_tool_options
-        .as_ref()
-        .into_iter()
-        .flat_map(|options| &options.mcp_descriptors)
-        .filter(|server| !server.server_identifier.trim().is_empty())
-        .flat_map(|server| {
-            server.tools.iter().filter_map(move |tool| {
-                if tool.tool_name.trim().is_empty() {
-                    return None;
-                }
-                let provider_identifier = if server.server_name.trim().is_empty() {
-                    server.server_identifier.clone()
-                } else {
-                    server.server_name.clone()
-                };
-                Some((
-                    (server.server_identifier.clone(), tool.tool_name.clone()),
-                    McpRoute {
-                        name: format!("{}-{}", server.server_identifier, tool.tool_name),
-                        provider_identifier,
-                        tool_name: tool.tool_name.clone(),
-                        description: tool.description.clone().unwrap_or_default(),
-                    },
-                ))
-            })
-        })
-        .collect()
 }
 
 fn is_skill_rule(rule: &pb::CursorRule) -> bool {

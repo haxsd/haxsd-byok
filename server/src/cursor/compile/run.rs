@@ -943,7 +943,7 @@ fn exec_context(
             .map(|env| env.workspace_paths.clone())
             .unwrap_or_default(),
         admin_command_denylist: request_context.admin_command_denylist.clone(),
-        mcp_routes: context::mcp_routes(request_context, dynamic),
+        mcp_routes: context::mcp_routes(request, request_context, dynamic),
     }
 }
 
@@ -1017,6 +1017,110 @@ mod tests {
         assert_eq!(route.name, "cursor-ide-browser-browser_tabs");
         assert_eq!(route.provider_identifier, "cursor-ide-browser");
         assert_eq!(route.tool_name, "browser_tabs");
+    }
+
+    /// 官方客户端构造 `McpToolDefinition` 时，会用 `${serverIdentifier}-${toolName}` 作
+    /// `name`、用 `serverName` 作 `provider_identifier`（两者不一定相等）。模型按标识符调用
+    /// `CallMcpTool` 时也必须能命中同一条路由并把 `provider_identifier` 原样带回客户端。
+    #[test]
+    fn dynamic_mcp_routes_by_server_identifier_when_server_name_differs() {
+        let request = pb::AgentRunRequest {
+            mcp_tools: Some(pb::McpTools {
+                mcp_tools: vec![pb::McpToolDefinition {
+                    name: "cursor-ide-browser-browser_tabs".into(),
+                    provider_identifier: "Browser".into(),
+                    tool_name: "browser_tabs".into(),
+                    description: "List browser tabs".into(),
+                    input_schema_json: Some(r#"{"type":"object"}"#.into()),
+                    ..Default::default()
+                }],
+            }),
+            ..Default::default()
+        };
+        let request_context = pb::RequestContext::default();
+        let dynamic = context::dynamic_mcp(&request, &request_context).unwrap();
+        let exec = exec_context(
+            &request,
+            &request_context,
+            &dynamic,
+            &ConversationId::new("conversation".to_string()),
+            "model",
+            false,
+            &[],
+        );
+        for key in ["cursor-ide-browser", "Browser"] {
+            let route = exec
+                .mcp_routes
+                .get(&(key.to_string(), "browser_tabs".to_string()))
+                .unwrap_or_else(|| panic!("expected route for server key {key}"));
+            assert_eq!(route.name, "cursor-ide-browser-browser_tabs");
+            assert_eq!(route.provider_identifier, "Browser");
+            assert_eq!(route.tool_name, "browser_tabs");
+        }
+    }
+
+    /// `mcpMetaToolOptions` 关闭时，描述符可能通过 `request_context.mcp_file_system_options`
+    /// 或 `request.mcp_file_system_options` 送达，两条路径都要能路由到 `CallMcpTool`。
+    #[test]
+    fn mcp_file_system_descriptors_are_routable_through_call_mcp_tool() {
+        let browser = pb::McpDescriptor {
+            server_identifier: "cursor-ide-browser".into(),
+            server_name: "Browser".into(),
+            tools: vec![pb::McpToolDescriptor {
+                tool_name: "browser_tabs".into(),
+                description: Some("List tabs".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let docs = pb::McpDescriptor {
+            server_identifier: "docs-server".into(),
+            server_name: String::new(),
+            tools: vec![pb::McpToolDescriptor {
+                tool_name: "search_docs".into(),
+                description: Some("Search docs".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let request = pb::AgentRunRequest {
+            mcp_file_system_options: Some(pb::McpFileSystemOptions {
+                enabled: true,
+                workspace_project_dir: "/tmp/ws".into(),
+                mcp_descriptors: vec![docs],
+            }),
+            ..Default::default()
+        };
+        let request_context = pb::RequestContext {
+            mcp_file_system_options: Some(pb::McpFileSystemOptions {
+                enabled: true,
+                workspace_project_dir: "/tmp/ws".into(),
+                mcp_descriptors: vec![browser],
+            }),
+            ..Default::default()
+        };
+        let exec = exec_context(
+            &request,
+            &request_context,
+            &BTreeMap::new(),
+            &ConversationId::new("conversation".to_string()),
+            "model",
+            false,
+            &[],
+        );
+        let browser_route = exec
+            .mcp_routes
+            .get(&("cursor-ide-browser".to_string(), "browser_tabs".to_string()))
+            .expect("request_context mcp_file_system_options must populate route");
+        assert_eq!(browser_route.provider_identifier, "Browser");
+        assert_eq!(browser_route.name, "cursor-ide-browser-browser_tabs");
+
+        let docs_route = exec
+            .mcp_routes
+            .get(&("docs-server".to_string(), "search_docs".to_string()))
+            .expect("request mcp_file_system_options must populate route");
+        assert_eq!(docs_route.provider_identifier, "docs-server");
+        assert_eq!(docs_route.name, "docs-server-search_docs");
     }
 
     /// 客户端会发未指定/triage/project/custom 这几种模式,提示词资产里没有对应的一套。

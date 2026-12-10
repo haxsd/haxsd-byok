@@ -35,6 +35,10 @@ pub struct CursorToolRuntime {
     /// 摘掉了),但"停止/断连/换轮次"必须一样能中断它们。同步锁是为了让 guard 在 Drop 里
     /// 就能摘除条目。
     detached: Arc<parking_lot::Mutex<HashMap<String, CancellationToken>>>,
+    /// `GetMcpTools` 发现的 MCP 工具路由，按 `(server, toolName)` 索引。
+    /// 与 `subagents` 同生命周期：跨同一会话连续轮次共享，随 actor 销毁释放，
+    /// 避免首轮发现后下一轮调用 `CallMcpTool` 时因为不在初始上下文里再次报找不到描述符。
+    discovered_mcp_routes: Arc<Mutex<HashMap<(String, String), McpRoute>>>,
     /// 当前运行模型的上下文窗口上限（0 表示未配置 `None`），供工具结果闸门按窗口分档。
     context_window_tokens: Arc<AtomicU64>,
 }
@@ -190,7 +194,7 @@ impl Drop for DetachedCancellation {
 }
 
 impl CursorToolRuntime {
-    pub(crate) fn next_run(&self) -> Self {
+    pub fn next_run(&self) -> Self {
         Self {
             next_id: self.next_id.clone(),
             execs: Arc::new(Mutex::new(HashMap::new())),
@@ -201,6 +205,7 @@ impl CursorToolRuntime {
             subagents: self.subagents.clone(),
             // 与 interrupted 一样跨轮次共享:旧轮次的搜索/抓取也要能被新轮次的停止路径中断。
             detached: self.detached.clone(),
+            discovered_mcp_routes: self.discovered_mcp_routes.clone(),
             context_window_tokens: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -521,6 +526,62 @@ impl CursorToolRuntime {
     /// 客户端取消用的子代理身份对应的父 Task 工具调用。
     pub(crate) async fn subagent_tool_call(&self, agent_id: &str) -> Option<String> {
         self.subagents.lock().await.get(agent_id).cloned()
+    }
+
+    /// 记住 `GetMcpTools` 成功返回的服务器与工具列表，供后续 `CallMcpTool` 直接路由。
+    pub(crate) async fn remember_mcp_state(&self, result: &pb::McpStateExecResult) {
+        let Some(pb::mcp_state_exec_result::Result::Success(success)) = result.result.as_ref()
+        else {
+            return;
+        };
+        let mut routes = self.discovered_mcp_routes.lock().await;
+        for server in &success.servers {
+            let server_id = server.server_identifier.trim();
+            if server_id.is_empty() {
+                continue;
+            }
+            let server_name = server.server_name.trim();
+            let default_provider = if server_name.is_empty() {
+                server_id
+            } else {
+                server_name
+            };
+            for tool in &server.tools {
+                let tool_name = tool.tool_name.trim();
+                if tool_name.is_empty() {
+                    continue;
+                }
+                let route = McpRoute {
+                    name: if tool.name.trim().is_empty() {
+                        format!("{server_id}-{tool_name}")
+                    } else {
+                        tool.name.clone()
+                    },
+                    provider_identifier: if tool.provider_identifier.trim().is_empty() {
+                        default_provider.to_owned()
+                    } else {
+                        tool.provider_identifier.clone()
+                    },
+                    tool_name: tool.tool_name.clone(),
+                    description: tool.description.clone(),
+                };
+                routes.insert(
+                    (server.server_identifier.clone(), tool.tool_name.clone()),
+                    route.clone(),
+                );
+                if !server_name.is_empty() && server_name != server_id {
+                    routes.insert((server.server_name.clone(), tool.tool_name.clone()), route);
+                }
+            }
+        }
+    }
+
+    pub(crate) async fn mcp_route(&self, server: &str, tool: &str) -> Option<McpRoute> {
+        self.discovered_mcp_routes
+            .lock()
+            .await
+            .get(&(server.to_owned(), tool.to_owned()))
+            .cloned()
     }
 
     fn next_id(&self) -> Result<u32> {
