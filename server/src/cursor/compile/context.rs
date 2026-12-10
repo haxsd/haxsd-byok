@@ -402,7 +402,36 @@ fn mcp_input_schema(tool: &pb::McpToolDescriptor) -> Option<String> {
         })
 }
 
-pub fn meta_mcp_routes(context: &pb::RequestContext) -> HashMap<(String, String), McpRoute> {
+/// `CallMcpTool` 按 server/toolName 找路由:先看 meta descriptor,再看动态 MCP 定义。
+/// 内置浏览器(cursor-ide-browser)这类工具只以动态定义送来,模型照样会用 `CallMcpTool`
+/// 调它;两边同名时以 meta descriptor 为准。都没有的仍按工具错误返回,不交给客户端去猜。
+pub fn mcp_routes(
+    context: &pb::RequestContext,
+    dynamic: &BTreeMap<String, (pb::McpToolDefinition, ToolDefinition)>,
+) -> HashMap<(String, String), McpRoute> {
+    let mut routes = meta_mcp_routes(context);
+    for (definition, _) in dynamic.values() {
+        if definition.provider_identifier.trim().is_empty()
+            || definition.tool_name.trim().is_empty()
+        {
+            continue;
+        }
+        routes
+            .entry((
+                definition.provider_identifier.clone(),
+                definition.tool_name.clone(),
+            ))
+            .or_insert_with(|| McpRoute {
+                name: definition.name.clone(),
+                provider_identifier: definition.provider_identifier.clone(),
+                tool_name: definition.tool_name.clone(),
+                description: definition.description.clone(),
+            });
+    }
+    routes
+}
+
+fn meta_mcp_routes(context: &pb::RequestContext) -> HashMap<(String, String), McpRoute> {
     context
         .mcp_meta_tool_options
         .as_ref()
