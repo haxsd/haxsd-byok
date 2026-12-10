@@ -269,16 +269,34 @@ fn wire_content(content: &ProjectedContent, model: &str) -> Result<Value> {
             calls,
         } => {
             let mut parts = Vec::new();
-            if !thinking.is_empty() || replay_state.is_some() {
-                let mut reasoning = json!({
-                    "type": "reasoning",
-                    "text": thinking,
-                    "providerOptions": {"cursor": {"modelName": model}},
-                });
-                if let Some(replay_state) = replay_state {
-                    reasoning["signature"] = Value::String(encode_replay_state(replay_state)?);
+            let signatures = replay_state
+                .as_ref()
+                .map(encode_replay_signatures)
+                .transpose()?
+                .unwrap_or_default();
+            if !thinking.is_empty() || !signatures.is_empty() {
+                if signatures.len() <= 1 {
+                    let mut reasoning = json!({
+                        "type": "reasoning",
+                        "text": thinking,
+                        "providerOptions": {"cursor": {"modelName": model}},
+                    });
+                    if let Some(signature) = signatures.first() {
+                        reasoning["signature"] = Value::String(signature.clone());
+                    }
+                    parts.push(reasoning);
+                } else {
+                    // 多段 opaque 签名：一段一个 reasoning 分片，签名原样逐字节保留。
+                    // 思考正文挂在第一片上，hydrate 时按序拼回去。
+                    for (index, signature) in signatures.iter().enumerate() {
+                        parts.push(json!({
+                            "type": "reasoning",
+                            "text": if index == 0 { thinking.clone() } else { String::new() },
+                            "signature": signature,
+                            "providerOptions": {"cursor": {"modelName": model}},
+                        }));
+                    }
                 }
-                parts.push(reasoning);
             }
             if !text.is_empty() {
                 parts.push(json!({"type":"text", "text":text}));
@@ -304,13 +322,34 @@ fn wire_content(content: &ProjectedContent, model: &str) -> Result<Value> {
     })
 }
 
+/// 要写进 `reasoning` 分片的签名列表。
+///
+/// `cursor_opaque` 可能是多段（每段一个原样字符串），其余来源永远是一个信封串：
+/// `anthropic` / `openai_responses` 的多个推理段已经在解码时合并进同一个 `value`，
+/// 整体 base64 回放即可。
+fn encode_replay_signatures(
+    replay_state: &crate::model::ProviderReplayState,
+) -> Result<Vec<String>> {
+    let segments = replay_state.opaque_segments();
+    if segments.len() > 1 {
+        return Ok(segments);
+    }
+    Ok(vec![encode_replay_state(replay_state)?])
+}
+
 fn encode_replay_state(replay_state: &crate::model::ProviderReplayState) -> Result<String> {
     if replay_state.provider_kind == "cursor_opaque" {
-        return replay_state
-            .value
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| Error::Protocol("Cursor opaque replay state is not a string".into()));
+        // 单段签名保持原来的字符串形态；多段已由 `encode_replay_signatures` 拆开。
+        return match &replay_state.value {
+            Value::String(segment) => Ok(segment.clone()),
+            _ => replay_state
+                .opaque_segments()
+                .first()
+                .cloned()
+                .ok_or_else(|| {
+                    Error::Protocol("Cursor opaque replay state is not a string".into())
+                }),
+        };
     }
     Ok(format!(
         "{REPLAY_ENVELOPE_PREFIX}{}",

@@ -293,11 +293,13 @@ pub async fn consume_model_cycle(
                 None => Err("provider ended an unknown tool index"),
             },
             ModelEvent::ProviderReplayState(state) => {
-                if replay_state.replace(state).is_some() {
-                    Err("provider emitted duplicate ProviderReplayState")
-                } else {
-                    Ok(())
-                }
+                // 思考模型按推理段各给一个回放状态，一轮里可以来好几个：它们是同一轮的
+                // 相邻片段，必须按原顺序全部留着，而不是把第二个当成协议错误结束整轮。
+                replay_state = Some(match replay_state.take() {
+                    None => state,
+                    Some(current) => current.merged_with(state),
+                });
+                Ok(())
             }
             ModelEvent::Usage(value) => {
                 if usage.replace(value).is_some() {
@@ -692,6 +694,40 @@ mod tests {
             None,
         );
         assert!(body_number.retryable);
+    }
+
+    #[tokio::test]
+    async fn consecutive_replay_states_merge_in_order_instead_of_failing() {
+        let first = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: serde_json::json!({"blocks": [{"type": "thinking", "signature": "a"}]}),
+        };
+        let second = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: serde_json::json!({"blocks": [{"type": "thinking", "signature": "b"}]}),
+        };
+        let events = vec![
+            Ok(ModelEvent::Start {
+                model_call_id: "replay-call".into(),
+            }),
+            Ok(ModelEvent::ProviderReplayState(first)),
+            Ok(ModelEvent::ProviderReplayState(second)),
+            Ok(ModelEvent::Done(FinishReason::Stop)),
+        ];
+        let stream = Box::pin(tokio_stream::iter(events));
+
+        let result = consume_model_cycle(stream, None, &CancellationToken::new())
+            .await
+            .expect("two reasoning segments of one turn must not fail the run");
+
+        let replay = result.replay_state.expect("merged replay state");
+        assert_eq!(
+            replay.value,
+            serde_json::json!({"blocks": [
+                {"type": "thinking", "signature": "a"},
+                {"type": "thinking", "signature": "b"},
+            ]})
+        );
     }
 
     #[tokio::test]

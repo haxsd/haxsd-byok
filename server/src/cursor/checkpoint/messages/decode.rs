@@ -171,7 +171,7 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
     let mut text = String::new();
     let mut thinking = String::new();
     let mut calls = Vec::new();
-    let mut replay_state = None;
+    let mut replay_state: Option<crate::model::ProviderReplayState> = None;
     for part in value
         .get("content")
         .and_then(Value::as_array)
@@ -185,12 +185,13 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
             Some("reasoning") => {
                 thinking.push_str(part.get("text").and_then(Value::as_str).unwrap_or_default());
                 if let Some(signature) = part.get("signature").and_then(Value::as_str) {
-                    if replay_state.is_some() {
-                        return Err(Error::Protocol(
-                            "Cursor assistant has multiple reasoning signatures".into(),
-                        ));
-                    }
-                    replay_state = Some(decode_replay_state(signature)?);
+                    // 一段助手回答可以带多个推理段，每段一个签名。它们按顺序描述同一轮的
+                    // 内容，必须按原序合并回放；以前这里把第二个签名当成协议错误。
+                    let next = decode_replay_state(signature)?;
+                    replay_state = Some(match replay_state {
+                        None => next,
+                        Some(current) => current.merged_with(next),
+                    });
                 }
             }
             Some("tool-call") => calls.push(ToolCallContent {

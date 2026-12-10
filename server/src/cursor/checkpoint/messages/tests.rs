@@ -339,6 +339,157 @@ fn opaque_cursor_reasoning_signature_round_trips_without_decoding() {
     assert_eq!(encoded["content"][0]["signature"], signature);
 }
 
+/// 单轮里的多个 Anthropic 思考签名按原序合并成一份回放状态，编解码往返不丢段。
+#[test]
+fn multiple_anthropic_reasoning_signatures_round_trip_in_order() {
+    let wire = json!({
+        "role": "assistant",
+        "id": "1",
+        "content": [
+            {"type":"reasoning", "text":"first thought", "signature": envelope("a")},
+            {"type":"reasoning", "text":"second thought", "signature": envelope("b")},
+            {"type":"text", "text":"done"},
+        ],
+    });
+    let message = decode(
+        serde_json::to_vec(&wire).unwrap().as_slice(),
+        "cursor-root:multi".into(),
+    )
+    .unwrap();
+    let MessageContent::Assistant {
+        thinking,
+        replay_state,
+        ..
+    } = &message.content
+    else {
+        panic!("expected assistant");
+    };
+    assert_eq!(thinking, "first thoughtsecond thought");
+    let expect_blocks = json!([
+        {"type":"thinking","thinking":"first thought","signature":"a"},
+        {"type":"thinking","thinking":"second thought","signature":"b"},
+    ]);
+    assert_eq!(
+        replay_state.as_ref().unwrap().value["blocks"],
+        expect_blocks
+    );
+    let expected_replay = replay_state.as_ref().unwrap().clone();
+
+    let projected = project_messages(&[message]).unwrap();
+    let encoded = wire_message(&projected[0], "model", None).unwrap();
+    let reasons = encoded["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|part| part["type"] == "reasoning")
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reasons.len(),
+        1,
+        "one combined envelope, not one per segment"
+    );
+    assert_eq!(reasons[0]["signature"], envelope("a:b"));
+
+    let redecoded = decode(
+        serde_json::to_vec(&encoded).unwrap().as_slice(),
+        "cursor-root:multi".into(),
+    )
+    .unwrap();
+    let MessageContent::Assistant { replay_state, .. } = &redecoded.content else {
+        panic!("expected assistant");
+    };
+    assert_eq!(replay_state.as_ref(), Some(&expected_replay));
+}
+
+/// 客户端原样带回的多个 opaque 签名按段写出、按序读回，逐字节不变。
+#[test]
+fn multiple_opaque_cursor_signatures_round_trip_one_part_per_segment() {
+    let wire = json!({
+        "role": "assistant",
+        "id": "1",
+        "content": [
+            {"type":"reasoning", "text":"why", "signature":"opaque-a"},
+            {"type":"reasoning", "text":"", "signature":"opaque-b"},
+        ],
+    });
+    let message = decode(
+        serde_json::to_vec(&wire).unwrap().as_slice(),
+        "cursor-root:opaque-multi".into(),
+    )
+    .unwrap();
+    let MessageContent::Assistant { replay_state, .. } = &message.content else {
+        panic!("expected assistant");
+    };
+    assert_eq!(
+        replay_state.as_ref().unwrap().opaque_segments(),
+        vec!["opaque-a".to_string(), "opaque-b".to_string()]
+    );
+
+    let projected = project_messages(&[message]).unwrap();
+    let encoded = wire_message(&projected[0], "model", None).unwrap();
+    let reasons = encoded["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|part| part["type"] == "reasoning")
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(reasons.len(), 2);
+    assert_eq!(reasons[0]["signature"], "opaque-a");
+    assert_eq!(reasons[0]["text"], "why");
+    assert_eq!(reasons[1]["signature"], "opaque-b");
+    assert_eq!(reasons[1]["text"], "");
+
+    let redecoded = decode(
+        serde_json::to_vec(&encoded).unwrap().as_slice(),
+        "cursor-root:opaque-multi".into(),
+    )
+    .unwrap();
+    let MessageContent::Assistant {
+        thinking,
+        replay_state,
+        ..
+    } = &redecoded.content
+    else {
+        panic!("expected assistant");
+    };
+    assert_eq!(thinking, "why");
+    assert_eq!(
+        replay_state.as_ref().unwrap().opaque_segments(),
+        vec!["opaque-a".to_string(), "opaque-b".to_string()]
+    );
+}
+
+/// 回放信封串：`cursor_opaque` 之外的签名都按整个 `ProviderReplayState` base64 存放。
+fn envelope(tag: &str) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let blocks = tag
+        .split(':')
+        .map(|signature| {
+            json!({
+                "type": "thinking",
+                "thinking": match signature {
+                    "a" => "first thought",
+                    _ => "second thought",
+                },
+                "signature": signature,
+            })
+        })
+        .collect::<Vec<_>>();
+    format!(
+        "{}{}",
+        super::REPLAY_ENVELOPE_PREFIX,
+        STANDARD.encode(
+            serde_json::to_vec(&ProviderReplayState {
+                provider_kind: "anthropic".into(),
+                value: json!({"blocks": blocks}),
+            })
+            .unwrap()
+        )
+    )
+}
+
 /// staged（中间阶段）编码同样必须把 `role` 放在首字段。
 ///
 /// 客户端 `engine.cjs` 的若干路径对 wire 字符串做前缀判断；`providerOptions` 在
