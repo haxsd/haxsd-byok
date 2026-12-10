@@ -2565,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "haxsd-byok-desktop"
-version = "1.9.3"
+version = "1.9.4"
 dependencies = [
  "axum",
  "cursor-server",
