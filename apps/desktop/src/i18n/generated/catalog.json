@@ -132,7 +132,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 231,
+          "line": 244,
           "column": 42
         }
       ]
@@ -469,7 +469,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 212,
+          "line": 225,
           "column": 40
         },
         {
@@ -676,7 +676,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 219,
+          "line": 232,
           "column": 20
         }
       ]
@@ -841,7 +841,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 222,
+          "line": 235,
           "column": 34
         }
       ]
@@ -908,7 +908,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 211,
+          "line": 224,
           "column": 34
         }
       ]
@@ -1363,7 +1363,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 199,
+          "line": 212,
           "column": 22
         }
       ]
@@ -1625,6 +1625,18 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 647,
           "column": 36
+        }
+      ]
+    },
+    "12b97f148e75de51": {
+      "source": "数据库正在压缩，请等待压缩完成后再清空调用历史。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 118,
+          "column": 23
         }
       ]
     },
@@ -3550,7 +3562,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 213,
+          "line": 226,
           "column": 37
         },
         {
@@ -3874,7 +3886,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 288,
+          "line": 301,
           "column": 20
         },
         {
@@ -4092,18 +4104,6 @@
           "file": "features/harness/harnessClients.ts",
           "line": 108,
           "column": 38
-        }
-      ]
-    },
-    "2f1b41d58f3e1852": {
-      "source": "勾选的模型未配置上下文窗口：请先在模型页为这些模型填写有效的上下文窗口大小（4096–10000000），再回到这里应用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 33,
-          "column": 82
         }
       ]
     },
@@ -5468,7 +5468,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 188,
+          "line": 201,
           "column": 22
         }
       ]
@@ -5822,7 +5822,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 308,
+          "line": 321,
           "column": 42
         }
       ]
@@ -5834,7 +5834,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 262,
+          "line": 275,
           "column": 41
         }
       ]
@@ -6300,7 +6300,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 198,
+          "line": 211,
           "column": 20
         }
       ]
@@ -6802,7 +6802,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 184,
+          "line": 197,
           "column": 18
         }
       ]
@@ -6876,7 +6876,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 236,
+          "line": 249,
           "column": 36
         },
         {
@@ -7300,17 +7300,17 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 262,
+          "line": 275,
           "column": 58
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 266,
+          "line": 279,
           "column": 23
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 289,
+          "line": 302,
           "column": 21
         }
       ]
@@ -7370,7 +7370,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 189,
+          "line": 202,
           "column": 22
         }
       ]
@@ -7697,7 +7697,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 306,
+          "line": 319,
           "column": 9
         }
       ]
@@ -9452,12 +9452,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 182,
+          "line": 195,
           "column": 22
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 279,
+          "line": 292,
           "column": 32
         },
         {
@@ -9491,7 +9491,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 305,
+          "line": 318,
           "column": 9
         }
       ]
@@ -10238,7 +10238,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 287,
+          "line": 300,
           "column": 14
         }
       ]
@@ -12973,6 +12973,18 @@
         }
       ]
     },
+    "912631d7960bbba1": {
+      "source": "Grok Build 可留空；Codex 网关与 Orchestrator++（Antigravity）必须填写模型文档中的真实上限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorModelEditor.tsx",
+          "line": 192,
+          "column": 53
+        }
+      ]
+    },
     "919cb0ce0c8db4e7": {
       "source": "留空表示保留当前密码",
       "kind": "text",
@@ -14527,7 +14539,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 308,
+          "line": 321,
           "column": 27
         }
       ]
@@ -15212,18 +15224,6 @@
           "file": "features/home/HomePage.tsx",
           "line": 494,
           "column": 58
-        }
-      ]
-    },
-    "a856d29da605e510": {
-      "source": "勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑这些模型并填写上下文窗口大小（4096–10000000）。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 275,
-          "column": 21
         }
       ]
     },
@@ -17088,6 +17088,18 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 76,
           "column": 23
+        }
+      ]
+    },
+    "ba94f7bb70e5ba5e": {
+      "source": "勾选的模型未配置上下文窗口：请先在模型页编辑这些模型，展开「高级」并填写有效的上下文窗口 Token（4096–10000000），再回到这里应用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 33,
+          "column": 82
         }
       ]
     },
@@ -19197,7 +19209,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 214,
+          "line": 227,
           "column": 36
         }
       ]
@@ -19526,7 +19538,7 @@
         {
           "file": "features/models/CursorModelEditor.tsx",
           "line": 192,
-          "column": 154
+          "column": 183
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
@@ -20163,7 +20175,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 202,
+          "line": 215,
           "column": 28
         },
         {
@@ -20426,7 +20438,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 208,
+          "line": 221,
           "column": 20
         }
       ]
@@ -20584,7 +20596,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 203,
+          "line": 216,
           "column": 34
         },
         {
@@ -21192,7 +21204,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 224,
+          "line": 237,
           "column": 39
         },
         {
@@ -21378,18 +21390,6 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 322,
           "column": 22
-        }
-      ]
-    },
-    "e994bef633481a05": {
-      "source": "Grok Build 可留空；Codex 网关必须填写模型文档中的真实上限。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorModelEditor.tsx",
-          "line": 192,
-          "column": 53
         }
       ]
     },
@@ -22154,7 +22154,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 229,
+          "line": 242,
           "column": 20
         }
       ]
@@ -22426,6 +22426,18 @@
         }
       ]
     },
+    "f88d3e976da046fa": {
+      "source": "勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑模型，展开「高级」并填写上下文窗口 Token（4096–10000000）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 275,
+          "column": 21
+        }
+      ]
+    },
     "f8f631695e453cd8": {
       "source": "官方模式下账号完全由 Grok Build 自己管理。",
       "kind": "text",
@@ -22604,7 +22616,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 294,
+          "line": 307,
           "column": 17
         }
       ]

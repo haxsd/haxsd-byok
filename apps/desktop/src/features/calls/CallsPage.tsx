@@ -76,6 +76,17 @@ export function CallsPage() {
     setPage(1);
   }, [client, status, route, model, debouncedSearch, pageSize]);
 
+  const finishClear = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setStatus("all");
+    setRoute("all");
+    setModel("all");
+    setClient("all");
+    setPage(1);
+    void appStore.refresh();
+  };
+
   useEffect(() => {
     if (!clearing) return;
     let active = true;
@@ -84,8 +95,7 @@ export function CallsPage() {
         if (!active) return;
         if (!storage.clearing) {
           setClearing(false);
-          setPage(1);
-          void appStore.refresh();
+          finishClear();
         } else {
           setClearPollTick((tick) => tick + 1);
         }
@@ -104,12 +114,15 @@ export function CallsPage() {
     setClearError(null);
     try {
       const storage = await api.clearStatisticsStorage("calls");
+      if (!storage.clearing && (storage.compacting || storage.compaction_requested)) {
+        setClearError(t("数据库正在压缩，请等待压缩完成后再清空调用历史。"));
+        return;
+      }
       setClearOpen(false);
       if (storage.clearing) {
         setClearing(true);
       } else {
-        setPage(1);
-        void appStore.refresh();
+        finishClear();
       }
     } catch (cause) {
       setClearError(cause instanceof Error ? cause.message : String(cause));

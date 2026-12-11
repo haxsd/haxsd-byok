@@ -30,7 +30,7 @@ const knownReasons: KnownReason[] = [
   { match: "Antigravity Hub exited immediately after launch", text: () => t("Antigravity Hub 启动后立即退出。请先手动启动一次确认安装正常，再重试。"), keepDetail: true },
   { match: "enable the Antigravity gateway before launching Hub", text: () => t("先应用并启用 Antigravity 网关，再启动 Antigravity。") },
   // ---- 设置 / 绑定 ----
-  { match: "Antigravity models require a configured context window", text: () => t("勾选的模型未配置上下文窗口：请先在模型页为这些模型填写有效的上下文窗口大小（4096–10000000），再回到这里应用。"), keepDetail: true },
+  { match: "Antigravity models require a configured context window", text: () => t("勾选的模型未配置上下文窗口：请先在模型页编辑这些模型，展开「高级」并填写有效的上下文窗口 Token（4096–10000000），再回到这里应用。"), keepDetail: true },
   { match: "Antigravity gateway needs at least one model", text: () => t("没有可用的模型：模型库为空，或勾选的模型都没有可用角色。先在模型页添加模型，再回到这里选择。") },
   { match: "all Antigravity bindings reference deleted models", text: () => t("已保存的绑定全部指向已删除的模型。请重新勾选要暴露的模型后再次应用。") },
   { match: "Antigravity model binding references an unknown model", text: () => t("保存的绑定里有一个模型已经不在模型库中。刷新后重新勾选要暴露的模型。") },

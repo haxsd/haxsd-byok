@@ -272,7 +272,7 @@ export function AntigravityPanelView({
               <span>{t("已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。", { selected })}</span>
               {selected === 0 && models.length > 0 && <span className={styles.warning} role="note">
                 {windowMissingOnly
-                  ? t("勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑这些模型并填写上下文窗口大小（4096–10000000）。")
+                  ? t("勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑模型，展开「高级」并填写上下文窗口 Token（4096–10000000）。")
                   : roleMissing
                     ? t("勾选的模型都没有分配角色：请至少给一个模型打开 Orchestrator 或 Executor，否则应用会没有可用模型。")
                     : t("还没有勾选模型：勾选并分配角色后才能应用。")}
