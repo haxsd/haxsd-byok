@@ -484,15 +484,15 @@ fn apply_model(
 
 /// DeepSeek 的 Responses API 省略 `reasoning` 时默认开启思考。
 ///
-/// 因此关闭思考必须显式发 `effort: none`；当前轮 tool 步骤拿不到 reasoning_text 时，
-/// 也只能把本轮降级为不思考，否则整轮被上游 400 拒绝。
+/// 因此关闭思考必须显式发 `effort: none`；当前轮任何 assistant 步骤（含纯文本回复与
+/// tool 调用）拿不到 reasoning_text 时，也只能把本轮降级为不思考，否则整轮被上游 400 拒绝。
 fn apply_deepseek_reasoning(body: &mut Value, deepseek: bool, preserve: bool) {
     if !deepseek {
         return;
     }
     if !preserve {
         tracing::warn!(
-            "deepseek current-turn tool step has no reasoning text; disabling thinking for this request"
+            "deepseek current-turn assistant step has no reasoning text; disabling thinking for this request"
         );
         body["reasoning"] = json!({ "effort": "none" });
     } else if body.get("reasoning").is_none() {
@@ -611,13 +611,13 @@ fn responses_input_with(
                 ..
             } => {
                 let replayed = replayed_reasoning_items(replay_state, owner)?;
-                // DeepSeek 只校验当前轮：带 tool call 的步骤必须回传非空 reasoning_text。
+                // DeepSeek 只校验当前轮：任何带输出（文本或 tool call）的步骤都必须回传非空 reasoning_text。
                 // Antigravity 把上游思考文本原样回放在历史里，可直接转成 reasoning 输入项。
                 // 已有回放密文时不能重复上一条：DeepSeek 会看到两段推理而对不上密文。
                 if replayed.is_none()
                     && deepseek_reasoning
                     && index >= current_turn_start
-                    && !calls.is_empty()
+                    && (!calls.is_empty() || !text.is_empty())
                     && !thinking.is_empty()
                 {
                     input.push(json!({
@@ -678,10 +678,12 @@ fn current_turn_start(messages: &[ProjectedMessage]) -> usize {
         .unwrap_or(0)
 }
 
-/// DeepSeek 思考模式只校验当前轮：带 tool call 的步骤必须回传非空 `reasoning_text`。
+/// DeepSeek 思考模式只校验当前轮：任何 assistant 步骤（纯文本或 tool call）都必须回传非空 `reasoning_text`。
 ///
-/// 历史里拿不到这段思考时（例如客户端没有回放 thought 部分），只能关掉本轮思考，
-/// 否则上游以 `The reasoning_text in the thinking mode must be passed back` 拒绝整轮。
+/// 以前这里放行了 `calls.is_empty()`：上一轮若结束在一条未思考（或被省略）的纯文本 assistant
+/// 回复，续跑首调因为尾部补了 `"Continue from where you left off."` 成为最后用户消息而通过，
+/// 下一调工具结果进来后那条纯文本回复就露到当前轮里面，上游以
+/// `The reasoning_text in the thinking mode must be passed back` 连续 400 卡死整段会话。
 fn deepseek_preserves_reasoning(messages: &[ProjectedMessage], owner: &Value) -> bool {
     let start = current_turn_start(messages);
     messages[start..]
@@ -689,14 +691,21 @@ fn deepseek_preserves_reasoning(messages: &[ProjectedMessage], owner: &Value) ->
         .all(|message| match &message.content {
             // 有可回放的推理密文时不需要思考文本，上游能自己验回来。
             ProjectedContent::Assistant {
+                text,
                 thinking,
                 calls,
                 replay_state,
                 ..
             } => {
-                calls.is_empty()
+                (text.is_empty() && calls.is_empty())
                     || !thinking.is_empty()
                     || replayed_reasoning_present(replay_state, owner)
+            }
+            ProjectedContent::Parts(parts) if message.role == Role::Assistant => {
+                parts.iter().all(|part| match part {
+                    ContentPart::Text { text } => text.is_empty(),
+                    _ => false,
+                })
             }
             _ => true,
         })
@@ -1477,6 +1486,59 @@ mod tests {
         assert!(!deepseek_preserves_reasoning(&messages, &json!({})));
     }
 
+    #[test]
+    fn deepseek_disables_thinking_when_current_turn_text_reply_lost_its_reasoning() {
+        // 复现真实续跑卡死场景：tool 返回后上一条无推理的纯文本 assistant 露出到当前轮里，
+        // 若不关闭思考，上游就会持续以 400 `reasoning_text in the thinking mode` 拒绝整轮。
+        let owner = json!({ "upstream": "https://api.deepseek.com", "model": "deepseek-flash" });
+        let messages = vec![
+            projected_user("turn 1"),
+            projected_assistant_with_replay(
+                "",
+                "first reasoning",
+                &[("fc_1", "Shell")],
+                &owner,
+                &[json!({
+                    "type": "reasoning",
+                    "content": [{ "type": "reasoning_text", "text": "first reasoning" }],
+                    "encrypted_content": "enc-1"
+                })],
+            ),
+            projected_tool("fc_1"),
+            projected_assistant("summary without reasoning", "", &[]),
+            projected_assistant_with_replay(
+                "checking again",
+                "second reasoning",
+                &[("fc_2", "Write")],
+                &owner,
+                &[json!({
+                    "type": "reasoning",
+                    "content": [{ "type": "reasoning_text", "text": "second reasoning" }],
+                    "encrypted_content": "enc-2"
+                })],
+            ),
+            projected_tool("fc_2"),
+        ];
+        assert!(!deepseek_preserves_reasoning(&messages, &owner));
+        let mut body = json!({ "reasoning": { "effort": "max" } });
+        apply_deepseek_reasoning(&mut body, true, false);
+        assert_eq!(body["reasoning"], json!({ "effort": "none" }));
+    }
+
+    #[test]
+    fn deepseek_synthesizes_reasoning_for_current_turn_text_only_assistant() {
+        let owner = json!({ "upstream": "https://api.deepseek.com", "model": "deepseek-flash" });
+        let messages = vec![
+            projected_user("turn 1"),
+            projected_assistant("text step", "text step thinking", &[]),
+            projected_assistant("tool step", "tool step thinking", &[("fc_1", "Shell")]),
+            projected_tool("fc_1"),
+        ];
+        assert!(deepseek_preserves_reasoning(&messages, &owner));
+        let input = responses_input_with(&messages, &owner, true).unwrap();
+        validate_deepseek_input(&input, true).unwrap();
+    }
+
     /// 复刻 DeepSeek Responses 对 `input` 的严格校验，让下面矩阵不依赖真实上游。
     fn validate_deepseek_input(
         input: &[Value],
@@ -1511,6 +1573,7 @@ mod tests {
             .map(|index| index + 1)
             .unwrap_or(0);
         let mut reasoning_seen = false;
+        let mut assistant_text_seen = false;
         for item in &input[start..] {
             match item["type"].as_str() {
                 Some("reasoning") => {
@@ -1522,11 +1585,25 @@ mod tests {
                         .filter_map(|part| part["text"].as_str())
                         .collect::<String>();
                     reasoning_seen = !text.is_empty();
+                    assistant_text_seen = false;
+                }
+                Some("message") if item["role"] == json!("assistant") => {
+                    if !reasoning_seen || assistant_text_seen {
+                        return Err("current-turn assistant message without reasoning_text".into());
+                    }
+                    assistant_text_seen = true;
                 }
                 Some("function_call") if !reasoning_seen => {
                     return Err("current-turn tool call without reasoning_text".into());
                 }
-                Some("message") if item["role"] == json!("user") => reasoning_seen = false,
+                Some("function_call_output") => {
+                    reasoning_seen = false;
+                    assistant_text_seen = false;
+                }
+                Some("message") if item["role"] == json!("user") => {
+                    reasoning_seen = false;
+                    assistant_text_seen = false;
+                }
                 _ => {}
             }
         }
@@ -1561,6 +1638,15 @@ mod tests {
                 vec![
                     projected_user("hi"),
                     projected_assistant("", "", &[("fc_2", "run_command")]),
+                    projected_tool("fc_2"),
+                ],
+            ),
+            (
+                "current-turn text-only assistant without reasoning degrades to thinking off",
+                vec![
+                    projected_user("hi"),
+                    projected_assistant("summary without reasoning", "", &[]),
+                    projected_assistant("", "next thinking", &[("fc_2", "run_command")]),
                     projected_tool("fc_2"),
                 ],
             ),
