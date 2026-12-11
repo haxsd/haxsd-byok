@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ServiceUnreachableError, type CallPage } from "../../shared/api";
 import { CallTable } from "./CallTable";
+import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
-import { appStore } from "../../shared/store/appStore";
+import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
+import { Icon } from "../../shared/ui/Icon";
+import { trashIcon } from "../../shared/ui/icons";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Select } from "../../shared/ui/Select";
 import { ServiceOfflineState } from "../../shared/ui/ServiceOfflineState";
 import { Card } from "../../shared/ui/Card";
+import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { callClientLabel, callClientSources } from "../../shared/utils/callStatus";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
 import { formatDuration } from "../../shared/utils/relativeTime";
+import controls from "../../shared/ui/Controls.module.scss";
 import toolbar from "../../shared/ui/Toolbar.module.scss";
 import styles from "./CallsPage.module.scss";
 
@@ -43,6 +49,12 @@ export function CallsPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [pageData, setPageData] = useState<CallPage | null>(null);
   const [offline, setOffline] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearPollTick, setClearPollTick] = useState(0);
+  const [clearError, setClearError] = useState<string | null>(null);
+  const refreshSeq = useAppStoreSelector((state) => state.refreshSeq);
   const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -63,6 +75,48 @@ export function CallsPage() {
   useEffect(() => {
     setPage(1);
   }, [client, status, route, model, debouncedSearch, pageSize]);
+
+  useEffect(() => {
+    if (!clearing) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void api.statisticsStorage().then((storage) => {
+        if (!active) return;
+        if (!storage.clearing) {
+          setClearing(false);
+          setPage(1);
+          void appStore.refresh();
+        } else {
+          setClearPollTick((tick) => tick + 1);
+        }
+      }).catch(() => {
+        if (active) setClearing(false);
+      });
+    }, 500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [clearing, clearPollTick]);
+
+  const handleClearCalls = async () => {
+    setClearBusy(true);
+    setClearError(null);
+    try {
+      const storage = await api.clearStatisticsStorage("calls");
+      setClearOpen(false);
+      if (storage.clearing) {
+        setClearing(true);
+      } else {
+        setPage(1);
+        void appStore.refresh();
+      }
+    } catch (cause) {
+      setClearError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setClearBusy(false);
+    }
+  };
 
   useEffect(() => {
     let disposed = false;
@@ -111,7 +165,7 @@ export function CallsPage() {
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [client, status, route, model, debouncedSearch, page, pageSize]);
+  }, [client, status, route, model, debouncedSearch, page, pageSize, refreshSeq]);
 
   const hasActiveFilter = client !== "all"
     || status !== "all"
@@ -203,12 +257,45 @@ export function CallsPage() {
     </div>
   </div>;
 
-  return <PageContent
-    fixed
-    title={<PageTitle title={t("调用")} meta={refreshMeta(page, pageData?.total ?? null)} />}
-    contentClassName={styles.pageContent}
-    sections={[{ key: "calls", estimatedHeight: 720, content }]}
-  />;
+  return <>
+    <PageActions position="left">
+      <TooltipTrigger label={clearing ? t("正在清空调用历史…") : t("清空调用历史")}>
+        <button
+          type="button"
+          className={controls.iconButton}
+          aria-label={t("清空调用历史")}
+          disabled={clearBusy || clearing || offline || (!hasActiveFilter && pageData !== null && pageData.total === 0)}
+          onClick={() => {
+            setClearError(null);
+            setClearOpen(true);
+          }}
+        >
+          <Icon icon={trashIcon} size="1.1em" />
+        </button>
+      </TooltipTrigger>
+    </PageActions>
+    <PageContent
+      fixed
+      title={<PageTitle title={t("调用")} meta={refreshMeta(page, pageData?.total ?? null)} />}
+      contentClassName={styles.pageContent}
+      sections={[{ key: "calls", estimatedHeight: 720, content }]}
+    />
+    <ConfirmDialog
+      open={clearOpen}
+      destructive
+      busy={clearBusy}
+      title={t("确定清空调用历史吗？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("清空调用历史")}
+      onCancel={() => { if (!clearBusy) setClearOpen(false); }}
+      onConfirm={() => void handleClearCalls()}
+    >
+      <div className={styles.confirmContent}>
+        <small>{t("将删除全部调用记录、请求/响应明细和运行追踪，概览页的用量和费用统计也会随之清零；对话消息、模型和配置不受影响。")}</small>
+        {clearError && <small role="alert">{clearError}</small>}
+      </div>
+    </ConfirmDialog>
+  </>;
 }
 
 function refreshMeta(page: number, total: number | null) {

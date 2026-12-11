@@ -372,6 +372,7 @@ test("an Antigravity status with a broken shape reads as a failure instead of cr
       enabled: true,
       orchestrator: true,
       executor: true,
+      hasContextWindow: true,
     }],
   };
   backend.route("GET", `${API_ROOT}/antigravity`, () => ({ body: valid }));

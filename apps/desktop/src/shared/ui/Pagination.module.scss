@@ -29,7 +29,9 @@
 }
 
 .pageSize {
-  width: 92px;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 108px;
   margin-right: var(--oa-space-1);
 
   > button {

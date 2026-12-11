@@ -113,6 +113,14 @@
   }
 }
 
+.modelMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oa-space-2);
+  min-width: 0;
+}
+
 .roles {
   display: flex;
   flex-wrap: wrap;

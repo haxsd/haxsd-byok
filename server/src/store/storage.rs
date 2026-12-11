@@ -166,6 +166,8 @@ pub(crate) struct StorageMaintenanceState {
 pub enum StatisticsStorageScope {
     #[default]
     Details,
+    /// 清空全部调用记录、运行追踪及其关联明细；不动对话消息、模型与配置。
+    Calls,
     /// 只清抓取结果缓存（文件系统）：它不进数据库，也就不该被"清理详细记录"顺手带走
     /// ——那是两个不同的东西，用户点哪一个应该清哪一个。
     WebCache,
@@ -367,6 +369,7 @@ impl Store {
         tokio::spawn(async move {
             let cleared = match scope {
                 StatisticsStorageScope::Details => store.clear_statistics_storage().await,
+                StatisticsStorageScope::Calls => store.clear_call_history().await,
                 StatisticsStorageScope::WebCache => store.clear_web_cache_at(None).await,
             };
             store
@@ -635,6 +638,21 @@ impl Store {
     pub async fn clear_statistics_storage(&self) -> Result<StatisticsStorage> {
         let mut connection = self.maintenance_pool.acquire().await?;
         self.clear_details(&mut connection).await?;
+        drop(connection);
+        self.invalidate_statistics_cache();
+        self.statistics_storage().await
+    }
+
+    /// 清空全部调用记录与运行追踪（先安全清理明细与仅被工件引用的内容块）。
+    pub async fn clear_call_history(&self) -> Result<StatisticsStorage> {
+        let mut connection = self.maintenance_pool.acquire().await?;
+        self.clear_details(&mut connection).await?;
+        for statement in [
+            "DELETE FROM llm_calls WHERE rowid IN (SELECT rowid FROM llm_calls LIMIT ?)",
+            "DELETE FROM cursor_run_traces WHERE rowid IN (SELECT rowid FROM cursor_run_traces LIMIT ?)",
+        ] {
+            self.delete_in_batches(&mut connection, statement).await?;
+        }
         drop(connection);
         self.invalidate_statistics_cache();
         self.statistics_storage().await
@@ -1699,6 +1717,69 @@ mod tests {
             artifact_usage_in(&root.path().join("missing-root")),
             0,
             "两个目录都不存在时合计是 0"
+        );
+    }
+
+    /// `calls` 作用域清空全部调用摘要、运行追踪与明细，但不碰会话根和对话引用的内容块。
+    #[tokio::test]
+    async fn calls_scope_clears_call_history_and_traces_without_touching_conversations() {
+        let (_directory, store) = temp_store().await;
+        seed_call_details(&store, 12).await;
+        let root = store.put_blob(b"conversation root", &[]).await.unwrap();
+        let artifact = store.put_blob(b"trace artifact", &[]).await.unwrap();
+        sqlx::query(
+            "INSERT INTO conversation_blob_roots(conversation_id, blob_id) VALUES ('conv-keep', ?)",
+        )
+        .bind(root.as_bytes().as_slice())
+        .execute(store.pool())
+        .await
+        .unwrap();
+        link_artifact(&store, "trace-1", 0, &artifact).await;
+        age_past_the_observability_window(&store).await;
+
+        let started = store
+            .start_clear_statistics_storage(StatisticsStorageScope::Calls)
+            .await
+            .unwrap();
+        assert!(started.clearing.is_some());
+
+        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            while store.clear_progress().is_some() {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .expect("后台清空调用历史必须自己收尾");
+
+        let after = store.statistics_storage().await.unwrap();
+        assert_eq!(after.call_count, 0);
+        assert_eq!(after.trace_count, 0);
+        assert_eq!(after.call_detail_bytes, 0);
+        assert_eq!(after.observability_bytes, 0);
+        assert_eq!(
+            count(&store, "SELECT COUNT(*) FROM llm_call_requests").await,
+            0
+        );
+        assert_eq!(
+            count(&store, "SELECT COUNT(*) FROM llm_call_response_chunks").await,
+            0
+        );
+        assert_eq!(
+            count(&store, "SELECT COUNT(*) FROM cursor_run_trace_artifacts").await,
+            0
+        );
+
+        let remaining: Vec<Vec<u8>> = sqlx::query_scalar("SELECT blob_id FROM blobs")
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+        assert!(
+            remaining.contains(&root.as_bytes().to_vec()),
+            "会话根内容块必须完整保留"
+        );
+        assert!(
+            !remaining.contains(&artifact.as_bytes().to_vec()),
+            "仅被 trace 工件引用的内容块应被一并清理"
         );
     }
 }

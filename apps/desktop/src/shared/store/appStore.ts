@@ -33,6 +33,8 @@ export type AppSnapshot = {
   cursorBusy: boolean;
   pluginRuntime: PluginRuntimeStatus | null;
   plugins: PluginDescriptor[];
+  /** 每次发起整库刷新时递增：CallsPage 等独立分页视图据此响应右上角全局刷新。 */
+  refreshSeq: number;
 };
 
 /**
@@ -78,6 +80,7 @@ let snapshot: AppSnapshot = {
   cursorBusy: false,
   pluginRuntime: null,
   plugins: [],
+  refreshSeq: 0,
 };
 
 const listeners = new Set<() => void>();
@@ -189,7 +192,7 @@ export const appStore = {
     const controller = new AbortController();
     refreshController = controller;
     const { signal } = controller;
-    update({ busy: true, error: null });
+    update({ busy: true, error: null, refreshSeq: snapshot.refreshSeq + 1 });
     const results = await Promise.allSettled([
       api.models(signal),
       api.calls(signal),

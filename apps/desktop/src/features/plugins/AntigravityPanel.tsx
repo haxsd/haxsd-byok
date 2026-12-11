@@ -18,13 +18,16 @@ type BusyKind = "apply" | "revert" | null;
 type RoleKey = "enabled" | "orchestrator" | "executor";
 
 /**
- * 已选模型 = 勾选且至少有一个角色。
+ * 已选模型 = 勾选 + 至少有一个角色 + 配置了有效的上下文窗口。
  *
- * 服务端目录会跳过“两个角色都关掉”的模型（server/src/antigravity/source.rs），所以只勾选
- * 不分配角色不算选择：这里按同一口径计数，避免按钮可点、应用后却报“没有可用模型”。
+ * 服务端目录会跳过“两个角色都关掉”或“未配置有效上下文窗口”的模型
+ * （server/src/antigravity/source.rs），所以只勾选或未配窗口都不算可暴露模型：
+ * 这里按同一口径计数，避免按钮可点、应用后却报“没有可用模型”。
  */
 export function selectedModelCount(models: AntigravityModelStatus[]): number {
-  return models.filter((model) => model.enabled && (model.orchestrator || model.executor)).length;
+  return models.filter(
+    (model) => model.enabled && (model.orchestrator || model.executor) && model.hasContextWindow,
+  ).length;
 }
 
 /**
@@ -180,9 +183,12 @@ export function AntigravityPanelView({
   const applied = status?.listening === true;
   // 撤销 = 关掉已保存的启用状态；只看 listening 会在端口被占用时把用户卡死。
   const canRevert = status?.enabled === true || applied;
-  const enabledCount = models.filter((model) => model.enabled).length;
+  const enabledModels = models.filter((model) => model.enabled);
+  const roleReadyModels = enabledModels.filter((model) => model.orchestrator || model.executor);
   const selected = selectedModelCount(models);
-  const roleMissing = enabledCount > 0 && selected === 0;
+  const missingWindowCount = roleReadyModels.length - selected;
+  const roleMissing = enabledModels.length > 0 && roleReadyModels.length === 0;
+  const windowMissingOnly = roleReadyModels.length > 0 && selected === 0;
   const disabled = busy !== null || loading;
   const loadError = loadCause !== null ? antigravityErrorText(loadCause) : null;
   const actionError = actionCause !== null ? antigravityErrorText(actionCause) : null;
@@ -228,12 +234,17 @@ export function AntigravityPanelView({
                     key={model.modelHash}
                     data-enabled={model.enabled || undefined}
                   >
-                    <Checkbox
-                      checked={model.enabled}
-                      disabled={disabled}
-                      label={model.displayName}
-                      onChange={() => onToggle(model.modelHash, "enabled")}
-                    />
+                    <div className={styles.modelMain}>
+                      <Checkbox
+                        checked={model.enabled}
+                        disabled={disabled}
+                        label={model.displayName}
+                        onChange={() => onToggle(model.modelHash, "enabled")}
+                      />
+                      {!model.hasContextWindow && (
+                        <StatusPill tone="warn">{t("未填上下文窗口")}</StatusPill>
+                      )}
+                    </div>
                     <div className={styles.roles} role="group" aria-label={t("模型角色")}>
                       {model.enabled && <>
                         <button
@@ -260,9 +271,14 @@ export function AntigravityPanelView({
             <div className={styles.summary}>
               <span>{t("已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。", { selected })}</span>
               {selected === 0 && models.length > 0 && <span className={styles.warning} role="note">
-                {roleMissing
-                  ? t("勾选的模型都没有分配角色：请至少给一个模型打开 Orchestrator 或 Executor，否则应用会没有可用模型。")
-                  : t("还没有勾选模型：勾选并分配角色后才能应用。")}
+                {windowMissingOnly
+                  ? t("勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑这些模型并填写上下文窗口大小（4096–10000000）。")
+                  : roleMissing
+                    ? t("勾选的模型都没有分配角色：请至少给一个模型打开 Orchestrator 或 Executor，否则应用会没有可用模型。")
+                    : t("还没有勾选模型：勾选并分配角色后才能应用。")}
+              </span>}
+              {selected > 0 && missingWindowCount > 0 && <span className={styles.warning} role="note">
+                {t("另有 {count} 个已勾选模型未配置上下文窗口，应用时会自动跳过。", { count: missingWindowCount })}
               </span>}
             </div>
 

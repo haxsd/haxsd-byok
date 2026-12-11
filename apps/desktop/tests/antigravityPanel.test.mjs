@@ -27,6 +27,7 @@ const MODEL = {
   enabled: true,
   orchestrator: true,
   executor: true,
+  hasContextWindow: true,
 };
 
 const status = (overrides = {}) => ({
@@ -116,6 +117,20 @@ test("selection counts only enabled models with a role and blocks apply otherwis
   const nothingChecked = await render({ models: [{ ...MODEL, enabled: false }] });
   assert.match(buttonWithText(nothingChecked, "应用"), /disabled/);
   assert.match(nothingChecked, /还没有勾选模型/);
+
+  const noWindow = await render({ models: [{ ...MODEL, hasContextWindow: false }] });
+  assert.equal(selectedModelCount([{ ...MODEL, hasContextWindow: false }]), 0, "未填上下文窗口不能算已选");
+  assert.match(buttonWithText(noWindow, "应用"), /disabled/);
+  assert.match(noWindow, /未填上下文窗口/);
+  assert.match(noWindow, /勾选的模型未配置上下文窗口/);
+  assert.doesNotMatch(noWindow, /都没有分配角色/);
+
+  const mixed = await render({
+    models: [MODEL, { ...MODEL, modelHash: "model-no-win", displayName: "Model NoWin", hasContextWindow: false }],
+  });
+  assert.doesNotMatch(buttonWithText(mixed, "应用"), /disabled/);
+  assert.match(mixed, /未填上下文窗口/);
+  assert.match(mixed, /另有 1 个已勾选模型未配置上下文窗口，应用时会自动跳过/);
 });
 
 test("unknown failures keep a readable fallback with the raw sentence folded away", async () => {
@@ -149,6 +164,14 @@ test("known Antigravity failures are localized and parse details are kept", asyn
   assert.match(
     antigravityErrorText(new Error("configuration error: Antigravity gateway cannot listen on 127.0.0.1:43122: bind failed")).message,
     /端口/,
+  );
+  assert.match(
+    antigravityErrorText(new Error("configuration error: Antigravity models require a configured context window (4096..=10000000 tokens): gpt-6.2-astra")).message,
+    /未配置上下文窗口/,
+  );
+  assert.match(
+    antigravityErrorText(new Error("configuration error: Antigravity models require a configured context window (4096..=10000000 tokens): gpt-6.2-astra")).detail,
+    /gpt-6.2-astra/,
   );
   assert.match(
     antigravityErrorText(new Error("configuration error: Antigravity gateway needs at least one model; add a model or select a binding")).message,

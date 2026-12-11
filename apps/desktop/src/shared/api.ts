@@ -521,10 +521,11 @@ export interface StatisticsStorage {
 /**
  * 清理作用域。
  *
- * `web_cache` 只删抓取缓存文件，不碰数据库：它不该被"清理详细记录"顺手带走——用户点哪一个
- * 应该清哪一个。
+ * - `details`：只删请求/响应正文与追踪工件，保留调用摘要与概览统计；
+ * - `calls`：清空全部调用记录、运行追踪与关联明细，不动对话消息、模型与配置；
+ * - `web_cache`：只删抓取缓存文件，不碰数据库。
  */
-export type StatisticsStorageScope = "details" | "web_cache";
+export type StatisticsStorageScope = "details" | "calls" | "web_cache";
 
 
 export type ProxyMode = "default" | "custom" | "direct";
@@ -1580,6 +1581,7 @@ export interface AntigravityModelStatus {
   enabled: boolean;
   orchestrator: boolean;
   executor: boolean;
+  hasContextWindow: boolean;
 }
 
 export interface AntigravityStatus {
@@ -1619,7 +1621,8 @@ function usableAntigravityStatus(payload: unknown): AntigravityStatus {
       || typeof model.displayName !== "string"
       || typeof model.enabled !== "boolean"
       || typeof model.orchestrator !== "boolean"
-      || typeof model.executor !== "boolean";
+      || typeof model.executor !== "boolean"
+      || typeof model.hasContextWindow !== "boolean";
   };
   if (
     typeof status !== "object" || status === null

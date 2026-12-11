@@ -54,7 +54,7 @@ const models: Model[] = [
   createModel({ hash: "mock-mistral-small", order: 16, name: "Mistral Small", type: "openai", url: "https://api.mistral.ai", modelId: "mistral-small-latest", endpoint: "/v1/chat/completions" }),
 ];
 
-const calls: LlmCall[] = Array.from({ length: 24 }, (_, index) => {
+let calls: LlmCall[] = Array.from({ length: 24 }, (_, index) => {
   const model = models[index % models.length];
   const failed = index === 7 || index === 19;
   return {
@@ -310,8 +310,13 @@ function antigravityModelStatuses() {
       enabled: binding?.enabled ?? defaultAllowed,
       orchestrator: binding?.orchestrator ?? defaultAllowed,
       executor: binding?.executor ?? defaultAllowed,
+      hasContextWindow: isValidAntigravityWindow(model.context_window_tokens),
     };
   });
+}
+
+function isValidAntigravityWindow(tokens: number | null | undefined): boolean {
+  return typeof tokens === "number" && tokens >= 4096 && tokens <= 10_000_000;
 }
 
 function antigravityStatus(): AntigravityStatus {
@@ -363,9 +368,18 @@ export function installDemoApi() {
           return fail("all Antigravity bindings reference deleted models; re-apply the plugin");
         }
         const selected = existingBindings.length
-          ? existingBindings.filter((binding) => binding.enabled && (binding.orchestrator || binding.executor))
+          ? models.filter((model) => existingBindings.some((binding) => (
+            binding.modelHash === model.model_hash
+            && binding.enabled
+            && (binding.orchestrator || binding.executor)
+          )))
           : models;
         if (!selected.length) return fail("Antigravity gateway needs at least one model; add a model or select a binding");
+        const validModels = selected.filter((model) => isValidAntigravityWindow(model.context_window_tokens));
+        if (!validModels.length) {
+          const names = selected.map((model) => model.display_name.trim() || model.model_id).join(", ");
+          return fail(`Antigravity models require a configured context window (4096..=10000000 tokens): ${names}`);
+        }
         if (antigravityBusyPorts.includes(next.port)) {
           return fail(`Antigravity gateway cannot listen on 127.0.0.1:${next.port}: (os error 10048)`);
         }
@@ -669,26 +683,27 @@ export function installDemoApi() {
       // 里的东西，只有 web_cache 作用域清它——两者分开，与真实服务端一致。
       if (scope === "web_cache") {
         storage = { ...storage, web_cache_bytes: 0, web_cache_files: 0 };
+      } else if (scope === "calls") {
+        calls = [];
+        storage = {
+          ...storage,
+          call_record_bytes: 0,
+          call_detail_bytes: 0,
+          observability_bytes: 0,
+          call_count: 0,
+          trace_count: 0,
+          database_used_bytes: Math.max(0, storage.database_used_bytes - storage.observability_bytes),
+          database_free_bytes: storage.database_free_bytes + storage.observability_bytes,
+        };
       } else {
-        const released = scope === "all" ? storage.observability_bytes : storage.call_detail_bytes;
-        storage = scope === "all"
-          ? {
-            ...storage,
-            call_record_bytes: 0,
-            call_detail_bytes: 0,
-            observability_bytes: 0,
-            call_count: 0,
-            trace_count: 0,
-            database_used_bytes: storage.database_used_bytes - released,
-            database_free_bytes: storage.database_free_bytes + released,
-          }
-          : {
-            ...storage,
-            call_detail_bytes: 0,
-            observability_bytes: storage.call_record_bytes,
-            database_used_bytes: storage.database_used_bytes - released,
-            database_free_bytes: storage.database_free_bytes + released,
-          };
+        const released = storage.call_detail_bytes;
+        storage = {
+          ...storage,
+          call_detail_bytes: 0,
+          observability_bytes: storage.call_record_bytes,
+          database_used_bytes: Math.max(0, storage.database_used_bytes - released),
+          database_free_bytes: storage.database_free_bytes + released,
+        };
       }
       return json(storage);
     }

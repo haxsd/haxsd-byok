@@ -23,11 +23,11 @@
 
 /* One grid template shared by the header and every row, so columns line up without
    a <table> and without the 4180px of horizontal scrolling the old column set
-   needed. Nine columns is what fits a 1280px page; everything else moved into the
-   expandable panel. The route column is sized for the widest client badge — "Codex ·
-   BYOK" measures ~87px — because a track narrower than the badge wraps the label
-   inside a 20px-tall pill and the second line spills onto the neighbouring cells. */
-$columns: 28px 104px minmax(150px, 1.5fr) 96px 96px 82px 82px minmax(150px, 1fr) 40px;
+   needed. Nine columns fit a 1280px page across all locales (including wider
+   headers such as Russian ДЛИТЕЛЬНОСТЬ / ДЕЙСТВИЯ and English DURATION / ACTIONS);
+   everything else moved into the expandable panel. The route column is sized for
+   the widest client badge — "Codex · BYOK" measures ~87px. */
+$columns: 28px 104px minmax(140px, 1.5fr) 96px 96px 118px 74px minmax(130px, 1fr) 76px;
 
 .table {
   width: 100%;
@@ -57,12 +57,23 @@ $columns: 28px 104px minmax(150px, 1.5fr) 96px 96px 82px 82px minmax(150px, 1fr)
   font-weight: type.$font-weight-semibold;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+
+  > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .sortable {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
   padding: 0;
   color: inherit;
   text-align: left;
@@ -272,7 +283,7 @@ $columns: 28px 104px minmax(150px, 1.5fr) 96px 96px 82px 82px minmax(150px, 1fr)
 @media (max-width: 1000px) {
   .head,
   .row {
-    grid-template-columns: 24px 90px minmax(110px, 1.5fr) 92px 96px 66px 62px minmax(100px, 1fr) 40px;
+    grid-template-columns: 24px 90px minmax(96px, 1.5fr) 84px 92px 114px 56px minmax(90px, 1fr) 68px;
     gap: var(--oa-space-2);
   }
 

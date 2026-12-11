@@ -69,6 +69,17 @@
   padding: var(--oa-space-4);
 }
 
+.confirmContent {
+  display: grid;
+  gap: var(--oa-space-2);
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.5;
+
+  small[role="alert"] {
+    color: var(--vscode-errorForeground, #f48771);
+  }
+}
+
 @media (max-width: 900px) {
   .search {
     flex: 1 1 160px;

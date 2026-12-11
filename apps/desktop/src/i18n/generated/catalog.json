@@ -108,7 +108,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 37,
+          "line": 38,
           "column": 79
         }
       ]
@@ -132,7 +132,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 183,
+          "line": 231,
           "column": 42
         }
       ]
@@ -469,7 +469,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 164,
+          "line": 212,
           "column": 40
         },
         {
@@ -676,7 +676,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 171,
+          "line": 219,
           "column": 20
         }
       ]
@@ -841,7 +841,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 174,
+          "line": 222,
           "column": 34
         }
       ]
@@ -908,7 +908,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 163,
+          "line": 211,
           "column": 34
         }
       ]
@@ -1197,7 +1197,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 219,
+          "line": 222,
           "column": 22
         }
       ]
@@ -1363,7 +1363,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 151,
+          "line": 199,
           "column": 22
         }
       ]
@@ -1498,7 +1498,7 @@
         },
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 38,
+          "line": 39,
           "column": 69
         }
       ]
@@ -1539,7 +1539,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 280,
+          "line": 296,
           "column": 23
         }
       ]
@@ -2024,7 +2024,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 261,
+          "line": 272,
           "column": 22
         }
       ]
@@ -2194,7 +2194,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 224,
+          "line": 230,
           "column": 64
         }
       ]
@@ -2502,7 +2502,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 200,
+          "line": 206,
           "column": 78
         },
         {
@@ -3410,7 +3410,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 237,
+          "line": 248,
           "column": 76
         }
       ]
@@ -3550,7 +3550,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 165,
+          "line": 213,
           "column": 37
         },
         {
@@ -3873,6 +3873,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 288,
+          "column": 20
+        },
+        {
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 299,
           "column": 20
@@ -4087,6 +4092,18 @@
           "file": "features/harness/harnessClients.ts",
           "line": 108,
           "column": 38
+        }
+      ]
+    },
+    "2f1b41d58f3e1852": {
+      "source": "勾选的模型未配置上下文窗口：请先在模型页为这些模型填写有效的上下文窗口大小（4096–10000000），再回到这里应用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 33,
+          "column": 82
         }
       ]
     },
@@ -4400,6 +4417,18 @@
         }
       ]
     },
+    "3181bc4fcb891e32": {
+      "source": "未填上下文窗口",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 245,
+          "column": 50
+        }
+      ]
+    },
     "318ae1bac7ab4dd6": {
       "source": "轮换中…",
       "kind": "text",
@@ -4506,7 +4535,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 272,
+          "line": 288,
           "column": 56
         }
       ]
@@ -4619,7 +4648,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 583,
+          "line": 586,
           "column": 35
         }
       ]
@@ -5276,7 +5305,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 212,
+          "line": 218,
           "column": 20
         }
       ]
@@ -5439,7 +5468,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 140,
+          "line": 188,
           "column": 22
         }
       ]
@@ -5793,8 +5822,20 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 227,
+          "line": 308,
           "column": 42
+        }
+      ]
+    },
+    "3cef8c1a5569bdf1": {
+      "source": "正在清空调用历史…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 262,
+          "column": 41
         }
       ]
     },
@@ -6203,7 +6244,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 70,
+          "line": 71,
           "column": 14
         }
       ]
@@ -6259,7 +6300,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 150,
+          "line": 198,
           "column": 20
         }
       ]
@@ -6761,7 +6802,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 136,
+          "line": 184,
           "column": 18
         }
       ]
@@ -6835,7 +6876,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 188,
+          "line": 236,
           "column": 36
         },
         {
@@ -7192,8 +7233,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 264,
-          "column": 21
+          "line": 277,
+          "column": 23
         }
       ]
     },
@@ -7252,6 +7293,28 @@
         }
       ]
     },
+    "4c42ff136567893e": {
+      "source": "清空调用历史",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 262,
+          "column": 58
+        },
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 266,
+          "column": 23
+        },
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 289,
+          "column": 21
+        }
+      ]
+    },
     "4c76dd0c9088fc4c": {
       "source": "当前已有可用的本地缓存。",
       "kind": "text",
@@ -7283,7 +7346,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 287,
+          "line": 303,
           "column": 18
         }
       ]
@@ -7307,7 +7370,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 141,
+          "line": 189,
           "column": 22
         }
       ]
@@ -7409,7 +7472,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 218,
+          "line": 221,
           "column": 17
         }
       ]
@@ -7634,7 +7697,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 225,
+          "line": 306,
           "column": 9
         }
       ]
@@ -7818,7 +7881,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 200,
+          "line": 206,
           "column": 65
         }
       ]
@@ -8057,7 +8120,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 218,
+          "line": 221,
           "column": 50
         }
       ]
@@ -8324,7 +8387,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 33,
+          "line": 34,
           "column": 72
         }
       ]
@@ -9140,22 +9203,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1118,
+          "line": 1119,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1286,
+          "line": 1287,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1311,
+          "line": 1312,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1429,
+          "line": 1430,
           "column": 29
         }
       ]
@@ -9218,7 +9281,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 298,
+          "line": 314,
           "column": 50
         }
       ]
@@ -9389,13 +9452,13 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 134,
+          "line": 182,
           "column": 22
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 214,
-          "column": 30
+          "line": 279,
+          "column": 32
         },
         {
           "file": "features/settings/HarnessHealthCard.tsx",
@@ -9428,7 +9491,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 224,
+          "line": 305,
           "column": 9
         }
       ]
@@ -9596,7 +9659,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 298,
+          "line": 314,
           "column": 38
         }
       ]
@@ -9715,7 +9778,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 36,
+          "line": 37,
           "column": 63
         }
       ]
@@ -9956,22 +10019,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1126,
+          "line": 1127,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1286,
+          "line": 1287,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1311,
+          "line": 1312,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1429,
+          "line": 1430,
           "column": 41
         }
       ]
@@ -9983,7 +10046,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 219,
+          "line": 222,
           "column": 44
         }
       ]
@@ -10168,6 +10231,18 @@
         }
       ]
     },
+    "6d14288c58d3357a": {
+      "source": "确定清空调用历史吗？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 287,
+          "column": 14
+        }
+      ]
+    },
     "6d1876364ac6457d": {
       "source": "代理方式",
       "kind": "text",
@@ -10233,7 +10308,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1777,
+          "line": 1780,
           "column": 23
         }
       ]
@@ -10612,12 +10687,12 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 429,
+          "line": 432,
           "column": 23
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 436,
+          "line": 439,
           "column": 25
         }
       ]
@@ -10725,7 +10800,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 220,
+          "line": 223,
           "column": 29
         }
       ]
@@ -10869,7 +10944,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 193,
+          "line": 199,
           "column": 39
         }
       ]
@@ -10970,7 +11045,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1764,
+          "line": 1767,
           "column": 43
         }
       ]
@@ -11263,7 +11338,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 218,
+          "line": 221,
           "column": 28
         }
       ]
@@ -11569,7 +11644,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1058,
+          "line": 1059,
           "column": 11
         },
         {
@@ -11661,7 +11736,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 60,
+          "line": 61,
           "column": 31
         }
       ]
@@ -12546,7 +12621,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1715,
+          "line": 1718,
           "column": 23
         }
       ]
@@ -12760,6 +12835,20 @@
         }
       ]
     },
+    "8f7e3b2e260c2afa": {
+      "source": "另有 {count} 个已勾选模型未配置上下文窗口，应用时会自动跳过。",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 281,
+          "column": 18
+        }
+      ]
+    },
     "8f9051f439f13f0e": {
       "source": "安装命令已复制。点下面的按钮打开终端，系统会弹出 UAC 授权窗口，选「是」即可；证书装好后本页会自动刷新。",
       "kind": "text",
@@ -12942,7 +13031,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 293,
+          "line": 309,
           "column": 51
         }
       ]
@@ -13318,7 +13407,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 250,
+          "line": 253,
           "column": 21
         }
       ]
@@ -13388,12 +13477,12 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 216,
+          "line": 222,
           "column": 27
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 310,
+          "line": 326,
           "column": 17
         }
       ]
@@ -13710,7 +13799,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1071,
+          "line": 1072,
           "column": 11
         }
       ]
@@ -14032,7 +14121,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 206,
+          "line": 212,
           "column": 75
         }
       ]
@@ -14074,7 +14163,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 218,
+          "line": 221,
           "column": 7
         },
         {
@@ -14438,7 +14527,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 227,
+          "line": 308,
           "column": 27
         }
       ]
@@ -14462,7 +14551,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 220,
+          "line": 223,
           "column": 18
         }
       ]
@@ -14823,7 +14912,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 220,
+          "line": 223,
           "column": 64
         }
       ]
@@ -15068,7 +15157,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 293,
+          "line": 309,
           "column": 39
         }
       ]
@@ -15123,6 +15212,18 @@
           "file": "features/home/HomePage.tsx",
           "line": 494,
           "column": 58
+        }
+      ]
+    },
+    "a856d29da605e510": {
+      "source": "勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑这些模型并填写上下文窗口大小（4096–10000000）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 275,
+          "column": 21
         }
       ]
     },
@@ -15602,7 +15703,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 220,
+          "line": 223,
           "column": 46
         }
       ]
@@ -15807,7 +15908,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 274,
+          "line": 290,
           "column": 43
         }
       ]
@@ -15917,7 +16018,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 225,
+          "line": 231,
           "column": 76
         }
       ]
@@ -16279,7 +16380,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 34,
+          "line": 35,
           "column": 77
         }
       ]
@@ -16615,8 +16716,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 265,
-          "column": 21
+          "line": 278,
+          "column": 23
         }
       ]
     },
@@ -16734,7 +16835,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 220,
+          "line": 226,
           "column": 49
         },
         {
@@ -17129,7 +17230,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1788,
+          "line": 1791,
           "column": 43
         }
       ]
@@ -17570,7 +17671,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 279,
+          "line": 295,
           "column": 23
         }
       ]
@@ -19096,7 +19197,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 166,
+          "line": 214,
           "column": 36
         }
       ]
@@ -20016,7 +20117,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 35,
+          "line": 36,
           "column": 81
         }
       ]
@@ -20062,7 +20163,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 154,
+          "line": 202,
           "column": 28
         },
         {
@@ -20325,7 +20426,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 160,
+          "line": 208,
           "column": 20
         }
       ]
@@ -20483,7 +20584,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 155,
+          "line": 203,
           "column": 34
         },
         {
@@ -20848,7 +20949,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 220,
+          "line": 223,
           "column": 7
         }
       ]
@@ -21091,7 +21192,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 176,
+          "line": 224,
           "column": 39
         },
         {
@@ -21359,7 +21460,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 218,
+          "line": 221,
           "column": 39
         }
       ]
@@ -22053,7 +22154,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 181,
+          "line": 229,
           "column": 20
         }
       ]
@@ -22118,7 +22219,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 219,
+          "line": 222,
           "column": 61
         }
       ]
@@ -22272,7 +22373,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 195,
+          "line": 201,
           "column": 12
         }
       ]
@@ -22479,7 +22580,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 274,
+          "line": 290,
           "column": 32
         }
       ]
@@ -22493,6 +22594,18 @@
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
           "line": 136,
           "column": 51
+        }
+      ]
+    },
+    "fa8422a71e95685f": {
+      "source": "将删除全部调用记录、请求/响应明细和运行追踪，概览页的用量和费用统计也会随之清零；对话消息、模型和配置不受影响。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 294,
+          "column": 17
         }
       ]
     },
@@ -22576,7 +22689,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 199,
+          "line": 205,
           "column": 36
         },
         {
@@ -22868,7 +22981,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 219,
+          "line": 222,
           "column": 7
         }
       ]

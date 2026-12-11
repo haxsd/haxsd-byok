@@ -50,6 +50,17 @@ pub struct AntigravityCatalog {
     pub configs: Vec<ModelConfig>,
 }
 
+/// 判别模型是否配置了有效的上下文窗口（Antigravity 目录预算唯一可信来源）。
+pub(crate) fn has_valid_context_window(config: &ModelConfig) -> bool {
+    valid_context_window(config).is_some()
+}
+
+fn valid_context_window(config: &ModelConfig) -> Option<u64> {
+    config
+        .context_window_tokens
+        .filter(|tokens| (MIN_CONTEXT_WINDOW_TOKENS..=MAX_CONTEXT_WINDOW_TOKENS).contains(tokens))
+}
+
 impl AntigravityCatalog {
     pub fn from_configs(configs: &[ModelConfig], bindings: &[AntigravityBinding]) -> Self {
         let selected: Option<HashMap<&str, &AntigravityBinding>> = if bindings.is_empty() {
@@ -83,9 +94,7 @@ impl AntigravityCatalog {
             }
             // 上下文窗口是目录 `maxTokens` 的唯一可信来源；缺失或明显失真的模型不发布，
             // 而不是拿 200k 默认值对外宣称一个编造的预算（与 Codex 目录同区间）。
-            let Some(context_window_tokens) = config.context_window_tokens.filter(|tokens| {
-                (MIN_CONTEXT_WINDOW_TOKENS..=MAX_CONTEXT_WINDOW_TOKENS).contains(tokens)
-            }) else {
+            let Some(context_window_tokens) = valid_context_window(config) else {
                 tracing::warn!(
                     model = %config.model_hash,
                     configured = ?config.context_window_tokens,
