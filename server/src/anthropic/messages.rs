@@ -1111,13 +1111,15 @@ tokio::task_local! {
     pub(super) static ALLOW_LOOPBACK_IMAGE_URL_FOR_TEST: bool;
 }
 
-async fn validate_public_image_url(parsed: &reqwest::Url) -> Result<(), ApiError> {
+async fn validate_public_image_url(
+    parsed: &reqwest::Url,
+) -> Result<Option<(String, Vec<std::net::SocketAddr>)>, ApiError> {
     #[cfg(test)]
     if ALLOW_LOOPBACK_IMAGE_URL_FOR_TEST
         .try_with(|allowed| *allowed)
         .unwrap_or(false)
     {
-        return Ok(());
+        return Ok(None);
     }
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err(ApiError::invalid("image URL must use http or https"));
@@ -1131,26 +1133,36 @@ async fn validate_public_image_url(parsed: &reqwest::Url) -> Result<(), ApiError
     {
         return Err(ApiError::invalid("image URL must not target localhost"));
     }
+    // 字面 IP 没有 DNS 可被重绑，所以不需要钉住解析结果；仍然禁重定向。
     if let Ok(ip) = normalized.parse::<std::net::IpAddr>() {
         if is_disallowed_image_ip(ip) {
             return Err(ApiError::invalid(
                 "image URL must not target private or loopback networks",
             ));
         }
-        return Ok(());
+        return Ok(None);
     }
-    if let Some(port) = parsed.port_or_known_default() {
-        if let Ok(addrs) = tokio::net::lookup_host((normalized, port)).await {
-            for addr in addrs {
-                if is_disallowed_image_ip(addr.ip()) {
-                    return Err(ApiError::invalid(
-                        "image URL must not resolve to private or loopback networks",
-                    ));
-                }
-            }
+    // 域名：这次解析出的地址既要校验、也要钉给 reqwest，否则校验与真正连接会各解析
+    // 一次，中间那段就是 DNS rebinding 的窗口。解析失败也不放行——以前静默放行等于
+    // 让一个临时性故障变成一次未校验的请求。
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(|| ApiError::invalid("image URL must include a valid port"))?;
+    let addrs = tokio::net::lookup_host((normalized, port))
+        .await
+        .map_err(|error| ApiError::invalid(format!("image URL host resolution failed: {error}")))?
+        .collect::<Vec<_>>();
+    if addrs.is_empty() {
+        return Err(ApiError::invalid("image URL host resolved to no addresses"));
+    }
+    for addr in &addrs {
+        if is_disallowed_image_ip(addr.ip()) {
+            return Err(ApiError::invalid(
+                "image URL must not resolve to private or loopback networks",
+            ));
         }
     }
-    Ok(())
+    Ok(Some((normalized.to_owned(), addrs)))
 }
 
 /// 下载 URL 图片。共享消息类型只存字节，没有 URL 形态，所以这里必须把图片取回来——
@@ -1158,17 +1170,25 @@ async fn validate_public_image_url(parsed: &reqwest::Url) -> Result<(), ApiError
 async fn fetch_image(clients: &NetworkClients, url: &str) -> Result<(String, Vec<u8>), ApiError> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|error| ApiError::invalid(format!("invalid image URL: {error}")))?;
-    validate_public_image_url(&parsed).await?;
-    let client = clients
-        .default_client()
-        .await
-        .map_err(|error| models::internal(error.to_string()))?;
+    let pinned = validate_public_image_url(&parsed).await?;
+    let client = match &pinned {
+        Some((host, addrs)) => clients.image_fetch_client(host, addrs).await,
+        None => clients.image_fetch_client("", &[]).await,
+    }
+    .map_err(|error| models::internal(error.to_string()))?;
     let response = client
         .get(parsed)
         .timeout(IMAGE_FETCH_TIMEOUT)
         .send()
         .await
         .map_err(|error| ApiError::invalid(format!("image download failed: {error}")))?;
+    // 客户端禁了重定向：3xx 原样回来时不能当成图片，也不能跟着跳到未校验的地址。
+    if response.status().is_redirection() {
+        return Err(ApiError::invalid(format!(
+            "image URL redirected with HTTP {}",
+            response.status()
+        )));
+    }
     if !response.status().is_success() {
         return Err(ApiError::invalid(format!(
             "image download returned HTTP {}",
@@ -3057,5 +3077,38 @@ mod tests {
 
         let corrupted_b64 = STANDARD.encode(format!("{CHAT_REPLAY_PREFIX}{{not-json").as_bytes());
         assert!(decode_cross_provider_replay(&corrupted_b64).is_none());
+    }
+
+    /// 客户端禁了重定向：302 指向别处时必须报错，而不能跟着跳到未校验的地址。
+    #[tokio::test]
+    async fn image_fetch_rejects_redirects() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let (_directory, store, _settings) = fixture().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/redirect.png", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0u8; 1024];
+            let _ = socket.read(&mut buffer).await;
+            socket
+                .write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/secret.png\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await
+                .unwrap();
+            let _ = socket.shutdown().await;
+        });
+
+        let error = ALLOW_LOOPBACK_IMAGE_URL_FOR_TEST
+            .scope(true, fetch_image(&clients(&store), &url))
+            .await
+            .expect_err("a redirecting image URL must be rejected");
+        assert!(
+            error.message.contains("redirected"),
+            "unexpected error: {}",
+            error.message
+        );
+        server.await.unwrap();
     }
 }

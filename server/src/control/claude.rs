@@ -185,13 +185,14 @@ async fn rotate_token(State(state): State<ClaudeControl>) -> Result<Json<Value>>
 ///
 /// 进程被强杀或崩溃时没有机会运行这里；下次启动网关会重新监听同一端口，客户端
 /// 继续可用。清理失败只记日志：进程已经在退出，没有第二次机会。
-pub async fn shutdown_cleanup(gateway: ClaudeGateway, store: Store) {
+/// 返回值表示接管是否已经收回干净：false 时上层不能写优雅退出标记，下一次启动要靠退出收尾助手兜底。
+pub async fn shutdown_cleanup(gateway: ClaudeGateway, store: Store) -> bool {
     let _serial = serial().await;
     let state_dir = match claude_client::state_dir() {
         Ok(directory) => directory,
         Err(error) => {
             tracing::warn!(%error, "cannot resolve the Claude takeover state directory; skipped cleanup");
-            return;
+            return false;
         }
     };
     let facts = match Facts::load_parts(&gateway, &store).await {
@@ -204,47 +205,54 @@ pub async fn shutdown_cleanup(gateway: ClaudeGateway, store: Store) {
     let gateway_values = facts.as_ref().map(Facts::gateway_values);
 
     let policy = DesktopPolicy::detect();
-    match DesktopPaths::discover() {
-        Ok(paths) => {
-            let running = claude_desktop::process_running().await;
-            match claude_desktop::inspect(
-                &paths,
-                &state_dir,
-                &policy,
-                running,
-                gateway_values.as_ref(),
-            ) {
-                Ok(status) if status.running => {
-                    if status.restorable {
-                        tracing::warn!(
-                            "Claude Desktop is running; left its takeover in place during shutdown"
-                        );
-                    }
-                }
-                Ok(status) if take_over(&status.state, status.restorable) => {
-                    match claude_desktop::undo(
-                        &paths,
-                        &state_dir,
-                        &policy,
-                        false,
-                        gateway_values.as_ref(),
-                    ) {
-                        Ok(_) => {
-                            if let Err(error) = code_settings::undo(&state_dir) {
-                                tracing::warn!(%error, "cannot restore the Claude Code auto-compact setting during shutdown");
-                            }
-                            tracing::info!("restored the Claude Desktop profile during shutdown");
-                        }
-                        Err(error) => {
-                            tracing::warn!(%error, "cannot restore the Claude Desktop profile during shutdown");
-                        }
-                    }
-                }
-                _ => {}
+    let paths = match DesktopPaths::discover() {
+        Ok(paths) => paths,
+        Err(error) => {
+            tracing::warn!(%error, "Claude Desktop paths unavailable during shutdown");
+            return false;
+        }
+    };
+    let running = claude_desktop::process_running().await;
+    let status = match claude_desktop::inspect(
+        &paths,
+        &state_dir,
+        &policy,
+        running,
+        gateway_values.as_ref(),
+    ) {
+        Ok(status) => status,
+        Err(error) => {
+            tracing::warn!(%error, "cannot inspect the Claude Desktop profile during shutdown");
+            return false;
+        }
+    };
+    if status.running {
+        // 客户端还在跑：接管必须留着（它现在指向还在监听的网关），但也不能记成
+        // “已优雅退出”——网关随即会停，客户端会指向一个死端口，只能靠退出收尾
+        // 助手在 Claude 真正退出后补做还原。
+        if status.restorable {
+            tracing::warn!(
+                "Claude Desktop is running; left its takeover in place during shutdown and deferred the restore to the exit helper"
+            );
+            return false;
+        }
+        return true;
+    }
+    if !take_over(&status.state, status.restorable) {
+        return true;
+    }
+    match claude_desktop::undo(&paths, &state_dir, &policy, false, gateway_values.as_ref()) {
+        Ok(_) => {
+            tracing::info!("restored the Claude Desktop profile during shutdown");
+            if let Err(error) = code_settings::undo(&state_dir) {
+                tracing::warn!(%error, "cannot restore the Claude Code auto-compact setting during shutdown");
+                return false;
             }
+            true
         }
         Err(error) => {
-            tracing::debug!(%error, "Claude Desktop paths unavailable during shutdown");
+            tracing::warn!(%error, "cannot restore the Claude Desktop profile during shutdown");
+            false
         }
     }
 }

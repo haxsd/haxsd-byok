@@ -1,6 +1,7 @@
 //! Owns reusable outbound HTTP clients configured from persisted proxy settings.
 
 use std::{
+    collections::HashMap,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -99,11 +100,13 @@ pub struct NetworkClients {
     cache: Arc<RwLock<ClientCache>>,
 }
 
+const MAX_CACHED_PROVIDER_CLIENTS: usize = 8;
+
 #[derive(Default)]
 struct ClientCache {
     default: Option<reqwest::Client>,
     cursor: Option<reqwest::Client>,
-    provider: Option<(Duration, reqwest::Client)>,
+    provider: HashMap<Duration, reqwest::Client>,
     devin: Option<reqwest::Client>,
     /// Antigravity 的透传是流式的：不能用 `default` 的总超时客户端。
     antigravity: Option<reqwest::Client>,
@@ -206,27 +209,21 @@ impl NetworkClients {
     }
 
     pub async fn provider_client(&self, timeout: Duration) -> Result<reqwest::Client> {
-        if let Some((_, client)) = self
-            .cache
-            .read()
-            .await
-            .provider
-            .as_ref()
-            .filter(|(cached_timeout, _)| *cached_timeout == timeout)
-        {
-            return Ok(client.clone());
+        if let Some(client) = self.cache.read().await.provider.get(&timeout).cloned() {
+            return Ok(client);
         }
         let mut cache = self.cache.write().await;
-        if let Some((_, client)) = cache
-            .provider
-            .as_ref()
-            .filter(|(cached_timeout, _)| *cached_timeout == timeout)
-        {
-            return Ok(client.clone());
+        if let Some(client) = cache.provider.get(&timeout).cloned() {
+            return Ok(client);
         }
         let settings = self.store.proxy_settings_secret().await?;
         let client = settings_builder(&settings)?.timeout(timeout).build()?;
-        cache.provider = Some((timeout, client.clone()));
+        if !cache.provider.contains_key(&timeout)
+            && cache.provider.len() >= MAX_CACHED_PROVIDER_CLIENTS
+        {
+            cache.provider.clear();
+        }
+        cache.provider.insert(timeout, client.clone());
         cache.route = Some(RouteSnapshot::of(&settings));
         Ok(client)
     }
@@ -258,6 +255,25 @@ impl NetworkClients {
         cache.devin = Some(client.clone());
         cache.route = Some(RouteSnapshot::of(&settings));
         Ok(client)
+    }
+
+    /// 图片下载专用客户端：把已校验的 DNS 解析结果钉住，并禁止重定向。
+    ///
+    /// 先用 `lookup_host` 校验、再交给 reqwest 重新解析，中间这段窗口就是 DNS rebinding
+    /// 的入口；跟随 302 到内网则是同一种绕过。这里两步一起关掉。
+    pub async fn image_fetch_client(
+        &self,
+        host: &str,
+        pinned_addrs: &[std::net::SocketAddr],
+    ) -> Result<reqwest::Client> {
+        let settings = self.store.proxy_settings_secret().await?;
+        let mut builder = settings_builder(&settings)?
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(DEFAULT_REQUEST_TIMEOUT);
+        if !pinned_addrs.is_empty() && !host.is_empty() {
+            builder = builder.resolve_to_addrs(host, pinned_addrs);
+        }
+        Ok(builder.build()?)
     }
 
     pub async fn invalidate(&self) {
@@ -913,7 +929,7 @@ mod tests {
         [
             cache.default.is_some(),
             cache.cursor.is_some(),
-            cache.provider.is_some(),
+            !cache.provider.is_empty(),
             cache.devin.is_some(),
             cache.antigravity.is_some(),
         ]
@@ -1028,6 +1044,22 @@ mod tests {
             "上界由客户端自己给,不该真的等满: {:?}",
             started.elapsed()
         );
+    }
+
+    #[tokio::test]
+    async fn caches_multiple_provider_timeouts_concurrently() {
+        let (_directory, store) = test_store().await;
+        let clients = NetworkClients::new(store);
+        let t1 = Duration::from_secs(15);
+        let t2 = Duration::from_secs(45);
+
+        let _ = clients.provider_client(t1).await.unwrap();
+        let _ = clients.provider_client(t2).await.unwrap();
+
+        let cache = clients.cache.read().await;
+        assert_eq!(cache.provider.len(), 2);
+        assert!(cache.provider.contains_key(&t1));
+        assert!(cache.provider.contains_key(&t2));
     }
 
     /// 官方转发是流式的,不能给总时长上界;但"连上之后一个字节都不回"必须能断开——

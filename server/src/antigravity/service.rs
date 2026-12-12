@@ -515,7 +515,40 @@ mod tests {
             .unwrap();
         let model_hash = store.models().await.unwrap()[0].model_hash.clone();
         let port = free_port().await;
-        let service = service(store.clone());
+
+        let upstream_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let upstream_addr = upstream_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            use axum::response::IntoResponse;
+
+            let router =
+                axum::Router::new().fallback(|request: axum::extract::Request| async move {
+                    match request.uri().path() {
+                        "/v1internal:fetchAvailableModels" => axum::Json(serde_json::json!({
+                            "models": {
+                                "gemini-native": {
+                                    "model": "MODEL_PLACEHOLDER_M10",
+                                    "displayName": "Gemini Native"
+                                }
+                            },
+                            "groupedModels": {},
+                        }))
+                        .into_response(),
+                        _ => axum::http::StatusCode::NOT_FOUND.into_response(),
+                    }
+                });
+            let _ = axum::serve(upstream_listener, router).await;
+        });
+
+        let service = AntigravityService {
+            inner: Arc::new(Inner {
+                store: store.clone(),
+                provider: Arc::new(FakeProvider),
+                clients: NetworkClients::new(store),
+                upstream_base: Some(format!("http://{upstream_addr}")),
+                state: Mutex::new(State::default()),
+            }),
+        };
 
         let status = service
             .update(AntigravitySettings {
@@ -544,6 +577,10 @@ mod tests {
             .json()
             .await
             .unwrap();
+        assert!(
+            catalog["models"].get("gemini-native").is_some(),
+            "原生目录条目必须保留: {catalog}"
+        );
         assert!(
             catalog["models"]
                 .get(format!("haxsd/{model_hash}"))

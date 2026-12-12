@@ -874,8 +874,17 @@ fn execute_plan(action: &pb::ExecutePlanAction) -> Result<ActionProjection> {
 }
 
 pub(super) fn mode_from_proto(mode: i32) -> Result<Mode> {
-    let mode = pb::AgentMode::try_from(mode)
-        .map_err(|_| Error::Protocol(format!("unknown Cursor agent mode: {mode}")))?;
+    let mode = match pb::AgentMode::try_from(mode) {
+        Ok(mode) => mode,
+        // 枚举里没有这个数：宁可降级成只读，也不能把未知/未来模式当成可执行工具的 Agent。
+        Err(_) => {
+            tracing::warn!(
+                mode,
+                "unknown Cursor agent mode, degrading to read-only Ask"
+            );
+            return Ok(Mode::Ask);
+        }
+    };
     match mode {
         pb::AgentMode::Agent => Ok(Mode::Agent),
         pb::AgentMode::Ask => Ok(Mode::Ask),
@@ -1148,6 +1157,10 @@ mod tests {
         ] {
             assert_eq!(mode_from_proto(mode as i32).unwrap(), expected);
         }
-        assert!(mode_from_proto(99).is_err(), "未知数值仍应报协议错误");
+        assert_eq!(
+            mode_from_proto(99).unwrap(),
+            Mode::Ask,
+            "未知模式值必须降级到只读 Ask，不能被当成可执行工具的 Agent"
+        );
     }
 }

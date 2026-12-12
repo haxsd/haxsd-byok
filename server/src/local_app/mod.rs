@@ -278,11 +278,8 @@ impl CursorHarness {
                 }
             }
             let foreign_configuration = settings::proxy_configuration_is_foreign()?;
-            // 这里每个状态刷新都全表读一次模型，只为 `.len()`（`ModelConfig` 里还带着明文
-            // api_key）。计数方法应当在 `store/models.rs`——`store/**` 不归本模块，交接给
-            // store 所有者：加 `pub async fn model_count(&self) -> Result<usize>`（`SELECT COUNT(*)`），
-            // 这边换成一行调用即可。
-            let configured_models = self.inner.store.models().await?.len();
+            // 状态刷新是每几秒一次的热路径：只数一行，不要把带明文 api_key 的全表读出来。
+            let configured_models = self.inner.store.model_count().await?;
             (mode, ca, foreign_configuration, configured_models)
         };
         let enabled_models = configured_models;

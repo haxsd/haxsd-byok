@@ -355,7 +355,11 @@ async fn clean_up_user_files(
         tracing::warn!(%error, "Codex gateway cleanup failed");
     }
     // 必须在 `claude_gateway.shutdown()` 之前：撤销时还要读网关的当前状态判断是否 stale。
-    crate::control::claude::shutdown_cleanup(claude_gateway.clone(), store.clone()).await;
+    // 接管没收回干净（客户端还在跑、或撤销失败）时不能记成“已优雅退出”：网关马上就停，
+    // 而退出收尾助手只在没有这个标记时才会在客户端退出后补做还原。
+    if !crate::control::claude::shutdown_cleanup(claude_gateway.clone(), store.clone()).await {
+        clean = false;
+    }
     if let Err(error) = harness.disable().await {
         clean = false;
         tracing::warn!(%error, "failed to disable Cursor harness during shutdown");

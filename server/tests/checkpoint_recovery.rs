@@ -1198,6 +1198,7 @@ fn background_completion_request(conversation_id: &str, run_id: &str) -> pb::Age
                     subagent_id: None,
                     tool_call_id: Some("tool-call-1".into()),
                     notification_context: pb::BackgroundTaskNotificationContext::Unspecified as i32,
+                    ..Default::default()
                 }],
             },
         ),

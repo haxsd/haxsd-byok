@@ -1,7 +1,7 @@
 //! Compiles non-interrupting runtime information into append-only Messages.
 use std::collections::BTreeMap;
 
-use crate::{cursor::protocol::proto::agent::v1 as pb, Error, Result};
+use crate::{cursor::protocol::proto::agent::v1 as pb, Result};
 
 pub(super) const FOLLOW_UP: &str = concat!(
     "Perform any necessary follow-up actions in response to the subagent completion above. ",
@@ -47,6 +47,7 @@ pub(crate) fn subagent_completion(
             subagent_id: Some(subagent_id.to_owned()),
             tool_call_id: Some(tool_call_id.to_owned()),
             notification_context: pb::BackgroundTaskNotificationContext::Unspecified as i32,
+            ..Default::default()
         }],
     }
 }
@@ -56,105 +57,94 @@ pub(crate) fn project(
     mode: i32,
 ) -> Result<Option<Projection>> {
     if action.completions.is_empty() {
-        return Err(reject(
-            action,
-            "background task completion action contains no completion",
-        ));
+        tracing::debug!("background task completion action contains no completion; ignoring");
+        return Ok(None);
     }
 
     let mut completions = BTreeMap::new();
     let mut has_shell = false;
     let mut has_subagent = false;
-    for completion in &action.completions {
-        let kind = pb::BackgroundTaskKind::try_from(completion.kind).map_err(|_| {
-            reject(
-                action,
-                format!("unknown background task kind: {}", completion.kind),
-            )
-        })?;
-        if kind == pb::BackgroundTaskKind::Unspecified {
-            return Err(reject(
-                action,
-                format!(
-                    "background task completion has invalid kind: {}",
-                    kind.as_str_name()
-                ),
-            ));
-        }
-        let reason =
-            pb::BackgroundTaskCompletionReason::try_from(completion.reason).map_err(|_| {
-                reject(
-                    action,
-                    format!(
-                        "unknown background task completion reason: {}",
-                        completion.reason
-                    ),
-                )
-            })?;
-        if reason != pb::BackgroundTaskCompletionReason::TaskFinished {
-            // Progress and reparenting notifications are informational; the
-            // client batches them together with the real finish notification.
+    for (index, completion) in action.completions.iter().enumerate() {
+        if completion.record_only {
             continue;
         }
-        if completion.task_id.is_empty() || completion.title.is_empty() {
-            return Err(reject(
-                action,
-                "background task completion requires task_id and title",
-            ));
-        }
-        let agent_id = match kind {
-            pb::BackgroundTaskKind::Shell => {
-                has_shell = true;
-                None
+        let reason_line = match pb::BackgroundTaskCompletionReason::try_from(completion.reason) {
+            Ok(
+                pb::BackgroundTaskCompletionReason::TaskProgress
+                | pb::BackgroundTaskCompletionReason::WorkerReparented,
+            ) => continue,
+            Ok(
+                pb::BackgroundTaskCompletionReason::TaskFinished
+                | pb::BackgroundTaskCompletionReason::Unspecified,
+            ) => None,
+            Ok(pb::BackgroundTaskCompletionReason::WorkerMessage) => Some("worker_message"),
+            Ok(pb::BackgroundTaskCompletionReason::WorkerNeedsAttention) => {
+                Some("worker_needs_attention")
             }
-            pb::BackgroundTaskKind::Subagent => {
-                has_subagent = true;
-                Some(
-                    completion
-                        .subagent_id
-                        .as_deref()
-                        .filter(|id| !id.is_empty())
-                        .ok_or_else(|| {
-                            reject(action, "background subagent completion has no subagent_id")
-                        })?,
-                )
+            Ok(pb::BackgroundTaskCompletionReason::ProjectSessionMessage) => {
+                Some("project_session_message")
             }
-            pb::BackgroundTaskKind::Unspecified => unreachable!(),
+            Err(_) => {
+                tracing::warn!(
+                    reason = completion.reason,
+                    detail = %describe(action),
+                    "ignoring background task completion with unknown reason"
+                );
+                continue;
+            }
         };
-        let tool_call_id = completion
-            .tool_call_id
-            .as_deref()
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| reject(action, "background task completion has no tool_call_id"))?;
-        let task_identity = agent_id.unwrap_or(&completion.task_id);
-        let identity = format!("{}:{task_identity}:{tool_call_id}", kind.as_str_name());
-        let context = completion_context(completion, kind, agent_id).map_err(|error| {
-            tracing::warn!(
-                completions = action.completions.len(),
-                detail = %describe(action),
-                error = %error,
-                "rejecting a background task completion"
+        let (kind_label, kind_key, agent_id) =
+            match pb::BackgroundTaskKind::try_from(completion.kind) {
+                Ok(pb::BackgroundTaskKind::Shell) => {
+                    has_shell = true;
+                    ("shell", pb::BackgroundTaskKind::Shell.as_str_name(), None)
+                }
+                Ok(pb::BackgroundTaskKind::Subagent) => {
+                    has_subagent = true;
+                    // 与 Cursor 3.34.14 客户端镜像（subagentId || taskId）和官方服务端一致：
+                    // 子代理通知未填 subagent_id 时回退到 task_id，不再误拒整轮 Run。
+                    let agent_id = non_empty(completion.subagent_id.as_deref())
+                        .or_else(|| non_empty(Some(completion.task_id.as_str())));
+                    (
+                        "subagent",
+                        pb::BackgroundTaskKind::Subagent.as_str_name(),
+                        agent_id,
+                    )
+                }
+                Ok(pb::BackgroundTaskKind::Unspecified) | Err(_) => {
+                    tracing::warn!(
+                        kind = completion.kind,
+                        detail = %describe(action),
+                        "ignoring background task completion with unknown kind"
+                    );
+                    continue;
+                }
+            };
+        let task_id = non_empty(Some(completion.task_id.as_str()));
+        let tool_call_id = non_empty(completion.tool_call_id.as_deref());
+        let task_identity = agent_id.or(task_id);
+        let identity = match (task_identity, tool_call_id) {
+            (Some(task), Some(call)) => format!("{kind_key}:{task}:{call}"),
+            (Some(task), None) => format!("{kind_key}:{task}"),
+            (None, Some(call)) => format!("{kind_key}:unknown:{call}"),
+            (None, None) => format!("{kind_key}:unknown:{index}"),
+        };
+        if completions.contains_key(&identity) {
+            tracing::debug!(
+                identity = %identity,
+                "ignoring duplicate background task completion in batch"
             );
-            error
-        })?;
-        if completions
-            .insert(identity.clone(), (completion, context))
-            .is_some()
-        {
-            return Err(reject(
-                action,
-                format!("duplicate background task completion: {identity}"),
-            ));
+            continue;
         }
+        let context = completion_context(completion, kind_label, agent_id, reason_line, action);
+        completions.insert(identity, (completion, context));
     }
 
-    // 整批都是进度/改派通知：这一批没有可写进历史的完成事件。客户端把信息性通知与
-    // 真正的完成通知**分批**发时就会走到这里；过去这里报协议错误，于是整个 run 被判
-    // 失败，用户看到报错而不是"这条通知被忽略"。返回 None 让调用方忽略这一批。
+    // 整批只有 record_only 或信息性/进度通知时返回 None，让调用方安全忽略，不要判死整轮 Run。
     let Some((first, _)) = completions.values().next() else {
         tracing::debug!(
             completions = action.completions.len(),
-            "background task notification contains no finished task; ignoring the batch"
+            "background task notification contains no actionable entry; ignoring the batch"
         );
         return Ok(None);
     };
@@ -166,10 +156,9 @@ pub(crate) fn project(
         "accepted a background task completion"
     );
     let text = match (has_shell, has_subagent) {
-        (true, false) => SHELL_FOLLOW_UP.into(),
+        (true, false) | (false, false) => SHELL_FOLLOW_UP.into(),
         (false, true) => FOLLOW_UP.into(),
         (true, true) => format!("{SHELL_FOLLOW_UP}\n\n{FOLLOW_UP}"),
-        (false, false) => unreachable!(),
     };
     Ok(Some(Projection {
         context: completions
@@ -187,13 +176,17 @@ pub(crate) fn project(
             is_simulated_msg: Some(true),
             simulated_msg_reason: Some(pb::SimulatedMsgReason::BackgroundTaskCompletion as i32),
             simulated_message_metadata: Some(pb::user_message::SimulatedMessageMetadata {
-                title: Some(first.title.clone()),
-                task_id: Some(first.task_id.clone()),
+                title: non_empty(Some(first.title.as_str())).map(str::to_owned),
+                task_id: non_empty(Some(first.task_id.as_str())).map(str::to_owned),
                 ..Default::default()
             }),
             ..Default::default()
         },
     }))
+}
+
+fn non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|text| !text.is_empty())
 }
 
 /// 拒绝一条后台完成通知时，把"这条通知里到底有什么"写进日志：每条 completion 的
@@ -227,55 +220,51 @@ fn present(value: &str) -> &'static str {
     }
 }
 
-fn reject(action: &pb::BackgroundTaskCompletionAction, reason: impl Into<String>) -> Error {
-    let reason = reason.into();
-    tracing::warn!(
-        completions = action.completions.len(),
-        detail = %describe(action),
-        reason = %reason,
-        "rejecting a background task completion"
-    );
-    Error::Protocol(reason)
-}
-
-fn status(completion: &pb::BackgroundTaskCompletion) -> Result<pb::BackgroundTaskStatus> {
-    let status = pb::BackgroundTaskStatus::try_from(completion.status).map_err(|_| {
-        Error::Protocol(format!(
-            "unknown background task status: {}",
-            completion.status
-        ))
-    })?;
-    if status == pb::BackgroundTaskStatus::Unspecified {
-        return Err(Error::Protocol(
-            "background task completion has unspecified status".into(),
-        ));
+fn status_label(
+    completion: &pb::BackgroundTaskCompletion,
+    action: &pb::BackgroundTaskCompletionAction,
+) -> &'static str {
+    match pb::BackgroundTaskStatus::try_from(completion.status) {
+        Ok(pb::BackgroundTaskStatus::Success) => "success",
+        Ok(pb::BackgroundTaskStatus::Error) => "error",
+        Ok(pb::BackgroundTaskStatus::Aborted) => "aborted",
+        Ok(pb::BackgroundTaskStatus::Unspecified) | Err(_) => {
+            tracing::warn!(
+                status = completion.status,
+                detail = %describe(action),
+                "background task completion has unknown status; degrading to unknown"
+            );
+            "unknown"
+        }
     }
-    Ok(status)
 }
 
 fn completion_context(
     completion: &pb::BackgroundTaskCompletion,
-    kind: pb::BackgroundTaskKind,
+    kind_label: &str,
     agent_id: Option<&str>,
-) -> Result<String> {
-    let status = status(completion)?;
+    reason_line: Option<&str>,
+    action: &pb::BackgroundTaskCompletionAction,
+) -> String {
     let mut fields = vec![
-        format!(
-            "kind: {}",
-            match kind {
-                pb::BackgroundTaskKind::Shell => "shell",
-                pb::BackgroundTaskKind::Subagent => "subagent",
-                pb::BackgroundTaskKind::Unspecified => unreachable!(),
-            }
-        ),
-        format!("status: {}", status_name(status)),
-        format!("task_id: {}", completion.task_id),
-        format!("title: {}", completion.title),
+        format!("kind: {kind_label}"),
+        format!("status: {}", status_label(completion, action)),
     ];
+    optional_field(&mut fields, "reason", reason_line);
+    optional_field(
+        &mut fields,
+        "task_id",
+        non_empty(Some(completion.task_id.as_str())),
+    );
+    optional_field(
+        &mut fields,
+        "title",
+        non_empty(Some(completion.title.as_str())),
+    );
     optional_field(
         &mut fields,
         "tool_call_id",
-        completion.tool_call_id.as_deref(),
+        non_empty(completion.tool_call_id.as_deref()),
     );
     optional_field(&mut fields, "agent_id", agent_id);
     optional_field(&mut fields, "detail", completion.detail.as_deref());
@@ -285,24 +274,15 @@ fn completion_context(
         completion.output_path.as_deref(),
     );
     optional_field(&mut fields, "thread_id", completion.thread_id.as_deref());
-    Ok(format!(
+    format!(
         "<system_notification>\nThe following task has finished. If you were already aware, ignore this notification and do not restate prior responses.\n\n<task>\n{}\n</task>\n</system_notification>",
         fields.join("\n")
-    ))
+    )
 }
 
 fn optional_field(fields: &mut Vec<String>, name: &str, value: Option<&str>) {
     if let Some(value) = value.filter(|value| !value.is_empty()) {
         fields.push(format!("{name}: {value}"));
-    }
-}
-
-fn status_name(status: pb::BackgroundTaskStatus) -> &'static str {
-    match status {
-        pb::BackgroundTaskStatus::Success => "success",
-        pb::BackgroundTaskStatus::Error => "error",
-        pb::BackgroundTaskStatus::Aborted => "aborted",
-        pb::BackgroundTaskStatus::Unspecified => unreachable!(),
     }
 }
 
@@ -388,5 +368,147 @@ mod tests {
             .expect("one finished task is enough");
         assert!(projection.context.contains("tool_call_id: task-call"));
         assert!(!projection.context.contains("progress-call"));
+    }
+
+    /// 复现线上 `b1d81b7a`：Cursor 3.34.14 发出 subagent 完成通知时省略 `subagent_id`，
+    /// 官方处理器按 `subagentId ?? taskId` 回退，不能再直接拒绝整轮 Run。
+    #[test]
+    fn subagent_completion_without_subagent_id_falls_back_to_task_id() {
+        let action = pb::BackgroundTaskCompletionAction {
+            completions: vec![pb::BackgroundTaskCompletion {
+                task_id: "sub-123".into(),
+                kind: pb::BackgroundTaskKind::Subagent as i32,
+                status: pb::BackgroundTaskStatus::Success as i32,
+                title: "Explore".into(),
+                detail: Some("done".into()),
+                reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+                subagent_id: None,
+                tool_call_id: Some("call-1".into()),
+                ..Default::default()
+            }],
+        };
+        let projection = project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .expect("missing subagent_id falls back to task_id");
+        assert!(projection.context.contains("agent_id: sub-123"));
+        assert_eq!(
+            projection.turn_user.message_id,
+            "background-completed:BACKGROUND_TASK_KIND_SUBAGENT:sub-123:call-1"
+        );
+    }
+
+    /// Cursor proto 中 `tool_call_id` 同样是 optional，缺失时仍能投影且不输出空字段。
+    #[test]
+    fn subagent_completion_without_tool_call_id_is_accepted() {
+        let action = pb::BackgroundTaskCompletionAction {
+            completions: vec![pb::BackgroundTaskCompletion {
+                task_id: "sub-456".into(),
+                kind: pb::BackgroundTaskKind::Subagent as i32,
+                status: pb::BackgroundTaskStatus::Success as i32,
+                title: "Inspect".into(),
+                reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+                subagent_id: Some("sub-456".into()),
+                tool_call_id: None,
+                ..Default::default()
+            }],
+        };
+        let projection = project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .expect("missing tool_call_id is still projected");
+        assert!(projection.context.contains("agent_id: sub-456"));
+        assert!(!projection.context.contains("tool_call_id:"));
+        assert_eq!(
+            projection.turn_user.message_id,
+            "background-completed:BACKGROUND_TASK_KIND_SUBAGENT:sub-456"
+        );
+    }
+
+    #[test]
+    fn record_only_and_empty_batches_are_ignored() {
+        let empty = pb::BackgroundTaskCompletionAction {
+            completions: Vec::new(),
+        };
+        assert!(project(&empty, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .is_none());
+
+        let mut action = subagent_completion(
+            "child-id",
+            "task-call",
+            "Task",
+            None,
+            pb::BackgroundTaskStatus::Success,
+        );
+        action.completions[0].record_only = true;
+        assert!(project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn new_reasons_unknown_enums_and_duplicates_degrade_without_failing() {
+        let mut msg = subagent_completion(
+            "child-1",
+            "call-1",
+            "Worker",
+            Some("need input"),
+            pb::BackgroundTaskStatus::Success,
+        );
+        msg.completions[0].reason = pb::BackgroundTaskCompletionReason::WorkerMessage as i32;
+        let mut reparented = msg.completions[0].clone();
+        reparented.task_id = "child-2".into();
+        reparented.reason = pb::BackgroundTaskCompletionReason::WorkerReparented as i32;
+        let mut unknown_reason = msg.completions[0].clone();
+        unknown_reason.task_id = "child-3".into();
+        unknown_reason.reason = 99;
+        let duplicate = msg.completions[0].clone();
+        // 未知 status 仍是「这条通知是什么结果」的不确定，可保留；未知 kind 无法判定它属于
+        // Shell 还是子代理，绝不能降级成 Shell 完成去触发新一轮模型调用。
+        let mut unknown_status = pb::BackgroundTaskCompletion {
+            task_id: "misc-status".into(),
+            kind: pb::BackgroundTaskKind::Subagent as i32,
+            status: 99,
+            title: "Misc".into(),
+            reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+            ..Default::default()
+        };
+        unknown_status.tool_call_id = Some("call-misc".into());
+        let mut unknown_kind = pb::BackgroundTaskCompletion {
+            task_id: "misc-kind".into(),
+            kind: 99,
+            status: pb::BackgroundTaskStatus::Success as i32,
+            title: "Misc".into(),
+            reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+            ..Default::default()
+        };
+        unknown_kind.tool_call_id = Some("call-misc-kind".into());
+
+        let action = pb::BackgroundTaskCompletionAction {
+            completions: vec![
+                msg.completions[0].clone(),
+                reparented,
+                unknown_reason,
+                duplicate,
+                unknown_status,
+                unknown_kind.clone(),
+            ],
+        };
+        let projection = project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .expect("actionable entries survive unknown enums and duplicates");
+        assert!(projection.context.contains("reason: worker_message"));
+        assert!(projection.context.contains("status: unknown"));
+        assert!(
+            !projection.context.contains("misc-kind"),
+            "未知 kind 的通知不能被当成 Shell 完成：{}",
+            projection.context
+        );
+
+        let only_unknown_kind = pb::BackgroundTaskCompletionAction {
+            completions: vec![unknown_kind],
+        };
+        assert!(project(&only_unknown_kind, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .is_none());
     }
 }

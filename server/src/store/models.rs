@@ -53,6 +53,13 @@ impl Store {
         Ok(models)
     }
 
+    pub async fn model_count(&self) -> Result<usize> {
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM model_configs")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(usize::try_from(count).unwrap_or(0))
+    }
+
     pub async fn model(&self, hash: &str) -> Result<Option<ModelConfig>> {
         let query = format!("SELECT {MODEL_COLUMNS} FROM model_configs WHERE model_hash = ?");
         let mut model = sqlx::query(&query)

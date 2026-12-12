@@ -53,9 +53,21 @@ pub struct AntigravityGateway {
     state: Arc<GatewayState>,
 }
 
+/// 最近一次干净的官方上游元数据快照，仅在注入宿主条目之前捕获。
+///
+/// 上游短暂抖动或超限时，有缓存则基于官方快照继续追加宿主模型/角色；
+/// 冷启动尚无官方快照时禁止构造仅含宿主条目的 200 空壳，以免客户端覆盖本地官方目录。
+#[derive(Default)]
+struct MetadataCache {
+    catalog: Option<Value>,
+    experiments: Option<Value>,
+    config: Option<Value>,
+}
+
 struct GatewayState {
     catalog: RwLock<AntigravityCatalog>,
     slots: Mutex<SlotAllocator>,
+    metadata_cache: RwLock<MetadataCache>,
     provider: RwLock<Option<Arc<dyn Provider>>>,
     started_at: Instant,
     /// 监听器级取消：服务关闭时连带取消所有在途生成请求。
@@ -88,6 +100,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
+                metadata_cache: RwLock::new(MetadataCache::default()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -103,6 +116,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
+                metadata_cache: RwLock::new(MetadataCache::default()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -131,6 +145,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
+                metadata_cache: RwLock::new(MetadataCache::default()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -243,6 +258,11 @@ async fn dispatch(State(state): State<Arc<GatewayState>>, request: Request<Body>
         return passthrough(&state.gemini, request).await;
     }
 
+    tracing::warn!(
+        method = %method,
+        path = %path,
+        "Antigravity gateway received unsupported request path"
+    );
     gemini_error(
         StatusCode::NOT_FOUND,
         format!("unsupported Antigravity request: {method} {path}"),
@@ -250,13 +270,23 @@ async fn dispatch(State(state): State<Arc<GatewayState>>, request: Request<Body>
 }
 
 fn is_cloud_code_path(path: &str) -> bool {
-    path.starts_with("/v1internal:") || path.starts_with("/v1internal/")
+    path.starts_with("/v1internal:")
+        || path.starts_with("/v1internal/")
+        || path.starts_with("/google.internal.cloud.code.")
 }
 
 fn is_ai_code_path(path: &str) -> bool {
-    ["/v1alpha:", "/v1alpha/", "/v1main:", "/v1main/", "/v1beta:"]
-        .iter()
-        .any(|prefix| path.starts_with(prefix))
+    [
+        "/v1alpha:",
+        "/v1alpha/",
+        "/v1main:",
+        "/v1main/",
+        "/v1beta:",
+        "/google.gca.aicode.",
+        "/google.cloud.businessaicode.",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
 }
 
 fn is_gemini_path(path: &str) -> bool {
@@ -265,6 +295,7 @@ fn is_gemini_path(path: &str) -> bool {
         || path == "/models"
         || path == "/models/"
         || path.starts_with("/models/")
+        || path.starts_with("/google.ai.generativelanguage.")
 }
 
 async fn generate(
@@ -499,6 +530,12 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({ "models": {} });
+            } else if doc
+                .get("models")
+                .and_then(Value::as_object)
+                .is_some_and(|map| !map.is_empty())
+            {
+                state.metadata_cache.write().catalog = Some(doc.clone());
             }
             let mut slots = state.slots.lock();
             inject_models(&mut doc, &models, &mut slots);
@@ -509,11 +546,26 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
             passthrough_upstream_error(*failure, "catalog")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            tracing::warn!(%error, "Antigravity catalog upstream unavailable; serving host models");
-            let mut doc = json!({ "models": {} });
-            let mut slots = state.slots.lock();
-            inject_models(&mut doc, &models, &mut slots);
-            degraded(Json(doc).into_response())
+            let cached = state.metadata_cache.read().catalog.clone();
+            if let Some(mut doc) = cached {
+                tracing::warn!(
+                    %error,
+                    "Antigravity catalog upstream unavailable; serving cached upstream snapshot with host models"
+                );
+                let mut slots = state.slots.lock();
+                inject_models(&mut doc, &models, &mut slots);
+                return degraded(Json(doc).into_response());
+            }
+            tracing::warn!(
+                %error,
+                "Antigravity catalog upstream unavailable without cached snapshot; returning 502 so client retains built-in fallback"
+            );
+            degraded(gemini_error(
+                StatusCode::BAD_GATEWAY,
+                crate::error::redact(&format!(
+                    "Antigravity catalog upstream unavailable: {error}"
+                )),
+            ))
         }
     }
 }
@@ -524,6 +576,8 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({});
+            } else {
+                state.metadata_cache.write().experiments = Some(doc.clone());
             }
             inject_experiments(&mut doc, &models, true);
             Json(doc).into_response()
@@ -533,10 +587,25 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
             passthrough_upstream_error(*failure, "experiments")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            tracing::warn!(%error, "Antigravity experiments upstream unavailable; serving host roles");
-            let mut doc = json!({ "flags": [] });
-            inject_experiments(&mut doc, &models, true);
-            degraded(Json(doc).into_response())
+            let cached = state.metadata_cache.read().experiments.clone();
+            if let Some(mut doc) = cached {
+                tracing::warn!(
+                    %error,
+                    "Antigravity experiments upstream unavailable; serving cached upstream snapshot with host roles"
+                );
+                inject_experiments(&mut doc, &models, true);
+                return degraded(Json(doc).into_response());
+            }
+            tracing::warn!(
+                %error,
+                "Antigravity experiments upstream unavailable without cached snapshot; returning 502"
+            );
+            degraded(gemini_error(
+                StatusCode::BAD_GATEWAY,
+                crate::error::redact(&format!(
+                    "Antigravity experiments upstream unavailable: {error}"
+                )),
+            ))
         }
     }
 }
@@ -552,6 +621,8 @@ async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> R
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({});
+            } else {
+                state.metadata_cache.write().config = Some(doc.clone());
             }
             inject_ai_code_config(&mut doc, &models, true);
             Json(doc).into_response()
@@ -561,10 +632,23 @@ async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> R
             passthrough_upstream_error(*failure, "config")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            tracing::warn!(%error, "Antigravity config upstream unavailable; serving host roles");
-            let mut doc = json!({ "experimentConfig": { "experimentFlags": [] } });
-            inject_ai_code_config(&mut doc, &models, true);
-            degraded(Json(doc).into_response())
+            let cached = state.metadata_cache.read().config.clone();
+            if let Some(mut doc) = cached {
+                tracing::warn!(
+                    %error,
+                    "Antigravity config upstream unavailable; serving cached upstream snapshot with host roles"
+                );
+                inject_ai_code_config(&mut doc, &models, true);
+                return degraded(Json(doc).into_response());
+            }
+            tracing::warn!(
+                %error,
+                "Antigravity config upstream unavailable without cached snapshot; returning 502"
+            );
+            degraded(gemini_error(
+                StatusCode::BAD_GATEWAY,
+                crate::error::redact(&format!("Antigravity config upstream unavailable: {error}")),
+            ))
         }
     }
 }
@@ -627,6 +711,14 @@ async fn passthrough(upstream: &Upstream, request: Request<Body>) -> Response {
         .await
     {
         Ok(response) => {
+            if !response.status().is_success() {
+                tracing::warn!(
+                    method = %method,
+                    path = %path_and_query,
+                    status = response.status().as_u16(),
+                    "Antigravity passthrough upstream returned non-success status"
+                );
+            }
             let builder =
                 Response::builder().status(upstream::status_from_u16(response.status().as_u16()));
             let builder = upstream::response_headers(response.headers())
@@ -646,10 +738,17 @@ async fn passthrough(upstream: &Upstream, request: Request<Body>) -> Response {
                     )
                 })
         }
-        Err(error) => gemini_error(
-            StatusCode::BAD_GATEWAY,
-            crate::error::redact(&format!("Antigravity upstream request failed: {error}")),
-        ),
+        Err(error) => {
+            let redacted =
+                crate::error::redact(&format!("Antigravity upstream request failed: {error}"));
+            tracing::warn!(
+                method = %method,
+                path = %path_and_query,
+                error = %redacted,
+                "Antigravity passthrough upstream failed"
+            );
+            gemini_error(StatusCode::BAD_GATEWAY, redacted)
+        }
     }
 }
 
@@ -901,11 +1000,19 @@ mod tests {
 
     #[tokio::test]
     async fn catalog_exposes_models_with_stable_unique_slots() {
-        let gateway = gateway();
+        let base = fake_upstream().await;
+        let gateway = AntigravityGateway::for_test(
+            AntigravityCatalog {
+                models: vec![model("aaa", "Model A"), model("bbb", "Model B")],
+                configs: Vec::new(),
+            },
+            &base,
+        );
         let (status, first) = post(&gateway, "/v1internal:fetchAvailableModels").await;
         assert_eq!(status, StatusCode::OK);
         let models = first["models"].as_object().unwrap();
         for key in [
+            "gemini-native",
             "haxsd/aaa-high",
             "haxsd/aaa-low",
             "haxsd/bbb-high",
@@ -935,10 +1042,23 @@ mod tests {
 
     #[tokio::test]
     async fn experiments_and_fetch_config_carry_roles() {
-        let gateway = gateway();
+        let base = fake_upstream().await;
+        let gateway = AntigravityGateway::for_test(
+            AntigravityCatalog {
+                models: vec![model("aaa", "Model A"), model("bbb", "Model B")],
+                configs: Vec::new(),
+            },
+            &base,
+        );
         let (status, experiments) = post(&gateway, "/v1internal:listExperiments").await;
         assert_eq!(status, StatusCode::OK);
-        let raw = experiments["flags"][0]["stringValue"].as_str().unwrap();
+        let roles_flag = experiments["flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|flag| flag["name"] == "orchestrator-model-roles")
+            .unwrap();
+        let raw = roles_flag["stringValue"].as_str().unwrap();
         let roles: Value = serde_json::from_str(raw).unwrap();
         assert_eq!(roles["orchestrators"][0], "haxsd/aaa");
         assert_eq!(roles["executors"][1], "haxsd/bbb");
@@ -957,9 +1077,13 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let config: Value = serde_json::from_slice(&bytes).unwrap();
-        let raw = config["experimentConfig"]["experimentFlags"][0]["stringValue"]
-            .as_str()
+        let roles_flag = config["experimentConfig"]["experimentFlags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|flag| flag["name"] == "orchestrator-model-roles")
             .unwrap();
+        let raw = roles_flag["stringValue"].as_str().unwrap();
         let roles: Value = serde_json::from_str(raw).unwrap();
         assert_eq!(roles["executors"][0], "haxsd/aaa");
     }
@@ -1055,23 +1179,26 @@ mod tests {
             "{}",
         )
         .await;
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(
             response.headers()["x-haxsd-degraded"],
             "upstream-unavailable"
         );
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        assert!(body["models"]["haxsd/aaa-high"].is_object());
+        assert_eq!(body["error"]["code"], 502);
+        assert_eq!(body["error"]["status"], "BAD_GATEWAY");
     }
 
     #[tokio::test]
     async fn replacing_the_catalog_keeps_the_slot_registry() {
-        let gateway = gateway();
+        let base = fake_upstream().await;
+        let gateway = AntigravityGateway::for_test(catalog_only(), &base);
         let (_, first) = post(&gateway, "/v1internal:fetchAvailableModels").await;
         gateway.set_catalog(AntigravityCatalog::default());
         let (_, empty) = post(&gateway, "/v1internal:fetchAvailableModels").await;
-        assert!(empty["models"].as_object().unwrap().is_empty());
+        assert!(empty["models"]["gemini-native"].is_object());
+        assert!(empty["models"].get("haxsd/aaa-high").is_none());
 
         gateway.set_catalog(AntigravityCatalog {
             models: vec![model("aaa", "Model A")],
@@ -1411,15 +1538,130 @@ mod tests {
             "{}",
         )
         .await;
-        // 5xx 属于“上游暂时不可用”，降级成本地目录才不会让客户端整屏没有模型。
-        assert_eq!(response.status(), StatusCode::OK);
+        // 冷启动无官方缓存时禁止回 200 空壳，以免客户端把仅宿主条目当成权威目录。
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(
             response.headers()["x-haxsd-degraded"],
             "upstream-unavailable"
         );
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        assert!(body["models"]["haxsd/aaa-high"].is_object());
+        assert_eq!(body["error"]["code"], 502);
+        assert_eq!(body["error"]["status"], "BAD_GATEWAY");
+    }
+
+    #[tokio::test]
+    async fn metadata_reuses_cached_upstream_snapshot_when_upstream_later_fails() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let healthy = Arc::new(AtomicBool::new(true));
+        let flag = healthy.clone();
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let router = Router::new().fallback(move |request: Request<Body>| {
+                let flag = flag.clone();
+                async move {
+                    if !flag.load(Ordering::SeqCst) {
+                        return (StatusCode::SERVICE_UNAVAILABLE, "upstream down").into_response();
+                    }
+                    match request.uri().path() {
+                        "/v1internal:fetchAvailableModels" => Json(json!({
+                            "models": {
+                                "gemini-native": {
+                                    "model": "MODEL_PLACEHOLDER_M10",
+                                    "displayName": "Gemini Native"
+                                }
+                            },
+                            "groupedModels": {},
+                        }))
+                        .into_response(),
+                        "/v1internal:listExperiments" => Json(json!({
+                            "experimentIds": [7],
+                            "flags": [{ "name": "native-flag", "boolValue": true }],
+                        }))
+                        .into_response(),
+                        _ => StatusCode::NOT_FOUND.into_response(),
+                    }
+                }
+            });
+            let _ = axum::serve(listener, router).await;
+        });
+
+        let gateway = AntigravityGateway::for_test(catalog_only(), &format!("http://{address}"));
+        let (catalog_status, _) = post(&gateway, "/v1internal:fetchAvailableModels").await;
+        assert_eq!(catalog_status, StatusCode::OK);
+        let (exp_status, _) = post(&gateway, "/v1internal:listExperiments").await;
+        assert_eq!(exp_status, StatusCode::OK);
+
+        healthy.store(false, Ordering::SeqCst);
+
+        let catalog_res = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            None,
+            "{}",
+        )
+        .await;
+        assert_eq!(catalog_res.status(), StatusCode::OK);
+        assert_eq!(
+            catalog_res.headers()["x-haxsd-degraded"],
+            "upstream-unavailable"
+        );
+        let catalog_bytes = to_bytes(catalog_res.into_body(), usize::MAX).await.unwrap();
+        let catalog_body: Value = serde_json::from_slice(&catalog_bytes).unwrap();
+        assert!(catalog_body["models"]["gemini-native"].is_object());
+        assert!(catalog_body["models"]["haxsd/aaa-high"].is_object());
+
+        let exp_res = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:listExperiments",
+            None,
+            "{}",
+        )
+        .await;
+        assert_eq!(exp_res.status(), StatusCode::OK);
+        assert_eq!(
+            exp_res.headers()["x-haxsd-degraded"],
+            "upstream-unavailable"
+        );
+        let exp_bytes = to_bytes(exp_res.into_body(), usize::MAX).await.unwrap();
+        let exp_body: Value = serde_json::from_slice(&exp_bytes).unwrap();
+        let flags = exp_body["flags"].as_array().unwrap();
+        assert!(flags.iter().any(|entry| entry["name"] == "native-flag"));
+        assert!(flags
+            .iter()
+            .any(|entry| entry["name"] == "orchestrator-model-roles"));
+    }
+
+    #[tokio::test]
+    async fn google_rpc_service_paths_are_proxied_instead_of_404() {
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let router = Router::new().fallback(|request: Request<Body>| async move {
+                Json(json!({ "seenPath": request.uri().path() }))
+            });
+            let _ = axum::serve(listener, router).await;
+        });
+
+        let gateway = AntigravityGateway::for_test(catalog_only(), &format!("http://{address}"));
+        for path in [
+            "/google.internal.cloud.code.v1internal.CloudCode/LoadCodeAssist",
+            "/google.gca.aicode.v1main.PredictionService/Generate",
+        ] {
+            let response = send(&gateway, Method::POST, path, None, "{}").await;
+            assert_eq!(response.status(), StatusCode::OK, "path={path}");
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["seenPath"], path);
+        }
     }
 
     #[tokio::test]

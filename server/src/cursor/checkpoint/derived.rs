@@ -32,16 +32,15 @@ impl CheckpointBuilder {
         } else {
             changes
         };
-        let todo_values = state
-            .todos
-            .as_ref()
-            .map(|value| {
-                value
-                    .get("todos")
-                    .and_then(serde_json::Value::as_array)
-                    .ok_or_else(|| Error::Protocol("TodoWrite state is missing todos[]".into()))
-            })
-            .transpose()?;
+        let todo_values = state.todos.as_ref().and_then(|value| {
+            let items = value.get("todos").and_then(serde_json::Value::as_array);
+            if items.is_none() {
+                tracing::warn!(
+                    "TodoWrite state is missing todos[]; keeping baseline todos unchanged"
+                );
+            }
+            items
+        });
         let mut todo_ids = if todo_values.is_none() {
             self.base
                 .todos
@@ -52,32 +51,44 @@ impl CheckpointBuilder {
             Vec::new()
         };
         for (index, todo) in todo_values.into_iter().flatten().enumerate() {
+            let Some(content) = todo
+                .get("content")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            else {
+                tracing::warn!(index, "TodoWrite item is missing content; skipping entry");
+                continue;
+            };
+            let id = todo
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("todo-{}", index + 1));
             let status = match todo
                 .get("status")
                 .and_then(serde_json::Value::as_str)
-                .ok_or_else(|| Error::Protocol("TodoWrite item is missing status".into()))?
+                .map(|value| value.trim().to_ascii_lowercase())
+                .as_deref()
             {
-                "in_progress" => pb::TodoStatus::InProgress,
-                "completed" => pb::TodoStatus::Completed,
-                "cancelled" => pb::TodoStatus::Cancelled,
-                "pending" => pb::TodoStatus::Pending,
-                status => {
-                    return Err(Error::Protocol(format!(
-                        "unknown TodoWrite status: {status}"
-                    )))
+                Some("in_progress" | "in-progress") => pb::TodoStatus::InProgress,
+                Some("completed" | "done") => pb::TodoStatus::Completed,
+                Some("cancelled" | "canceled") => pb::TodoStatus::Cancelled,
+                Some("pending") => pb::TodoStatus::Pending,
+                other => {
+                    tracing::warn!(
+                        status = ?other,
+                        id = %id,
+                        "unknown TodoWrite status; degrading to pending"
+                    );
+                    pb::TodoStatus::Pending
                 }
             };
             let message = pb::TodoItem {
-                id: todo
-                    .get("id")
-                    .and_then(serde_json::Value::as_str)
-                    .ok_or_else(|| Error::Protocol("TodoWrite item is missing id".into()))?
-                    .into(),
-                content: todo
-                    .get("content")
-                    .and_then(serde_json::Value::as_str)
-                    .ok_or_else(|| Error::Protocol("TodoWrite item is missing content".into()))?
-                    .into(),
+                id,
+                content: content.into(),
                 status: status as i32,
                 created_at: 0,
                 updated_at: 0,
@@ -99,13 +110,17 @@ impl CheckpointBuilder {
                 todo_ids.push(self.sync.persist(&encoded, &[]).await?);
             }
         }
-        let plan_id = if let Some(value) = state.plan {
+        let plan_id = if let Some(text) = state.plan.as_ref().and_then(|value| {
             let text = value
                 .get("plan")
                 .and_then(serde_json::Value::as_str)
                 .or_else(|| value.as_str())
-                .or_else(|| value.get("overview").and_then(serde_json::Value::as_str))
-                .ok_or_else(|| Error::Protocol("plan state has no textual plan".into()))?;
+                .or_else(|| value.get("overview").and_then(serde_json::Value::as_str));
+            if text.is_none() {
+                tracing::warn!("plan state has no textual plan; keeping baseline plan");
+            }
+            text
+        }) {
             let mut encoded = Vec::new();
             pb::ConversationPlan { plan: text.into() }.encode(&mut encoded)?;
             let id = BlobId::digest(&encoded);
@@ -141,10 +156,11 @@ impl CheckpointBuilder {
                 Ok(pb::TodoStatus::Cancelled) => "cancelled",
                 Ok(pb::TodoStatus::Pending) => "pending",
                 Ok(pb::TodoStatus::Unspecified) | Err(_) => {
-                    return Err(Error::Protocol(format!(
-                        "unknown Cursor Todo status: {}",
-                        todo.status
-                    )))
+                    tracing::warn!(
+                        status = todo.status,
+                        "unknown Cursor Todo status in checkpoint; degrading to pending"
+                    );
+                    "pending"
                 }
             };
             todos.push(serde_json::json!({
@@ -248,7 +264,35 @@ mod tests {
         .unwrap();
         let (_registry_directory, registry) = test_registry().await;
         let handle = registry.get_or_create("derived-state").await.unwrap();
+        let mut output = handle.subscribe();
         let sync = BlobSynchronizer::new("derived-state".into(), store.clone(), handle);
+        let ack_sync = sync.clone();
+        tokio::spawn(async move {
+            while let Some(frame) = output.recv().await {
+                let Ok(frames) = crate::cursor::protocol::connect::decode_frames(&frame) else {
+                    continue;
+                };
+                for (flags, payload) in frames {
+                    if flags & crate::cursor::protocol::connect::END_STREAM_FLAG != 0 {
+                        continue;
+                    }
+                    if let Ok(server) = pb::AgentServerMessage::decode(payload) {
+                        if let Some(pb::agent_server_message::Message::KvServerMessage(kv)) =
+                            server.message
+                        {
+                            let _ = ack_sync
+                                .handle_client(pb::KvClientMessage {
+                                    id: kv.id,
+                                    message: Some(pb::kv_client_message::Message::SetBlobResult(
+                                        pb::SetBlobResult { error: None },
+                                    )),
+                                })
+                                .await;
+                        }
+                    }
+                }
+            }
+        });
         (directory, CheckpointBuilder::new(store, sync, None, None))
     }
 
@@ -281,5 +325,104 @@ mod tests {
 
         assert!(todos.is_empty());
         assert!(plan.is_none());
+    }
+
+    #[tokio::test]
+    async fn malformed_todowrite_and_empty_plan_degrade_safely() {
+        let (_directory, mut builder) = test_builder().await;
+        let base_plan = BlobId::digest(b"baseline plan").as_bytes().to_vec();
+        builder.base.plan = Some(base_plan.clone());
+
+        let messages = vec![
+            CanonicalMessage {
+                message_id: "call-todo".into(),
+                role: crate::model::Role::Assistant,
+                origin: crate::model::Origin::Runtime,
+                content: MessageContent::Assistant {
+                    text: String::new(),
+                    thinking: String::new(),
+                    tool_round_id: None,
+                    replay_state: None,
+                    tool_calls: vec![
+                        crate::model::ToolCallContent {
+                            index: 0,
+                            call_id: "c1".into(),
+                            name: "TodoWrite".into(),
+                            arguments: serde_json::json!({
+                                "todos": [
+                                    {"status": "future_state", "content": "keep going"},
+                                    {"id": "bad", "status": "pending"}
+                                ]
+                            }),
+                        },
+                        crate::model::ToolCallContent {
+                            index: 1,
+                            call_id: "c2".into(),
+                            name: "CreatePlan".into(),
+                            arguments: serde_json::json!({"title": "no body"}),
+                        },
+                    ],
+                },
+                runtime_event_id: None,
+            },
+            CanonicalMessage {
+                message_id: "res-1".into(),
+                role: crate::model::Role::Tool,
+                origin: crate::model::Origin::Runtime,
+                content: MessageContent::ToolResult(crate::model::ToolResultContent {
+                    call_id: "c1".into(),
+                    name: "TodoWrite".into(),
+                    content: "ok".into(),
+                    is_error: false,
+                    image: None,
+                    provider_parts: Vec::new(),
+                }),
+                runtime_event_id: None,
+            },
+            CanonicalMessage {
+                message_id: "res-2".into(),
+                role: crate::model::Role::Tool,
+                origin: crate::model::Origin::Runtime,
+                content: MessageContent::ToolResult(crate::model::ToolResultContent {
+                    call_id: "c2".into(),
+                    name: "CreatePlan".into(),
+                    content: "ok".into(),
+                    is_error: false,
+                    image: None,
+                    provider_parts: Vec::new(),
+                }),
+                runtime_event_id: None,
+            },
+        ];
+
+        let (todos, plan) = builder.build_derived_state(&messages).await.unwrap();
+        assert_eq!(todos.len(), 1);
+        let stored = builder.sync.get(&todos[0]).await.unwrap().unwrap();
+        let decoded = pb::TodoItem::decode(stored.as_slice()).unwrap();
+        assert_eq!(decoded.id, "todo-1");
+        assert_eq!(decoded.content, "keep going");
+        assert_eq!(decoded.status, pb::TodoStatus::Pending as i32);
+        assert_eq!(plan, Some(BlobId::from_bytes(&base_plan).unwrap()));
+    }
+
+    #[tokio::test]
+    async fn unknown_checkpoint_todo_status_degrades_to_pending() {
+        let (_directory, mut builder) = test_builder().await;
+        let mut encoded = Vec::new();
+        pb::TodoItem {
+            id: "t1".into(),
+            content: "legacy item".into(),
+            status: 99,
+            created_at: 0,
+            updated_at: 0,
+            dependencies: Vec::new(),
+        }
+        .encode(&mut encoded)
+        .unwrap();
+        let blob_id = builder.sync.persist(&encoded, &[]).await.unwrap();
+        builder.base.todos = vec![blob_id.as_bytes().to_vec()];
+
+        let state = builder.base_todo_state().await.unwrap();
+        assert_eq!(state["todos"][0]["status"], "pending");
     }
 }

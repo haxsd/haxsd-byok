@@ -34,6 +34,10 @@ impl Store {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .pragma("journal_size_limit", "67108864")
+            // 8 条主连接各持一份缓存：-4096 页（约 4 MiB）合计约 32 MiB。以前是 -16384
+            // （约 16 MiB/连接），整个进程光页缓存就能涨到 140 MiB 以上。
+            .pragma("cache_size", "-4096")
+            .pragma("temp_store", "MEMORY")
             .busy_timeout(Duration::from_secs(5));
         let database_path = options.get_filename().to_owned();
         let is_new = !database_path.exists();
@@ -51,7 +55,8 @@ impl Store {
             SqlitePoolOptions::new()
                 .max_connections(1)
                 .after_release(|connection, _| Box::pin(connection_is_reusable(connection)))
-                .connect_with(options)
+                // 维护池只有一条连接，且只跑维护语句，不需要大页缓存。
+                .connect_with(options.pragma("cache_size", "-2048"))
                 .await?
         };
         // 新库在第一次建表前启用增量回收；既有库要等用户执行一次整库压缩才真正生效。
@@ -225,5 +230,28 @@ mod tests {
             !connection_is_reusable(&mut stuck).await.unwrap(),
             "仍停在事务里的连接不能再交出去"
         );
+    }
+
+    #[tokio::test]
+    async fn connection_applies_performance_pragmas() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+
+        let cache_size: i64 = sqlx::query_scalar("PRAGMA cache_size")
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+        let temp_store: i64 = sqlx::query_scalar("PRAGMA temp_store")
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+
+        assert_eq!(cache_size, -4_096);
+        assert_eq!(temp_store, 2);
     }
 }

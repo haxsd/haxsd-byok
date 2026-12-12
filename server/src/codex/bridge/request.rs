@@ -529,8 +529,8 @@ fn chat_body(
             }
             other => {
                 return Err(Error::Protocol(format!(
-                    "unsupported Codex input item: {other}"
-                )))
+                    "unsupported Codex input item type: {other}"
+                )));
             }
         }
     }
@@ -900,8 +900,8 @@ fn anthropic_body(
             }
             other => {
                 return Err(Error::Protocol(format!(
-                    "unsupported Codex input item: {other}"
-                )))
+                    "unsupported Codex input item type: {other}"
+                )));
             }
         }
     }
@@ -1848,5 +1848,27 @@ mod tests {
         assert_eq!(ant_msgs.len(), 2);
         assert_eq!(ant_msgs[1]["role"], "assistant");
         assert_eq!(ant_msgs[1]["content"][0]["signature"], "sig-tail");
+    }
+
+    #[test]
+    fn unknown_codex_input_items_are_rejected_in_both_formats() {
+        let source = json!({
+            "input": [
+                {"type": "future_codex_metadata", "foo": 1},
+                {"type": "message", "role": "user", "content": "hello"}
+            ]
+        });
+
+        for format in [UpstreamFormat::Chat, UpstreamFormat::Anthropic] {
+            let error =
+                translate_request_owned(&source, format, "vendor-model", Some(4096), None, "owner")
+                    .expect_err(
+                        "unknown Codex input items must fail closed instead of being dropped",
+                    );
+            assert!(
+                matches!(error, Error::Protocol(ref message) if message.contains("future_codex_metadata")),
+                "unexpected error for {format:?}: {error:?}"
+            );
+        }
     }
 }

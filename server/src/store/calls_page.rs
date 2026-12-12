@@ -240,9 +240,11 @@ impl Store {
                 models: self.calls_page_models().await?,
             });
         }
-        let summary = self.calls_page_summary(&query).await?;
-        let models = self.calls_page_models().await?;
-        let ids = self.calls_page_ids(&query).await?;
+        let (summary, models, ids) = tokio::try_join!(
+            self.calls_page_summary(&query),
+            self.calls_page_models(),
+            self.calls_page_ids(&query),
+        )?;
         let items = self.calls_page_items(&ids).await?;
         Ok(StoreCallPage {
             items,

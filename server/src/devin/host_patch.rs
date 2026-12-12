@@ -371,12 +371,27 @@ fn inspect_existing(path: &Path) -> GateStatus {
     status
 }
 
+fn gate_regex(pattern: &str) -> Regex {
+    static CLEAN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static PATCHED: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    if pattern == CLEAN_GATE_PATTERN {
+        CLEAN
+            .get_or_init(|| Regex::new(CLEAN_GATE_PATTERN).expect("static endpoint gate regex"))
+            .clone()
+    } else if pattern == PATCHED_GATE_PATTERN {
+        PATCHED
+            .get_or_init(|| Regex::new(PATCHED_GATE_PATTERN).expect("static endpoint gate regex"))
+            .clone()
+    } else {
+        Regex::new(pattern).expect("static endpoint gate regex")
+    }
+}
+
 fn gate_occurrences<'content>(
     content: &'content str,
     pattern: &str,
 ) -> Vec<(std::ops::Range<usize>, &'content str)> {
-    Regex::new(pattern)
-        .expect("static endpoint gate regex")
+    gate_regex(pattern)
         .captures_iter(content)
         .filter_map(|captures| {
             let matched = captures.get(0)?;
@@ -412,6 +427,46 @@ fn product_version(path: &Path) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+fn fallback_regexes(branch_pattern: &str) -> (Regex, Regex) {
+    static SESSION_BEFORE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static SESSION_AFTER: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static LOCAL_BEFORE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static LOCAL_AFTER: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let compile = |pattern: &str| {
+        (
+            Regex::new(&format!(
+                r"(?P<fallback>{JS_IDENTIFIER})=\(\)=>\((?P<default>{DEPLOYMENT_VALUE_PATTERN})\);(?P<session>{pattern})$"
+            ))
+            .expect("static endpoint prefix regex"),
+            Regex::new(&format!(
+                r"(?P<fallback>{JS_IDENTIFIER})=\(\)=>\{{(?P<session>{pattern})return(?P<default>{DEPLOYMENT_VALUE_PATTERN})\}};$"
+            ))
+            .expect("static endpoint fallback regex"),
+        )
+    };
+    if branch_pattern == SESSION_BRANCH_PATTERN {
+        (
+            SESSION_BEFORE
+                .get_or_init(|| compile(SESSION_BRANCH_PATTERN).0)
+                .clone(),
+            SESSION_AFTER
+                .get_or_init(|| compile(SESSION_BRANCH_PATTERN).1)
+                .clone(),
+        )
+    } else if branch_pattern == LOCAL_ACCOUNT_BRANCH_PATTERN {
+        (
+            LOCAL_BEFORE
+                .get_or_init(|| compile(LOCAL_ACCOUNT_BRANCH_PATTERN).0)
+                .clone(),
+            LOCAL_AFTER
+                .get_or_init(|| compile(LOCAL_ACCOUNT_BRANCH_PATTERN).1)
+                .clone(),
+        )
+    } else {
+        compile(branch_pattern)
+    }
+}
+
 /// Keep a signed-in/local-account endpoint as the fallback after the vendor's
 /// trusted/untrusted setting selection. This recognizes both the old session
 /// branch and 3.12.59's local-account branch; unfamiliar code is never rewritten.
@@ -443,14 +498,7 @@ fn fallback_update(
         )));
     }
 
-    let before = Regex::new(&format!(
-        r"(?P<fallback>{JS_IDENTIFIER})=\(\)=>\((?P<default>{DEPLOYMENT_VALUE_PATTERN})\);(?P<session>{branch_pattern})$"
-    ))
-    .expect("static endpoint prefix regex");
-    let after = Regex::new(&format!(
-        r"(?P<fallback>{JS_IDENTIFIER})=\(\)=>\{{(?P<session>{branch_pattern})return(?P<default>{DEPLOYMENT_VALUE_PATTERN})\}};$"
-    ))
-    .expect("static endpoint fallback regex");
+    let (before, after) = fallback_regexes(branch_pattern);
     let refusal = || {
         Error::Config(format!(
             "Devin endpoint settings {source} fallback is unrecognized or inconsistent; patch refused"
@@ -529,26 +577,29 @@ fn pre_setting_fallback_update(
     }
 }
 
-fn api_server_config_binding(content: &str, match_start: usize, window: usize) -> Result<String> {
+fn api_server_config_binding(
+    content: &str,
+    match_start: usize,
+    window: usize,
+    error_message: &str,
+) -> Result<String> {
+    static CONFIG_BINDING: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let mut from = match_start.saturating_sub(window);
     while !content.is_char_boundary(from) {
         from -= 1;
     }
-    let config = Regex::new(&format!(
-        r"\(0,(?P<config>{JS_IDENTIFIER})\.getConfig\)\((?P<config_again>{JS_IDENTIFIER})\.Config\.API_SERVER_URL\)"
-    ))
-    .expect("static API config binding regex");
+    let config = CONFIG_BINDING.get_or_init(|| {
+        Regex::new(&format!(
+            r"\(0,(?P<config>{JS_IDENTIFIER})\.getConfig\)\((?P<config_again>{JS_IDENTIFIER})\.Config\.API_SERVER_URL\)"
+        ))
+        .expect("static API config binding regex")
+    });
     config
         .captures_iter(&content[from..match_start])
         .filter(|captures| captures["config"] == captures["config_again"])
         .last()
         .map(|captures| captures["config"].to_string())
-        .ok_or_else(|| {
-            Error::Config(
-                "Devin language-server API restart has no recognizable settings binding; patch refused"
-                    .into(),
-            )
-        })
+        .ok_or_else(|| Error::Config(error_message.into()))
 }
 
 /// A signed-in session or local account restarts the language server with its
@@ -634,7 +685,12 @@ fn language_server_restart_update(
         let matched = captures
             .get(0)
             .expect("language-server ternary restart match");
-        let config = api_server_config_binding(content, matched.start(), LS_RESTART_WINDOW)?;
+        let config = api_server_config_binding(
+            content,
+            matched.start(),
+            LS_RESTART_WINDOW,
+            "Devin language-server API restart has no recognizable settings binding; patch refused",
+        )?;
         let client = &captures["client"];
         return Ok(Some((
             matched.range(),
@@ -646,26 +702,13 @@ fn language_server_restart_update(
 
     if let Some(captures) = vendor_old_matches.first() {
         let matched = captures.get(0).expect("language-server restart match");
-        let mut from = matched.start().saturating_sub(LS_RESTART_WINDOW);
-        while !content.is_char_boundary(from) {
-            from -= 1;
-        }
-        let config = Regex::new(&format!(
-            r"\(0,(?P<config>{JS_IDENTIFIER})\.getConfig\)\((?P<config_again>{JS_IDENTIFIER})\.Config\.API_SERVER_URL\)"
-        ))
-        .expect("static API config binding regex");
-        let Some(config) = config
-            .captures_iter(&content[from..matched.start()])
-            .filter(|captures| captures["config"] == captures["config_again"])
-            .last()
-        else {
-            return Err(Error::Config(
-                "Devin language-server API restart has no recognizable settings binding; patch refused"
-                    .into(),
-            ));
-        };
+        let config = api_server_config_binding(
+            content,
+            matched.start(),
+            LS_RESTART_WINDOW,
+            "Devin language-server API restart has no recognizable settings binding; patch refused",
+        )?;
         let client = &captures["client"];
-        let config = &config["config"];
         return Ok(Some((
             matched.range(),
             format!(
@@ -678,29 +721,16 @@ fn language_server_restart_update(
         let matched = captures
             .get(0)
             .expect("language-server method restart match");
-        let mut from = matched.start().saturating_sub(LS_METHOD_RESTART_WINDOW);
-        while !content.is_char_boundary(from) {
-            from -= 1;
-        }
-        let config = Regex::new(&format!(
-            r"\(0,(?P<config>{JS_IDENTIFIER})\.getConfig\)\((?P<config_again>{JS_IDENTIFIER})\.Config\.API_SERVER_URL\)"
-        ))
-        .expect("static API config binding regex");
-        let Some(config) = config
-            .captures_iter(&content[from..matched.start()])
-            .filter(|captures| captures["config"] == captures["config_again"])
-            .last()
-        else {
-            return Err(Error::Config(
-                "Devin language-server method restart has no recognizable settings binding; patch refused"
-                    .into(),
-            ));
-        };
+        let config = api_server_config_binding(
+            content,
+            matched.start(),
+            LS_METHOD_RESTART_WINDOW,
+            "Devin language-server method restart has no recognizable settings binding; patch refused",
+        )?;
         let arg = &captures["arg"];
         let isstring = &captures["isstring"];
         let isempty = &captures["isempty"];
         let client = &captures["client"];
-        let config = &config["config"];
         return Ok(Some((
             matched.range(),
             format!(

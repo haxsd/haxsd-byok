@@ -6,6 +6,7 @@ import { PageContent } from "../../shell/layout/PageContent";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { Icon } from "../../shared/ui/Icon";
+import { message } from "../../shared/ui/message";
 import { trashIcon } from "../../shared/ui/icons";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -99,8 +100,11 @@ export function CallsPage() {
         } else {
           setClearPollTick((tick) => tick + 1);
         }
-      }).catch(() => {
-        if (active) setClearing(false);
+      }).catch((cause) => {
+        // 弹窗这时已经关了：失败只能靠全局提示说出来，不能默默结束轮询。
+        if (!active) return;
+        setClearing(false);
+        message.error(cause);
       });
     }, 500);
     return () => {
