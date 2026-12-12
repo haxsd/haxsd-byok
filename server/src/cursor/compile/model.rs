@@ -144,7 +144,14 @@ fn from_requested(
                 "priority" | "fast" => explicit_tier = Some(ModelLatency::Fast),
                 "ultrafast" => explicit_tier = Some(ModelLatency::Ultrafast),
                 value => {
-                    tracing::warn!(value, "ignoring unknown Cursor service tier");
+                    // 界面里选的值没生效时必须能从日志里看出“选了 A、实际变成 B”。
+                    tracing::warn!(
+                        parameter = "service_tier",
+                        requested = value,
+                        accepted = "standard",
+                        reason = "unknown service tier for the selected model",
+                        "ignoring unknown Cursor service tier"
+                    );
                 }
             },
             "context" => {
@@ -152,7 +159,10 @@ fn from_requested(
                     spec.context_window_tokens = Some(tokens);
                 } else {
                     tracing::warn!(
-                        value = %parameter.value,
+                        parameter = "context",
+                        requested = %parameter.value,
+                        accepted = "model default context window",
+                        reason = "context token count is not a positive integer",
                         "ignoring invalid Cursor context token count"
                     );
                 }
@@ -172,8 +182,10 @@ fn parse_bool(parameter: &pb::requested_model::ModelParameterValue) -> Option<bo
         "false" => Some(false),
         _ => {
             tracing::warn!(
-                id = %parameter.id,
-                value = %parameter.value,
+                parameter = %parameter.id,
+                requested = %parameter.value,
+                accepted = "unchanged",
+                reason = "boolean parameter accepts only true/false",
                 "ignoring invalid Cursor boolean model parameter"
             );
             None

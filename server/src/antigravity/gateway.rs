@@ -6,9 +6,10 @@
 //! Provider；其余请求原样透传给官方端点，客户端才能完成登录、配额与原生模型调用。
 
 use std::{
+    collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
     sync::Arc,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -53,15 +54,178 @@ pub struct AntigravityGateway {
     state: Arc<GatewayState>,
 }
 
+/// 元数据快照的存活时长：过了这个时间就不再当作降级兜底。
+///
+/// 上游抖动时用旧快照续命是对的，但不能无限期：账号被改权限、被切到别的端点、
+/// 官方下架模型，都会让一个几小时前的目录继续对外宣称不存在的模型。
+const METADATA_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+/// 单项缓存的字节上限：一个畸形的超大 JSON 不该长期占着内存。
+const METADATA_CACHE_MAX_ENTRY_BYTES: usize = 2 * 1024 * 1024;
+/// 全部元数据快照的总字节上限。
+const METADATA_CACHE_MAX_TOTAL_BYTES: usize = 8 * 1024 * 1024;
+/// 缓存条目个数上限（三个上游 × 三类文档 × 少量账号已经够用）。
+const METADATA_CACHE_MAX_ENTRIES: usize = 16;
+
 /// 最近一次干净的官方上游元数据快照，仅在注入宿主条目之前捕获。
 ///
 /// 上游短暂抖动或超限时，有缓存则基于官方快照继续追加宿主模型/角色；
 /// 冷启动尚无官方快照时禁止构造仅含宿主条目的 200 空壳，以免客户端覆盖本地官方目录。
+///
+/// 缓存按 (文档类型, 上游基址, 凭据指纹) 隔离：用户切号后不能拿到上一个账号的目录，
+/// CloudCode 与 AICode 的 `fetchConfig` 也不能互相顶替（它们本就是不同端点）。
+/// 凭据只以短哈希形式参与键，不保存任何明文 token。
 #[derive(Default)]
 struct MetadataCache {
-    catalog: Option<Value>,
-    experiments: Option<Value>,
-    config: Option<Value>,
+    entries: HashMap<MetadataKey, MetadataCacheEntry>,
+    total_bytes: usize,
+    ttl: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum MetadataKind {
+    Catalog,
+    Experiments,
+    Config,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct MetadataKey {
+    kind: MetadataKind,
+    /// 上游角色（CloudCode / AICode / Gemini）。测试构造里三个上游可能共用同一个
+    /// 基址，因此不能只靠 `upstream_base` 区分它们。
+    upstream_slot: &'static str,
+    upstream_base: String,
+    auth_fingerprint: String,
+}
+
+struct MetadataCacheEntry {
+    value: Value,
+    inserted_at: Instant,
+    byte_size: usize,
+}
+
+impl MetadataCache {
+    fn new() -> Self {
+        Self {
+            ttl: METADATA_CACHE_TTL,
+            ..Self::default()
+        }
+    }
+
+    fn evict_expired(&mut self, now: Instant) {
+        let ttl = self.ttl;
+        let (expired, kept): (Vec<_>, Vec<_>) = self
+            .entries
+            .drain()
+            .partition(|(_, entry)| now.duration_since(entry.inserted_at) >= ttl);
+        for (_, entry) in &expired {
+            self.total_bytes = self.total_bytes.saturating_sub(entry.byte_size);
+        }
+        self.entries = kept.into_iter().collect();
+    }
+
+    /// 写入一份快照；传入内容不合格或超预算时什么都不做（返回是否写入）。
+    fn insert(&mut self, key: MetadataKey, value: Value, now: Instant) -> bool {
+        if !is_cacheable_metadata(key.kind, &value) {
+            tracing::debug!(
+                kind = ?key.kind,
+                "Antigravity metadata is empty or malformed; not cached"
+            );
+            return false;
+        }
+        let byte_size = serde_json::to_vec(&value).map_or(usize::MAX, |bytes| bytes.len());
+        if byte_size > METADATA_CACHE_MAX_ENTRY_BYTES {
+            tracing::warn!(
+                kind = ?key.kind,
+                byte_size,
+                limit = METADATA_CACHE_MAX_ENTRY_BYTES,
+                "Antigravity metadata snapshot exceeds the cache entry budget; not cached"
+            );
+            return false;
+        }
+        self.evict_expired(now);
+        if let Some(previous) = self.entries.remove(&key) {
+            self.total_bytes = self.total_bytes.saturating_sub(previous.byte_size);
+        }
+        // 按最旧的条目腾地方，直到条数与字节都在预算内。
+        while self.entries.len() + 1 > METADATA_CACHE_MAX_ENTRIES
+            || self.total_bytes + byte_size > METADATA_CACHE_MAX_TOTAL_BYTES
+        {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.inserted_at)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(entry) = self.entries.remove(&oldest) {
+                self.total_bytes = self.total_bytes.saturating_sub(entry.byte_size);
+            }
+        }
+        self.entries.insert(
+            key,
+            MetadataCacheEntry {
+                value,
+                inserted_at: now,
+                byte_size,
+            },
+        );
+        self.total_bytes += byte_size;
+        true
+    }
+
+    /// 命中且未过期时返回快照与它的年龄（秒）。
+    fn get(&mut self, key: &MetadataKey, now: Instant) -> Option<(Value, u64)> {
+        let entry = self.entries.get(key)?;
+        let age = now.duration_since(entry.inserted_at);
+        if age >= self.ttl {
+            if let Some(expired) = self.entries.remove(key) {
+                self.total_bytes = self.total_bytes.saturating_sub(expired.byte_size);
+            }
+            return None;
+        }
+        Some((entry.value.clone(), age.as_secs()))
+    }
+}
+
+/// 凭据指纹：只记形状，不记值。
+///
+/// 请求头里的 token 会进日志与内存键，因此只保留 SHA-256 的前 8 个字节。
+fn auth_fingerprint(headers: &axum::http::HeaderMap) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hasher = Sha256::new();
+    let mut present = false;
+    for name in ["authorization", "x-goog-api-key", "cookie"] {
+        hasher.update(name.as_bytes());
+        hasher.update([0]);
+        if let Some(value) = headers.get(name) {
+            present = true;
+            hasher.update(value.as_bytes());
+        }
+        hasher.update([1]);
+    }
+    if !present {
+        return "anonymous".into();
+    }
+    hex::encode(&hasher.finalize()[..8])
+}
+
+/// 只有"看起来像一份真实快照"的内容才进缓存。
+///
+/// 空对象是上游故障的一种表现形式（`{}`、`{"models":{}}`）：把它存下来等于让下一次
+/// 抖动返回一份"没有模型"的权威目录。
+fn is_cacheable_metadata(kind: MetadataKind, doc: &Value) -> bool {
+    match kind {
+        MetadataKind::Catalog => doc
+            .get("models")
+            .and_then(Value::as_object)
+            .is_some_and(|models| !models.is_empty()),
+        MetadataKind::Experiments | MetadataKind::Config => {
+            doc.as_object().is_some_and(|object| !object.is_empty())
+        }
+    }
 }
 
 struct GatewayState {
@@ -100,7 +264,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
-                metadata_cache: RwLock::new(MetadataCache::default()),
+                metadata_cache: RwLock::new(MetadataCache::new()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -116,7 +280,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
-                metadata_cache: RwLock::new(MetadataCache::default()),
+                metadata_cache: RwLock::new(MetadataCache::new()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -145,7 +309,7 @@ impl AntigravityGateway {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
                 slots: Mutex::new(SlotAllocator::default_range()),
-                metadata_cache: RwLock::new(MetadataCache::default()),
+                metadata_cache: RwLock::new(MetadataCache::new()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
                 shutdown: CancellationToken::new(),
@@ -526,16 +690,21 @@ fn sse_error(error: &crate::Error) -> Bytes {
 
 async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
     let models = state.catalog.read().models.clone();
+    let key = metadata_key(
+        MetadataKind::Catalog,
+        "cloud_code",
+        &state.cloud_code,
+        &request,
+    );
     match forwarded_json(&state.cloud_code, request).await {
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({ "models": {} });
-            } else if doc
-                .get("models")
-                .and_then(Value::as_object)
-                .is_some_and(|map| !map.is_empty())
-            {
-                state.metadata_cache.write().catalog = Some(doc.clone());
+            } else if is_cacheable_metadata(key.kind, &doc) {
+                state
+                    .metadata_cache
+                    .write()
+                    .insert(key, doc.clone(), Instant::now());
             }
             let mut slots = state.slots.lock();
             inject_models(&mut doc, &models, &mut slots);
@@ -546,15 +715,16 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
             passthrough_upstream_error(*failure, "catalog")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            let cached = state.metadata_cache.read().catalog.clone();
-            if let Some(mut doc) = cached {
+            let cached = state.metadata_cache.write().get(&key, Instant::now());
+            if let Some((mut doc, age_secs)) = cached {
                 tracing::warn!(
                     %error,
+                    age_secs,
                     "Antigravity catalog upstream unavailable; serving cached upstream snapshot with host models"
                 );
                 let mut slots = state.slots.lock();
                 inject_models(&mut doc, &models, &mut slots);
-                return degraded(Json(doc).into_response());
+                return degraded_cached(Json(doc).into_response(), age_secs);
             }
             tracing::warn!(
                 %error,
@@ -572,12 +742,21 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
 
 async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
     let models = state.catalog.read().models.clone();
+    let key = metadata_key(
+        MetadataKind::Experiments,
+        "cloud_code",
+        &state.cloud_code,
+        &request,
+    );
     match forwarded_json(&state.cloud_code, request).await {
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({});
-            } else {
-                state.metadata_cache.write().experiments = Some(doc.clone());
+            } else if is_cacheable_metadata(key.kind, &doc) {
+                state
+                    .metadata_cache
+                    .write()
+                    .insert(key, doc.clone(), Instant::now());
             }
             inject_experiments(&mut doc, &models, true);
             Json(doc).into_response()
@@ -587,14 +766,15 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
             passthrough_upstream_error(*failure, "experiments")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            let cached = state.metadata_cache.read().experiments.clone();
-            if let Some(mut doc) = cached {
+            let cached = state.metadata_cache.write().get(&key, Instant::now());
+            if let Some((mut doc, age_secs)) = cached {
                 tracing::warn!(
                     %error,
+                    age_secs,
                     "Antigravity experiments upstream unavailable; serving cached upstream snapshot with host roles"
                 );
                 inject_experiments(&mut doc, &models, true);
-                return degraded(Json(doc).into_response());
+                return degraded_cached(Json(doc).into_response(), age_secs);
             }
             tracing::warn!(
                 %error,
@@ -612,17 +792,21 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
 
 async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
     let models = state.catalog.read().models.clone();
-    let upstream = if is_cloud_code_path(request.uri().path()) {
-        &state.cloud_code
+    let (upstream, upstream_slot) = if is_cloud_code_path(request.uri().path()) {
+        (&state.cloud_code, "cloud_code")
     } else {
-        &state.ai_code
+        (&state.ai_code, "ai_code")
     };
+    let key = metadata_key(MetadataKind::Config, upstream_slot, upstream, &request);
     match forwarded_json(upstream, request).await {
         Ok(mut doc) => {
             if !doc.is_object() {
                 doc = json!({});
-            } else {
-                state.metadata_cache.write().config = Some(doc.clone());
+            } else if is_cacheable_metadata(key.kind, &doc) {
+                state
+                    .metadata_cache
+                    .write()
+                    .insert(key, doc.clone(), Instant::now());
             }
             inject_ai_code_config(&mut doc, &models, true);
             Json(doc).into_response()
@@ -632,14 +816,15 @@ async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> R
             passthrough_upstream_error(*failure, "config")
         }
         Err(ForwardedJsonError::Degradable(error)) => {
-            let cached = state.metadata_cache.read().config.clone();
-            if let Some(mut doc) = cached {
+            let cached = state.metadata_cache.write().get(&key, Instant::now());
+            if let Some((mut doc, age_secs)) = cached {
                 tracing::warn!(
                     %error,
+                    age_secs,
                     "Antigravity config upstream unavailable; serving cached upstream snapshot with host roles"
                 );
                 inject_ai_code_config(&mut doc, &models, true);
-                return degraded(Json(doc).into_response());
+                return degraded_cached(Json(doc).into_response(), age_secs);
             }
             tracing::warn!(
                 %error,
@@ -651,6 +836,34 @@ async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> R
             ))
         }
     }
+}
+
+/// 一份元数据请求的缓存键：文档、上游角色/基址与凭据都参与。
+fn metadata_key(
+    kind: MetadataKind,
+    upstream_slot: &'static str,
+    upstream: &Upstream,
+    request: &Request<Body>,
+) -> MetadataKey {
+    MetadataKey {
+        kind,
+        upstream_slot,
+        upstream_base: upstream.base().to_owned(),
+        auth_fingerprint: auth_fingerprint(request.headers()),
+    }
+}
+
+/// 降级响应的标记：它与普通降级只差一个"这份快照有多旧"。
+///
+/// `stale_at` 让界面与日志能判断"我看到的目录是几小时前的"，而不是把旧快照当成
+/// 当前事实。
+fn degraded_cached(mut response: Response, age_secs: u64) -> Response {
+    response.headers_mut().insert(
+        "x-haxsd-cache-age-sec",
+        HeaderValue::from_str(&age_secs.to_string())
+            .unwrap_or_else(|_| HeaderValue::from_static("0")),
+    );
+    degraded(response)
 }
 
 fn bad_request(message: String) -> Response {
@@ -1662,6 +1875,173 @@ mod tests {
             let body: Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(body["seenPath"], path);
         }
+    }
+
+    /// 切换账号（不同的 `Authorization`）后，前一个账号的快照不能拿来兜底新账号。
+    #[tokio::test]
+    async fn metadata_snapshots_do_not_leak_across_accounts() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let healthy = Arc::new(AtomicBool::new(true));
+        let flag = healthy.clone();
+        async fn handler(request: Request<Body>, flag: Arc<AtomicBool>) -> Response {
+            if !flag.load(Ordering::SeqCst) {
+                return (StatusCode::SERVICE_UNAVAILABLE, "upstream down").into_response();
+            }
+            let auth = request
+                .headers()
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            Json(json!({
+                "models": { "gemini-native": { "model": "MODEL", "seenAuthorization": auth } }
+            }))
+            .into_response()
+        }
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let router = Router::new()
+                .fallback(move |request: Request<Body>| handler(request, flag.clone()));
+            let _ = axum::serve(listener, router).await;
+        });
+
+        let gateway = AntigravityGateway::for_test(catalog_only(), &format!("http://{address}"));
+        let first = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            Some("Bearer account-a"),
+            "{}",
+        )
+        .await;
+        assert_eq!(first.status(), StatusCode::OK);
+
+        healthy.store(false, Ordering::SeqCst);
+
+        // 同一个账号：允许降级到自己的快照。
+        let same = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            Some("Bearer account-a"),
+            "{}",
+        )
+        .await;
+        assert_eq!(same.status(), StatusCode::OK);
+        assert_eq!(same.headers()["x-haxsd-degraded"], "upstream-unavailable");
+        assert!(
+            same.headers().get("x-haxsd-cache-age-sec").is_some(),
+            "降级快照必须带年龄头"
+        );
+
+        // 换了账号：不能让新账号拿到前一个账号的目录。
+        let switched = send(
+            &gateway,
+            Method::POST,
+            "/v1internal:fetchAvailableModels",
+            Some("Bearer account-b"),
+            "{}",
+        )
+        .await;
+        assert_eq!(switched.status(), StatusCode::BAD_GATEWAY);
+    }
+
+    /// CloudCode 与 AICode 的 `fetchConfig` 是两个端点，不能互相顶替。
+    #[tokio::test]
+    async fn config_snapshots_are_isolated_per_upstream() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let healthy = Arc::new(AtomicBool::new(true));
+        let flag = healthy.clone();
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let router = Router::new().fallback(move |request: Request<Body>| {
+                let flag = flag.clone();
+                async move {
+                    if !flag.load(Ordering::SeqCst) {
+                        return (StatusCode::SERVICE_UNAVAILABLE, "upstream down").into_response();
+                    }
+                    Json(json!({ "seenPath": request.uri().path() })).into_response()
+                }
+            });
+            let _ = axum::serve(listener, router).await;
+        });
+
+        let gateway = AntigravityGateway::for_test(catalog_only(), &format!("http://{address}"));
+        for path in ["/v1internal:fetchConfig", "/v1alpha:fetchConfig"] {
+            let response = send(&gateway, Method::POST, path, None, "{}").await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+        }
+
+        healthy.store(false, Ordering::SeqCst);
+
+        for path in ["/v1internal:fetchConfig", "/v1alpha:fetchConfig"] {
+            let response = send(&gateway, Method::POST, path, None, "{}").await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["seenPath"], path, "每个上游必须用自己的快照: {path}");
+        }
+    }
+
+    /// 空对象不是快照：上游回 `{}` 时不能把\"没有模型\"存成权威目录。
+    #[tokio::test]
+    async fn empty_metadata_documents_are_never_cached() {
+        let mut cache = MetadataCache::new();
+        let key = |kind| MetadataKey {
+            kind,
+            upstream_slot: "cloud_code",
+            upstream_base: "https://example.test".into(),
+            auth_fingerprint: "anonymous".into(),
+        };
+        let now = Instant::now();
+        assert!(!cache.insert(key(MetadataKind::Config), json!({}), now));
+        assert!(!cache.insert(key(MetadataKind::Experiments), json!({}), now));
+        assert!(!cache.insert(key(MetadataKind::Catalog), json!({ "models": {} }), now));
+        assert!(!cache.insert(key(MetadataKind::Catalog), json!({ "other": true }), now));
+        assert!(cache.insert(key(MetadataKind::Experiments), json!({ "flags": [] }), now));
+        // 过期之后不再命中。
+        let later = now + METADATA_CACHE_TTL;
+        assert!(cache.get(&key(MetadataKind::Experiments), later).is_none());
+    }
+
+    /// 缓存有上限：大条目不会进缓存，条目数也会被压到预算内。
+    #[tokio::test]
+    async fn oversized_metadata_entries_are_rejected() {
+        let mut cache = MetadataCache::new();
+        let now = Instant::now();
+        let huge = json!({ "blob": "x".repeat(METADATA_CACHE_MAX_ENTRY_BYTES + 1) });
+        assert!(!cache.insert(
+            MetadataKey {
+                kind: MetadataKind::Experiments,
+                upstream_slot: "cloud_code",
+                upstream_base: "https://example.test".into(),
+                auth_fingerprint: "anonymous".into(),
+            },
+            huge,
+            now
+        ));
+        for index in 0..(METADATA_CACHE_MAX_ENTRIES + 4) {
+            cache.insert(
+                MetadataKey {
+                    kind: MetadataKind::Config,
+                    upstream_slot: "cloud_code",
+                    upstream_base: format!("https://example.test/{index}"),
+                    auth_fingerprint: "anonymous".into(),
+                },
+                json!({ "index": index }),
+                now,
+            );
+        }
+        assert!(cache.entries.len() <= METADATA_CACHE_MAX_ENTRIES);
+        assert!(cache.total_bytes <= METADATA_CACHE_MAX_TOTAL_BYTES);
     }
 
     #[tokio::test]

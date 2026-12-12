@@ -600,7 +600,7 @@ mod tests {
                 versions,
                 vec![
                     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-                    23, 24, 25, 26, 27, 28, 29, 30
+                    23, 24, 25, 26, 27, 28, 29, 30, 31
                 ]
             );
             assert_eq!(checkpoint_table_exists, 1);
@@ -699,6 +699,33 @@ mod tests {
             missing.is_empty(),
             "这些外键的子表侧没有可用索引，删除父行会逐行全表扫描：{missing:?}"
         );
+    }
+
+    /// 调用记录页的两条索引必须真的建出来：没有它们，`status` 过滤与按时间倒序
+    /// 分页都退化成全表扫描，历史越长页面越慢。
+    #[tokio::test]
+    async fn calls_page_indexes_exist_after_migration() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        run(&pool, Path::new("calls-page-indexes.db"))
+            .await
+            .unwrap();
+        for index in [
+            "llm_calls_status_created",
+            "cursor_run_traces_route_status_received",
+        ] {
+            let found: Option<String> = sqlx::query_scalar(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
+            )
+            .bind(index)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+            assert_eq!(found.as_deref(), Some(index), "缺少索引 {index}");
+        }
     }
 
     /// 迁移 0013 会给已有记录补来源：前缀可确认的按前缀补，能对上 runs 的算 Cursor，
@@ -1007,6 +1034,7 @@ mod tests {
                 "llm_calls_created",
                 "llm_calls_model",
                 "llm_calls_run",
+                "llm_calls_status_created",
             ],
             "重建后六个索引一个都不能少"
         );

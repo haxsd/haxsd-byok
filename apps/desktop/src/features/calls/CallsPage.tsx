@@ -7,7 +7,7 @@ import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { Icon } from "../../shared/ui/Icon";
 import { message } from "../../shared/ui/message";
-import { trashIcon } from "../../shared/ui/icons";
+import { alertCircleIcon, refreshIcon, trashIcon } from "../../shared/ui/icons";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { Segmented } from "../../shared/ui/Segmented";
@@ -55,6 +55,10 @@ export function CallsPage() {
   const [clearing, setClearing] = useState(false);
   const [clearPollTick, setClearPollTick] = useState(0);
   const [clearError, setClearError] = useState<string | null>(null);
+  // 拉取失败（非断连）时不能默默保留旧数据：页面看起来是实时的，其实早就停在几分钟前。
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrySeq, setRetrySeq] = useState(0);
+  const loadErrorActiveRef = useRef(false);
   const refreshSeq = useAppStoreSelector((state) => state.refreshSeq);
   const requestRef = useRef<AbortController | null>(null);
 
@@ -157,9 +161,23 @@ export function CallsPage() {
         if (disposed || controller.signal.aborted) return;
         setPageData(data);
         setOffline(false);
+        setLoadError(null);
+        loadErrorActiveRef.current = false;
       }).catch((cause) => {
         if (disposed || controller.signal.aborted) return;
-        if (cause instanceof ServiceUnreachableError) setOffline(true);
+        if (cause instanceof ServiceUnreachableError) {
+          setOffline(true);
+          setLoadError(null);
+          loadErrorActiveRef.current = false;
+          return;
+        }
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        setLoadError(reason);
+        // 轮询每 2 秒一次：同一个故障只弹一次提示，否则通知会刷满屏幕。
+        if (!loadErrorActiveRef.current) {
+          loadErrorActiveRef.current = true;
+          message.error(cause);
+        }
       });
     };
 
@@ -182,7 +200,7 @@ export function CallsPage() {
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [client, status, route, model, debouncedSearch, page, pageSize, refreshSeq]);
+  }, [client, status, route, model, debouncedSearch, page, pageSize, refreshSeq, retrySeq]);
 
   const hasActiveFilter = client !== "all"
     || status !== "all"
@@ -253,6 +271,22 @@ export function CallsPage() {
         {pageData === null ? "-" : t("共 {count} 条", { count: pageData.total })}
       </span>
     </div>
+    {loadError !== null && <div className={styles.errorBanner} role="alert">
+      <Icon icon={alertCircleIcon} size="1em" />
+      <span className={styles.errorBannerText}>
+        {pageData === null
+          ? t("加载调用记录失败：{reason}", { reason: loadError })
+          : t("刷新失败，当前显示的是旧数据：{reason}", { reason: loadError })}
+      </span>
+      <button
+        type="button"
+        className={`${controls.iconButton} ${styles.errorBannerRetry}`}
+        aria-label={t("重试")}
+        onClick={() => setRetrySeq((current) => current + 1)}
+      >
+        <Icon icon={refreshIcon} size="1.1em" />
+      </button>
+    </div>}
     <div className={styles.tableRegion}>
       {offline && items.length === 0
         ? <div className={styles.offline}><ServiceOfflineState /></div>

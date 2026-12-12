@@ -331,18 +331,70 @@ pub(super) fn streamed(
                     }
                 }
                 Err(error) => {
-                    yield Ok(Event::default().event("error").data(json!({"error":{"message":error.to_string(),"type":"upstream_error"}}).to_string()));
+                    for (name, value) in stream_error_events(protocol, &id, &model, "upstream_error", &error.to_string()) {
+                        yield Ok(Event::default().event(name).data(value.to_string()));
+                    }
                     return;
                 }
             }
         }
-        if output.finish.is_some() && matches!(protocol, Protocol::Chat) {
+        // provider 安静地 EOF 而没有 `Done`：以前这里只是关掉 SSE，客户端永远等不到
+        // 终止信号（Responses/Anthropic 甚至没有任何终止事件），调用记录与用户看到
+        // 的状态对不上。三种协议统一给一个明确的 incomplete_stream 错误，Chat 也不能
+        // 再补一个 `[DONE]` 把不完整的回答说成正常结束。
+        if output.finish.is_none() {
+            for (name, value) in stream_error_events(protocol, &id, &model, "incomplete_stream", "model stream ended without completion") {
+                yield Ok(Event::default().event(name).data(value.to_string()));
+            }
+            return;
+        }
+        if matches!(protocol, Protocol::Chat) {
             yield Ok(Event::default().data("[DONE]"));
         }
     };
     Sse::new(events)
         .keep_alive(KeepAlive::default())
         .into_response()
+}
+
+/// 流式路径上的错误事件。三种协议各有一套形状，但语义必须一致：客户端收到它就该
+/// 认定这一轮失败了，而不是继续等一个永远不来的终止事件。
+///
+/// Responses 多给一条 `response.failed`：它按事件驱动状态机，只有 `error` 会让界面
+/// 停在 `in_progress`。
+fn stream_error_events(
+    protocol: Protocol,
+    id: &str,
+    model: &str,
+    error_type: &str,
+    message: &str,
+) -> Vec<(&'static str, Value)> {
+    match protocol {
+        Protocol::Chat => vec![(
+            "error",
+            json!({"error": {"message": message, "type": error_type}}),
+        )],
+        Protocol::Responses => vec![
+            (
+                "error",
+                json!({"type": "error", "error": {"type": error_type, "message": message}}),
+            ),
+            (
+                "response.failed",
+                json!({"type": "response.failed", "response": {
+                    "id": id,
+                    "object": "response",
+                    "status": "failed",
+                    "model": model,
+                    "error": {"code": error_type, "message": message},
+                }}),
+            ),
+        ],
+        Protocol::Messages => vec![(
+            "error",
+            json!({"type": "error", "error": {"type": error_type, "message": message}}),
+        )],
+    }
 }
 
 fn chat_chunk(id: &str, model: &str, delta: Value, finish: Value) -> Value {
@@ -646,6 +698,92 @@ mod tests {
                 matches!(&error, Error::Provider(message) if message.contains("Bash")),
                 "unexpected error for {arguments}: {error:?}"
             );
+        }
+    }
+
+    #[test]
+    fn responses_errors_carry_a_failed_response_event() {
+        let events = stream_error_events(
+            Protocol::Responses,
+            "resp_1",
+            "m",
+            "incomplete_stream",
+            "ended",
+        );
+        assert_eq!(events[0].0, "error");
+        assert_eq!(events[0].1["error"]["type"], "incomplete_stream");
+        assert_eq!(events[1].0, "response.failed");
+        assert_eq!(events[1].1["response"]["status"], "failed");
+        assert_eq!(events[1].1["response"]["id"], "resp_1");
+    }
+
+    /// 流式响应必须自己给出终止信号：正常结束走 `Done`，安静 EOF 与上游错误都必须是
+    /// 显式错误事件，而不是把 SSE 关掉让客户端一直等。
+    async fn collect_stream(protocol: Protocol, events: Vec<Result<ModelEvent>>) -> Vec<String> {
+        let stream: ProviderStream = Box::pin(futures_util::stream::iter(events));
+        let response = streamed(
+            protocol,
+            stream,
+            CancellationToken::new(),
+            "id_1".into(),
+            "m".into(),
+        );
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&bytes)
+            .split("\n\n")
+            .filter(|chunk| !chunk.trim().is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn eof_without_done_is_reported_as_an_incomplete_stream() {
+        for protocol in [Protocol::Chat, Protocol::Responses, Protocol::Messages] {
+            let chunks =
+                collect_stream(protocol, vec![Ok(ModelEvent::TextDelta("hi".into()))]).await;
+            let joined = chunks.join("\n\n");
+            assert!(
+                chunks
+                    .iter()
+                    .any(|chunk| chunk.contains("event: error")
+                        && chunk.contains("incomplete_stream")),
+                "missing incomplete_stream error: {joined}"
+            );
+            assert!(
+                !joined.contains("[DONE]"),
+                "不能把不完整的流说成正常结束: {joined}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_completed_stream_terminates_without_an_error_event() {
+        let chunks = collect_stream(
+            Protocol::Chat,
+            vec![
+                Ok(ModelEvent::TextDelta("hi".into())),
+                Ok(ModelEvent::Done(FinishReason::Stop)),
+            ],
+        )
+        .await;
+        let joined = chunks.join("\n\n");
+        assert!(joined.contains("[DONE]"), "{joined}");
+        assert!(!joined.contains("incomplete_stream"), "{joined}");
+    }
+
+    #[tokio::test]
+    async fn an_upstream_error_becomes_a_protocol_native_error_event() {
+        for (protocol, expected) in [
+            (Protocol::Chat, "upstream_error"),
+            (Protocol::Responses, "response.failed"),
+            (Protocol::Messages, "upstream_error"),
+        ] {
+            let chunks = collect_stream(protocol, vec![Err(Error::Provider("boom".into()))]).await;
+            let joined = chunks.join("\n\n");
+            assert!(joined.contains(expected), "{protocol:?}: {joined}");
+            assert!(joined.contains("boom"), "{protocol:?}: {joined}");
         }
     }
 

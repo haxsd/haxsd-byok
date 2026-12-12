@@ -24,6 +24,9 @@ pub struct Store {
     /// 不该每次都重新解析 JSON。`Arc` 是必须的——`Store` 会按值克隆，克隆体必须共享同一份
     /// 缓存与同一个版本号。
     pub(crate) devin_settings_cache: std::sync::Arc<super::settings::DevinSettingsCache>,
+    /// 调用记录页的重计算结果缓存：页面每 2 秒轮询一次，统计与模型下拉不该每次都重算。
+    /// 同样必须是 `Arc`，克隆体共享同一份缓存与同一个版本号。
+    pub(crate) calls_cache: std::sync::Arc<super::calls_page::CallsPageCache>,
 }
 
 impl Store {
@@ -80,7 +83,13 @@ impl Store {
             devin_settings_cache: std::sync::Arc::new(
                 super::settings::DevinSettingsCache::default(),
             ),
+            calls_cache: std::sync::Arc::new(super::calls_page::CallsPageCache::default()),
         })
+    }
+
+    /// 调用记录或模型配置写过一次：让已缓存的统计、模型下拉与页数据全部失效。
+    pub(crate) fn bump_calls_revision(&self) {
+        self.calls_cache.bump();
     }
 
     pub fn pool(&self) -> &SqlitePool {

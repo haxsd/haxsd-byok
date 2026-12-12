@@ -173,7 +173,7 @@ impl AntigravityService {
 
     pub async fn status(&self) -> Result<AntigravityStatus> {
         let settings = self.inner.store.antigravity_settings().await?;
-        let models = self.inner.store.models().await?;
+        let models = self.inner.store.model_status_summaries().await?;
         let hub_exe = host::detect_install()
             .hub_exe
             .map(|path| path.display().to_string());
@@ -400,7 +400,7 @@ async fn stop_running(running: Running) {
 
 fn build_status(
     settings: &AntigravitySettings,
-    models: &[crate::model::ModelConfig],
+    models: &[crate::store::ModelStatusSummary],
     state: &State,
     hub_exe: Option<String>,
 ) -> AntigravityStatus {
@@ -441,7 +441,9 @@ fn build_status(
                 executor: binding
                     .map(|binding| binding.executor)
                     .unwrap_or(default_allowed),
-                has_context_window: super::source::has_valid_context_window(model),
+                has_context_window: super::source::has_valid_context_window_tokens(
+                    model.context_window_tokens,
+                ),
             }
         })
         .collect();

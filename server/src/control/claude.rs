@@ -257,28 +257,60 @@ pub async fn shutdown_cleanup(gateway: ClaudeGateway, store: Store) -> bool {
     }
 }
 
+/// 强杀收尾助手的一次还原尝试结果。
+///
+/// 退出收尾助手只能等实例锁释放，分不清「客户端还在跑」与「已经退出」；而 Claude
+/// Desktop 往往比网关晚关几分钟。`StillRunning` 是唯一可重试的结论：调用方据此进入
+/// 退避轮询，其余三种都是终态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForcedExitRestore {
+    /// 撤掉了接管（桌面 profile 与自动压缩设置都还原成功）。
+    Restored,
+    /// 没有需要恢复的接管：claude 在不在跑都那样，等待没有意义。
+    NothingToRestore,
+    /// 客户端仍在运行，接管必须留着（它此刻还指着监听中的网关）。
+    StillRunning,
+    /// 有接管、客户端也退出了，但撤销失败。
+    Failed,
+}
+
 /// 强杀收尾助手调用：在确认 Claude Desktop 已完全退出后，还原可恢复的接管 profile。
-pub async fn restore_on_forced_exit() -> bool {
+pub async fn restore_on_forced_exit_status() -> ForcedExitRestore {
     let _serial = serial().await;
     let Ok(state_dir) = claude_client::state_dir() else {
-        return false;
+        return ForcedExitRestore::Failed;
     };
     let Ok(paths) = DesktopPaths::discover() else {
-        return false;
+        return ForcedExitRestore::Failed;
     };
-    if claude_desktop::process_running().await {
-        return false;
-    }
+    let running = claude_desktop::process_running().await;
     let policy = DesktopPolicy::detect();
-    let Ok(status) = claude_desktop::inspect(&paths, &state_dir, &policy, false, None) else {
-        return false;
+    let Ok(status) = claude_desktop::inspect(&paths, &state_dir, &policy, running, None) else {
+        tracing::warn!("cannot inspect the Claude Desktop profile during exit cleanup");
+        return ForcedExitRestore::Failed;
     };
+    // 先看有没有东西可撤：客户端在跑但接管早就没了时，助手不该陪着它等半小时。
     if !take_over(&status.state, status.restorable) {
-        return false;
+        return ForcedExitRestore::NothingToRestore;
+    }
+    if running {
+        return ForcedExitRestore::StillRunning;
     }
     let desktop_ok = claude_desktop::undo(&paths, &state_dir, &policy, false, None).is_ok();
     let settings_ok = code_settings::undo(&state_dir).is_ok();
-    desktop_ok && settings_ok
+    if desktop_ok && settings_ok {
+        ForcedExitRestore::Restored
+    } else {
+        ForcedExitRestore::Failed
+    }
+}
+
+/// 强杀收尾助手调用：一次尝试，成功还原接管时返回 true。
+pub async fn restore_on_forced_exit() -> bool {
+    matches!(
+        restore_on_forced_exit_status().await,
+        ForcedExitRestore::Restored
+    )
 }
 
 fn take_over(state: &TakeoverState, restorable: bool) -> bool {

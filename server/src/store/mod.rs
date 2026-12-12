@@ -32,6 +32,7 @@ pub use compactions::{CompactionEvent, NewCompactionEvent};
 pub(crate) use cursor_traces::BufferedCursorTraceChunk;
 pub(crate) use devin::DevinSessionModel;
 pub(crate) use llm_calls::{BufferedLlmChunk, ContextUsageAnchor};
+pub use models::ModelStatusSummary;
 pub use runs::*;
 pub use settings::*;
 pub(crate) use sqlite::now_ms;

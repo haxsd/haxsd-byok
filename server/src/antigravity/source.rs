@@ -52,7 +52,14 @@ pub struct AntigravityCatalog {
 
 /// 判别模型是否配置了有效的上下文窗口（Antigravity 目录预算唯一可信来源）。
 pub(crate) fn has_valid_context_window(config: &ModelConfig) -> bool {
-    valid_context_window(config).is_some()
+    has_valid_context_window_tokens(config.context_window_tokens)
+}
+
+/// 只看 token 数：状态投影拿不到整份配置，判定规则必须与 `has_valid_context_window` 同源。
+pub(crate) fn has_valid_context_window_tokens(tokens: Option<u64>) -> bool {
+    tokens.is_some_and(|tokens| {
+        (MIN_CONTEXT_WINDOW_TOKENS..=MAX_CONTEXT_WINDOW_TOKENS).contains(&tokens)
+    })
 }
 
 fn valid_context_window(config: &ModelConfig) -> Option<u64> {

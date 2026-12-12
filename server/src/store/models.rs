@@ -36,6 +36,17 @@ const MODEL_COLUMNS: &str = r#"
     thinking_budget_tokens, created_at_ms, updated_at_ms
 "#;
 
+/// 状态页只需要模型是否可用，不需要凭据。
+///
+/// 用 `models()` 渲染状态会连带读出每一条模型的 `api_key`：一个只读界面不该
+/// 触及敏感配置，也不好保证它不会被顺手记进日志。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelStatusSummary {
+    pub model_hash: String,
+    pub display_name: String,
+    pub context_window_tokens: Option<u64>,
+}
+
 impl Store {
     pub async fn models(&self) -> Result<Vec<ModelConfig>> {
         let query =
@@ -51,6 +62,25 @@ impl Store {
             .iter_mut()
             .for_each(|model| capabilities.apply(model));
         Ok(models)
+    }
+
+    /// 状态投影：只读模型身份与上下文窗口，不碰 `api_key` 等敏感列。
+    pub async fn model_status_summaries(&self) -> Result<Vec<ModelStatusSummary>> {
+        let rows = sqlx::query(
+            "SELECT model_hash, display_name, context_window_tokens \
+             FROM model_configs ORDER BY sort_order, display_name",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(ModelStatusSummary {
+                    model_hash: row.try_get("model_hash")?,
+                    display_name: row.try_get("display_name")?,
+                    context_window_tokens: optional_u64(row, "context_window_tokens")?,
+                })
+            })
+            .collect()
     }
 
     pub async fn model_count(&self) -> Result<usize> {
@@ -318,6 +348,7 @@ impl Store {
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -537,6 +568,41 @@ mod tests {
         store.delete_model(&created.model_hash).await.unwrap();
         assert!(store.model(&created.model_hash).await.unwrap().is_none());
         assert!(store.model_capabilities().await.unwrap().models.is_empty());
+    }
+
+    /// 状态投影只读身份与上下文窗口：不碰 `api_key`，顺序与 `models()` 一致。
+    #[tokio::test]
+    async fn model_status_summaries_follow_the_list_order_and_carry_the_window() {
+        let (_directory, store) = test_store().await;
+        let mut first = model_input(None);
+        first.sort_order = 1;
+        first.display_name = "First".into();
+        first.context_window_tokens = Some(200_000);
+        let mut second = model_input(None);
+        second.sort_order = 0;
+        second.display_name = "Second".into();
+        second.model_id = "second-model".into();
+        second.context_window_tokens = None;
+        store.create_models(&[first, second]).await.unwrap();
+
+        let summaries = store.model_status_summaries().await.unwrap();
+        assert_eq!(summaries.len(), 2);
+        assert_eq!(summaries[0].display_name, "Second");
+        assert_eq!(summaries[0].context_window_tokens, None);
+        assert_eq!(summaries[1].display_name, "First");
+        assert_eq!(summaries[1].context_window_tokens, Some(200_000));
+        // 身份与普通列表一致，界面才能把开关映射回同一条绑定。
+        let models = store.models().await.unwrap();
+        assert_eq!(
+            summaries
+                .iter()
+                .map(|summary| summary.model_hash.clone())
+                .collect::<Vec<_>>(),
+            models
+                .iter()
+                .map(|model| model.model_hash.clone())
+                .collect::<Vec<_>>()
+        );
     }
 
     fn model_input(group_name: Option<&str>) -> ModelConfigInput {

@@ -121,6 +121,25 @@ pub(crate) fn project(
                 }
             };
         let task_id = non_empty(Some(completion.task_id.as_str()));
+        // 未知 status 就是「这条通知是什么结果」的真实不确定性。以前一律降级成「unknown」
+        // 仍然放进投影，于是一条非终态事件也会被当成完成通知，触发一轮多余的模型调用。
+        // 现在只放行确实可判定的结果。
+        let status_label = match pb::BackgroundTaskStatus::try_from(completion.status) {
+            Ok(pb::BackgroundTaskStatus::Success) => "success",
+            Ok(pb::BackgroundTaskStatus::Error) => "error",
+            Ok(pb::BackgroundTaskStatus::Aborted) => "aborted",
+            // `Unspecified` 只与非终态 reason 一起出现时才是「一条消息」；与终态 reason 搭配
+            // 等于服务端没告诉我们结果，那就不该凭空制造一个完成事件。
+            Ok(pb::BackgroundTaskStatus::Unspecified) if reason_line.is_some() => "unknown",
+            Ok(pb::BackgroundTaskStatus::Unspecified) | Err(_) => {
+                tracing::warn!(
+                    status = completion.status,
+                    detail = %describe(action),
+                    "ignoring background task completion without a terminal or message-only status"
+                );
+                continue;
+            }
+        };
         let tool_call_id = non_empty(completion.tool_call_id.as_deref());
         let task_identity = agent_id.or(task_id);
         let identity = match (task_identity, tool_call_id) {
@@ -136,7 +155,8 @@ pub(crate) fn project(
             );
             continue;
         }
-        let context = completion_context(completion, kind_label, agent_id, reason_line, action);
+        let context =
+            completion_context(completion, kind_label, status_label, agent_id, reason_line);
         completions.insert(identity, (completion, context));
     }
 
@@ -220,36 +240,14 @@ fn present(value: &str) -> &'static str {
     }
 }
 
-fn status_label(
-    completion: &pb::BackgroundTaskCompletion,
-    action: &pb::BackgroundTaskCompletionAction,
-) -> &'static str {
-    match pb::BackgroundTaskStatus::try_from(completion.status) {
-        Ok(pb::BackgroundTaskStatus::Success) => "success",
-        Ok(pb::BackgroundTaskStatus::Error) => "error",
-        Ok(pb::BackgroundTaskStatus::Aborted) => "aborted",
-        Ok(pb::BackgroundTaskStatus::Unspecified) | Err(_) => {
-            tracing::warn!(
-                status = completion.status,
-                detail = %describe(action),
-                "background task completion has unknown status; degrading to unknown"
-            );
-            "unknown"
-        }
-    }
-}
-
 fn completion_context(
     completion: &pb::BackgroundTaskCompletion,
     kind_label: &str,
+    status: &str,
     agent_id: Option<&str>,
     reason_line: Option<&str>,
-    action: &pb::BackgroundTaskCompletionAction,
 ) -> String {
-    let mut fields = vec![
-        format!("kind: {kind_label}"),
-        format!("status: {}", status_label(completion, action)),
-    ];
+    let mut fields = vec![format!("kind: {kind_label}"), format!("status: {status}")];
     optional_field(&mut fields, "reason", reason_line);
     optional_field(
         &mut fields,
@@ -462,26 +460,26 @@ mod tests {
         unknown_reason.task_id = "child-3".into();
         unknown_reason.reason = 99;
         let duplicate = msg.completions[0].clone();
-        // 未知 status 仍是「这条通知是什么结果」的不确定，可保留；未知 kind 无法判定它属于
-        // Shell 还是子代理，绝不能降级成 Shell 完成去触发新一轮模型调用。
-        let mut unknown_status = pb::BackgroundTaskCompletion {
+        let unknown_status = pb::BackgroundTaskCompletion {
             task_id: "misc-status".into(),
             kind: pb::BackgroundTaskKind::Subagent as i32,
             status: 99,
             title: "Misc".into(),
             reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+            tool_call_id: Some("call-misc".into()),
             ..Default::default()
         };
-        unknown_status.tool_call_id = Some("call-misc".into());
-        let mut unknown_kind = pb::BackgroundTaskCompletion {
+        // 未知 kind 无法判定它属于 Shell 还是子代理，绝不能降级成 Shell 完成去触发新一轮
+        // 模型调用；未知 reason / 未知 status 同理，都只能被丢弃。
+        let unknown_kind = pb::BackgroundTaskCompletion {
             task_id: "misc-kind".into(),
             kind: 99,
             status: pb::BackgroundTaskStatus::Success as i32,
             title: "Misc".into(),
             reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+            tool_call_id: Some("call-misc-kind".into()),
             ..Default::default()
         };
-        unknown_kind.tool_call_id = Some("call-misc-kind".into());
 
         let action = pb::BackgroundTaskCompletionAction {
             completions: vec![
@@ -497,7 +495,12 @@ mod tests {
             .unwrap()
             .expect("actionable entries survive unknown enums and duplicates");
         assert!(projection.context.contains("reason: worker_message"));
-        assert!(projection.context.contains("status: unknown"));
+        assert!(projection.context.contains("status: success"));
+        assert!(
+            !projection.context.contains("misc-status"),
+            "未知 status 的通知不能被当成完成事件：{}",
+            projection.context
+        );
         assert!(
             !projection.context.contains("misc-kind"),
             "未知 kind 的通知不能被当成 Shell 完成：{}",
@@ -510,5 +513,60 @@ mod tests {
         assert!(project(&only_unknown_kind, pb::AgentMode::Agent as i32)
             .unwrap()
             .is_none());
+    }
+
+    /// 未知的 status 枚举值（客户端新增的「进行中」或「仅记录」状态）不能当成完成通知：
+    /// 那样会凭空触发一轮 follow-up 与工具执行。
+    #[test]
+    fn a_lone_unknown_status_is_dropped_instead_of_starting_a_turn() {
+        let action = pb::BackgroundTaskCompletionAction {
+            completions: vec![pb::BackgroundTaskCompletion {
+                task_id: "sub-unknown".into(),
+                kind: pb::BackgroundTaskKind::Subagent as i32,
+                status: 99,
+                title: "Explore".into(),
+                reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+                subagent_id: Some("sub-unknown".into()),
+                tool_call_id: Some("call-unknown".into()),
+                ..Default::default()
+            }],
+        };
+        assert!(project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .is_none());
+    }
+
+    /// `Unspecified` 配上终态 reason 等于「服务端没说结果」：同样不能制造完成事件。
+    #[test]
+    fn an_unspecified_status_with_a_finished_reason_is_dropped() {
+        let mut action = subagent_completion(
+            "sub-unspecified",
+            "call-unspecified",
+            "Explore",
+            Some("result"),
+            pb::BackgroundTaskStatus::Unspecified,
+        );
+        action.completions[0].reason = pb::BackgroundTaskCompletionReason::TaskFinished as i32;
+        assert!(project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .is_none());
+    }
+
+    /// `Unspecified` 配非终态 reason（worker 发来一条消息）仍是真实事件，必须继续投影。
+    #[test]
+    fn an_unspecified_status_with_a_worker_message_still_projects() {
+        let mut action = subagent_completion(
+            "sub-message",
+            "call-message",
+            "Worker",
+            Some("need input"),
+            pb::BackgroundTaskStatus::Unspecified,
+        );
+        action.completions[0].reason = pb::BackgroundTaskCompletionReason::WorkerMessage as i32;
+        let projection = project(&action, pb::AgentMode::Agent as i32)
+            .unwrap()
+            .expect("worker message is still actionable");
+        assert!(projection.context.contains("status: unknown"));
+        assert!(projection.context.contains("reason: worker_message"));
     }
 }

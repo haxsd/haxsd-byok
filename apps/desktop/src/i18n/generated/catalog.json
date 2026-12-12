@@ -132,7 +132,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 244,
+          "line": 266,
           "column": 42
         }
       ]
@@ -469,7 +469,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 225,
+          "line": 247,
           "column": 40
         },
         {
@@ -628,7 +628,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 381,
+          "line": 384,
           "column": 21
         }
       ]
@@ -676,7 +676,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 232,
+          "line": 254,
           "column": 20
         }
       ]
@@ -841,7 +841,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 235,
+          "line": 257,
           "column": 34
         }
       ]
@@ -908,7 +908,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 224,
+          "line": 246,
           "column": 34
         }
       ]
@@ -1363,7 +1363,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 212,
+          "line": 234,
           "column": 22
         }
       ]
@@ -1635,7 +1635,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 118,
+          "line": 126,
           "column": 23
         }
       ]
@@ -3197,12 +3197,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 332,
+          "line": 335,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 365,
+          "line": 368,
           "column": 122
         }
       ]
@@ -3398,7 +3398,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 323,
+          "line": 326,
           "column": 36
         }
       ]
@@ -3562,7 +3562,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 226,
+          "line": 248,
           "column": 37
         },
         {
@@ -3886,7 +3886,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 301,
+          "line": 339,
           "column": 20
         },
         {
@@ -3946,7 +3946,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 355,
+          "line": 358,
           "column": 70
         },
         {
@@ -5468,7 +5468,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 201,
+          "line": 223,
           "column": 22
         }
       ]
@@ -5644,7 +5644,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 318,
+          "line": 321,
           "column": 25
         }
       ]
@@ -5822,7 +5822,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 321,
+          "line": 359,
           "column": 42
         }
       ]
@@ -5834,7 +5834,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 275,
+          "line": 313,
           "column": 41
         }
       ]
@@ -6002,12 +6002,12 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 274,
-          "column": 55
+          "line": 275,
+          "column": 54
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 355,
+          "line": 358,
           "column": 80
         },
         {
@@ -6058,7 +6058,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 338,
           "column": 70
         }
       ]
@@ -6300,7 +6300,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 211,
+          "line": 233,
           "column": 20
         }
       ]
@@ -6802,7 +6802,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 197,
+          "line": 219,
           "column": 18
         }
       ]
@@ -6876,7 +6876,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 249,
+          "line": 271,
           "column": 36
         },
         {
@@ -7101,7 +7101,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 354,
+          "line": 357,
           "column": 12
         }
       ]
@@ -7139,7 +7139,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 338,
           "column": 48
         }
       ]
@@ -7300,17 +7300,17 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 275,
+          "line": 313,
           "column": 58
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 279,
+          "line": 317,
           "column": 23
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 302,
+          "line": 340,
           "column": 21
         }
       ]
@@ -7370,7 +7370,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 202,
+          "line": 224,
           "column": 22
         }
       ]
@@ -7629,6 +7629,20 @@
         }
       ]
     },
+    "4f26dae9c8ffdb8d": {
+      "source": "刷新失败，当前显示的是旧数据：{reason}",
+      "kind": "template",
+      "placeholders": [
+        "reason"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 279,
+          "column": 13
+        }
+      ]
+    },
     "4f51f91057820e0a": {
       "source": "时间范围数据",
       "kind": "text",
@@ -7697,7 +7711,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 319,
+          "line": 357,
           "column": 9
         }
       ]
@@ -8620,7 +8634,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 350,
           "column": 7
         }
       ]
@@ -9452,12 +9466,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 195,
+          "line": 217,
           "column": 22
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 292,
+          "line": 330,
           "column": 32
         },
         {
@@ -9491,7 +9505,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 318,
+          "line": 356,
           "column": 9
         }
       ]
@@ -10123,7 +10137,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 321,
+          "line": 324,
           "column": 11
         }
       ]
@@ -10238,7 +10252,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 300,
+          "line": 338,
           "column": 14
         }
       ]
@@ -11173,7 +11187,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 380,
+          "line": 383,
           "column": 31
         }
       ]
@@ -11673,7 +11687,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 320,
+          "line": 323,
           "column": 27
         }
       ]
@@ -11910,12 +11924,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 332,
+          "line": 335,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 365,
+          "line": 368,
           "column": 20
         }
       ]
@@ -12400,7 +12414,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 377,
+          "line": 380,
           "column": 32
         }
       ]
@@ -13275,7 +13289,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 379,
+          "line": 382,
           "column": 31
         }
       ]
@@ -14209,12 +14223,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 311,
+          "line": 314,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 349,
+          "line": 352,
           "column": 9
         }
       ]
@@ -14374,7 +14388,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 378,
+          "line": 381,
           "column": 30
         }
       ]
@@ -14539,7 +14553,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 321,
+          "line": 359,
           "column": 27
         }
       ]
@@ -14838,6 +14852,20 @@
         }
       ]
     },
+    "a49695955333387d": {
+      "source": "加载调用记录失败：{reason}",
+      "kind": "template",
+      "placeholders": [
+        "reason"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 278,
+          "column": 13
+        }
+      ]
+    },
     "a4a28b4810c54108": {
       "source": "冲突与阻断",
       "kind": "text",
@@ -14936,7 +14964,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 324,
+          "line": 327,
           "column": 36
         }
       ]
@@ -16351,7 +16379,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 368,
+          "line": 371,
           "column": 70
         }
       ]
@@ -16541,7 +16569,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 316,
+          "line": 319,
           "column": 15
         }
       ]
@@ -16802,6 +16830,11 @@
           "file": "features/calls/CallDetailsPage.tsx",
           "line": 72,
           "column": 52
+        },
+        {
+          "file": "features/calls/CallsPage.tsx",
+          "line": 284,
+          "column": 21
         },
         {
           "file": "features/claude/ClaudeGatewayCard.tsx",
@@ -17376,7 +17409,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 338,
           "column": 85
         }
       ]
@@ -17446,7 +17479,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 328,
           "column": 38
         }
       ]
@@ -17695,7 +17728,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 355,
+          "line": 358,
           "column": 45
         }
       ]
@@ -18121,7 +18154,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 313,
+          "line": 316,
           "column": 13
         }
       ]
@@ -18133,7 +18166,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 328,
           "column": 16
         }
       ]
@@ -18827,7 +18860,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 323,
+          "line": 326,
           "column": 16
         }
       ]
@@ -19209,7 +19242,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 227,
+          "line": 249,
           "column": 36
         }
       ]
@@ -19667,7 +19700,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 369,
+          "line": 372,
           "column": 44
         }
       ]
@@ -19877,7 +19910,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 324,
+          "line": 327,
           "column": 16
         }
       ]
@@ -20175,7 +20208,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 215,
+          "line": 237,
           "column": 28
         },
         {
@@ -20438,7 +20471,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 221,
+          "line": 243,
           "column": 20
         }
       ]
@@ -20596,7 +20629,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 216,
+          "line": 238,
           "column": 34
         },
         {
@@ -21204,7 +21237,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 237,
+          "line": 259,
           "column": 39
         },
         {
@@ -22154,7 +22187,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 242,
+          "line": 264,
           "column": 20
         }
       ]
@@ -22616,7 +22649,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 307,
+          "line": 345,
           "column": 17
         }
       ]
@@ -22628,8 +22661,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 274,
-          "column": 65
+          "line": 277,
+          "column": 20
         },
         {
           "file": "features/plugins/PluginResourcePanels.tsx",
@@ -22645,12 +22678,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 329,
+          "line": 332,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 361,
+          "line": 364,
           "column": 76
         }
       ]
@@ -22711,7 +22744,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 338,
           "column": 21
         },
         {
@@ -22757,12 +22790,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 309,
+          "line": 312,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 376,
+          "line": 379,
           "column": 29
         }
       ]

@@ -67,6 +67,16 @@ use crate::{
 /// 探测间隔：一秒一次，代价可以忽略，而"应用死了到配置被撤掉"最多晚一秒。
 const PROBE_INTERVAL: Duration = Duration::from_secs(1);
 
+/// Claude Desktop 在应用退出后仍然开着的等待节奏：第一次一秒后再看，之后翻倍到十秒。
+///
+/// 用户很可能先退出本应用、几分钟后才关 Claude。只试一次的旧行为留下了永远指向死端口
+/// 的 profile，直到用户下次手动启动应用。退避让常见的"晚几秒关掉"立刻被收掉，又不会
+/// 让长时间挂着的助手每秒去探一次进程与 profile。
+const CLAUDE_POLL_INITIAL: Duration = Duration::from_secs(1);
+const CLAUDE_POLL_MAX_INTERVAL: Duration = Duration::from_secs(10);
+/// 等待上限：过了这一段就不再等，免得一个被遗忘的助手进程整夜挂在用户机器上。
+const CLAUDE_POLL_MAX_WAIT: Duration = Duration::from_secs(30 * 60);
+
 /// 等应用退出，然后撤掉它留在用户机器上的接管痕迹。返回是否真的改动了文件。
 ///
 /// "我守的那个实例"取自启动时读到的 `app.lock.owner.json`（`pid` + `started_at_ms`）：
@@ -99,7 +109,7 @@ pub async fn cleanup_after_exit() -> Result<bool> {
         );
         return Ok(false);
     }
-    clean_leftovers().await
+    clean_leftovers(&directory, &owner).await
 }
 
 /// 等锁被释放，**确认**旧实例真的没了，然后把锁还回去。
@@ -125,8 +135,8 @@ async fn instance_has_exited(directory: &Path, owner: &Owner, interval: Duration
 /// （`settings.json` 被用户改出语法错误、文件被占）时不能再留下一个带着假 Token 的
 /// 客户端——那是"登录着但什么都不通"，比一条撤不掉的代理配置难查得多。
 ///
-/// 每一步失败都不该挡住后面的：助手没有第二次机会，能撤多少撤多少。
-async fn clean_leftovers() -> Result<bool> {
+/// 每一步失败都不该挡住后面的：能撤多少撤多少。
+async fn clean_leftovers(directory: &Path, owner: &Owner) -> Result<bool> {
     // 每一步失败都不该挡住后面的：助手没有第二次机会，能撤多少撤多少。
     if let Err(error) = super::clear_injected_account().await {
         tracing::warn!(
@@ -152,8 +162,102 @@ async fn clean_leftovers() -> Result<bool> {
         ),
     }
     changed |= restore_devin_settings();
-    changed |= crate::control::claude::restore_on_forced_exit().await;
+    // Claude 放最后，而且它可以等：客户端常常比网关晚关，那时立即撤销会把一个还活着
+    // 的客户端指向死端口。前面几步不跟着等——它们和 Claude 在不在跑无关。
+    changed |= wait_and_restore_claude(directory, owner).await;
     Ok(changed)
+}
+
+/// 等 Claude Desktop 真正退出，然后把接管撤掉；返回是否真的改动了文件。
+async fn wait_and_restore_claude(directory: &Path, owner: &Owner) -> bool {
+    wait_and_restore_claude_with(
+        || instance_taken_over(directory, owner),
+        crate::control::claude::restore_on_forced_exit_status,
+        CLAUDE_POLL_INITIAL,
+        CLAUDE_POLL_MAX_INTERVAL,
+        CLAUDE_POLL_MAX_WAIT,
+    )
+    .await
+}
+
+/// 新实例是否已经接管数据目录：是的话，这批文件归它管，助手必须立刻放手。
+///
+/// 拿到锁说明没有人在跑——那是一个"可以清理"的瞬间，不是接管，所以立刻还回去。
+fn instance_taken_over(directory: &Path, owner: &Owner) -> bool {
+    if crate::instance::read_owner(directory).is_some_and(|current| !current.is_same_process(owner))
+    {
+        return true;
+    }
+    match InstanceLock::try_acquire_in(directory) {
+        Ok(Some(lock)) => {
+            drop(lock);
+            false
+        }
+        Ok(None) => true,
+        Err(error) => {
+            tracing::warn!(
+                error = %crate::diagnostics::error_chain(&error),
+                "cannot probe the instance lock while waiting for Claude Desktop to exit"
+            );
+            true
+        }
+    }
+}
+
+/// 有界退避等待：客户端还在跑就等一会儿再看，直到还原、放弃或新实例接管。
+///
+/// 每一步都要先问"新实例接管了吗"：用户在等待期间重启本应用时，那些 profile 归新实例
+/// 管，助手再动手只会擦掉它刚写好的东西。
+async fn wait_and_restore_claude_with<IsTakenOver, TryRestore, Fut>(
+    mut is_taken_over: IsTakenOver,
+    mut try_restore: TryRestore,
+    initial_delay: Duration,
+    max_delay: Duration,
+    max_wait: Duration,
+) -> bool
+where
+    IsTakenOver: FnMut() -> bool,
+    TryRestore: FnMut() -> Fut,
+    Fut: std::future::Future<Output = crate::control::claude::ForcedExitRestore>,
+{
+    use crate::control::claude::ForcedExitRestore;
+
+    let started = std::time::Instant::now();
+    let mut delay = initial_delay;
+    loop {
+        if is_taken_over() {
+            tracing::info!(
+                "a new instance took over; the exit cleanup helper stops waiting for Claude Desktop"
+            );
+            return false;
+        }
+        match try_restore().await {
+            ForcedExitRestore::Restored => {
+                tracing::info!("restored the Claude Desktop profile once it exited");
+                return true;
+            }
+            ForcedExitRestore::NothingToRestore => {
+                tracing::debug!("no Claude Desktop takeover was left behind");
+                return false;
+            }
+            ForcedExitRestore::Failed => {
+                tracing::warn!("cannot restore the Claude Desktop profile during exit cleanup");
+                return false;
+            }
+            ForcedExitRestore::StillRunning => {
+                let elapsed = started.elapsed();
+                if elapsed >= max_wait {
+                    tracing::warn!(
+                        waited_secs = elapsed.as_secs(),
+                        "Claude Desktop is still running; giving up on the deferred restore"
+                    );
+                    return false;
+                }
+                tokio::time::sleep(delay.min(max_wait - elapsed)).await;
+                delay = delay.saturating_mul(2).min(max_delay);
+            }
+        }
+    }
 }
 
 /// 把 Devin 用户设置里的两个端点与扩展读取开关还原回接管前的值。
@@ -247,6 +351,98 @@ mod tests {
 
         assert!(lock.path().ends_with("app.lock"));
         release.await.unwrap();
+    }
+
+    /// 强杀时 Claude 还在跑：退避轮询必须等到它退出并完成还原。
+    #[tokio::test]
+    async fn claude_running_then_exits_eventually_restores() {
+        use crate::control::claude::ForcedExitRestore;
+
+        let mut calls = 0;
+        let restored = wait_and_restore_claude_with(
+            || false,
+            || {
+                calls += 1;
+                let calls = calls;
+                async move {
+                    if calls < 3 {
+                        ForcedExitRestore::StillRunning
+                    } else {
+                        ForcedExitRestore::Restored
+                    }
+                }
+            },
+            Duration::from_millis(1),
+            Duration::from_millis(2),
+            Duration::from_secs(5),
+        )
+        .await;
+
+        assert!(restored, "客户端退出后必须完成还原");
+        assert_eq!(calls, 3);
+    }
+
+    /// 等待期间用户重启了本应用：profile 归新实例管，助手必须立刻放手。
+    #[tokio::test]
+    async fn claude_wait_stands_down_when_new_instance_takes_over() {
+        use crate::control::claude::ForcedExitRestore;
+
+        let calls = std::cell::Cell::new(0);
+        let taken_over = std::cell::Cell::new(false);
+        let restored = wait_and_restore_claude_with(
+            || taken_over.get(),
+            || {
+                calls.set(calls.get() + 1);
+                taken_over.set(true);
+                async { ForcedExitRestore::StillRunning }
+            },
+            Duration::from_millis(1),
+            Duration::from_millis(2),
+            Duration::from_secs(5),
+        )
+        .await;
+
+        assert!(!restored);
+        assert_eq!(calls.get(), 1, "接管之后不能再碰 Claude 的 profile");
+    }
+
+    /// 用户整夜没关 Claude：等待有上限，助手不能挂在用户机器上不走。
+    #[tokio::test]
+    async fn claude_wait_stops_when_max_wait_budget_expires() {
+        use crate::control::claude::ForcedExitRestore;
+
+        let restored = wait_and_restore_claude_with(
+            || false,
+            || async { ForcedExitRestore::StillRunning },
+            Duration::from_millis(5),
+            Duration::from_millis(10),
+            Duration::from_millis(30),
+        )
+        .await;
+
+        assert!(!restored, "超出等待上限必须放弃");
+    }
+
+    /// 没有需要恢复的接管：客户端在不在跑都与助手无关，不能陪它空等。
+    #[tokio::test]
+    async fn claude_wait_exits_immediately_when_nothing_to_restore() {
+        use crate::control::claude::ForcedExitRestore;
+
+        let mut calls = 0;
+        let restored = wait_and_restore_claude_with(
+            || false,
+            || {
+                calls += 1;
+                async { ForcedExitRestore::NothingToRestore }
+            },
+            Duration::from_millis(1),
+            Duration::from_millis(2),
+            Duration::from_secs(5),
+        )
+        .await;
+
+        assert!(!restored);
+        assert_eq!(calls, 1);
     }
 
     /// 用户重启（或自动更新）之后，旧助手必须放手：那份配置归新实例管。

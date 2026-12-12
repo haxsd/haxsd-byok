@@ -100,6 +100,7 @@ impl Store {
         .bind(call.purpose.as_str())
         .execute(&self.pool)
         .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 }
@@ -168,6 +169,7 @@ impl Store {
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -184,6 +186,7 @@ impl Store {
         .bind(call_id)
         .execute(&self.pool)
         .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -201,6 +204,7 @@ impl Store {
             .bind(call_id)
             .execute(&self.pool)
             .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -260,6 +264,7 @@ impl Store {
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -275,6 +280,7 @@ impl Store {
             .bind(call_id)
             .execute(&self.pool)
             .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -286,6 +292,7 @@ impl Store {
             .bind(call_id)
             .execute(&self.pool)
             .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -303,6 +310,7 @@ impl Store {
             .bind(call_id)
             .execute(&self.pool)
             .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -326,6 +334,7 @@ impl Store {
             .bind(call_id)
             .execute(&self.pool)
             .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 

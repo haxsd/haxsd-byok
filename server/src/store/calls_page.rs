@@ -9,7 +9,9 @@
 //! 两个结构完全不同的类型塞进同一条 SELECT。
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use parking_lot::RwLock;
 use serde::Serialize;
 use sqlx::{QueryBuilder, Row, Sqlite};
 
@@ -32,7 +34,7 @@ pub const CALL_PAGE_DEFAULT_LIMIT: i64 = 50;
 const MAX_QUERY_CHARS: usize = 200;
 
 /// 调用记录的分页与筛选条件；字段语义与前端筛选控件一一对应。
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CallPageQuery {
     /// 每页条数，`1..=CALL_PAGE_MAX_LIMIT`。
     pub limit: i64,
@@ -86,7 +88,7 @@ impl CallPageQuery {
 }
 
 /// 全匹配集的统计，随每页一起返回：翻到第几页，数字都是同一份口径。
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct CallPageSummary {
     pub calls: i64,
     pub completed: i64,
@@ -95,7 +97,7 @@ pub struct CallPageSummary {
     pub total_tokens: i64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CallModelOption {
     pub value: String,
     pub label: String,
@@ -225,9 +227,106 @@ fn push_sources(builder: &mut QueryBuilder<'_, Sqlite>, query: &CallPageQuery) {
     push_filters(builder, query);
 }
 
+/// 数据此刻的版本：一次写入递增的序号，加上两张来源表的当前最大 `rowid`。
+///
+/// 只靠序号不够：外部连接、导入或直接写表不会经过本进程的写入路径。只靠 `rowid`
+/// 也不够：`rowid` 能被复用，且更新已有行不会改变最大值。两者一起才能同时覆盖
+/// 「新增」「更新」与「绕过 Store 的写入」。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CallsWatermark {
+    revision: u64,
+    llm_max_rowid: i64,
+    trace_max_rowid: i64,
+}
+
+/// 调用记录页的缓存。任何一次写入都用 [`Self::bump`] 抬高版本号。
+#[derive(Default)]
+pub(crate) struct CallsPageCache {
+    revision: AtomicU64,
+    /// 模型下拉项：它不受筛选影响，但对两张表的新增/删除敏感。
+    models: RwLock<Option<CachedModels>>,
+    /// 上一页结果：同一个筛选条件 + 同一份数据版本时直接返回，不重算统计。
+    page: RwLock<Option<CachedPage>>,
+}
+
+struct CachedModels {
+    watermark: CallsWatermark,
+    models: Vec<CallModelOption>,
+}
+
+struct CachedPage {
+    watermark: CallsWatermark,
+    query: CallPageQuery,
+    page: StoreCallPage,
+}
+
+impl CallsPageCache {
+    pub(crate) fn bump(&self) {
+        self.revision.fetch_add(1, Ordering::Release);
+    }
+}
+
+impl Store {
+    /// 当前数据版本：先在内存里取一次版本号，再读两张表的 `rowid` 上界。
+    ///
+    /// 读 `rowid` 必须在取版本号**之后**再读一次版本号比对：中间发生过写入就放弃
+    /// 这次水位，避免把「旧行数 + 新版本」拼成一份不存在的数据形状。
+    async fn calls_watermark(&self) -> Result<CallsWatermark> {
+        loop {
+            let revision = self.calls_cache.revision.load(Ordering::Acquire);
+            let row = sqlx::query(
+                "SELECT COALESCE(MAX(rowid), 0) AS llm,
+                        (SELECT COALESCE(MAX(rowid), 0) FROM cursor_run_traces) AS trace
+                   FROM llm_calls",
+            )
+            .fetch_one(&self.pool)
+            .await?;
+            if self.calls_cache.revision.load(Ordering::Acquire) != revision {
+                continue;
+            }
+            return Ok(CallsWatermark {
+                revision,
+                llm_max_rowid: row.try_get("llm")?,
+                trace_max_rowid: row.try_get("trace")?,
+            });
+        }
+    }
+
+    /// 模型下拉项：同一水位下只算一次。
+    async fn calls_page_models_cached(
+        &self,
+        watermark: CallsWatermark,
+    ) -> Result<Vec<CallModelOption>> {
+        if let Some(cached) = self.calls_cache.models.read().as_ref() {
+            if cached.watermark == watermark {
+                return Ok(cached.models.clone());
+            }
+        }
+        let models = self.calls_page_models().await?;
+        // 计算期间又写过：这份结果不对应任何真实版本，不缓存（但仍然可用）。
+        if self.calls_cache.revision.load(Ordering::Acquire) == watermark.revision {
+            *self.calls_cache.models.write() = Some(CachedModels {
+                watermark,
+                models: models.clone(),
+            });
+        }
+        Ok(models)
+    }
+}
+
 impl Store {
     pub async fn query_calls_page(&self, query: &CallPageQuery) -> Result<StoreCallPage> {
         let query = query.clone().normalized();
+        let watermark = self.calls_watermark().await?;
+        {
+            let cached = self.calls_cache.page.read();
+            if let Some(cached) = cached
+                .as_ref()
+                .filter(|cached| cached.watermark == watermark && cached.query == query)
+            {
+                return Ok(cached.page.clone());
+            }
+        }
         // 两个来源都被筛掉（`route=official&client=devin`）时不能拼出一条空的 FROM 子句。
         if !query.includes_byok() && !query.includes_official() {
             return Ok(StoreCallPage {
@@ -237,23 +336,32 @@ impl Store {
                 offset: query.offset,
                 summary: CallPageSummary::default(),
                 // 下拉项与两个来源是否有交集无关：页空不代表没有可选模型。
-                models: self.calls_page_models().await?,
+                models: self.calls_page_models_cached(watermark).await?,
             });
         }
         let (summary, models, ids) = tokio::try_join!(
             self.calls_page_summary(&query),
-            self.calls_page_models(),
+            self.calls_page_models_cached(watermark),
             self.calls_page_ids(&query),
         )?;
         let items = self.calls_page_items(&ids).await?;
-        Ok(StoreCallPage {
+        let page = StoreCallPage {
             items,
             total: summary.calls,
             limit: query.limit,
             offset: query.offset,
             summary,
             models,
-        })
+        };
+        // 计算期间又写过：这页数据已经不代表当前版本，不缓存。
+        if self.calls_cache.revision.load(Ordering::Acquire) == watermark.revision {
+            *self.calls_cache.page.write() = Some(CachedPage {
+                watermark,
+                query,
+                page: page.clone(),
+            });
+        }
+        Ok(page)
     }
 
     async fn calls_page_summary(&self, query: &CallPageQuery) -> Result<CallPageSummary> {
@@ -381,3 +489,7 @@ impl Store {
 #[cfg(test)]
 #[path = "calls_page_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "calls_page_cache_tests.rs"]
+mod cache_tests;

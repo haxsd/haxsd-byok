@@ -655,6 +655,7 @@ impl Store {
         }
         drop(connection);
         self.invalidate_statistics_cache();
+        self.bump_calls_revision();
         self.statistics_storage().await
     }
 

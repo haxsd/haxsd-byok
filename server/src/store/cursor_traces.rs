@@ -50,6 +50,7 @@ impl Store {
         .bind(now_ms())
         .execute(&self.pool)
         .await?;
+        self.bump_calls_revision();
         Ok(true)
     }
 
@@ -94,6 +95,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -206,6 +208,7 @@ impl Store {
         .bind(request_id)
         .execute(&self.pool)
         .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -263,6 +266,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        self.bump_calls_revision();
         Ok(())
     }
 
@@ -283,6 +287,7 @@ impl Store {
         .bind(request_id)
         .execute(&self.pool)
         .await?;
+        self.bump_calls_revision();
         Ok(())
     }
 

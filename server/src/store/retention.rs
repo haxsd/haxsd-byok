@@ -262,6 +262,9 @@ impl Store {
                 .await?;
         }
         tx.commit().await?;
+        if pruned_traces > 0 {
+            self.bump_calls_revision();
+        }
         // 压缩归档是文件系统上的旁路：行删掉之后再删文件，失败只留 warn（下一趟
         // `prune_artifact_files` 也会按失去会话引用的规则收走它们）。删文件不占写锁。
         if !orphaned_archives.is_empty() {
