@@ -1,6 +1,15 @@
-﻿//! Implements the configured external search provider adapter.
-use std::{path::PathBuf, sync::Arc, time::Duration};
+//! Implements the configured external search provider adapter.
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, LazyLock,
+    },
+    time::{Duration, Instant},
+};
 
+use parking_lot::Mutex;
 use semble_core::{ContentType, FindRelatedRequest, SearchEngine, SearchRequest, SembleConfig};
 use serde::Deserialize;
 use serde_json::Value;
@@ -15,11 +24,149 @@ use super::fetch;
 /// 因此缓存里连路由指纹一起存,指纹变了就重建。
 static ENGINE: parking_lot::Mutex<Option<(String, Arc<SearchEngine>)>> =
     parking_lot::Mutex::new(None);
+static ENGINE_INIT_LOCK: LazyLock<tokio::sync::Mutex<()>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 /// `repo` 会变成 `git clone` 子进程、本地目录遍历与嵌入模型推理,整段工作原本没有任何
 /// 对工具轮负责的超时:一个不答话的远端就能让这一轮永远停在"等待工具结果"上。120s 是
 /// 单次工具调用的硬上限(依赖层的 git 子进程另有 120s 上限)。
 const SEMBLE_TIMEOUT: Duration = Duration::from_secs(120);
+const WARMUP_READY_TTL: Duration = Duration::from_secs(300);
+const WARMUP_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, Debug)]
+enum WarmupState {
+    Warming,
+    Ready(Instant),
+    Failed(Instant),
+}
+
+static WARMUPS: LazyLock<Mutex<HashMap<PathBuf, WarmupState>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// 模型资产校验（32MB 权重的 SHA-256）成功确认后常驻：后续预热请求直接复用结果。
+static MODEL_CACHE_VERIFIED: AtomicBool = AtomicBool::new(false);
+
+struct WarmupGuard {
+    repo: PathBuf,
+    succeeded: bool,
+}
+
+impl WarmupGuard {
+    fn new(repo: PathBuf) -> Self {
+        Self {
+            repo,
+            succeeded: false,
+        }
+    }
+
+    fn mark_succeeded(&mut self) {
+        self.succeeded = true;
+    }
+}
+
+impl Drop for WarmupGuard {
+    fn drop(&mut self) {
+        finish_warmup(&self.repo, self.succeeded, Instant::now());
+    }
+}
+
+fn claim_warmup(repo: &Path, now: Instant) -> bool {
+    let mut map = WARMUPS.lock();
+    match map.get(repo).copied() {
+        Some(WarmupState::Warming) => return false,
+        Some(WarmupState::Ready(at)) if now.saturating_duration_since(at) < WARMUP_READY_TTL => {
+            return false;
+        }
+        Some(WarmupState::Failed(at))
+            if now.saturating_duration_since(at) < WARMUP_FAILURE_COOLDOWN =>
+        {
+            return false;
+        }
+        _ => {}
+    }
+    map.insert(repo.to_path_buf(), WarmupState::Warming);
+    true
+}
+
+fn finish_warmup(repo: &Path, ok: bool, now: Instant) {
+    let state = if ok {
+        WarmupState::Ready(now)
+    } else {
+        WarmupState::Failed(now)
+    };
+    WARMUPS.lock().insert(repo.to_path_buf(), state);
+}
+
+/// 当本地已完整缓存且通过校验和验证的模型存在时，在后台去重预热工作区本地索引；
+/// 全部文件探测与模型校验均在阻塞线程池完成，避免阻塞 Tokio worker，且绝不触发联网下载。
+pub(crate) fn warm_workspace_repositories(store: Option<Store>, workspace_paths: Vec<String>) {
+    if workspace_paths.is_empty() || tokio::runtime::Handle::try_current().is_err() {
+        return;
+    }
+
+    tokio::spawn(async move {
+        let Ok(repos) = tokio::task::spawn_blocking(move || {
+            let mut seen = HashSet::new();
+            let mut repos = Vec::new();
+            for raw in workspace_paths {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() || trimmed.contains("://") {
+                    continue;
+                }
+                let path = Path::new(trimmed);
+                if !path.is_dir() {
+                    continue;
+                }
+                let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                if seen.insert(canonical.clone()) {
+                    repos.push(canonical);
+                }
+            }
+            if repos.is_empty() || MODEL_CACHE_VERIFIED.load(Ordering::Acquire) {
+                return repos;
+            }
+            if !semble_core::embedding::ModelAssets::is_cached_locally(
+                &SembleConfig::default().cache_dir,
+            ) {
+                return Vec::new();
+            }
+            MODEL_CACHE_VERIFIED.store(true, Ordering::Release);
+            repos
+        })
+        .await
+        else {
+            return;
+        };
+
+        for repo in repos {
+            if !claim_warmup(&repo, Instant::now()) {
+                continue;
+            }
+            let store = store.clone();
+            tokio::spawn(async move {
+                let mut guard = WarmupGuard::new(repo.clone());
+                let result = bounded_within(SEMBLE_TIMEOUT, async move {
+                    let engine = engine(store).await.map_err(|error| error.to_string())?;
+                    let target = repo.clone();
+                    tokio::task::spawn_blocking(move || {
+                        engine.prepare(&target, &[ContentType::Code])
+                    })
+                    .await
+                    .map_err(|error| format!("warm Semble search index: {error}"))?
+                    .map_err(|error| format!("warm Semble search index: {error}"))?;
+                    Ok(Value::Null)
+                })
+                .await;
+                match result {
+                    Ok(_) => guard.mark_succeeded(),
+                    Err(error) => {
+                        tracing::debug!(%error, "background Semble workspace warmup failed");
+                    }
+                }
+            });
+        }
+    });
+}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -238,6 +385,10 @@ async fn engine(store: Option<Store>) -> Result<Arc<SearchEngine>> {
             reqwest::blocking::Client::builder().use_native_tls(),
         ),
     };
+    if let Some(engine) = cached_engine(&fingerprint) {
+        return Ok(engine);
+    }
+    let _init = ENGINE_INIT_LOCK.lock().await;
     if let Some(engine) = cached_engine(&fingerprint) {
         return Ok(engine);
     }
@@ -474,5 +625,33 @@ mod tests {
             .await
             .is_err());
         assert!(check_repository("", &[]).await.is_err());
+    }
+
+    #[test]
+    fn warmup_state_machine_deduplicates_and_respects_ttl_and_cooldown() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("workspace");
+        let t0 = Instant::now();
+
+        assert!(claim_warmup(&repo, t0));
+        assert!(!claim_warmup(&repo, t0 + Duration::from_secs(1)));
+
+        finish_warmup(&repo, true, t0 + Duration::from_secs(2));
+        assert!(!claim_warmup(&repo, t0 + Duration::from_secs(10)));
+        assert!(!claim_warmup(&repo, t0 + Duration::from_secs(301)));
+        assert!(claim_warmup(&repo, t0 + Duration::from_secs(302)));
+
+        finish_warmup(&repo, false, t0 + Duration::from_secs(305));
+        assert!(!claim_warmup(&repo, t0 + Duration::from_secs(364)));
+        assert!(claim_warmup(&repo, t0 + Duration::from_secs(365)));
+
+        // Drop without mark_succeeded records Failed rather than leaving Warming stuck.
+        {
+            let _guard = WarmupGuard::new(repo.clone());
+        }
+        assert!(matches!(
+            WARMUPS.lock().get(&repo).copied(),
+            Some(WarmupState::Failed(_))
+        ));
     }
 }

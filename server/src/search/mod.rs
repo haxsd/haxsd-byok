@@ -13,4 +13,4 @@ pub use cache::{WebCache, WebCacheEntry};
 pub use engine::{HtmlEngine, JsonEngine, SearchEngine, SearchHit};
 pub use federation::{SearchError, WebSearch};
 pub use fetch::{FetchError, FetchedPage, WebFetch};
-pub(crate) use search_provider::execute as execute_semble;
+pub(crate) use search_provider::{execute as execute_semble, warm_workspace_repositories};

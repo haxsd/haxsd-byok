@@ -10,19 +10,22 @@ use std::{
 
 use lru::LruCache;
 use parking_lot::Mutex;
+use rayon::prelude::*;
 
 use crate::{
     cache::{load_runtime, load_snapshot, save_runtime, save_snapshot, CacheLayout},
-    chunk::chunk_source_with_context,
+    chunk::chunk_parsed_source,
     config::{SembleConfig, INDEX_FORMAT_VERSION},
     embedding::Embedder,
     index::extract_definitions,
-    language::detect_language,
-    source::{discover_files, SourceReader},
+    language::{detect_language, parser_for},
+    source::{discover_files, SourceFile, SourceReader},
     ContentType, Error, Result,
 };
 
-use super::{lexical_document, IndexSnapshot, IndexedFile, LoadedIndex};
+use super::{
+    function_anchors, lexical_document, typed_definitions, IndexSnapshot, IndexedFile, LoadedIndex,
+};
 
 pub struct IndexRepository {
     config: SembleConfig,
@@ -56,12 +59,6 @@ impl IndexRepository {
         identity: &str,
         content: &[ContentType],
     ) -> Result<Arc<LoadedIndex>> {
-        // 后续所有相对路径都以 canonical 根为基准：`SourceReader` 用它判断是否越界，
-        // 拿未规范化的根去比对会让合法文件在符号链接/短路径下被误判。
-        let root = root
-            .canonicalize()
-            .map_err(|error| Error::io(root, error))?;
-        let root = root.as_path();
         let layout = CacheLayout::new(
             &self.config.cache_dir,
             identity,
@@ -69,6 +66,8 @@ impl IndexRepository {
             content,
             self.config.desired_chunk_bytes,
         );
+        let canonical = crate::source::canonical_source_root(root)?;
+        let root = canonical.as_path();
         let files = discover_files(root, content, self.config.max_file_bytes)?;
         if files.is_empty() {
             return Err(Error::EmptyIndex(root.to_path_buf()));
@@ -131,56 +130,26 @@ impl IndexRepository {
                     .collect::<HashMap<_, _>>()
             })
             .unwrap_or_default();
-        let reader = SourceReader {
-            root,
-            max_bytes: self.config.max_file_bytes,
-        };
-        let mut indexed = Vec::new();
-        for file in files {
-            if let Some(cached) = old
-                .remove(&file.relative_path)
-                .filter(|cached| cached.stamp == file.stamp)
-            {
-                indexed.push(cached);
-                continue;
-            }
-            let bytes = reader.read(Path::new(&file.relative_path))?;
-            if bytes.iter().take(8192).any(|byte| *byte == 0) {
-                continue;
-            }
-            let source = String::from_utf8_lossy(&bytes);
-            let language = detect_language(&file.absolute_path);
-            let sections = chunk_source_with_context(
-                &source,
-                &file.relative_path,
-                language,
-                self.config.desired_chunk_bytes,
-            );
-            if sections.is_empty() {
-                continue;
-            }
-            // 嵌入与词法索引用带标题面包屑的上下文文本；返回给客户端的 `Chunk` 仍是纯原文。
-            let texts = sections
-                .iter()
-                .map(|(_, context)| context.clone())
-                .collect::<Vec<_>>();
-            let chunks = sections
-                .into_iter()
-                .map(|(chunk, _)| chunk)
-                .collect::<Vec<_>>();
-            let vectors =
-                quantize_vectors(self.embedder.encode(&texts)?, self.embedder.dimensions())?;
-            let lexical_documents = texts.iter().map(|text| lexical_document(text)).collect();
-            indexed.push(IndexedFile {
-                path: file.relative_path,
-                stamp: file.stamp,
-                content_type: file.content_type,
-                definitions: extract_definitions(&chunks),
-                lexical_documents,
-                chunks,
-                vectors,
-            });
-        }
+        let jobs = files
+            .into_iter()
+            .map(|file| {
+                let cached = old
+                    .remove(&file.relative_path)
+                    .filter(|cached| cached.stamp == file.stamp);
+                (file, cached)
+            })
+            .collect::<Vec<_>>();
+        // Indexed parallel collection preserves source order for ranking ties and snapshots.
+        let indexed = jobs
+            .into_par_iter()
+            .map(|(file, cached)| match cached {
+                Some(cached) => Ok(Some(cached)),
+                None => self.index_file(root, file),
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
         if indexed.is_empty() {
             return Err(Error::EmptyIndex(root.to_path_buf()));
         }
@@ -198,6 +167,99 @@ impl IndexRepository {
         save_runtime(&layout.runtime, &loaded)?;
         self.store_loaded(layout.snapshot, loaded.clone());
         Ok(loaded)
+    }
+
+    fn index_file(&self, root: &Path, file: SourceFile) -> Result<Option<IndexedFile>> {
+        let bytes = SourceReader {
+            root,
+            max_bytes: self.config.max_file_bytes,
+        }
+        .read(
+            file.absolute_path
+                .strip_prefix(root)
+                .map_err(|_| Error::UnsafePath(file.absolute_path.clone()))?,
+        )?;
+        if bytes.iter().take(8192).any(|byte| *byte == 0) {
+            return Ok(None);
+        }
+        let source = String::from_utf8_lossy(&bytes);
+        let language = detect_language(&file.absolute_path);
+        let tree = language
+            .and_then(parser_for)
+            .and_then(|mut parser| parser.parse(source.as_ref(), None));
+        let parsed = chunk_parsed_source(
+            &source,
+            &file.relative_path,
+            language,
+            self.config.desired_chunk_bytes,
+            tree.as_ref(),
+        );
+        if parsed.is_empty() {
+            return Ok(None);
+        }
+        // Only the index sees retrieval context; snippets and definition offsets must
+        // still refer to the original source, including after reopening a snapshot.
+        let texts = parsed
+            .iter()
+            .map(|part| {
+                if part.heading.is_empty() {
+                    format!("path: {}\n{}", file.relative_path, part.chunk.content)
+                } else {
+                    format!(
+                        "path: {}\nsection: {}\n{}",
+                        file.relative_path, part.heading, part.chunk.content
+                    )
+                }
+            })
+            .collect::<Vec<_>>();
+        // 词法文档不带 `path:`/`section:` 标签：否则查询 `path`/`section` 都会命中
+        // 全部文档，污染符号检索。路径与标题本身仍作为词法上下文保留。
+        let lexical_documents = parsed
+            .iter()
+            .map(|part| {
+                let text = if part.heading.is_empty() {
+                    format!("{}\n{}", file.relative_path, part.chunk.content)
+                } else {
+                    format!(
+                        "{}\n{}\n{}",
+                        file.relative_path, part.heading, part.chunk.content
+                    )
+                };
+                lexical_document(&text)
+            })
+            .collect();
+        let (chunks, boundaries): (Vec<_>, Vec<_>) = parsed
+            .into_iter()
+            .map(|part| (part.chunk, part.boundary))
+            .unzip();
+        let vectors = quantize_vectors(self.embedder.encode(&texts)?, self.embedder.dimensions())?;
+        let mut definitions = if file.content_type == ContentType::Code {
+            extract_definitions(&chunks)
+        } else {
+            // Examples in prose are lexical evidence, not authoritative declarations.
+            Vec::new()
+        };
+        let declarations = match (language, tree.as_ref()) {
+            (Some(language), Some(tree)) => {
+                typed_definitions::extend(language, tree, &source, &chunks, &mut definitions)
+            }
+            _ => Vec::new(),
+        };
+        let function_anchors = tree.as_ref().map_or_else(
+            || vec![None; chunks.len()],
+            |tree| function_anchors::collect(tree, &boundaries),
+        );
+        Ok(Some(IndexedFile {
+            path: file.relative_path,
+            stamp: file.stamp,
+            content_type: file.content_type,
+            definitions,
+            declarations,
+            function_anchors,
+            lexical_documents,
+            chunks,
+            vectors,
+        }))
     }
 
     /// Returns a recently checked in-memory index, refreshing stale entries first.

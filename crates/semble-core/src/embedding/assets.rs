@@ -28,6 +28,20 @@ impl ModelAssets {
         cache_root.join("models/potion-code-16M-v2/model.safetensors")
     }
 
+    pub fn tokenizer_path(cache_root: &Path) -> PathBuf {
+        cache_root.join("models/potion-code-16M-v2/tokenizer.json")
+    }
+
+    /// 仅校验本地缓存的模型与分词器是否已完整就绪，不触发任何网络下载。
+    pub fn is_cached_locally(cache_root: &Path) -> bool {
+        let model = Self::model_path(cache_root);
+        let tokenizer = Self::tokenizer_path(cache_root);
+        model.is_file()
+            && tokenizer.is_file()
+            && digest(&model).is_ok_and(|actual| actual == MODEL_SHA256)
+            && digest(&tokenizer).is_ok_and(|actual| actual == TOKENIZER_SHA256)
+    }
+
     pub fn ensure(cache_root: &Path) -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
             .build()
@@ -97,4 +111,27 @@ fn digest(path: &Path) -> Result<String> {
         hash.update(&buffer[..read]);
     }
     Ok(hex::encode(hash.finalize()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_cached_locally_requires_both_verified_files_without_network() {
+        let cache = tempfile::tempdir().unwrap();
+        assert!(!ModelAssets::is_cached_locally(cache.path()));
+
+        let model_dir = cache.path().join("models/potion-code-16M-v2");
+        fs::create_dir_all(&model_dir).unwrap();
+        fs::write(ModelAssets::model_path(cache.path()), b"corrupt-model").unwrap();
+        assert!(!ModelAssets::is_cached_locally(cache.path()));
+
+        fs::write(
+            ModelAssets::tokenizer_path(cache.path()),
+            b"corrupt-tokenizer",
+        )
+        .unwrap();
+        assert!(!ModelAssets::is_cached_locally(cache.path()));
+    }
 }

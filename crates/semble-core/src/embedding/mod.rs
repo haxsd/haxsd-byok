@@ -4,4 +4,5 @@ mod assets;
 mod model;
 
 pub use assets::ModelAssets;
+pub(crate) use model::DefaultEmbedder;
 pub use model::{Embedder, StaticEmbedder};

@@ -12,6 +12,14 @@ use crate::Chunk;
 
 use super::{IndexedDefinition, IndexedFile};
 
+/// Words of a question that say nothing about which code it is after.
+const QUESTION_FILLER: &[&str] = &[
+    "a", "an", "and", "any", "are", "as", "at", "be", "by", "can", "do", "does", "for", "from",
+    "has", "how", "if", "in", "into", "is", "it", "its", "not", "of", "on", "or", "that", "the",
+    "their", "then", "this", "to", "using", "was", "we", "what", "when", "where", "which", "while",
+    "who", "why", "will", "with",
+];
+
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?m)^\s*(?:(?:export|default|async|declare|public|private|protected|static|pub(?:\([^)]*\))?)\s+)*(?:function|fn|def|class|struct|enum|trait|interface|type|record|module|namespace|protocol)\s+([A-Za-z_][A-Za-z0-9_]*)",
@@ -27,69 +35,34 @@ static BINDING: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn tokenize(text: &str) -> Vec<String> {
+    let mut chars = text.char_indices().peekable();
     let mut output = Vec::new();
-    let mut index = 0;
-    while index < text.len() {
-        let character = text[index..]
-            .chars()
-            .next()
-            .expect("index is a char boundary");
-        // CJK 没有空格分词：连续的 CJK 字串先整段取出，再按 bigram 展开。
-        if is_cjk(character) {
-            let mut end = index;
-            for (offset, current) in text[index..].char_indices() {
-                if !is_cjk(current) {
-                    break;
-                }
-                end = index + offset + current.len_utf8();
+    while let Some((start, c)) = chars.next() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            while chars
+                .next_if(|(_, c)| c.is_ascii_alphanumeric() || *c == '_')
+                .is_some()
+            {}
+            let end = chars.peek().map_or(text.len(), |(i, _)| *i);
+            output.extend(split_identifier(&text[start..end]));
+        } else if is_cjk(c) {
+            let mut previous = start;
+            while let Some((next, c)) = chars.next_if(|(_, c)| is_cjk(*c)) {
+                output.push(text[previous..next + c.len_utf8()].to_owned());
+                previous = next;
             }
-            output.extend(cjk_tokens(&text[index..end]));
-            index = end;
-            continue;
-        }
-        // 全角标点等其他非 ASCII 字符按字符宽度跳过，绝不停在字节中间。
-        if !character.is_ascii() {
-            index += character.len_utf8();
-            continue;
-        }
-        if !character.is_ascii_alphabetic() && character != '_' {
-            index += 1;
-            continue;
-        }
-        let start = index;
-        index += 1;
-        while index < text.len() {
-            let current = text.as_bytes()[index];
-            if !current.is_ascii_alphanumeric() && current != b'_' {
-                break;
+            if previous == start {
+                output.push(c.to_string());
             }
-            index += 1;
         }
-        output.extend(split_identifier(&text[start..index]));
     }
     output
 }
 
-fn is_cjk(character: char) -> bool {
-    matches!(character as u32,
-        0x3040..=0x30FF     // 平假名、片假名
-        | 0x3400..=0x4DBF   // CJK 扩展 A
-        | 0x4E00..=0x9FFF   // CJK 统一表意文字
-        | 0xAC00..=0xD7AF   // 韩文音节
-        | 0xF900..=0xFAFF   // CJK 兼容表意文字
-    )
-}
-
-/// 单字独立保留，多字按相邻 bigram 展开（不出跨标点、跨 ASCII 的伪词项）。
-fn cjk_tokens(run: &str) -> Vec<String> {
-    let characters: Vec<char> = run.chars().collect();
-    if characters.len() == 1 {
-        return vec![characters[0].to_string()];
-    }
-    characters
-        .windows(2)
-        .map(|pair| pair.iter().collect())
-        .collect()
+fn is_cjk(c: char) -> bool {
+    matches!(c, '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | '\u{3400}'..='\u{4dbf}'
+        | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}' | '\u{f900}'..='\u{faff}'
+        | '\u{20000}'..='\u{2ebef}' | '\u{30000}'..='\u{323af}')
 }
 
 fn split_identifier(token: &str) -> Vec<String> {
@@ -134,7 +107,29 @@ struct Definition {
     symbol: String,
     parts: Vec<String>,
     chunk: usize,
+    /// Source line of the definition's name, 1-based.
+    line: usize,
     implementation: bool,
+    member: bool,
+}
+
+/// A chunk holding a definition of the looked-up name, at the name's own line.
+pub(crate) struct SymbolHit {
+    pub chunk: usize,
+    pub score: f32,
+    pub line: usize,
+}
+
+/// A definition whose name shares words with a question.
+pub(crate) struct InferredSymbol {
+    pub chunk: usize,
+    pub score: f32,
+    /// Source line of the definition's name, 1-based.
+    pub line: usize,
+    /// Share of the question's words that the name accounts for.
+    pub share: f32,
+    /// The name is made of several words, so matching it is not one shared word.
+    pub compound: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -158,7 +153,9 @@ impl SymbolIndex {
                     symbol: symbol.clone(),
                     parts,
                     chunk: chunk_offset + indexed.chunk,
+                    line: indexed.line,
                     implementation: indexed.implementation,
+                    member: indexed.member,
                 });
                 definitions_by_symbol
                     .entry(symbol)
@@ -173,22 +170,27 @@ impl SymbolIndex {
         }
     }
 
-    pub fn exact_symbol(&self, query: &str, chunks: &[Chunk], limit: usize) -> Vec<(usize, f32)> {
-        let symbol = query
-            .rsplit([':', '.', '>'])
-            .find(|part| !part.is_empty())
-            .unwrap_or(query)
-            .trim()
-            .to_ascii_lowercase();
-        self.rank_symbol(&symbol, chunks, limit)
-    }
-
-    pub fn inferred_symbols(
+    pub(crate) fn exact_symbol(
         &self,
         query: &str,
         chunks: &[Chunk],
         limit: usize,
-    ) -> Vec<(usize, f32)> {
+    ) -> Vec<SymbolHit> {
+        let name = query.trim().to_ascii_lowercase().replace("::", ".");
+        // A member is known as `Enum.Member`, however far its path is spelled out.
+        let start = name
+            .rmatch_indices('.')
+            .nth(1)
+            .map_or(0, |(dot, _)| dot + 1);
+        self.rank_symbol(&name[start..], chunks, limit)
+    }
+
+    pub(crate) fn inferred_symbols(
+        &self,
+        query: &str,
+        chunks: &[Chunk],
+        limit: usize,
+    ) -> Vec<InferredSymbol> {
         let raw_terms = tokenize(query).into_iter().collect::<HashSet<_>>();
         let mut query_terms = raw_terms
             .iter()
@@ -197,8 +199,15 @@ impl SymbolIndex {
         if query_terms.contains("update") {
             query_terms.insert("set".into());
         }
-        let mut symbols = HashMap::<&str, f32>::new();
-        for definition in &self.definitions {
+        let question_words = raw_terms
+            .iter()
+            .filter(|term| !QUESTION_FILLER.contains(&term.as_str()))
+            .map(|term| normalize_term(term))
+            .collect::<HashSet<_>>()
+            .len()
+            .max(1) as f32;
+        let mut symbols = HashMap::<&str, (f32, f32, bool)>::new();
+        for definition in self.definitions.iter().filter(|value| !value.member) {
             let meaningful = definition
                 .parts
                 .iter()
@@ -226,17 +235,37 @@ impl SymbolIndex {
                 - unmatched * 3.0
                 - meaningful.len() as f32 * 0.1
                 + if action_match { 2.0 } else { 0.0 };
+            let found = (
+                score,
+                matched as f32 / question_words,
+                meaningful.len() >= 2,
+            );
             symbols
                 .entry(&definition.symbol)
-                .and_modify(|current| *current = current.max(score))
-                .or_insert(score);
+                .and_modify(|current| {
+                    if score > current.0 {
+                        *current = found;
+                    }
+                })
+                .or_insert(found);
         }
         let mut symbols = symbols.into_iter().collect::<Vec<_>>();
-        symbols.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
+        symbols.sort_by(|left, right| {
+            right
+                .1
+                 .0
+                .total_cmp(&left.1 .0)
+                .then_with(|| left.0.cmp(right.0))
+        });
         symbols.truncate(limit.min(6));
         let mut output = Vec::new();
-        for (symbol, symbol_score) in symbols {
-            for (chunk, source_score) in self.rank_symbol(symbol, chunks, 1) {
+        for (symbol, (symbol_score, share, compound)) in symbols {
+            for SymbolHit {
+                chunk,
+                score: source_score,
+                line,
+            } in self.rank_symbol(symbol, chunks, 1)
+            {
                 let path_matches = tokenize(&chunks[chunk].file_path)
                     .into_iter()
                     .map(|term| normalize_term(&term))
@@ -247,25 +276,37 @@ impl SymbolIndex {
                 if source_weight < 0.5 {
                     continue;
                 }
-                output.push((
+                output.push(InferredSymbol {
                     chunk,
-                    (symbol_score * 10.0 + path_matches as f32 * 2.0) * source_weight
+                    score: (symbol_score * 10.0 + path_matches as f32 * 2.0) * source_weight
                         + source_score,
-                ));
+                    line,
+                    share,
+                    compound,
+                });
             }
         }
         output.sort_by(|left, right| {
             right
-                .1
-                .total_cmp(&left.1)
-                .then_with(|| left.0.cmp(&right.0))
+                .score
+                .total_cmp(&left.score)
+                .then_with(|| left.chunk.cmp(&right.chunk))
         });
-        output.dedup_by_key(|item| item.0);
+        output.dedup_by_key(|item| item.chunk);
         output.truncate(limit);
         output
     }
 
-    fn rank_symbol(&self, symbol: &str, chunks: &[Chunk], limit: usize) -> Vec<(usize, f32)> {
+    fn rank_symbol(&self, symbol: &str, chunks: &[Chunk], limit: usize) -> Vec<SymbolHit> {
+        // One chunk can hold several same-named definitions; show the earliest.
+        let mut earliest = HashMap::<usize, usize>::new();
+        for &position in self.definitions_by_symbol.get(symbol).into_iter().flatten() {
+            let definition = &self.definitions[position];
+            earliest
+                .entry(definition.chunk)
+                .and_modify(|line| *line = (*line).min(definition.line))
+                .or_insert(definition.line);
+        }
         let mut output = self
             .definitions_by_symbol
             .get(symbol)
@@ -274,19 +315,35 @@ impl SymbolIndex {
             .map(|&position| {
                 let definition = &self.definitions[position];
                 let chunk = &chunks[definition.chunk];
-                let score = (1.0 + if definition.implementation { 0.5 } else { 0.0 })
-                    * source_priority(&chunk.file_path, symbol);
-                (definition.chunk, score)
+                let kind = match (definition.member, definition.implementation) {
+                    (true, _) => 0.5,
+                    (false, false) => 1.0,
+                    (false, true) => 1.5,
+                };
+                let score = kind * source_priority(&chunk.file_path, symbol);
+                SymbolHit {
+                    chunk: definition.chunk,
+                    score,
+                    line: earliest[&definition.chunk],
+                }
             })
             .collect::<Vec<_>>();
         output.sort_by(|left, right| {
             right
-                .1
-                .total_cmp(&left.1)
-                .then_with(|| chunks[left.0].file_path.cmp(&chunks[right.0].file_path))
-                .then_with(|| chunks[right.0].start_line.cmp(&chunks[left.0].start_line))
+                .score
+                .total_cmp(&left.score)
+                .then_with(|| {
+                    chunks[left.chunk]
+                        .file_path
+                        .cmp(&chunks[right.chunk].file_path)
+                })
+                .then_with(|| {
+                    chunks[right.chunk]
+                        .start_line
+                        .cmp(&chunks[left.chunk].start_line)
+                })
         });
-        output.dedup_by_key(|item| item.0);
+        output.dedup_by_key(|item| item.chunk);
         output.truncate(limit);
         output
     }
@@ -317,21 +374,29 @@ impl SymbolIndex {
 pub fn extract_definitions(chunks: &[Chunk]) -> Vec<IndexedDefinition> {
     let mut definitions = Vec::new();
     for (index, chunk) in chunks.iter().enumerate() {
-        for captures in DECLARATION
-            .captures_iter(&chunk.content)
-            .chain(BINDING.captures_iter(&chunk.content))
-        {
-            let Some(matched) = captures.get(1) else {
-                continue;
-            };
-            definitions.push(IndexedDefinition {
-                symbol: matched.as_str().to_owned(),
-                chunk: index,
-                implementation: chunk.content[matched.end()..]
-                    .lines()
-                    .take(12)
-                    .any(|line| line.contains('{') || line.trim_end().ends_with("=>")),
-            });
+        for pattern in [&*DECLARATION, &*BINDING] {
+            // Each iterator is ordered by byte offset; the second pattern starts over.
+            let mut offset = 0;
+            let mut line = chunk.start_line;
+            for captures in pattern.captures_iter(&chunk.content) {
+                let Some(matched) = captures.get(1) else {
+                    continue;
+                };
+                // The name's own offset, not the match start: `^\s*` may begin on an
+                // earlier line than the definition.
+                line += chunk.content[offset..matched.start()].matches('\n').count();
+                offset = matched.start();
+                definitions.push(IndexedDefinition {
+                    symbol: matched.as_str().to_owned(),
+                    chunk: index,
+                    line,
+                    implementation: chunk.content[matched.end()..]
+                        .lines()
+                        .take(12)
+                        .any(|line| line.contains('{') || line.trim_end().ends_with("=>")),
+                    member: false,
+                });
+            }
         }
     }
     definitions
@@ -471,6 +536,23 @@ mod tests {
     }
 
     #[test]
+    fn cjk_terms_overlap_without_crossing_punctuation_or_ascii_identifiers() {
+        assert_eq!(
+            tokenize("检查点，库OAuthToken 清理"),
+            [
+                "检查",
+                "查点",
+                "库",
+                "oauthtoken",
+                "o",
+                "auth",
+                "token",
+                "清理"
+            ]
+        );
+    }
+
+    #[test]
     fn tokenizer_preserves_and_splits_common_identifiers() {
         assert_eq!(
             tokenize("HTTPResponse parse_request"),
@@ -482,33 +564,6 @@ mod tests {
                 "parse",
                 "request"
             ]
-        );
-    }
-
-    #[test]
-    fn tokenizer_expands_cjk_runs_into_bigrams() {
-        assert_eq!(tokenize("索引"), vec!["索引"]);
-        assert_eq!(tokenize("建索引"), vec!["建索", "索引"]);
-        // 单字也要保留，否则搜单个字永远没有词项。
-        assert_eq!(tokenize("码"), vec!["码"]);
-    }
-
-    #[test]
-    fn cjk_runs_do_not_cross_punctuation_or_ascii() {
-        let tokens = tokenize("检索，SemanticSearch索引");
-        assert!(tokens.contains(&"检索".to_owned()), "{tokens:?}");
-        assert!(tokens.contains(&"索引".to_owned()), "{tokens:?}");
-        assert!(tokens.contains(&"semanticsearch".to_owned()), "{tokens:?}");
-        // “索Semantic”这类跨文字系统的伪 bigram 不允许出现。
-        assert!(
-            tokens.iter().all(|token| !token.contains("索s")),
-            "{tokens:?}"
-        );
-        assert!(
-            tokens
-                .iter()
-                .all(|token| token.chars().count() <= 2 || token.is_ascii()),
-            "{tokens:?}"
         );
     }
 
@@ -530,6 +585,8 @@ mod tests {
             },
             content_type: crate::ContentType::Code,
             definitions: extract_definitions(&chunks),
+            declarations: Vec::new(),
+            function_anchors: vec![None; chunks.len()],
             lexical_documents: chunks
                 .iter()
                 .map(|chunk| super::super::lexical_document(&chunk.content))
@@ -537,7 +594,7 @@ mod tests {
             chunks: chunks.to_vec(),
             vectors: vec![0; chunks.len()],
         }]);
-        assert_eq!(index.exact_symbol("useState", &chunks, 3)[0].0, 2);
+        assert_eq!(index.exact_symbol("useState", &chunks, 3)[0].chunk, 2);
     }
 
     #[test]
@@ -557,6 +614,8 @@ mod tests {
             },
             content_type: crate::ContentType::Code,
             definitions: extract_definitions(&chunks),
+            declarations: Vec::new(),
+            function_anchors: vec![None; chunks.len()],
             lexical_documents: chunks
                 .iter()
                 .map(|chunk| super::super::lexical_document(&chunk.content))
@@ -570,7 +629,7 @@ mod tests {
                 &chunks,
                 5,
             )[0]
-            .0,
+            .chunk,
             0
         );
     }
@@ -591,6 +650,8 @@ mod tests {
             },
             content_type: crate::ContentType::Code,
             definitions: extract_definitions(&chunks),
+            declarations: Vec::new(),
+            function_anchors: vec![None; chunks.len()],
             lexical_documents: chunks
                 .iter()
                 .map(|chunk| super::super::lexical_document(&chunk.content))
@@ -605,7 +666,7 @@ mod tests {
                 &chunks,
                 5,
             )[0]
-            .0,
+            .chunk,
             2
         );
     }

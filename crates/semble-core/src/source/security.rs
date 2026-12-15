@@ -23,6 +23,7 @@ pub fn canonical_source_root(path: &Path) -> Result<PathBuf> {
 /// 发现阶段已经过滤过一次大小与类型，但发现到读取之间文件名、符号链接、挂载点都可能
 /// 变；索引器读到的内容必须是“根目录内的普通文件且不超过上限”，否则一个被换成链接的
 /// 文件就能把仓外内容（如 `~/.ssh/id_rsa`）嵌进索引。
+#[derive(Clone, Copy)]
 pub(crate) struct SourceReader<'a> {
     /// 已规范化的源根：所有读入路径都必须落在它下面。
     pub root: &'a Path,
@@ -80,6 +81,14 @@ impl SourceReader<'_> {
             )));
         }
         Ok(buffer)
+    }
+
+    pub(crate) fn text(self, relative: &str) -> Result<String> {
+        let bytes = self.read(Path::new(relative))?;
+        Ok(match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+        })
     }
 }
 

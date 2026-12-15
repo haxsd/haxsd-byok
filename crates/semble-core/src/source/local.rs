@@ -29,6 +29,25 @@ const IGNORED_DIRS: &[&str] = &[
     ".semble",
 ];
 
+#[cfg(test)]
+#[test]
+fn semantic_index_respects_editor_exclusions() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["visible.rs", "private.rs", "generated.rs"] {
+        fs::write(root.path().join(name), "pub fn example() {}\n").unwrap();
+    }
+    fs::write(root.path().join(".cursorignore"), "private.rs\n").unwrap();
+    fs::write(root.path().join(".cursorindexingignore"), "generated.rs\n").unwrap();
+    let files = discover_files(root.path(), &[ContentType::Code], 1_000).unwrap();
+    assert_eq!(
+        files
+            .iter()
+            .map(|file| file.relative_path.as_str())
+            .collect::<Vec<_>>(),
+        ["visible.rs"]
+    );
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct FileStamp {
     pub modified_ns: u128,
@@ -56,6 +75,8 @@ pub fn discover_files(
         .git_exclude(true)
         .parents(true)
         .add_custom_ignore_filename(".sembleignore")
+        .add_custom_ignore_filename(".cursorindexingignore")
+        .add_custom_ignore_filename(".cursorignore")
         .filter_entry(|entry| {
             entry
                 .file_name()

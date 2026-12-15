@@ -13,6 +13,9 @@ pub enum ContentType {
     Config,
 }
 
+/// One scope for workspace warmup, CLI requests, MCP search and related results.
+pub(crate) const WORKSPACE_CONTENT: &[ContentType] = &[ContentType::Code, ContentType::Docs];
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Chunk {
     pub file_path: String,
@@ -40,7 +43,7 @@ impl SearchRequest {
             repo: repo.into(),
             top_k: 5,
             max_snippet_lines: Some(10),
-            content: vec![ContentType::Code],
+            content: WORKSPACE_CONTENT.to_vec(),
         }
     }
 }
