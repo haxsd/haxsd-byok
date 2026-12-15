@@ -8,7 +8,10 @@
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, SocketAddr},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicI64, AtomicU64, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -17,7 +20,7 @@ use axum::{
     extract::State,
     http::{
         header::{CACHE_CONTROL, CONTENT_TYPE},
-        HeaderValue, Method, Request, StatusCode,
+        HeaderValue, Method, Request, StatusCode, Uri,
     },
     middleware,
     response::{IntoResponse, Response},
@@ -30,10 +33,11 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
-use crate::{provider::Provider, Result};
+use crate::{provider::Provider, store::Store, Result};
 
 use super::{
     catalog::inject_models,
+    host,
     request::{self, MAX_BODY_BYTES},
     response::GeminiResponseState,
     roles::{inject_ai_code_config, inject_experiments},
@@ -230,10 +234,14 @@ fn is_cacheable_metadata(kind: MetadataKind, doc: &Value) -> bool {
 
 struct GatewayState {
     catalog: RwLock<AntigravityCatalog>,
+    catalog_revision: AtomicU64,
     slots: Mutex<SlotAllocator>,
+    slot_persist_lock: tokio::sync::Mutex<()>,
+    store: Option<Store>,
     metadata_cache: RwLock<MetadataCache>,
     provider: RwLock<Option<Arc<dyn Provider>>>,
     started_at: Instant,
+    last_hub_seen_ms: AtomicI64,
     /// 监听器级取消：服务关闭时连带取消所有在途生成请求。
     shutdown: CancellationToken,
     cloud_code: Upstream,
@@ -260,17 +268,58 @@ impl AntigravityGateway {
         catalog: AntigravityCatalog,
         clients: crate::network::NetworkClients,
     ) -> Self {
+        Self::new_with_store_and_slots(
+            catalog,
+            clients,
+            None,
+            SlotAllocator::default_range(),
+            CLOUD_CODE_BASE,
+            AI_CODE_BASE,
+            GEMINI_BASE,
+        )
+    }
+
+    pub(crate) fn new_with_store(
+        catalog: AntigravityCatalog,
+        clients: crate::network::NetworkClients,
+        store: Store,
+        slots: SlotAllocator,
+    ) -> Self {
+        Self::new_with_store_and_slots(
+            catalog,
+            clients,
+            Some(store),
+            slots,
+            CLOUD_CODE_BASE,
+            AI_CODE_BASE,
+            GEMINI_BASE,
+        )
+    }
+
+    fn new_with_store_and_slots(
+        catalog: AntigravityCatalog,
+        clients: crate::network::NetworkClients,
+        store: Option<Store>,
+        slots: SlotAllocator,
+        cloud_code: &str,
+        ai_code: &str,
+        gemini: &str,
+    ) -> Self {
         Self {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
-                slots: Mutex::new(SlotAllocator::default_range()),
+                catalog_revision: AtomicU64::new(0),
+                slots: Mutex::new(slots),
+                slot_persist_lock: tokio::sync::Mutex::new(()),
+                store,
                 metadata_cache: RwLock::new(MetadataCache::new()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
+                last_hub_seen_ms: AtomicI64::new(0),
                 shutdown: CancellationToken::new(),
-                cloud_code: Upstream::with_clients(CLOUD_CODE_BASE, clients.clone()),
-                ai_code: Upstream::with_clients(AI_CODE_BASE, clients.clone()),
-                gemini: Upstream::with_clients(GEMINI_BASE, clients),
+                cloud_code: Upstream::with_clients(cloud_code, clients.clone()),
+                ai_code: Upstream::with_clients(ai_code, clients.clone()),
+                gemini: Upstream::with_clients(gemini, clients),
             }),
         }
     }
@@ -279,10 +328,14 @@ impl AntigravityGateway {
         Self {
             state: Arc::new(GatewayState {
                 catalog: RwLock::new(catalog),
+                catalog_revision: AtomicU64::new(0),
                 slots: Mutex::new(SlotAllocator::default_range()),
+                slot_persist_lock: tokio::sync::Mutex::new(()),
+                store: None,
                 metadata_cache: RwLock::new(MetadataCache::new()),
                 provider: RwLock::new(None),
                 started_at: Instant::now(),
+                last_hub_seen_ms: AtomicI64::new(0),
                 shutdown: CancellationToken::new(),
                 cloud_code: Upstream::new(cloud_code),
                 ai_code: Upstream::new(ai_code),
@@ -297,27 +350,26 @@ impl AntigravityGateway {
         Self::build(catalog, base, base, base)
     }
 
-    /// 测试用：让真实构造路径（含代理客户端）把上游指到一个假的本地地址，
-    /// 免得服务层测试真的去打公网。
     #[cfg(test)]
-    pub(crate) fn for_test_with_clients(
+    pub(crate) fn for_test_with_store(
         catalog: AntigravityCatalog,
         clients: crate::network::NetworkClients,
+        store: Store,
+        slots: SlotAllocator,
         base: &str,
     ) -> Self {
-        Self {
-            state: Arc::new(GatewayState {
-                catalog: RwLock::new(catalog),
-                slots: Mutex::new(SlotAllocator::default_range()),
-                metadata_cache: RwLock::new(MetadataCache::new()),
-                provider: RwLock::new(None),
-                started_at: Instant::now(),
-                shutdown: CancellationToken::new(),
-                cloud_code: Upstream::with_clients(base, clients.clone()),
-                ai_code: Upstream::with_clients(base, clients.clone()),
-                gemini: Upstream::with_clients(base, clients),
-            }),
-        }
+        Self::new_with_store_and_slots(catalog, clients, Some(store), slots, base, base, base)
+    }
+
+    /// 返回网关最近一次观测到 Hub 真实流量的毫秒时间戳（`/healthz` 不计入）。
+    pub(crate) fn last_hub_seen_ms(&self) -> Option<i64> {
+        let seen = self.state.last_hub_seen_ms.load(Ordering::Acquire);
+        (seen > 0).then_some(seen)
+    }
+
+    /// Hub 进程已停止或脱离网关时归零最近观测时间，避免界面继续停留在“已连通”。
+    pub(crate) fn clear_hub_seen(&self) {
+        self.state.last_hub_seen_ms.store(0, Ordering::Release);
     }
 
     /// 接上生成能力；未接时元数据仍可用，生成请求返回 503。
@@ -328,7 +380,9 @@ impl AntigravityGateway {
 
     /// 替换目录快照；槽位注册表保留，模型重启后仍拿到原来的槽位。
     pub fn set_catalog(&self, catalog: AntigravityCatalog) {
-        *self.state.catalog.write() = catalog;
+        let mut guard = self.state.catalog.write();
+        *guard = catalog;
+        self.state.catalog_revision.fetch_add(1, Ordering::AcqRel);
     }
 
     pub fn catalog(&self) -> AntigravityCatalog {
@@ -419,7 +473,7 @@ async fn dispatch(State(state): State<Arc<GatewayState>>, request: Request<Body>
         return passthrough(&state.ai_code, request).await;
     }
     if is_gemini_path(&path) {
-        return passthrough(&state.gemini, request).await;
+        return passthrough(&state.gemini, strip_placeholder_gemini_key(request)).await;
     }
 
     tracing::warn!(
@@ -478,9 +532,11 @@ async fn generate(
         .find(|config| config.model_hash == wire)
         .cloned();
     let Some(config) = config else {
-        // 原生模型或未知模型：保持官方语义，转给 Google。
-        return passthrough(&state.gemini, request).await;
+        // 原生模型或未知模型：保持官方语义，转给 Google 前剥离占位 key。
+        return passthrough(&state.gemini, strip_placeholder_gemini_key(request)).await;
     };
+    mark_hub_seen(&state);
+    let session_hint = extract_session_hint(request.headers());
     let body = match axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES).await {
         Ok(body) => body,
         Err(error) => {
@@ -505,7 +561,12 @@ async fn generate(
             Err(error) => request_error_response(error),
         };
     }
-    let invocation = match request::build_invocation(&config, &model, parsed) {
+    let invocation = match request::build_invocation_with_session(
+        &config,
+        &model,
+        session_hint.as_deref(),
+        parsed,
+    ) {
         Ok(invocation) => invocation,
         Err(error) => return request_error_response(error),
     };
@@ -689,7 +750,7 @@ fn sse_error(error: &crate::Error) -> Bytes {
 }
 
 async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
-    let models = state.catalog.read().models.clone();
+    mark_hub_seen(state);
     let key = metadata_key(
         MetadataKind::Catalog,
         "cloud_code",
@@ -706,8 +767,7 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
                     .write()
                     .insert(key, doc.clone(), Instant::now());
             }
-            let mut slots = state.slots.lock();
-            inject_models(&mut doc, &models, &mut slots);
+            apply_and_persist_catalog_models(state, &mut doc).await;
             Json(doc).into_response()
         }
         Err(ForwardedJsonError::InvalidRequest(message)) => bad_request(message),
@@ -722,8 +782,7 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
                     age_secs,
                     "Antigravity catalog upstream unavailable; serving cached upstream snapshot with host models"
                 );
-                let mut slots = state.slots.lock();
-                inject_models(&mut doc, &models, &mut slots);
+                apply_and_persist_catalog_models(state, &mut doc).await;
                 return degraded_cached(Json(doc).into_response(), age_secs);
             }
             tracing::warn!(
@@ -740,7 +799,109 @@ async fn catalog_response(state: &Arc<GatewayState>, request: Request<Body>) -> 
     }
 }
 
+fn mark_hub_seen(state: &GatewayState) {
+    state
+        .last_hub_seen_ms
+        .store(crate::store::now_ms(), Ordering::Release);
+}
+
+fn extract_session_hint(headers: &axum::http::HeaderMap) -> Option<String> {
+    for name in [
+        "x-aicode-trajectory-id",
+        "x-antigravity-session-id",
+        "x-session-id",
+    ] {
+        if let Some(value) = headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            return Some(value.to_owned());
+        }
+    }
+    None
+}
+
+/// 在请求透传给真实 Google 前剥离我们注入给 Hub 的占位 API Key (`haxsd-local`)，
+/// 同时保留用户自己配置的真实密钥与其余 query 参数。
+fn strip_placeholder_gemini_key(mut request: Request<Body>) -> Request<Body> {
+    let is_placeholder_header = request
+        .headers()
+        .get("x-goog-api-key")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim() == host::GEMINI_API_KEY_PLACEHOLDER);
+    if is_placeholder_header {
+        request.headers_mut().remove("x-goog-api-key");
+    }
+
+    if let Some(query) = request.uri().query() {
+        let mut kept = Vec::new();
+        let mut changed = false;
+        for pair in query.split('&') {
+            if let Some((key, value)) = pair.split_once('=') {
+                if key == "key" && value == host::GEMINI_API_KEY_PLACEHOLDER {
+                    changed = true;
+                    continue;
+                }
+            }
+            if !pair.is_empty() {
+                kept.push(pair);
+            }
+        }
+        if changed {
+            let path = request.uri().path().to_owned();
+            let next = if kept.is_empty() {
+                path
+            } else {
+                format!("{path}?{}", kept.join("&"))
+            };
+            if let Ok(uri) = next.parse::<Uri>() {
+                *request.uri_mut() = uri;
+            }
+        }
+    }
+    request
+}
+
+async fn apply_and_persist_catalog_models(state: &GatewayState, doc: &mut Value) {
+    let _persist = state.slot_persist_lock.lock().await;
+    loop {
+        let (revision, models) = {
+            let catalog = state.catalog.read();
+            (
+                state.catalog_revision.load(Ordering::Acquire),
+                catalog.models.clone(),
+            )
+        };
+        let snapshot = {
+            let mut slots = state.slots.lock();
+            if state.catalog_revision.load(Ordering::Acquire) != revision {
+                continue;
+            }
+            let before = slots.snapshot().clone();
+            inject_models(doc, &models, &mut slots);
+            (*slots.snapshot() != before).then(|| slots.snapshot().clone())
+        };
+        persist_slots_if_changed(state, snapshot).await;
+        return;
+    }
+}
+
+async fn persist_slots_if_changed(
+    state: &GatewayState,
+    updated_slots: Option<std::collections::BTreeMap<String, u32>>,
+) {
+    let (Some(store), Some(snapshot)) = (&state.store, updated_slots) else {
+        return;
+    };
+    if let Err(error) = store.set_antigravity_slot_assignments(&snapshot).await {
+        tracing::warn!(%error, "failed to persist Antigravity model slot assignments");
+    }
+}
+
 async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
+    mark_hub_seen(state);
     let models = state.catalog.read().models.clone();
     let key = metadata_key(
         MetadataKind::Experiments,
@@ -791,6 +952,7 @@ async fn experiments_response(state: &Arc<GatewayState>, request: Request<Body>)
 }
 
 async fn config_response(state: &Arc<GatewayState>, request: Request<Body>) -> Response {
+    mark_hub_seen(state);
     let models = state.catalog.read().models.clone();
     let (upstream, upstream_slot) = if is_cloud_code_path(request.uri().path()) {
         (&state.cloud_code, "cloud_code")
@@ -2134,5 +2296,51 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         panic!("provider 没有收到取消令牌");
+    }
+
+    #[tokio::test]
+    async fn passthrough_strips_placeholder_gemini_key_only() {
+        let req_with_placeholder = Request::builder()
+            .method(Method::POST)
+            .uri("/v1beta/models/gemini-2.5-pro:generateContent?key=haxsd-local&alt=sse")
+            .header("x-goog-api-key", host::GEMINI_API_KEY_PLACEHOLDER)
+            .body(Body::empty())
+            .unwrap();
+        let stripped = strip_placeholder_gemini_key(req_with_placeholder);
+        assert!(stripped.headers().get("x-goog-api-key").is_none());
+        assert_eq!(stripped.uri().query(), Some("alt=sse"));
+
+        let req_with_real_key = Request::builder()
+            .method(Method::POST)
+            .uri("/v1beta/models/gemini-2.5-pro:generateContent?key=AIzaRealKey")
+            .header("x-goog-api-key", "AIzaRealKey")
+            .body(Body::empty())
+            .unwrap();
+        let preserved = strip_placeholder_gemini_key(req_with_real_key);
+        assert_eq!(preserved.headers()["x-goog-api-key"], "AIzaRealKey");
+        assert_eq!(preserved.uri().query(), Some("key=AIzaRealKey"));
+    }
+
+    #[tokio::test]
+    async fn tracks_hub_activity_without_counting_healthz() {
+        let base = fake_upstream().await;
+        let gateway = AntigravityGateway::for_test(catalog_only(), &base);
+        assert_eq!(gateway.last_hub_seen_ms(), None);
+
+        let _ = gateway
+            .router()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/healthz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(gateway.last_hub_seen_ms(), None);
+
+        let _ = post(&gateway, "/v1internal:fetchAvailableModels").await;
+        assert!(gateway.last_hub_seen_ms().is_some());
     }
 }

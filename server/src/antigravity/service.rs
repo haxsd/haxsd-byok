@@ -18,6 +18,7 @@ use super::{
     gateway::AntigravityGateway,
     host,
     settings::AntigravitySettings,
+    slots::{SlotAllocator, DEFAULT_SLOT_END, DEFAULT_SLOT_START},
     source::{AntigravityBinding, AntigravityCatalog},
 };
 
@@ -27,6 +28,9 @@ pub struct AntigravityStatus {
     pub enabled: bool,
     pub port: u16,
     pub listening: bool,
+    pub hub_running: bool,
+    pub hub_connected: bool,
+    pub last_hub_seen_at_ms: Option<i64>,
     pub error: Option<String>,
     pub hub_exe: Option<String>,
     pub models: Vec<AntigravityModelStatus>,
@@ -177,15 +181,36 @@ impl AntigravityService {
         let hub_exe = host::detect_install()
             .hub_exe
             .map(|path| path.display().to_string());
+        let hub_running = tokio::task::spawn_blocking(host::detect_running_hub)
+            .await
+            .unwrap_or(false);
         let state = self.inner.state.lock().await;
-        Ok(build_status(&settings, &models, &state, hub_exe))
+        if !hub_running {
+            if let Some(running) = state
+                .running
+                .as_ref()
+                .filter(|running| running.alive.load(Ordering::Acquire))
+            {
+                running.gateway.clear_hub_seen();
+            }
+        }
+        Ok(build_status(
+            &settings,
+            &models,
+            &state,
+            hub_exe,
+            hub_running,
+        ))
     }
 
-    /// 用带网关环境变量的新进程启动 Hub。
+    /// 用带网关环境变量的新进程启动 Hub；当 `force_restart` 为真时先强制结束旧实例再重启。
     ///
-    /// 不写用户配置；Hub 已有实例时新进程可能只唤醒旧实例，需要用户先完全退出。
-    pub async fn launch_hub(&self) -> Result<()> {
-        let port = {
+    /// 不写用户配置；Hub 已有实例时新进程会唤醒旧实例并立即以 exit 0 退出，因此提前给出可操作提示。
+    pub async fn launch_hub(&self, force_restart: bool) -> Result<()> {
+        let hub_running = tokio::task::spawn_blocking(host::detect_running_hub)
+            .await
+            .unwrap_or(false);
+        let (port, gateway, connected) = {
             let state = self.inner.state.lock().await;
             let Some(running) = state
                 .running
@@ -196,8 +221,29 @@ impl AntigravityService {
                     "enable the Antigravity gateway before launching Hub".into(),
                 ));
             };
-            running.port
+            if !hub_running {
+                running.gateway.clear_hub_seen();
+            }
+            (
+                running.port,
+                running.gateway.clone(),
+                hub_running && running.gateway.last_hub_seen_ms().is_some(),
+            )
         };
+        if hub_running {
+            if connected && !force_restart {
+                // Hub 已经连到当前网关：热改模型目录无需再次拉起单实例子进程。
+                return Ok(());
+            }
+            if !force_restart {
+                return Err(Error::Config(
+                    "Antigravity Hub is already running; quit it completely before launching with the gateway"
+                        .into(),
+                ));
+            }
+            host::force_stop_hub().await?;
+            gateway.clear_hub_seen();
+        }
         let Some(exe) = host::detect_install().hub_exe else {
             return Err(Error::Config(
                 "Antigravity Hub was not found; install it or launch it manually with CLOUD_CODE_URL"
@@ -208,14 +254,20 @@ impl AntigravityService {
         let mut child = host::hub_command(&exe, &endpoint)
             .spawn()
             .map_err(|error| Error::Config(format!("cannot launch Antigravity Hub: {error}")))?;
-        // spawn 成功不等于 Hub 真的活着：Electron 继承 ELECTRON_RUN_AS_NODE 等变量时
-        // 会立刻退出。短暂观察退出状态，失败要回报给面板而不是显示“已启动”。
+        // spawn 成功不等于 Hub 真的活着：Electron 单实例唤醒旧进程后会以 0 退出，
+        // 或继承 ELECTRON_RUN_AS_NODE 后立刻退出。短窗观察并在失败时明确反馈。
         for _ in 0..20 {
             match child.try_wait() {
                 Ok(Some(status)) => {
+                    if status.success() {
+                        return Err(Error::Config(
+                            "Antigravity Hub is already running; quit it completely before launching with the gateway"
+                                .into(),
+                        ));
+                    }
                     return Err(Error::Config(format!(
                         "Antigravity Hub exited immediately after launch ({status})"
-                    )))
+                    )));
                 }
                 Ok(None) => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
                 Err(error) => {
@@ -342,15 +394,40 @@ impl AntigravityService {
         settings: &AntigravitySettings,
         catalog: AntigravityCatalog,
     ) -> Result<Running> {
+        let saved_slots = self
+            .inner
+            .store
+            .antigravity_slot_assignments()
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "failed to load Antigravity slot assignments");
+                Default::default()
+            });
+        let slots =
+            SlotAllocator::from_assignments(DEFAULT_SLOT_START, DEFAULT_SLOT_END, saved_slots);
         #[cfg(test)]
         let gateway = match self.inner.upstream_base.as_deref() {
-            Some(base) => {
-                AntigravityGateway::for_test_with_clients(catalog, self.inner.clients.clone(), base)
-            }
-            None => AntigravityGateway::new_with_clients(catalog, self.inner.clients.clone()),
+            Some(base) => AntigravityGateway::for_test_with_store(
+                catalog,
+                self.inner.clients.clone(),
+                self.inner.store.clone(),
+                slots,
+                base,
+            ),
+            None => AntigravityGateway::new_with_store(
+                catalog,
+                self.inner.clients.clone(),
+                self.inner.store.clone(),
+                slots,
+            ),
         };
         #[cfg(not(test))]
-        let gateway = AntigravityGateway::new_with_clients(catalog, self.inner.clients.clone());
+        let gateway = AntigravityGateway::new_with_store(
+            catalog,
+            self.inner.clients.clone(),
+            self.inner.store.clone(),
+            slots,
+        );
         let gateway = gateway.with_provider(self.inner.provider.clone());
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, settings.port))
             .await
@@ -403,6 +480,7 @@ fn build_status(
     models: &[crate::store::ModelStatusSummary],
     state: &State,
     hub_exe: Option<String>,
+    hub_running: bool,
 ) -> AntigravityStatus {
     let listening = state
         .running
@@ -414,6 +492,12 @@ fn build_status(
         .filter(|_| listening)
         .map(|running| running.port)
         .unwrap_or(settings.port);
+    let last_hub_seen_at_ms = state
+        .running
+        .as_ref()
+        .filter(|_| listening)
+        .and_then(|running| running.gateway.last_hub_seen_ms());
+    let hub_connected = listening && hub_running && last_hub_seen_at_ms.is_some();
     let binding_for = |hash: &str| -> Option<&AntigravityBinding> {
         if settings.bindings.is_empty() {
             None
@@ -451,6 +535,9 @@ fn build_status(
         enabled: settings.enabled,
         port,
         listening,
+        hub_running,
+        hub_connected,
+        last_hub_seen_at_ms,
         error: state.last_error.clone(),
         hub_exe,
         models: model_status,
@@ -830,6 +917,68 @@ mod tests {
             running.gateway.catalog().models[0].display_name,
             "With Window"
         );
+        drop(state);
+        service.stop().await;
+    }
+
+    #[tokio::test]
+    async fn build_status_requires_hub_running_for_hub_connected() {
+        let (_directory, store) = test_store().await;
+        store
+            .create_model(&test_config("m", "Model").config_input("Model".into(), 0))
+            .await
+            .unwrap();
+        let saved = store.models().await.unwrap();
+        let bindings = vec![AntigravityBinding::both(saved[0].model_hash.clone())];
+        let service = service(store);
+        let port = free_port().await;
+
+        let _ = service
+            .update(AntigravitySettings {
+                enabled: true,
+                port,
+                bindings: bindings.clone(),
+            })
+            .await
+            .unwrap();
+
+        let state = service.inner.state.lock().await;
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let response = client
+            .post(format!(
+                "http://127.0.0.1:{port}/v1beta/models/{}:countTokens",
+                saved[0].model_hash
+            ))
+            .json(&serde_json::json!({"contents":[{"parts":[{"text":"hi"}]}]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        let running_status = build_status(
+            &AntigravitySettings {
+                enabled: true,
+                port,
+                bindings: bindings.clone(),
+            },
+            &[],
+            &state,
+            None,
+            true,
+        );
+        assert!(running_status.hub_connected);
+
+        let stopped_status = build_status(
+            &AntigravitySettings {
+                enabled: true,
+                port,
+                bindings,
+            },
+            &[],
+            &state,
+            None,
+            false,
+        );
+        assert!(!stopped_status.hub_connected);
         drop(state);
         service.stop().await;
     }

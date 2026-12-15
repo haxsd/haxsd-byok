@@ -116,7 +116,7 @@ export function PluginManagementPage() {
         setIntegrationHost({
           enabled: status.enabled,
           listening: status.listening,
-          hubApplied: status.listening,
+          hubApplied: status.hubConnected ?? status.listening,
           port: status.port,
           models: selectedModelCount(status.models),
           error: status.error,

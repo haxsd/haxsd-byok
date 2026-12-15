@@ -96,6 +96,20 @@ test("the Hub row is the primary client status", async () => {
   assert.match(html, /本机网关已监听；重启 Hub 后，模型选择器出现即生效/);
   assert.doesNotMatch(html, /Antigravity CLI/);
   assert.doesNotMatch(html, /Antigravity IDE/);
+
+  const connected = await render({
+    models: [MODEL],
+    status: status({ hubConnected: true, hubRunning: true }),
+  });
+  assert.match(connected, />已连通</);
+  assert.match(connected, /Hub 已连入本机网关/);
+
+  const staleHub = await render({
+    models: [MODEL],
+    status: status({ hubConnected: false, hubRunning: true }),
+  });
+  assert.match(staleHub, />待重启 Hub</);
+  assert.match(staleHub, /请彻底退出 Hub 后重启/);
 });
 
 test("selection counts only enabled models with a role and blocks apply otherwise", async () => {
@@ -184,6 +198,12 @@ test("known Antigravity failures are localized and parse details are kept", asyn
   const exited = antigravityErrorText(new Error("configuration error: Antigravity Hub exited immediately after launch (exit status: 1)"));
   assert.match(exited.message, /启动后立即退出/);
   assert.match(exited.detail, /exit status: 1/, "退出码要留在详情里便于排查");
+  const forced = antigravityErrorText(new Error("configuration error: Antigravity Hub did not exit after force close; quit it manually and retry"));
+  assert.match(forced.message, /强制关闭后 Antigravity Hub 仍未退出/);
+  assert.match(
+    antigravityErrorText(new Error("configuration error: Antigravity Hub is already running; quit it completely before launching with the gateway")).message,
+    /已在运行/,
+  );
   assert.match(
     antigravityErrorText(new Error("configuration error: all Antigravity bindings reference deleted models; re-apply the plugin")).message,
     /全部指向已删除的模型/,
@@ -289,4 +309,29 @@ test("plugin sections separate account plugins from host extensions", async () =
   assert.equal(accountConfiguredCount([account, extension, mixed]), 2);
   assert.equal(accountModelTotal([account, extension, mixed]), 2);
   assert.equal(accountModelTotal([{ ...account, providers: [provider(false, [{ enabled: true }])] }]), 0);
+});
+
+test("confirmForceRestart renders the force-close and restart confirmation dialog", async () => {
+  const { AntigravityPanelView } = await panel();
+  const tree = AntigravityPanelView({
+    loading: false,
+    loadCause: null,
+    actionCause: null,
+    status: status({ hubRunning: true, hubConnected: false }),
+    models: [MODEL],
+    busy: null,
+    confirmForceRestart: true,
+    onRetry() {},
+    onToggle() {},
+    onApply() {},
+    onRevert() {},
+    onCancelForceRestart() {},
+    onConfirmForceRestart() {},
+  });
+  const serialized = JSON.stringify(tree);
+
+  assert.match(serialized, /强制关闭并重启 Antigravity Hub？/);
+  assert.match(serialized, /强制关闭并应用/);
+  assert.match(serialized, /"open":true/);
+  assert.match(serialized, /"destructive":true/);
 });

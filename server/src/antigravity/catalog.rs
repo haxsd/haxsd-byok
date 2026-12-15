@@ -28,19 +28,20 @@ pub fn inject_models(
     let Some(root) = doc.as_object_mut() else {
         return Vec::new();
     };
+    let mut live = HashSet::new();
+    let mut added = Vec::new();
     if !models
         .iter()
         .any(|model| !model.wire_id.trim().is_empty() && !model.display_name.trim().is_empty())
     {
-        return Vec::new();
+        slots.release_unused(&live);
+        return added;
     }
 
     let mut used = root
         .get("models")
         .map(used_slots)
         .unwrap_or_else(HashSet::new);
-    let mut live = HashSet::new();
-    let mut added = Vec::new();
     let mut entries: Vec<(String, Value)> = Vec::new();
     let mut groups: Vec<(String, Value)> = Vec::new();
     let mut orchestrator: Option<(&AntigravityModel, u64)> = None;
@@ -82,7 +83,7 @@ pub fn inject_models(
                         model,
                         &display,
                         &format!("{}@{}", model.wire_id, level.suffix),
-                        level.number,
+                        (level.suffix != "off").then_some(level.number),
                         context_window_tokens,
                     ),
                 ));
@@ -125,9 +126,9 @@ pub fn inject_models(
                 None => model.wire_id.clone(),
             };
             let number = level
+                .filter(|&suffix| suffix != "off")
                 .and_then(LevelDefinition::by_suffix)
-                .map(|level| level.number)
-                .unwrap_or(1);
+                .map(|level| level.number);
             entries.push((
                 base_key.clone(),
                 build_entry(
@@ -162,9 +163,9 @@ pub fn inject_models(
                     None => model.wire_id.clone(),
                 };
                 let number = level
+                    .filter(|&suffix| suffix != "off")
                     .and_then(LevelDefinition::by_suffix)
-                    .map(|level| level.number)
-                    .unwrap_or(1);
+                    .map(|level| level.number);
                 let mut entry = build_entry(
                     slot,
                     model,
@@ -181,6 +182,7 @@ pub fn inject_models(
     }
 
     if added.is_empty() {
+        slots.release_unused(&live);
         return added;
     }
 
@@ -198,7 +200,14 @@ pub fn inject_models(
     }
 
     slots.release_unused(&live);
-    append_to_agent_model_sorts(root, &added);
+    let sort_keys: Vec<String> = added
+        .iter()
+        .filter(|key| key.as_str() != ORCHESTRATOR_PLACEHOLDER_KEY)
+        .cloned()
+        .collect();
+    if !sort_keys.is_empty() {
+        append_to_agent_model_sorts(root, &sort_keys);
+    }
     added
 }
 
@@ -213,13 +222,14 @@ fn build_entry(
     model: &AntigravityModel,
     display: &str,
     wire: &str,
-    thinking_level: u32,
+    thinking_level: Option<u32>,
     context: u64,
 ) -> Value {
     let max_output = model.max_output_tokens;
     let output_reserve = max_output.unwrap_or(0).max(HOST_OUTPUT_RESERVE);
     let catalog_max = context + output_reserve;
     let advertised_output = max_output.unwrap_or(HOST_OUTPUT_RESERVE);
+    let thinking_enabled = model.is_reasoning() && thinking_level.is_some();
 
     let mut mime = Map::new();
     mime.insert("text/plain".to_owned(), json!(true));
@@ -242,8 +252,8 @@ fn build_entry(
         "maxTokens": catalog_max,
         "maxOutputTokens": advertised_output,
         "recommended": true,
-        "supportsThinking": model.is_reasoning(),
-        "supportsThoughtCirculation": model.is_reasoning(),
+        "supportsThinking": thinking_enabled,
+        "supportsThoughtCirculation": thinking_enabled,
         "supportsImages": model.supports_images,
         "supportsVideo": model.supports_video,
         "supportsPdf": model.supports_pdf,
@@ -253,7 +263,7 @@ fn build_entry(
         "toolFormatterType": "TOOL_FORMATTER_TYPE_NONE",
         "quotaInfo": { "remainingFraction": 1.0 },
     });
-    if model.is_reasoning() {
+    if let Some(thinking_level) = thinking_level.filter(|_| model.is_reasoning()) {
         entry["thinkingLevel"] = json!(thinking_level);
     }
     entry
@@ -403,6 +413,13 @@ mod tests {
             doc["models"]["gemini-pro-orchestrator"]["recommended"],
             false
         );
+        let sort_ids = doc["agentModelSorts"][0]["groups"][0]["modelIds"]
+            .as_array()
+            .unwrap();
+        assert!(
+            !sort_ids.iter().any(|id| id == "gemini-pro-orchestrator"),
+            "gemini-pro-orchestrator 占位符不能进入 agentModelSorts: {sort_ids:?}"
+        );
     }
 
     #[test]
@@ -417,10 +434,11 @@ mod tests {
             "low"
         );
         assert!(doc["models"]["haxsd/abc-low"].is_object());
-        assert!(
-            doc["models"]["haxsd/abc-off"].is_object(),
-            "显式提供的 off 档位仍应出现在目录里"
-        );
+        let off = &doc["models"]["haxsd/abc-off"];
+        assert!(off.is_object(), "显式提供的 off 档位仍应出现在目录里");
+        assert_eq!(off["supportsThinking"], false);
+        assert_eq!(off["supportsThoughtCirculation"], false);
+        assert!(off.get("thinkingLevel").is_none());
         assert!(doc["models"].get("haxsd/abc-high").is_none());
     }
 
@@ -464,6 +482,22 @@ mod tests {
         let added = inject_models(&mut doc, &[], &mut SlotAllocator::default_range());
         assert!(added.is_empty());
         assert_eq!(doc, before);
+    }
+
+    #[test]
+    fn empty_models_release_previously_assigned_slots() {
+        let mut slots = SlotAllocator::default_range();
+        let mut doc = json!({ "models": {} });
+        inject_models(&mut doc, &[reasoning_model()], &mut slots);
+        assert!(slots.get("haxsd/abc-high").is_some());
+        let mut empty_doc =
+            json!({ "models": { "native": { "model": "MODEL_PLACEHOLDER_M334" } } });
+        let before = empty_doc.clone();
+        let added = inject_models(&mut empty_doc, &[], &mut slots);
+        assert!(added.is_empty());
+        assert_eq!(empty_doc, before);
+        assert!(slots.get("haxsd/abc-high").is_none());
+        assert!(slots.get("gemini-pro-orchestrator").is_none());
     }
 
     #[test]

@@ -14,7 +14,7 @@ pub const DEFAULT_SLOT_END: u32 = 1_650;
 
 /// 确定性的槽位分配器。
 ///
-/// 本类型只持有内存状态；持久化由调用方在接入设置时决定（后续阶段）。
+/// 槽位分配结果由服务层持久化到 `service_settings`，重启或刷新目录后保持稳定。
 #[derive(Clone, Debug)]
 pub struct SlotAllocator {
     start: u32,
@@ -28,6 +28,23 @@ impl SlotAllocator {
             start,
             end,
             assignments: BTreeMap::new(),
+        }
+    }
+
+    pub fn from_assignments(start: u32, end: u32, saved: BTreeMap<String, u32>) -> Self {
+        let mut assignments = BTreeMap::new();
+        let mut seen_slots = HashSet::new();
+        for (wire_id, slot) in saved {
+            let wire_id = wire_id.trim();
+            if wire_id.is_empty() || !(start..=end).contains(&slot) || !seen_slots.insert(slot) {
+                continue;
+            }
+            assignments.insert(wire_id.to_owned(), slot);
+        }
+        Self {
+            start,
+            end,
+            assignments,
         }
     }
 
@@ -129,7 +146,21 @@ mod tests {
         allocator.release_unused(&HashSet::from(["b".to_owned()]));
         assert_eq!(allocator.get("a"), None);
         assert_eq!(allocator.get("b"), Some(335));
-        assert_eq!(allocator.assign("c", &empty), Some(334));
+        allocator.assign("c", &empty);
+        assert_eq!(allocator.get("c"), Some(334));
+
+        let restored = SlotAllocator::from_assignments(
+            334,
+            336,
+            BTreeMap::from([
+                ("b".into(), 335),
+                ("bad_range".into(), 10),
+                ("dup".into(), 335),
+            ]),
+        );
+        assert_eq!(restored.get("b"), Some(335));
+        assert_eq!(restored.get("bad_range"), None);
+        assert_eq!(restored.get("dup"), None);
     }
 
     #[test]

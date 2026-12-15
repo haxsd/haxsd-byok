@@ -9,9 +9,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::model::{
-    CallClient, CallPurpose, ContentPart, ModelConfig, ModelInvocation, ModelRequest, ModelSpec,
-    ProjectedContent, ProjectedMessage, PromptSpec, Role, ToolCallContent, ToolDefinition,
-    ToolMetadata, ToolResultContent,
+    decode_replay_token, CallClient, CallPurpose, ContentPart, ModelConfig, ModelInvocation,
+    ModelRequest, ModelSpec, ProjectedContent, ProjectedMessage, PromptSpec, ProviderReplayState,
+    Role, ToolCallContent, ToolDefinition, ToolMetadata, ToolResultContent,
 };
 
 use super::model::LevelDefinition;
@@ -122,9 +122,19 @@ pub fn split_level(model: &str) -> (String, Option<&'static str>) {
     (raw.to_owned(), None)
 }
 
+#[cfg(test)]
 pub fn build_invocation(
     config: &ModelConfig,
     requested_model: &str,
+    body: GenerateContentRequest,
+) -> std::result::Result<ModelInvocation, RequestError> {
+    build_invocation_with_session(config, requested_model, None, body)
+}
+
+pub(crate) fn build_invocation_with_session(
+    config: &ModelConfig,
+    requested_model: &str,
+    session_hint: Option<&str>,
     body: GenerateContentRequest,
 ) -> std::result::Result<ModelInvocation, RequestError> {
     let (wire, level) = split_level(requested_model);
@@ -140,8 +150,18 @@ pub fn build_invocation(
 
     let mut spec = ModelSpec::new(config.model_hash.clone());
     config.configure(&mut spec);
-    apply_level(&mut spec, level);
+    let zero_thinking_budget = body
+        .generation_config
+        .as_ref()
+        .and_then(|config| config.thinking_config.as_ref())
+        .and_then(|thinking| thinking.thinking_budget)
+        == Some(0);
     apply_generation_config(&mut spec, body.generation_config.as_ref());
+    // URL 中显式指定的 `@off` / `@level` 优先于客户端默认 `thinkingConfig`；
+    // `@off` 始终强制关闭，非 off 档位只在未显式传 `thinkingBudget: 0` 时覆盖。
+    if level == Some("off") || !zero_thinking_budget {
+        apply_level(&mut spec, level);
+    }
     apply_tool_config(&mut spec, body.tool_config.as_ref(), !body.tools.is_empty());
     warn_unsupported_request_fields(&body);
 
@@ -154,11 +174,11 @@ pub fn build_invocation(
     }
 
     let call_id = format!("antigravity:{}", Uuid::new_v4());
-    // 客户端每轮都重新发全部历史，且 `call_id` 逐轮随机；若把随机 id 当对话 id，
-    // 同一会话的每一轮都会开一个“新对话”，缓存前缀与统计都失效。
-    // 用「模型 + 系统提示 + 首条用户文本」派生：只要客户端沿用同一段开头就稳定。
-    let conversation_id = derive_conversation_id(&config.model_hash, &instructions, &history)
-        .unwrap_or_else(|| call_id.clone());
+    // 客户端每轮都重新发全部历史，且 `call_id` 逐轮随机；优先用请求头里的稳定
+    // session/trajectory id，其次用剥离动态元数据后的「模型 + 系统提示 + 首条用户文本」派生。
+    let conversation_id =
+        derive_conversation_id(&config.model_hash, session_hint, &instructions, &history)
+            .unwrap_or_else(|| call_id.clone());
     Ok(ModelInvocation {
         client_source: CallClient::Antigravity,
         run_id: call_id.clone(),
@@ -180,13 +200,25 @@ pub fn build_invocation(
 /// 会话 id 的稳定派生。
 ///
 /// 客户端每轮重发完整历史、`call_id` 却是随机 UUID，直接用 call id 会把同一会话
-/// 拆成无数个“新对话”。这里只取不随轮次变化的三要素求哈希。
+/// 拆成无数个“新对话”。优先取上游会话头；否则剥离动态注入的元数据块再哈希。
 fn derive_conversation_id(
     model_hash: &str,
+    session_hint: Option<&str>,
     instructions: &str,
     history: &[ProjectedMessage],
 ) -> Option<String> {
-    let first_user_text = history
+    if let Some(session_id) = session_hint
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let mut hasher = Sha256::new();
+        hasher.update(model_hash.as_bytes());
+        hasher.update(b"\0session\0");
+        hasher.update(session_id.as_bytes());
+        let digest = hex::encode(hasher.finalize());
+        return Some(format!("ag-{}", &digest[..32]));
+    }
+    let raw_user_text = history
         .iter()
         .find(|message| message.role == Role::User)
         .map(|message| match &message.content {
@@ -203,17 +235,47 @@ fn derive_conversation_id(
         .unwrap_or_default();
     // 没有首条用户文本（例如首轮只发图片）时无法区分会话；宁可回退随机 call_id，
     // 也不要让多个会话共享同一个 conversation_id、把缓存与统计混在一起。
-    if first_user_text.is_empty() {
+    if raw_user_text.is_empty() {
         return None;
     }
+    let clean_instructions = strip_dynamic_metadata(instructions);
+    let stripped_user = strip_dynamic_metadata(&raw_user_text);
+    let clean_user = if stripped_user.trim().is_empty() {
+        raw_user_text.trim().to_owned()
+    } else {
+        stripped_user
+    };
     let mut hasher = Sha256::new();
     hasher.update(model_hash.as_bytes());
     hasher.update(b"\0");
-    hasher.update(instructions.as_bytes());
+    hasher.update(clean_instructions.as_bytes());
     hasher.update(b"\0");
-    hasher.update(first_user_text.as_bytes());
+    hasher.update(clean_user.as_bytes());
     let digest = hex::encode(hasher.finalize());
     Some(format!("ag-{}", &digest[..32]))
+}
+
+fn strip_dynamic_metadata(input: &str) -> String {
+    const TAGS: [&str; 4] = [
+        "ADDITIONAL_METADATA",
+        "EPHEMERAL_MESSAGE",
+        "CURRENT_TIME",
+        "SYSTEM_REMINDER",
+    ];
+    let mut text = input.to_owned();
+    for tag in TAGS {
+        let open = format!("<{tag}");
+        let close = format!("</{tag}>");
+        while let Some(start) = text.find(&open) {
+            let after_open = start + open.len();
+            let Some(rel_end) = text[after_open..].find(&close) else {
+                break;
+            };
+            let end = after_open + rel_end + close.len();
+            text.replace_range(start..end, "");
+        }
+    }
+    text.trim().to_owned()
 }
 
 /// `countTokens` 的近似值；与目录里的预算估算使用同一套共享实现。
@@ -251,9 +313,13 @@ fn build_request(
         if role == "model" || role == "assistant" {
             let mut text = String::new();
             let mut thinking = String::new();
+            let mut replay_state = None;
             let mut calls = Vec::new();
             let mut results = Vec::new();
             for part in &content.parts {
+                if replay_state.is_none() {
+                    replay_state = decode_thought_signature(part.thought_signature.as_deref());
+                }
                 if let Some(call) = &part.function_call {
                     let call_id = call_ids.push_call(call);
                     calls.push(ToolCallContent {
@@ -267,7 +333,7 @@ fn build_request(
                 // Antigravity 会把工具结果单独回放成一条 `role: "model"` 的 content
                 // （与发起调用的 model content 同 id 配对），不能只认 user 角色。
                 if let Some(response) = &part.function_response {
-                    results.push(function_result(response, &mut call_ids));
+                    results.push(function_result(response, &mut call_ids)?);
                     continue;
                 }
                 if let Some(text_part) = &part.text {
@@ -281,14 +347,18 @@ fn build_request(
                     return Err(file_data_unsupported(file));
                 }
             }
-            if !text.is_empty() || !thinking.is_empty() || !calls.is_empty() {
+            if !text.is_empty()
+                || !thinking.is_empty()
+                || replay_state.is_some()
+                || !calls.is_empty()
+            {
                 history.push(ProjectedMessage {
                     message_id,
                     role: Role::Assistant,
                     content: ProjectedContent::Assistant {
                         text,
                         thinking,
-                        replay_state: None,
+                        replay_state,
                         calls,
                     },
                 });
@@ -307,7 +377,7 @@ fn build_request(
         let mut results = Vec::new();
         for part in &content.parts {
             if let Some(response) = &part.function_response {
-                results.push(function_result(response, &mut call_ids));
+                results.push(function_result(response, &mut call_ids)?);
                 continue;
             }
             if let Some(call) = &part.function_call {
@@ -319,7 +389,7 @@ fn build_request(
                     content: ProjectedContent::Assistant {
                         text: String::new(),
                         thinking: String::new(),
-                        replay_state: None,
+                        replay_state: decode_thought_signature(part.thought_signature.as_deref()),
                         calls: vec![ToolCallContent {
                             index: 0,
                             call_id,
@@ -504,7 +574,20 @@ fn file_data_unsupported(_file: &FileData) -> RequestError {
     )
 }
 
-fn function_result(response: &FunctionResponse, call_ids: &mut CallIds) -> ToolResultContent {
+fn decode_thought_signature(raw: Option<&str>) -> Option<ProviderReplayState> {
+    let raw = raw?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let decoded = STANDARD.decode(raw).ok()?;
+    let text = std::str::from_utf8(&decoded).ok()?;
+    decode_replay_token(text)
+}
+
+fn function_result(
+    response: &FunctionResponse,
+    call_ids: &mut CallIds,
+) -> std::result::Result<ToolResultContent, RequestError> {
     let call_id = call_ids.resolve_result(response);
     let content = match &response.response {
         Some(Value::String(text)) => text.clone(),
@@ -522,14 +605,33 @@ fn function_result(response: &FunctionResponse, call_ids: &mut CallIds) -> ToolR
         .as_ref()
         .and_then(|value| value.get("error"))
         .is_some_and(|error| !error.is_null());
-    ToolResultContent {
+    let mut provider_parts = Vec::new();
+    if !response.parts.is_empty() {
+        if !content.is_empty() {
+            provider_parts.push(ContentPart::Text {
+                text: content.clone(),
+            });
+        }
+        for part in &response.parts {
+            if let Some(blob) = &part.inline_data {
+                provider_parts.push(decode_inline_data(&blob.mime_type, &blob.data)?);
+            } else if let Some(text) = &part.text {
+                if !text.is_empty() {
+                    provider_parts.push(ContentPart::Text { text: text.clone() });
+                }
+            } else if let Some(file) = &part.file_data {
+                return Err(file_data_unsupported(file));
+            }
+        }
+    }
+    Ok(ToolResultContent {
         call_id,
         name: response.name.clone(),
         content,
         is_error,
         image: None,
-        provider_parts: Vec::new(),
-    }
+        provider_parts,
+    })
 }
 
 fn tool_definition(declaration: &FunctionDeclaration) -> Option<ToolDefinition> {
@@ -719,6 +821,9 @@ fn apply_level(spec: &mut ModelSpec, level: Option<&str>) {
     } else {
         spec.reasoning.enabled = Some(true);
         spec.reasoning.effort = Some(level.to_owned());
+        // 显式档位是强度表态，预算只是量化写法；残留预算会让 Anthropic 等 provider
+        // 忽略 effort 而继续按预算思考。
+        spec.reasoning.thinking_budget_tokens = None;
     }
 }
 
@@ -1041,22 +1146,27 @@ mod tests {
     }
 
     #[test]
-    fn explicit_thinking_config_overrides_the_level() {
+    fn requested_model_level_overrides_default_thinking_config() {
         let body: GenerateContentRequest = serde_json::from_value(json!({
             "contents": [{ "role": "user", "parts": [{ "text": "think" }] }],
             "generationConfig": { "thinkingConfig": { "thinkingLevel": "low", "thinkingBudget": 2048 } }
         }))
         .unwrap();
         let invocation =
-            build_invocation(&test_config("abc", "Model A"), "abc-high", body).unwrap();
+            build_invocation(&test_config("abc", "Model A"), "abc-high", body.clone()).unwrap();
         assert_eq!(
             invocation.request.model.reasoning.effort.as_deref(),
-            Some("low")
+            Some("high")
         );
         assert_eq!(
-            invocation.request.model.reasoning.thinking_budget_tokens,
-            Some(2_048)
+            invocation.request.model.reasoning.thinking_budget_tokens, None,
+            "URL explicit level must clear the client thinkingBudget"
         );
+
+        let off = build_invocation(&test_config("abc", "Model A"), "abc@off", body).unwrap();
+        assert_eq!(off.request.model.reasoning.enabled, Some(false));
+        assert_eq!(off.request.model.reasoning.effort, None);
+        assert_eq!(off.request.model.reasoning.thinking_budget_tokens, None);
     }
 
     #[test]
@@ -1676,5 +1786,68 @@ mod tests {
         .unwrap();
         let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
         assert_eq!(invocation.conversation_id, invocation.call_id);
+    }
+
+    #[test]
+    fn conversation_id_ignores_dynamic_metadata_and_prefers_session_hint() {
+        let config = test_config("abc", "Model A");
+        let turn1: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "sys <CURRENT_TIME>t1</CURRENT_TIME>" }] },
+            "contents": [{ "role": "user", "parts": [{ "text": "<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>hello" }] }]
+        }))
+        .unwrap();
+        let turn2: GenerateContentRequest = serde_json::from_value(json!({
+            "systemInstruction": { "parts": [{ "text": "sys <CURRENT_TIME>t2</CURRENT_TIME>" }] },
+            "contents": [{ "role": "user", "parts": [{ "text": "<ADDITIONAL_METADATA>y</ADDITIONAL_METADATA>hello" }] }]
+        }))
+        .unwrap();
+        let a = build_invocation(&config, "abc", turn1.clone()).unwrap();
+        let b = build_invocation(&config, "abc", turn2).unwrap();
+        assert_eq!(a.conversation_id, b.conversation_id);
+
+        let hinted = build_invocation_with_session(&config, "abc", Some("traj-99"), turn1).unwrap();
+        assert!(hinted.conversation_id.starts_with("ag-"));
+        assert_ne!(hinted.conversation_id, a.conversation_id);
+    }
+
+    #[test]
+    fn decodes_thought_signature_and_multimodal_function_response_parts() {
+        let replay = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: json!({ "blocks": [{ "type": "thinking", "thinking": "t", "signature": "s" }] }),
+        };
+        let encoded = STANDARD.encode(crate::model::encode_replay_token(&replay));
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [
+                { "role": "user", "parts": [{ "text": "inspect" }] },
+                { "role": "model", "parts": [
+                    { "functionCall": { "name": "screenshot", "args": {}, "id": "c1" }, "thoughtSignature": encoded }
+                ] },
+                { "role": "user", "parts": [{
+                    "functionResponse": {
+                        "name": "screenshot",
+                        "id": "c1",
+                        "response": { "output": "ok" },
+                        "parts": [{ "inlineData": { "mimeType": "image/png", "data": "AA==" } }]
+                    }
+                }] }
+            ]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        let ProjectedContent::Assistant { replay_state, .. } =
+            &invocation.request.history[1].content
+        else {
+            panic!("expected assistant");
+        };
+        assert_eq!(replay_state.as_ref(), Some(&replay));
+        let ProjectedContent::ToolResult(result) = &invocation.request.history[2].content else {
+            panic!("expected tool result");
+        };
+        assert_eq!(result.provider_parts.len(), 2);
+        assert!(matches!(
+            &result.provider_parts[1],
+            ContentPart::Image { .. }
+        ));
     }
 }

@@ -20,7 +20,20 @@ pub async fn update(
     Ok(Json(service.update_antigravity(settings).await?))
 }
 
-pub async fn launch(State(service): State<ControlService>) -> Result<Json<AntigravityStatus>> {
-    service.launch_antigravity().await?;
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchAntigravityInput {
+    #[serde(default)]
+    pub force_restart: bool,
+}
+
+pub async fn launch(
+    State(service): State<ControlService>,
+    payload: Option<Json<LaunchAntigravityInput>>,
+) -> Result<Json<AntigravityStatus>> {
+    let force_restart = payload
+        .map(|Json(input)| input.force_restart)
+        .unwrap_or(false);
+    service.launch_antigravity(force_restart).await?;
     Ok(Json(service.antigravity_status().await?))
 }

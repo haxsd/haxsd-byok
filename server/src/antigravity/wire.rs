@@ -82,6 +82,8 @@ pub struct FunctionResponse {
     pub name: String,
     pub response: Option<Value>,
     pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

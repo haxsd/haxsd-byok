@@ -27,7 +27,9 @@ const knownReasons: KnownReason[] = [
   { match: "Antigravity Hub was not found", text: () => t("没有找到 Antigravity Hub。先安装 Antigravity，或手动启动一次再重试。") },
   { match: "cannot launch Antigravity Hub", text: () => t("启动 Antigravity Hub 失败。请确认 Antigravity 安装完整，并允许本应用启动它。") },
   { match: "Antigravity gateway cannot listen on", text: () => t("Antigravity 网关无法监听本机端口：端口可能被其它程序占用，或系统不允许绑定。关掉占用端口的程序后重试。") },
+  { match: "Antigravity Hub is already running", text: () => t("Antigravity Hub 已在运行，请先彻底退出所有 Antigravity 进程（包括系统托盘），再回来点击「应用」。") },
   { match: "Antigravity Hub exited immediately after launch", text: () => t("Antigravity Hub 启动后立即退出。请先手动启动一次确认安装正常，再重试。"), keepDetail: true },
+  { match: "Antigravity Hub did not exit after force close", text: () => t("强制关闭后 Antigravity Hub 仍未退出，请手动完全退出所有 Antigravity 进程（包括系统托盘）后重试。") },
   { match: "enable the Antigravity gateway before launching Hub", text: () => t("先应用并启用 Antigravity 网关，再启动 Antigravity。") },
   // ---- 设置 / 绑定 ----
   { match: "Antigravity models require a configured context window", text: () => t("勾选的模型未配置上下文窗口：请先在模型页编辑这些模型，展开「高级」并填写有效的上下文窗口 Token（4096–10000000），再回到这里应用。"), keepDetail: true },

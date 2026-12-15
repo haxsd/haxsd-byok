@@ -6,6 +6,7 @@ import {
 } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, providerIcon } from "../../shared/ui/icons";
@@ -44,6 +45,7 @@ export function AntigravityPanel() {
   const [loadCause, setLoadCause] = useState<unknown>(null);
   const [actionCause, setActionCause] = useState<unknown>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
+  const [confirmForceRestart, setConfirmForceRestart] = useState(false);
   // 读状态是异步的：卸载后或旧请求后到时写状态会对已卸载组件 setState，
   // 旧响应还会覆盖新选择，所以用「挂载标记 + 请求序号」双保险。
   const mounted = useRef(true);
@@ -105,25 +107,47 @@ export function AntigravityPanel() {
 
   const port = status?.port ?? DEFAULT_PORT;
 
-  const apply = () => run("apply", async () => {
-    const next = await api.setAntigravity({ enabled: true, port, bindings: bindings() });
-    if (next.error) {
+  const apply = (forceRestart = false) => {
+    if (!forceRestart && status?.hubRunning && !status.hubConnected) {
+      setActionCause(null);
+      setConfirmForceRestart(true);
+      return;
+    }
+    run("apply", async () => {
+      const next = await api.setAntigravity({ enabled: true, port, bindings: bindings() });
+      if (next.error) {
+        applyStatus(next);
+        return;
+      }
+      if (!next.hubExe) {
+        // 网关起来了但本机没装 Hub：必须明确说清，否则用户只看到“已启用”却没有任何客户端可用。
+        applyStatus({ ...next, error: "Antigravity Hub was not found" });
+        return;
+      }
       applyStatus(next);
-      return;
-    }
-    if (!next.hubExe) {
-      // 网关起来了但本机没装 Hub：必须明确说清，否则用户只看到“已启用”却没有任何客户端可用。
-      applyStatus({ ...next, error: "Antigravity Hub was not found" });
-      return;
-    }
-    applyStatus(next);
-    try {
-      const launched = await api.launchAntigravity();
-      if (mounted.current) applyStatus(launched);
-    } catch (cause) {
-      if (mounted.current) setActionCause(cause);
-    }
-  });
+      if (next.hubConnected && next.hubRunning) {
+        return;
+      }
+      if (!forceRestart && next.hubRunning && !next.hubConnected) {
+        if (!mounted.current) return;
+        setConfirmForceRestart(true);
+        return;
+      }
+      try {
+        const shouldForceRestart = forceRestart && next.hubRunning && !next.hubConnected;
+        const launched = await api.launchAntigravity(shouldForceRestart ? { forceRestart: true } : undefined);
+        if (mounted.current) applyStatus(launched);
+      } catch (cause) {
+        if (!mounted.current) return;
+        const raw = cause instanceof Error ? cause.message : String(cause);
+        if (!forceRestart && raw.toLowerCase().includes("already running")) {
+          setConfirmForceRestart(true);
+          return;
+        }
+        setActionCause(cause);
+      }
+    });
+  };
 
   const revert = () => run("revert", async () => {
     applyStatus(await api.setAntigravity({ enabled: false, port, bindings: bindings() }));
@@ -143,10 +167,16 @@ export function AntigravityPanel() {
     status={status}
     models={models}
     busy={busy}
+    confirmForceRestart={confirmForceRestart}
     onRetry={() => void refresh()}
     onToggle={toggle}
-    onApply={() => void apply()}
+    onApply={() => apply(false)}
     onRevert={() => void revert()}
+    onCancelForceRestart={() => setConfirmForceRestart(false)}
+    onConfirmForceRestart={() => {
+      setConfirmForceRestart(false);
+      apply(true);
+    }}
   />;
 }
 
@@ -159,10 +189,13 @@ export interface AntigravityPanelViewProps {
   status: AntigravityStatus | null;
   models: AntigravityModelStatus[];
   busy: BusyKind;
+  confirmForceRestart?: boolean;
   onRetry: () => void;
   onToggle: (hash: string, key: RoleKey) => void;
   onApply: () => void;
   onRevert: () => void;
+  onCancelForceRestart?: () => void;
+  onConfirmForceRestart?: () => void;
 }
 
 /**
@@ -175,10 +208,13 @@ export function AntigravityPanelView({
   status,
   models,
   busy,
+  confirmForceRestart = false,
   onRetry,
   onToggle,
   onApply,
   onRevert,
+  onCancelForceRestart,
+  onConfirmForceRestart,
 }: AntigravityPanelViewProps) {
   const applied = status?.listening === true;
   // 撤销 = 关掉已保存的启用状态；只看 listening 会在端口被占用时把用户卡死。
@@ -286,14 +322,26 @@ export function AntigravityPanelView({
               <li className={styles.client}>
                 <span className={styles.clientHead}>
                   <span className={styles.clientName}>{t("Antigravity Hub（当前客户端）")}</span>
-                  <StatusPill tone={applied ? "ok" : "idle"}>
-                    {applied ? t("已接入") : t("未接入")}
+                  <StatusPill
+                    tone={!applied ? "idle" : status?.hubConnected === false && status.hubRunning ? "warn" : "ok"}
+                  >
+                    {!applied
+                      ? t("未接入")
+                      : status?.hubConnected === true
+                        ? t("已连通")
+                        : status?.hubConnected === false && status.hubRunning
+                          ? t("待重启 Hub")
+                          : t("已接入")}
                   </StatusPill>
                 </span>
                 <span className={styles.clientDetail}>
-                  {applied
-                    ? t("本机网关已监听；重启 Hub 后，模型选择器出现即生效。")
-                    : t("应用会启用本机网关，并以接入模式启动 Hub。")}
+                  {!applied
+                    ? t("应用会启用本机网关，并以接入模式启动 Hub。")
+                    : status?.hubConnected === true
+                      ? t("Hub 已连入本机网关；模型选择器出现即可使用。")
+                      : status?.hubConnected === false && status.hubRunning
+                        ? t("网关已监听，但检测到 Hub 旧实例尚未退出；请彻底退出 Hub 后重启。")
+                        : t("本机网关已监听；重启 Hub 后，模型选择器出现即生效。")}
                 </span>
               </li>
             </ul>
@@ -315,6 +363,18 @@ export function AntigravityPanelView({
               </div>
             </footer>
           </>}
+    <ConfirmDialog
+      open={confirmForceRestart}
+      destructive
+      busy={busy !== null}
+      title={t("强制关闭并重启 Antigravity Hub？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("强制关闭并应用")}
+      onCancel={() => onCancelForceRestart?.()}
+      onConfirm={() => onConfirmForceRestart?.()}
+    >
+      <p>{t("检测到 Antigravity Hub 正在运行但尚未接入本机网关。强制关闭会立即结束所有 Antigravity 进程（未保存的更改可能丢失），随后自动应用配置并以接入模式重启 Hub。")}</p>
+    </ConfirmDialog>
   </section>;
 }
 

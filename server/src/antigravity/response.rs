@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 
-use crate::model::Usage;
+use crate::model::{encode_replay_token, ProviderReplayState, Usage};
 use crate::provider::{FinishReason, ModelEvent};
 
 use super::wire::{Candidate, Content, FunctionCall, GenerateContentResponse, Part, UsageMetadata};
@@ -14,6 +14,8 @@ use super::wire::{Candidate, Content, FunctionCall, GenerateContentResponse, Par
 pub struct GeminiResponseState {
     text: String,
     thinking: String,
+    thinking_signature: Option<String>,
+    replay_state: Option<ProviderReplayState>,
     tools: BTreeMap<usize, ToolAccumulator>,
     usage: Option<Usage>,
     finish: FinishReason,
@@ -31,6 +33,8 @@ impl Default for GeminiResponseState {
         Self {
             text: String::new(),
             thinking: String::new(),
+            thinking_signature: None,
+            replay_state: None,
             tools: BTreeMap::new(),
             usage: None,
             finish: FinishReason::Stop,
@@ -97,6 +101,17 @@ impl GeminiResponseState {
                 self.finish = reason;
                 Vec::new()
             }
+            ModelEvent::ThinkingSignature(signature) if !signature.is_empty() => {
+                self.thinking_signature = Some(signature);
+                Vec::new()
+            }
+            ModelEvent::ProviderReplayState(state) => {
+                self.replay_state = Some(match self.replay_state.take() {
+                    Some(existing) => existing.merged_with(state),
+                    None => state,
+                });
+                Vec::new()
+            }
             ModelEvent::TextDelta(_)
             | ModelEvent::ThinkingDelta(_)
             | ModelEvent::TextStart
@@ -105,15 +120,23 @@ impl GeminiResponseState {
             | ModelEvent::ThinkingEnd
             | ModelEvent::ThinkingSignature(_)
             | ModelEvent::ToolCallEnd { .. }
-            | ModelEvent::ProviderReplayState(_)
             | ModelEvent::ContextManagement(_)
             | ModelEvent::StopSequence(_) => Vec::new(),
         }
     }
 
-    /// 流式响应的收尾 chunk：工具调用、结束原因与用量。
+    /// 流式响应的收尾 chunk：工具调用、回放签名、结束原因与用量。
     pub fn finish(&mut self) -> Option<GenerateContentResponse> {
-        let parts = self.tool_parts();
+        let mut parts = self.tool_parts();
+        if parts.is_empty() {
+            if let Some(signature) = self.encoded_thought_signature() {
+                parts.push(Part {
+                    thought: Some(true),
+                    thought_signature: Some(signature),
+                    ..Default::default()
+                });
+            }
+        }
         Some(GenerateContentResponse {
             candidates: vec![Candidate {
                 content: Some(Content {
@@ -131,19 +154,34 @@ impl GeminiResponseState {
         })
     }
 
-    /// 非流式响应：把累积的文本、思考与工具调用合成一个候选。
+    /// 非流式响应：把累积的文本、思考、回放签名与工具调用合成一个候选。
     pub fn into_response(self) -> GenerateContentResponse {
+        let encoded_signature = self.encoded_thought_signature();
         let tool_parts = self.tool_parts();
         let usage = self.usage.as_ref().map(usage_metadata);
         let response_id = self.response_id.clone();
         let finish = self.finish;
         let mut parts = Vec::new();
-        if !self.thinking.trim().is_empty() {
+        let has_thinking = !self.thinking.trim().is_empty();
+        if has_thinking {
             parts.push(Part {
                 text: Some(self.thinking),
                 thought: Some(true),
+                thought_signature: if tool_parts.is_empty() {
+                    encoded_signature.clone()
+                } else {
+                    None
+                },
                 ..Default::default()
             });
+        } else if tool_parts.is_empty() {
+            if let Some(signature) = encoded_signature {
+                parts.push(Part {
+                    thought: Some(true),
+                    thought_signature: Some(signature),
+                    ..Default::default()
+                });
+            }
         }
         if !self.text.is_empty() {
             parts.push(Part {
@@ -187,6 +225,26 @@ impl GeminiResponseState {
         }
     }
 
+    fn encoded_thought_signature(&self) -> Option<String> {
+        if let Some(state) = &self.replay_state {
+            return Some(STANDARD.encode(encode_replay_token(state)));
+        }
+        if let Some(sig) = &self.thinking_signature {
+            let state = ProviderReplayState {
+                provider_kind: "anthropic".into(),
+                value: json!({
+                    "blocks": [{
+                        "type": "thinking",
+                        "thinking": self.thinking,
+                        "signature": sig,
+                    }]
+                }),
+            };
+            return Some(STANDARD.encode(encode_replay_token(&state)));
+        }
+        None
+    }
+
     fn tool_parts(&self) -> Vec<Part> {
         // 输出被截断时，最后一条工具调用的参数几乎必然是不完整的半截 JSON；上游
         // 客户端拿到它只会执行失败并回一段无法配对的工具结果。整轮按 MAX_TOKENS
@@ -194,6 +252,8 @@ impl GeminiResponseState {
         if self.finish == FinishReason::Length {
             return Vec::new();
         }
+        let primary_signature = self.encoded_thought_signature();
+        let mut emitted = 0usize;
         self.tools
             .values()
             .filter(|tool| !tool.name.trim().is_empty())
@@ -202,13 +262,21 @@ impl GeminiResponseState {
                 // Gemini 的 `FunctionCall.args` 是 Struct，伪造 `__invalid_json` 只会
                 // 让客户端把一个必然失败的调用当真执行。
                 let args = parse_arguments(&tool.arguments)?;
+                let thought_signature = if emitted == 0 {
+                    primary_signature
+                        .clone()
+                        .unwrap_or_else(placeholder_signature)
+                } else {
+                    placeholder_signature()
+                };
+                emitted += 1;
                 Some(Part {
                     function_call: Some(FunctionCall {
                         name: tool.name.clone(),
                         args: Some(args),
                         id: (!tool.call_id.is_empty()).then(|| tool.call_id.clone()),
                     }),
-                    thought_signature: Some(placeholder_signature()),
+                    thought_signature: Some(thought_signature),
                     ..Default::default()
                 })
             })
@@ -607,5 +675,37 @@ mod tests {
         for leaked in ["sk-live-secret-123", "https://", "user:pass", "invalid key"] {
             assert!(!message.contains(leaked), "leaked {leaked}: {message}");
         }
+    }
+
+    #[test]
+    fn carries_and_decodes_provider_replay_state_via_thought_signature() {
+        let replay = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "owner": { "upstream": "https://api.openai.com", "model": "gpt-5" },
+                "items": [{ "id": "rs_1", "encrypted_content": "cipher" }]
+            }),
+        };
+        let mut state = GeminiResponseState::new();
+        state.apply(ModelEvent::ThinkingDelta("plan".into()));
+        state.apply(ModelEvent::ProviderReplayState(replay.clone()));
+        state.apply(ModelEvent::ToolCallStart {
+            index: 0,
+            call_id: "c1".into(),
+            name: "read".into(),
+        });
+        state.apply(ModelEvent::ToolCallArgumentsDelta {
+            index: 0,
+            delta: "{}".into(),
+        });
+        state.apply(ModelEvent::Done(FinishReason::ToolUse));
+        let chunk = state.finish().unwrap();
+        let sig = chunk.candidates[0].content.as_ref().unwrap().parts[0]
+            .thought_signature
+            .as_deref()
+            .unwrap();
+        let raw = STANDARD.decode(sig).unwrap();
+        let decoded = crate::model::decode_replay_token(std::str::from_utf8(&raw).unwrap());
+        assert_eq!(decoded, Some(replay));
     }
 }

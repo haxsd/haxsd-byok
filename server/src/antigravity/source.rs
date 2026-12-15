@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ModelConfig, ModelFamily, ModelType};
+use crate::model::{ModelConfig, ModelFamily, ModelType, OPENAI_RESPONSES_ENDPOINT};
 
 use super::model::{
     AntigravityModel, LevelDefinition, ThinkingLevels, MAX_CONTEXT_WINDOW_TOKENS,
@@ -116,7 +116,7 @@ impl AntigravityCatalog {
                 max_output_tokens: config.max_output_tokens(),
                 supports_images: config.supports_images,
                 supports_video: false,
-                supports_pdf: false,
+                supports_pdf: supports_pdf(config),
                 thinking: thinking_for(config),
                 orchestrator,
                 executor,
@@ -186,6 +186,12 @@ fn thinking_ladder(family: ModelFamily, default: &'static str) -> Vec<&'static s
 fn enabled_effort(value: Option<&str>) -> Option<&'static str> {
     let level = LevelDefinition::normalize(value?)?;
     (level != "off").then_some(level)
+}
+
+/// 仅向真实支持 `ContentPart::Document` 的宿主协议暴露 `supportsPdf`。
+fn supports_pdf(config: &ModelConfig) -> bool {
+    config.model_type == ModelType::Anthropic
+        || config.openai_endpoint.trim() == OPENAI_RESPONSES_ENDPOINT
 }
 
 #[cfg(test)]
