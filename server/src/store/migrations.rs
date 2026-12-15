@@ -600,7 +600,7 @@ mod tests {
                 versions,
                 vec![
                     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-                    23, 24, 25, 26, 27, 28, 29, 30, 31
+                    23, 24, 25, 26, 27, 28, 29, 30, 31, 32
                 ]
             );
             assert_eq!(checkpoint_table_exists, 1);
@@ -1230,6 +1230,52 @@ mod tests {
     ///
     /// 这一条同时钉住仓库里的真实分类：`0004` / `0006` / `0007` / `0025` 是重建类，其余不是——
     /// 以后新增重建迁移忘了分类，这里会红。
+    /// 迁移 0032 为已有调用补上隐性降级观测列：旧行保留，默认值安全，CHECK 拒绝非法布尔值。
+    #[tokio::test]
+    async fn llm_call_fidelity_migration_preserves_rows_and_defaults() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let historical = migrator_with_line_endings(MigrationLineEndings::Lf);
+        let before_fidelity = Migrator {
+            migrations: Cow::Owned(historical.iter().take(31).cloned().collect()),
+            ..Migrator::DEFAULT
+        };
+        before_fidelity.run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO llm_calls(call_id, run_id, conversation_id, provider_call_index, provider_type, provider_url,
+                request_type, request_url, model_id, display_name, status, created_at_ms, message_count, tool_count,
+                detailed, client_source, purpose)
+             VALUES ('legacy', 'run', 'conv', 0, 'anthropic', 'https://example.com', 'anthropic',
+                'https://example.com/v1/messages', 'claude', 'Claude', 'completed', 1, 2, 1, 0, 'claude', 'chat')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        run(&pool, Path::new("llm-call-fidelity.db")).await.unwrap();
+
+        let row: (i64, i64, Option<String>, i64) = sqlx::query_as(
+            "SELECT thinking_chars, effort_fallback_retries, thinking_degraded, max_tokens_fallback
+             FROM llm_calls WHERE call_id = 'legacy'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(row, (0, 0, None, 0));
+
+        let invalid =
+            sqlx::query("UPDATE llm_calls SET max_tokens_fallback = 2 WHERE call_id = 'legacy'")
+                .execute(&pool)
+                .await;
+        assert!(
+            invalid.is_err(),
+            "CHECK must reject non-boolean max_tokens_fallback"
+        );
+    }
+
     #[test]
     fn rebuild_migrations_get_the_long_budget() {
         assert_eq!(MIGRATION_HEARTBEAT_INTERVAL, Duration::from_secs(30));

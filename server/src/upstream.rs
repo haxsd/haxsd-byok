@@ -171,6 +171,54 @@ where
 {
     let deadline = tokio::time::Instant::now() + request.timeout;
     let mut budget = RetryBudget::new(outbound);
+    let capabilities = crate::provider::effort_fallback::UpstreamCapabilities::load(
+        call.url,
+        call.model,
+        request.effort,
+    );
+    let applied = capabilities.apply(request.body);
+    if applied.changed() {
+        if applied.prompt_cache_key_removed {
+            tracing::warn!(
+                model = call.model,
+                "cached upstream capability: omitting unsupported prompt_cache_key"
+            );
+        }
+        if let Some((original, adjusted)) = &applied.effort_adjusted {
+            tracing::warn!(
+                model = call.model,
+                rejected = %crate::error::redact(original),
+                adjusted = adjusted.as_deref().unwrap_or("provider default"),
+                "cached upstream capability: mapping rejected reasoning effort before the first attempt"
+            );
+        }
+        if let Some(adaptive) = applied.adaptive_thinking {
+            tracing::warn!(
+                model = call.model,
+                ?adaptive,
+                "cached upstream capability: rewriting unsupported adaptive thinking before the first attempt"
+            );
+        }
+        if let Some(recorder) = recorder {
+            if applied.prompt_cache_key_removed {
+                recorder.record_thinking_degraded("cached_prompt_cache_key_removed");
+            }
+            if applied.effort_adjusted.is_some() {
+                recorder.record_thinking_degraded("cached_effort_fallback");
+            }
+            if applied.adaptive_thinking.is_some() {
+                recorder.record_thinking_degraded("cached_adaptive_thinking_fallback");
+            }
+            if let Err(error) = recorder
+                .adjusted_request(request.body, request.effort.value(request.body))
+                .await
+            {
+                tracing::warn!("failed to record the adjusted request: {error}");
+            }
+        }
+    }
+    let initial_effort = request.effort.value(request.body).map(str::to_owned);
+    let mut effort_changed = false;
     let mut efforts =
         crate::provider::effort_fallback::EffortFallback::new(request.body, request.effort);
     loop {
@@ -186,7 +234,14 @@ where
             },
         };
         match attempt {
-            Attempt::Response(response) => return Ok(Some(response)),
+            Attempt::Response(response) => {
+                if effort_changed {
+                    if let Some(initial) = initial_effort.as_deref() {
+                        capabilities.record_effort(initial, request.effort.value(request.body));
+                    }
+                }
+                return Ok(Some(response));
+            }
             Attempt::Cancelled => return Ok(None),
             Attempt::Rejected { response, .. } => {
                 let status = response.status().as_u16();
@@ -207,6 +262,7 @@ where
                         .as_object_mut()
                         .expect("JSON request object")
                         .remove("prompt_cache_key");
+                    capabilities.record_prompt_cache_key_unsupported();
                     tracing::warn!(model = call.model, status,
                         "upstream does not support prompt_cache_key; retrying without that optional field");
                     None
@@ -214,12 +270,39 @@ where
                     efforts.adjust(request.body, status, &message)
                 };
                 if let Some(change) = &change {
-                    tracing::warn!(
-                        model = call.model, status,
-                        rejected = %crate::error::redact(&change.rejected),
-                        adjusted = change.adjusted.unwrap_or("provider default"),
-                        "upstream rejected the requested reasoning effort; trying the next candidate"
-                    );
+                    use crate::provider::effort_fallback::AdjustmentKind;
+                    match change.kind {
+                        AdjustmentKind::Effort => {
+                            effort_changed = true;
+                            if let Some(recorder) = recorder {
+                                recorder.record_effort_fallback();
+                                recorder.record_thinking_degraded("effort_fallback");
+                            }
+                            tracing::warn!(
+                                model = call.model, status,
+                                rejected = %crate::error::redact(&change.rejected),
+                                adjusted = change.adjusted.unwrap_or("provider default"),
+                                "upstream rejected the requested reasoning effort; trying the next candidate"
+                            );
+                        }
+                        AdjustmentKind::AdaptiveThinking { budget } => {
+                            capabilities.record_adaptive_thinking_unsupported();
+                            if let Some(recorder) = recorder {
+                                recorder.record_effort_fallback();
+                                recorder.record_thinking_degraded("adaptive_thinking_fallback");
+                            }
+                            tracing::warn!(
+                                model = call.model, status,
+                                budget = budget.unwrap_or_default(),
+                                rewritten = budget.is_some(),
+                                "upstream rejected adaptive thinking; retrying with an explicit thinking budget"
+                            );
+                        }
+                    }
+                } else if cache_rejected {
+                    if let Some(recorder) = recorder {
+                        recorder.record_thinking_degraded("prompt_cache_key_removed");
+                    }
                 }
                 if cache_rejected || change.is_some() {
                     if let Some(recorder) = recorder {

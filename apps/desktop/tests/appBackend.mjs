@@ -91,6 +91,10 @@ export function llmCallFixture() {
     error_kind: null,
     error_message: null,
     detailed: false,
+    thinking_chars: 0,
+    effort_fallback_retries: 0,
+    thinking_degraded: null,
+    max_tokens_fallback: false,
   };
 }
 

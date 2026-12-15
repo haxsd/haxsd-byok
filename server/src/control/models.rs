@@ -13,7 +13,7 @@ use crate::{
 
 use super::{
     ControlService, DiscoveredModels, LegacyModelImportPreview, LegacyModelImportResult,
-    ModelConnectivityResult, ModelDiscoveryInput,
+    ModelCapabilityProbeResult, ModelConnectivityResult, ModelDiscoveryInput,
 };
 
 /// 模型配置的对外表示：明细与内部表示一致，凭据只以"是否已配置"出现。
@@ -144,6 +144,13 @@ pub async fn test(
     Path((model_hash, test_id)): Path<(String, String)>,
 ) -> Result<Json<ModelConnectivityResult>> {
     Ok(Json(service.test_model(&model_hash, &test_id).await?))
+}
+
+pub async fn probe(
+    State(service): State<ControlService>,
+    Path((model_hash, test_id)): Path<(String, String)>,
+) -> Result<Json<ModelCapabilityProbeResult>> {
+    Ok(Json(service.probe_model(&model_hash, &test_id).await?))
 }
 
 pub async fn cancel(

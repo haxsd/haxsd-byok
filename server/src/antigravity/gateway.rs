@@ -561,7 +561,7 @@ async fn generate(
             Err(error) => request_error_response(error),
         };
     }
-    let invocation = match request::build_invocation_with_session(
+    let mut invocation = match request::build_invocation_with_session(
         &config,
         &model,
         session_hint.as_deref(),
@@ -577,8 +577,22 @@ async fn generate(
         );
     };
     let cancellation = state.shutdown.child_token();
-    let provider_stream = provider.stream(invocation, cancellation.clone());
-    let guard = CancelOnDrop(cancellation);
+    let guard = CancelOnDrop(cancellation.clone());
+    if let Some(store) = &state.store {
+        if let Err(error) = crate::run::vision::prepare_for_request(
+            store,
+            provider.as_ref(),
+            &invocation.call_id,
+            &invocation.request.model,
+            &mut invocation.request.history,
+            &cancellation,
+        )
+        .await
+        {
+            return provider_error_response(&error);
+        }
+    }
+    let provider_stream = provider.stream(invocation, cancellation);
     match action {
         // 先等第一个上游事件再决定响应头：鉴权/限流/上下文错误必须能用非 2xx
         // 状态码表达，而不是先发 200 再塞一个 502 的 SSE 帧。

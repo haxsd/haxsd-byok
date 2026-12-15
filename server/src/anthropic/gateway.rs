@@ -54,6 +54,9 @@ struct Inner {
     active: AtomicUsize,
     /// 令牌在库里只生成一次；校验只需要读它，取到之后常驻内存（鉴权失败时重读）。
     token: std::sync::RwLock<Option<String>>,
+    native_passthrough: bool,
+    request_timeout: Duration,
+    stream_idle_timeout: Duration,
 }
 
 struct Running {
@@ -64,7 +67,7 @@ struct Running {
 }
 
 /// 跨流的活动计数；响应 Body 被客户端丢弃时也释放。
-struct ActiveRequest {
+pub(super) struct ActiveRequest {
     gateway: ClaudeGateway,
 }
 
@@ -86,8 +89,61 @@ impl ClaudeGateway {
                 last_error: std::sync::Mutex::new(None),
                 active: AtomicUsize::new(0),
                 token: std::sync::RwLock::new(None),
+                native_passthrough: false,
+                request_timeout: Duration::from_secs(300),
+                stream_idle_timeout: Duration::from_secs(180),
             }),
         }
+    }
+
+    /// 开启 Anthropic 同协议原生透传；跨协议模型或需要网关侧视觉降级时仍自动回到共享桥接。
+    pub fn with_native_passthrough(self, enabled: bool) -> Self {
+        let mut inner = Arc::try_unwrap(self.inner)
+            .unwrap_or_else(|_| panic!("gateway must be unique during configuration"));
+        inner.native_passthrough = enabled;
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    pub fn with_timeouts(self, request_timeout: Duration, stream_idle_timeout: Duration) -> Self {
+        let mut inner = Arc::try_unwrap(self.inner)
+            .unwrap_or_else(|_| panic!("gateway must be unique during configuration"));
+        inner.request_timeout = request_timeout;
+        inner.stream_idle_timeout = stream_idle_timeout;
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    pub(super) fn native_passthrough(&self) -> bool {
+        self.inner.native_passthrough
+    }
+
+    pub(super) fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    pub(super) fn clients(&self) -> &NetworkClients {
+        &self.inner.clients
+    }
+
+    pub(super) fn request_timeout(&self) -> Duration {
+        self.inner.request_timeout
+    }
+
+    pub(super) fn stream_idle_timeout(&self) -> Duration {
+        self.inner.stream_idle_timeout
+    }
+
+    pub(super) async fn cancellation_token(&self) -> CancellationToken {
+        self.inner
+            .runtime
+            .lock()
+            .await
+            .as_ref()
+            .map(|running| running.shutdown.clone())
+            .unwrap_or_default()
     }
 
     pub fn router(&self) -> Router {
@@ -103,7 +159,7 @@ impl ClaudeGateway {
             .with_state(self.clone())
     }
 
-    fn record_error(&self, error: Option<String>) {
+    pub(super) fn record_error(&self, error: Option<String>) {
         *self
             .inner
             .last_error
@@ -327,6 +383,7 @@ async fn messages_handler(
         gateway: gateway.clone(),
     };
     let anthropic_beta = client_anthropic_beta(request.headers());
+    let headers = request.headers().clone();
     let body = match read_body(request).await {
         Ok(body) => body,
         Err(error) => return error.into_response(),
@@ -337,6 +394,26 @@ async fn messages_handler(
     };
     if !settings.enabled {
         return ApiError::unavailable("Claude gateway is disabled").into_response();
+    }
+    let cancellation = gateway.cancellation_token().await;
+    let request_id = format!("req-{}", uuid::Uuid::new_v4());
+    if gateway.native_passthrough() {
+        match super::passthrough::resolve_target(&gateway, &settings, &body).await {
+            Ok(Some(model)) => {
+                return super::passthrough::forward(
+                    &gateway,
+                    &headers,
+                    &body,
+                    &model,
+                    cancellation,
+                    &request_id,
+                    active,
+                )
+                .await;
+            }
+            Ok(None) => {}
+            Err(error) => return error.into_response(),
+        }
     }
     let prepared = match messages::prepare(
         &gateway.inner.store,
@@ -351,15 +428,6 @@ async fn messages_handler(
     };
     let mut prepared = prepared;
     prepared.invocation.request.model.client.anthropic_beta = anthropic_beta;
-    let cancellation = gateway
-        .inner
-        .runtime
-        .lock()
-        .await
-        .as_ref()
-        .map(|running| running.shutdown.clone())
-        .unwrap_or_default();
-    let request_id = format!("req-{}", uuid::Uuid::new_v4());
     if let Err(error) = crate::run::vision::prepare_for_request(
         &gateway.inner.store,
         gateway.inner.provider.as_ref(),
@@ -550,7 +618,7 @@ fn provider_failure(gateway: &ClaudeGateway, error: &Error) -> Response {
     ApiError::from_error(error).into_response()
 }
 
-fn set_request_id(response: &mut Response, request_id: &str) {
+pub(super) fn set_request_id(response: &mut Response, request_id: &str) {
     if let Ok(value) = header::HeaderValue::from_str(request_id) {
         response
             .headers_mut()
@@ -645,7 +713,7 @@ async fn read_body(request: Request<Body>) -> Result<Value, ApiError> {
 /// 这些 beta（interleaved thinking、细粒度工具流式等）决定上游能不能按客户端预期
 /// 工作；以前网关一律不转发。是否真正发出去由 Anthropic 适配器决定（只发给 Anthropic
 /// 协议上游）。
-fn client_anthropic_beta(headers: &HeaderMap) -> Option<String> {
+pub(super) fn client_anthropic_beta(headers: &HeaderMap) -> Option<String> {
     let betas: Vec<&str> = headers
         .get_all("anthropic-beta")
         .iter()

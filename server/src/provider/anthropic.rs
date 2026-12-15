@@ -25,14 +25,6 @@ use super::{
 };
 use crate::upstream::{self, UpstreamCall};
 
-/// 模型配置与调用方都没给 `max_tokens` 时的兜底。
-///
-/// 取在役 Anthropic 模型都接受的最小公共上限（claude-3-haiku / claude-2.1 这类老模型的
-/// 上限就是 4096），而不是按最大的模型取值：`GET /v1/models` 不返回输出上限，模型发现
-/// 补不上真实值，而 400 不可重试、也不匹配上下文溢出，用户只会看到"max_tokens 超限"，
-/// 联想不到是"留空"造成的。Codex 路径（`codex/upstream.rs`）的同类兜底也是 4096。
-const DEFAULT_MAX_OUTPUT_TOKENS: u64 = 4_096;
-
 pub struct AnthropicProvider {
     outbound: OutboundClient,
     config: ProviderConfig,
@@ -100,7 +92,13 @@ impl Provider for AnthropicProvider {
                     "cache_control": {"type": "ephemeral"}
                 }])
             };
-            let max_tokens = resolve_max_output_tokens(&request.model, config.max_output_tokens);
+            let (max_tokens, max_tokens_fallback) =
+                resolve_max_output_tokens(&request.model, config.max_output_tokens);
+            if max_tokens_fallback {
+                if let Some(recorder) = &recorder {
+                    recorder.record_max_tokens_fallback();
+                }
+            }
             let mut body = json!({
                 "model": request.model.model_id, "system": system, "messages": messages,
                 "max_tokens": max_tokens, "stream": true
@@ -111,7 +109,12 @@ impl Provider for AnthropicProvider {
             if !request.model.stop_sequences.is_empty() {
                 body["stop_sequences"] = json!(request.model.stop_sequences);
             }
-            apply_model(&mut body, &request.model, max_tokens)?;
+            let thinking_degraded = apply_model(&mut body, &request.model, max_tokens)?;
+            if thinking_degraded {
+                if let Some(recorder) = &recorder {
+                    recorder.record_thinking_degraded("missing_replay_signature");
+                }
+            }
             apply_client_options(&mut body, &request.model.client);
             merge_extra_params(&mut body, &request.model.extra_params)?;
             let beta = request.model.client.anthropic_beta.clone();
@@ -401,15 +404,24 @@ fn close_anthropic_block(
 }
 
 /// 本轮请求的 `max_tokens`：调用方指定的优先（压缩/摘要这类调用会按需收紧），
-/// 其次是模型配置，都没有才用兜底。
-fn resolve_max_output_tokens(model: &crate::model::ModelSpec, route_max: Option<u64>) -> u64 {
-    model
-        .max_output_tokens
-        .or(route_max)
-        .unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS)
+/// 其次是模型配置，都没有才用兜底。返回 `(max_tokens, 是否使用了兜底)`。
+fn resolve_max_output_tokens(
+    model: &crate::model::ModelSpec,
+    route_max: Option<u64>,
+) -> (u64, bool) {
+    match model.max_output_tokens.or(route_max) {
+        Some(limit) => (limit, false),
+        None => (
+            crate::model::anthropic_fallback_max_output_tokens(
+                &model.model_id,
+                model.reasoning.is_enabled(),
+            ),
+            true,
+        ),
+    }
 }
 
-fn beta_header(beta: Option<&str>) -> reqwest::header::HeaderMap {
+pub(crate) fn beta_header(beta: Option<&str>) -> reqwest::header::HeaderMap {
     let mut headers = reqwest::header::HeaderMap::new();
     if let Some(value) = beta.and_then(|beta| reqwest::header::HeaderValue::from_str(beta).ok()) {
         headers.insert("anthropic-beta", value);
@@ -542,7 +554,7 @@ fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOp
     }
 }
 
-fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u64) -> Result<()> {
+fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u64) -> Result<bool> {
     // 末轮是"没有签名 thinking 的工具续轮"时不能开 thinking:上游会直接 400,而 4xx
     // 不可重试,这条历史又一直留在会话里,后续每个请求都会重复同一个 400。
     // 同一条规则在 codex/bridge/request.rs 里已经守着 Codex 那条路。
@@ -550,6 +562,7 @@ fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u6
         Some(messages) => trailing_turn_supports_thinking(messages),
         None => true,
     };
+    let thinking_disabled_for_history = model.reasoning.is_enabled() && !supports_thinking;
     let object = body
         .as_object_mut()
         .ok_or_else(|| Error::Provider("Anthropic request body is not an object".into()))?;
@@ -567,7 +580,7 @@ fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u6
             object.insert("output_config".into(), json!({"effort":effort}));
         }
     }
-    Ok(())
+    Ok(thinking_disabled_for_history)
 }
 
 /// 思考配置。界面上的"思考预算 Token"有值时发 `{"type":"enabled","budget_tokens":N}`——
@@ -586,7 +599,7 @@ fn thinking_config(reasoning: &crate::model::ReasoningSpec, max_tokens: u64) -> 
 /// 末条 assistant 带 `tool_use` 却没有 `thinking` / `redacted_thinking` 块时,
 /// Anthropic 不接受这一轮继续开 thinking:工具续轮必须回放上一条助手消息的签名 thinking。
 /// 这种历史是正常的——上一轮可能由 OpenAI 模型产出,或者签名不是本仓库的 envelope。
-fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
+pub(crate) fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
     let Some(blocks) = messages
         .iter()
         .rev()
@@ -610,7 +623,7 @@ fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
     })
 }
 
-fn merge_usage(total: &mut Usage, update: Usage) {
+pub(crate) fn merge_usage(total: &mut Usage, update: Usage) {
     merge_usage_field(&mut total.input_tokens, update.input_tokens);
     merge_usage_field(&mut total.context_input_tokens, update.context_input_tokens);
     merge_usage_field(&mut total.output_tokens, update.output_tokens);
@@ -782,7 +795,7 @@ fn required_u64(value: &Value, name: &str) -> Result<u64> {
         .ok_or_else(|| Error::Provider(format!("Anthropic event is missing {name}")))
 }
 
-fn anthropic_usage(value: &Value) -> Usage {
+pub(crate) fn anthropic_usage(value: &Value) -> Usage {
     let input_tokens = value.get("input_tokens").and_then(Value::as_u64);
     let cache_read_tokens = value.get("cache_read_input_tokens").and_then(Value::as_u64);
     let cache_write_tokens = value
@@ -1102,22 +1115,34 @@ mod tests {
     /// 模型每个请求都被 400 拒（不可重试，提示只说 max_tokens 超限）。
     #[test]
     fn the_fallback_max_tokens_fits_every_model_and_never_overrides_a_configured_limit() {
+        let mut model = ModelSpec::new("my-gateway/claude-alias");
         assert_eq!(
-            DEFAULT_MAX_OUTPUT_TOKENS, 4_096,
-            "与 codex/upstream.rs 的同类兜底保持同一个安全值"
+            resolve_max_output_tokens(&model, None),
+            (8_192, true),
+            "未知别名不思考时用 8192 兜底"
         );
-
+        model.reasoning.enabled = Some(true);
+        assert_eq!(
+            resolve_max_output_tokens(&model, None),
+            (16_384, true),
+            "未知别名开启思考时给 32k 级预算留出空间"
+        );
+        let legacy = ModelSpec::new("claude-3-haiku-20240307");
+        assert_eq!(
+            resolve_max_output_tokens(&legacy, None),
+            (4_096, true),
+            "老模型仍取最小公共上限 4096"
+        );
         let mut model = ModelSpec::new("claude-sonnet-4");
-        assert_eq!(resolve_max_output_tokens(&model, None), 4_096);
         assert_eq!(
             resolve_max_output_tokens(&model, Some(32_000)),
-            32_000,
+            (32_000, false),
             "模型配置里写了真实上限就用它，不被兜底压低"
         );
         model.max_output_tokens = Some(8_192);
         assert_eq!(
             resolve_max_output_tokens(&model, Some(1_024)),
-            8_192,
+            (8_192, false),
             "调用方指定的预算优先于模型配置"
         );
     }
@@ -1133,8 +1158,9 @@ mod tests {
 
         let route_max = crate::model::known_anthropic_max_output_tokens(&model.model_id);
         assert_eq!(route_max, Some(64_000), "claude-sonnet-4 的真实上限");
-        let max_tokens = resolve_max_output_tokens(&model, route_max);
+        let (max_tokens, max_tokens_fallback) = resolve_max_output_tokens(&model, route_max);
         assert_eq!(max_tokens, 64_000, "模型配置里已知的上限不被 4096 兜底压低");
+        assert!(!max_tokens_fallback);
 
         let mut body = serde_json::json!({"messages": []});
         apply_model(&mut body, &model, max_tokens).unwrap();
@@ -1158,13 +1184,14 @@ mod tests {
             None,
             "未知模型不猜上限"
         );
-        let max_tokens = resolve_max_output_tokens(&model, None);
-        assert_eq!(max_tokens, DEFAULT_MAX_OUTPUT_TOKENS);
+        let (max_tokens, fallback) = resolve_max_output_tokens(&model, None);
+        assert_eq!(max_tokens, 16_384);
+        assert!(fallback);
         assert!(max_tokens > 0);
 
         let mut body = serde_json::json!({"messages": []});
         apply_model(&mut body, &model, max_tokens).unwrap();
-        assert_eq!(body["thinking"]["budget_tokens"], 4_095);
+        assert_eq!(body["thinking"]["budget_tokens"], 16_383);
         assert!(
             body["thinking"]["budget_tokens"].as_u64().unwrap() < max_tokens,
             "预算必须严格小于 max_tokens"
@@ -1432,6 +1459,7 @@ mod tests {
             enabled: Some(true),
             effort: Some("xhigh".into()),
             thinking_budget_tokens: None,
+            prefer_effort: false,
         };
 
         // 末条 assistant 只有 tool_use(上一轮可能由别的协议产出)。

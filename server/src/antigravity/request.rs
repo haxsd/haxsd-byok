@@ -313,12 +313,15 @@ fn build_request(
         if role == "model" || role == "assistant" {
             let mut text = String::new();
             let mut thinking = String::new();
-            let mut replay_state = None;
+            let mut replay_state: Option<ProviderReplayState> = None;
             let mut calls = Vec::new();
             let mut results = Vec::new();
             for part in &content.parts {
-                if replay_state.is_none() {
-                    replay_state = decode_thought_signature(part.thought_signature.as_deref());
+                if let Some(decoded) = decode_thought_signature(part.thought_signature.as_deref()) {
+                    replay_state = Some(match replay_state.take() {
+                        Some(existing) => existing.merged_with(decoded),
+                        None => decoded,
+                    });
                 }
                 if let Some(call) = &part.function_call {
                     let call_id = call_ids.push_call(call);
@@ -833,7 +836,11 @@ fn apply_generation_config(spec: &mut ModelSpec, config: Option<&GenerationConfi
     };
     // 0 是客户端的“未设置”占位（部分 SDK 会填 0），当作显式上限会直接卡死生成。
     if let Some(max_output) = config.max_output_tokens.filter(|&value| value > 0) {
-        spec.max_output_tokens = Some(u64::from(max_output));
+        let requested = u64::from(max_output);
+        spec.max_output_tokens = Some(
+            spec.max_output_tokens
+                .map_or(requested, |limit| requested.min(limit)),
+        );
     }
     if let Some(stop_sequences) = &config.stop_sequences {
         spec.stop_sequences = stop_sequences.clone();
@@ -1734,6 +1741,66 @@ mod tests {
         .unwrap();
         let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
         assert_ne!(invocation.request.model.max_output_tokens, Some(0));
+    }
+
+    #[test]
+    fn client_max_output_tokens_cannot_exceed_the_model_library_limit() {
+        let mut config = test_config("abc", "Model A");
+        config.max_completion_tokens = Some(8_192);
+        let over: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hello" }] }],
+            "generationConfig": { "maxOutputTokens": 32_000 }
+        }))
+        .unwrap();
+        let invocation = build_invocation(&config, "abc", over).unwrap();
+        assert_eq!(invocation.request.model.max_output_tokens, Some(8_192));
+
+        let under: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [{ "role": "user", "parts": [{ "text": "hello" }] }],
+            "generationConfig": { "maxOutputTokens": 1_024 }
+        }))
+        .unwrap();
+        let invocation = build_invocation(&config, "abc", under).unwrap();
+        assert_eq!(invocation.request.model.max_output_tokens, Some(1_024));
+    }
+
+    #[test]
+    fn multiple_thought_signatures_in_one_model_turn_are_merged() {
+        let first = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: json!({"blocks":[{"type":"thinking","thinking":"a","signature":"s1"}]}),
+        };
+        let second = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: json!({"blocks":[{"type":"thinking","thinking":"b","signature":"s2"}]}),
+        };
+        let body: GenerateContentRequest = serde_json::from_value(json!({
+            "contents": [
+                { "role": "user", "parts": [{ "text": "think" }] },
+                { "role": "model", "parts": [
+                    { "text": "a", "thought": true, "thoughtSignature": STANDARD.encode(crate::model::encode_replay_token(&first)) },
+                    { "text": "b", "thought": true, "thoughtSignature": STANDARD.encode(crate::model::encode_replay_token(&second)) },
+                    { "text": "answer" }
+                ] }
+            ]
+        }))
+        .unwrap();
+        let invocation = build_invocation(&test_config("abc", "Model A"), "abc", body).unwrap();
+        let ProjectedContent::Assistant {
+            thinking,
+            replay_state,
+            ..
+        } = &invocation.request.history[1].content
+        else {
+            panic!("expected assistant");
+        };
+        assert_eq!(thinking, "ab");
+        let blocks = replay_state.as_ref().unwrap().value["blocks"]
+            .as_array()
+            .unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0]["signature"], "s1");
+        assert_eq!(blocks[1]["signature"], "s2");
     }
 
     /// 客户端每轮重发完整历史且 call id 随机：会话 id 必须由稳定内容派生，

@@ -25,8 +25,8 @@ mod plugins;
 mod settings;
 
 pub use models::{
-    DiscoveredModels, LegacyModelImportPreview, LegacyModelImportResult, ModelConnectivityResult,
-    ModelDiscoveryInput,
+    CapabilityCheck, DiscoveredModels, LegacyModelImportPreview, LegacyModelImportResult,
+    ModelCapabilityProbeResult, ModelConnectivityResult, ModelDiscoveryInput,
 };
 
 #[derive(Clone)]

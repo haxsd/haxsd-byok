@@ -770,6 +770,10 @@ async fn handle_request(
         invocation.request.model.max_output_tokens = current.max_output_tokens;
         invocation.request.model.stop_sequences = current.stop_sequences;
         invocation.request.model.client = current.client;
+        // 摘要/压缩调用必须显式关闭思考：既不能继承会话首轮的强度/预算，
+        // 也不能被模型库默认值重新打开。
+        invocation.request.model.reasoning = Default::default();
+        invocation.request.model.reasoning.enabled = Some(false);
         invocation.purpose = crate::model::CallPurpose::CompactionSummary;
     } else {
         let selection = crate::store::DevinSessionModel {
@@ -1910,27 +1914,26 @@ mod tests {
                 "both summaries must reach the own provider"
             );
             for (chat, summary) in [(0, 2), (1, 3)] {
-                assert_eq!(
-                    invocations[chat].request.model,
-                    invocations[summary].request.model
-                );
+                let mut chat_model = invocations[chat].request.model.clone();
+                let mut summary_model = invocations[summary].request.model.clone();
+                assert_eq!(summary_model.reasoning.enabled, Some(false));
+                assert!(summary_model.reasoning.effort.is_none());
+                chat_model.reasoning = Default::default();
+                summary_model.reasoning = Default::default();
+                assert_eq!(chat_model, summary_model);
                 assert_eq!(
                     invocations[summary].purpose,
                     crate::model::CallPurpose::CompactionSummary
                 );
             }
-            assert_eq!(
-                invocations[2].request.model.reasoning.effort.as_deref(),
-                Some("low")
-            );
+            assert_eq!(invocations[2].request.model.reasoning.enabled, Some(false));
+            assert_eq!(invocations[2].request.model.reasoning.effort, None);
             assert_eq!(
                 invocations[2].request.model.context_window_tokens,
                 Some(128000)
             );
-            assert_eq!(
-                invocations[3].request.model.reasoning.effort.as_deref(),
-                Some("high")
-            );
+            assert_eq!(invocations[3].request.model.reasoning.enabled, Some(false));
+            assert_eq!(invocations[3].request.model.reasoning.effort, None);
             assert_eq!(
                 invocations[3].request.model.context_window_tokens,
                 Some(256000)
@@ -1947,9 +1950,15 @@ mod tests {
         {
             let invocations = captured.lock();
             assert_eq!(invocations.len(), 6);
-            assert_eq!(invocations[4].request.model, invocations[5].request.model);
+            let mut chat_model = invocations[4].request.model.clone();
+            let mut summary_model = invocations[5].request.model.clone();
+            assert_eq!(summary_model.reasoning.enabled, Some(false));
+            assert_eq!(summary_model.reasoning.effort, None);
+            chat_model.reasoning = Default::default();
+            summary_model.reasoning = Default::default();
+            assert_eq!(chat_model, summary_model);
             assert_eq!(
-                invocations[5].request.model.reasoning.effort.as_deref(),
+                invocations[4].request.model.reasoning.effort.as_deref(),
                 Some("high")
             );
             assert_eq!(

@@ -18,11 +18,16 @@ use tokio_util::sync::CancellationToken;
 use crate::{model::ModelInvocation, Result};
 
 pub use anthropic::AnthropicProvider;
+pub(crate) use anthropic::{
+    anthropic_usage, beta_header, merge_usage, trailing_turn_supports_thinking,
+};
 pub use event::*;
 pub use openai_chat::OpenAiChatProvider;
 pub use openai_responses::OpenAiResponsesProvider;
 pub use recorder::CallRecorder;
+pub(crate) use recorder::CancelOnDrop;
 pub use router::{build as build_provider, ProviderRouter};
+pub(crate) use router::{custom_headers, redact_url};
 
 pub type ProviderStream = Pin<Box<dyn Stream<Item = Result<ModelEvent>> + Send>>;
 
@@ -39,6 +44,14 @@ pub(crate) fn is_deepseek_model(model: &crate::model::ModelSpec, request_url: &s
             .any(|value| value.to_ascii_lowercase().contains("deepseek")),
         _ => false,
     }
+}
+
+/// 渲染用户额外参数里的会话占位符（`{{SessionId}}`），与 provider 路由路径口径一致。
+pub(crate) fn render_extra_params(
+    value: &serde_json::Value,
+    conversation_id: &str,
+) -> serde_json::Value {
+    request_template::render_json_strings(value, conversation_id)
 }
 
 pub trait Provider: Send + Sync {
@@ -95,7 +108,10 @@ fn provider_event_error(label: &str, value: &serde_json::Value) -> Option<crate:
     Some(crate::Error::Provider(format!("{label} error: {message}")))
 }
 
-fn merge_extra_params(body: &mut serde_json::Value, extra: &serde_json::Value) -> Result<()> {
+pub(crate) fn merge_extra_params(
+    body: &mut serde_json::Value,
+    extra: &serde_json::Value,
+) -> Result<()> {
     let extra = extra
         .as_object()
         .ok_or_else(|| crate::Error::Config("model extra params must be an object".into()))?;

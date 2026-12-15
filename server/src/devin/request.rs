@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 use crate::{
     devin::{
-        wire::FieldValue, DevinModelBinding, DEVIN_CALL_ID_PREFIX, DEVIN_EXECUTION_ID_PREFIX,
-        RESPONSES_SIGNATURE_PREFIX, RESPONSES_SIGNATURE_TYPE,
+        wire::FieldValue, DevinModelBinding, ANTHROPIC_SIGNATURE_PREFIX, ANTHROPIC_SIGNATURE_TYPE,
+        DEVIN_CALL_ID_PREFIX, DEVIN_EXECUTION_ID_PREFIX, RESPONSES_SIGNATURE_PREFIX,
+        RESPONSES_SIGNATURE_TYPE,
     },
     model::{
         ClientRequestOptions, ComputerUseToolConfig, ContentPart, ModelConfig, ModelRequest,
@@ -176,6 +177,8 @@ pub fn to_invocation(
             )));
         }
     }
+    // 压缩轮会继承会话开始时的模型选择，而绑定可能已经换过模型：
+    // 这时 model 是按会话选择查出来的，不能再用绑定当前的 hash 去校验。
     let model_hash = binding.effective_model_hash();
     if !allow_binding_drift && model_hash != model.model_hash {
         return Err(Error::Config(format!(
@@ -234,8 +237,19 @@ pub fn to_invocation(
     };
     if let Some(selected) = selected {
         model_spec.context_window_tokens = selected.context_window_tokens;
-        model_spec.reasoning.enabled = Some(selected.reasoning_effort.is_some());
-        model_spec.reasoning.effort = selected.reasoning_effort;
+        match selected.reasoning_effort {
+            Some(effort) => {
+                model_spec.reasoning.enabled = Some(true);
+                model_spec.reasoning.effort = Some(effort);
+                // 用户在 Devin 里明确选了档位：不能用模型配置的固定预算把 effort 压掉。
+                model_spec.reasoning.prefer_effort = true;
+            }
+            None => {
+                // "Provider default" 是没表态，交给模型配置兜底，不能误写成显式关闭。
+                model_spec.reasoning.enabled = None;
+                model_spec.reasoning.effort = None;
+            }
+        }
     }
     model_spec.client = Box::new(request.client);
 
@@ -457,6 +471,20 @@ fn parse_message(
                         .ok()
                         .map(|value| ProviderReplayState {
                             provider_kind: "openai_responses".into(),
+                            value,
+                        })
+                } else if let Some(encoded) = signature.strip_prefix(ANTHROPIC_SIGNATURE_PREFIX) {
+                    serde_json::from_str::<serde_json::Value>(encoded)
+                        .ok()
+                        .map(|value| ProviderReplayState {
+                            provider_kind: "anthropic".into(),
+                            value,
+                        })
+                } else if signature_type == ANTHROPIC_SIGNATURE_TYPE && !signature.is_empty() {
+                    serde_json::from_str::<serde_json::Value>(&signature)
+                        .ok()
+                        .map(|value| ProviderReplayState {
+                            provider_kind: "anthropic".into(),
                             value,
                         })
                 } else if thinking.is_empty() || signature.is_empty() {
@@ -1063,6 +1091,65 @@ mod tests {
             panic!("assistant message must stay an assistant message");
         };
         assert!(replay_state.is_none());
+    }
+
+    #[test]
+    fn anthropic_multi_block_replay_signature_round_trips() {
+        let value = json!({
+            "blocks": [
+                {"type": "thinking", "thinking": "first", "signature": "sig-1"},
+                {"type": "redacted_thinking", "data": "opaque"}
+            ]
+        });
+        let signature = format!(
+            "{ANTHROPIC_SIGNATURE_PREFIX}{}",
+            serde_json::to_string(&value).unwrap()
+        );
+        let payload = serialize_fields(&[
+            Field::bytes(2, b"system instructions"),
+            message(vec![
+                Field::bytes(1, b"assistant-multi"),
+                Field::varint(2, 2),
+                Field::bytes(3, b"text"),
+                Field::bytes(11, b"first"),
+                Field::bytes(12, signature.as_bytes()),
+                Field::bytes(18, ANTHROPIC_SIGNATURE_TYPE.as_bytes()),
+            ]),
+            Field::bytes(21, b"MODEL_CLAUDE_4_SONNET_BYOK"),
+        ])
+        .unwrap();
+        let request = parse_chat_request(&payload).unwrap();
+        let ProjectedContent::Assistant { replay_state, .. } = &request.history[0].content else {
+            panic!("assistant message must stay an assistant message");
+        };
+        let replay = replay_state
+            .as_ref()
+            .expect("multi-block state must restore");
+        assert_eq!(replay.provider_kind, "anthropic");
+        assert_eq!(replay.value, value);
+    }
+
+    #[test]
+    fn provider_default_variant_leaves_reasoning_undecided_and_explicit_effort_prefers_effort() {
+        let mut request = parse_chat_request(&fixture()).unwrap();
+        let binding = DevinModelBinding::new("haxsd-byok:model-a", "hash-a");
+        let mut configured = model_config("hash-a");
+        configured.context_window_tokens = Some(500_000);
+
+        request.requested_model = "haxsd-byok:model-a~default~128000".into();
+        let invocation = to_invocation(request.clone(), &binding, &configured, false).unwrap();
+        assert_eq!(invocation.request.model.reasoning.enabled, None);
+        assert_eq!(invocation.request.model.reasoning.effort, None);
+        assert!(!invocation.request.model.reasoning.prefer_effort);
+
+        request.requested_model = "haxsd-byok:model-a~high~128000".into();
+        let invocation = to_invocation(request, &binding, &configured, false).unwrap();
+        assert_eq!(invocation.request.model.reasoning.enabled, Some(true));
+        assert_eq!(
+            invocation.request.model.reasoning.effort.as_deref(),
+            Some("high")
+        );
+        assert!(invocation.request.model.reasoning.prefer_effort);
     }
 
     #[test]

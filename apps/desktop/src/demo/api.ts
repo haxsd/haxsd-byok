@@ -94,6 +94,10 @@ let calls: LlmCall[] = Array.from({ length: 24 }, (_, index) => {
     error_message: failed ? "Mock provider rate limit" : null,
     detailed: true,
     purpose: "chat",
+    thinking_chars: index === 0 || index === 4 ? 640 : 0,
+    effort_fallback_retries: index === 1 ? 1 : 0,
+    thinking_degraded: index === 1 ? "adaptive_thinking_fallback,effort_fallback" : null,
+    max_tokens_fallback: index === 4,
   };
 });
 
@@ -409,6 +413,60 @@ export function installDemoApi() {
     if (path === "/models/import-v0049") return json({ imported: 0, skipped: 0, total: 0 });
     if (/^\/models\/[^/]+\/test\/[^/]+$/.test(path) && method === "POST") {
       return json({ duration_ms: 1_284, first_valid_response_ms: 418, output_tokens: 42, tokens_per_second: 38.6, tokens_estimated: false, output: "Mock connectivity test passed." });
+    }
+    if (/^\/models\/[^/]+\/probe\/[^/]+$/.test(path) && method === "POST") {
+      const modelHash = decodeURIComponent(path.split("/")[2] ?? "");
+      const model = models.find((item) => item.model_hash === modelHash) ?? models[0];
+      const isAnthropic = model.type === "anthropic";
+      const effectiveMaxOutput = isAnthropic
+        ? (model.anthropic_max_tokens ?? 64_000)
+        : (model.max_completion_tokens ?? 64_000);
+      return json({
+        model_hash: model.model_hash,
+        model_id: model.model_id,
+        provider_type: isAnthropic ? "anthropic" : (model.openai_endpoint === "/v1/responses" ? "openai-responses" : "openai-chat"),
+        duration_ms: 2_140,
+        effective_max_output_tokens: effectiveMaxOutput,
+        max_output_fallback: false,
+        checks: [
+          {
+            id: "output_limit",
+            status: "pass",
+            summary: `生效输出上限 ${effectiveMaxOutput}`,
+            code: isAnthropic ? "anthropic_output_limit_pass" : "output_limit_configured",
+            meta: { tokens: effectiveMaxOutput },
+            detail: null,
+            duration_ms: 0,
+          },
+          {
+            id: "thinking",
+            status: "pass",
+            summary: "已观测到思考输出",
+            code: "thinking_observed",
+            meta: { thinking_chars: 186, reasoning_tokens: 0 },
+            detail: "观测到 thinking_chars=186",
+            duration_ms: 820,
+          },
+          {
+            id: "tools",
+            status: "pass",
+            summary: "成功并行生成两个合法工具调用",
+            code: "tools_parallel_pass",
+            meta: { tools: ["get_weather", "get_time"] },
+            detail: "tools=get_weather,get_time",
+            duration_ms: 910,
+          },
+          {
+            id: "cache",
+            status: "pass",
+            summary: "第 2 轮命中提示缓存（cache_read_tokens=2048）",
+            code: "cache_hit",
+            meta: { cache_read_tokens: 2048, cache_write_tokens: 0 },
+            detail: "cache_read_tokens=2048; cache_write_tokens=0",
+            duration_ms: 410,
+          },
+        ],
+      });
     }
     if (/^\/models\/[^/]+\/test\/[^/]+$/.test(path) || /^\/models\/[^/]+$/.test(path)) {
       return method === "DELETE" ? empty() : json(models[0]);

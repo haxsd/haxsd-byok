@@ -13,8 +13,8 @@ use url::Url;
 
 use crate::{
     model::{
-        ContentPart, ModelConfig, ModelConfigInput, ModelInvocation, ModelRequest, ModelSpec,
-        ModelType, ProjectedContent, ProjectedMessage, PromptSpec, ProviderType, Role,
+        CallPurpose, ContentPart, ModelConfig, ModelConfigInput, ModelInvocation, ModelRequest,
+        ModelSpec, ModelType, ProjectedContent, ProjectedMessage, PromptSpec, ProviderType, Role,
     },
     provider::{is_valid_response_event, ModelEvent},
     store::Store,
@@ -158,6 +158,266 @@ pub struct ModelConnectivityResult {
     pub tokens_per_second: f64,
     pub tokens_estimated: bool,
     pub output: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CapabilityCheck {
+    pub id: String,
+    pub status: String,
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<serde_json::Value>,
+    pub detail: Option<String>,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ModelCapabilityProbeResult {
+    pub model_hash: String,
+    pub model_id: String,
+    pub provider_type: ProviderType,
+    pub duration_ms: u64,
+    pub effective_max_output_tokens: Option<u64>,
+    pub max_output_fallback: bool,
+    pub checks: Vec<CapabilityCheck>,
+}
+
+/// 能力体检整体超时（超过后取消并返回错误）。
+const CAPABILITY_PROBE_TIMEOUT: Duration = Duration::from_secs(90);
+/// 单个网络探针超时。
+const CAPABILITY_PROBE_STEP_TIMEOUT: Duration = Duration::from_secs(30);
+
+struct ProbeTarget {
+    model_hash: String,
+    model_id: String,
+    display_name: String,
+    provider_type: ProviderType,
+    family: crate::model::ModelFamily,
+    explicit_max_output: Option<u64>,
+    effective_max_output: Option<u64>,
+    thinking_configured: bool,
+    thinking_effort: Option<String>,
+    thinking_budget_tokens: Option<u64>,
+    max_output_fallback: bool,
+}
+
+enum ProbeStreamOutcome {
+    Completed {
+        thinking_chars: usize,
+        reasoning_tokens: u64,
+        output_text: String,
+        usage: crate::model::Usage,
+        tools: Vec<(String, String)>,
+    },
+}
+
+fn probe_user_message(id: &str, text: &str) -> ProjectedMessage {
+    ProjectedMessage {
+        message_id: id.into(),
+        role: Role::User,
+        content: ProjectedContent::Parts(vec![ContentPart::Text { text: text.into() }]),
+    }
+}
+
+fn probe_model_spec(target: &ProbeTarget) -> ModelSpec {
+    let mut model = ModelSpec::new(&target.model_hash);
+    if target.provider_type == ProviderType::Plugin {
+        model.model_id = target.model_hash.clone();
+    }
+    model.display_name = Some(target.display_name.clone());
+    model.family = target.family;
+    model
+}
+
+fn probe_invocation(
+    request: ModelRequest,
+    conversation_id: String,
+    call_id: String,
+) -> ModelInvocation {
+    ModelInvocation {
+        purpose: CallPurpose::Chat,
+        client_source: crate::model::CallClient::Internal,
+        call_id: call_id.clone(),
+        run_id: call_id,
+        conversation_id,
+        provider_call_index: 0,
+        request,
+    }
+}
+
+fn probe_tool_definitions() -> Vec<crate::model::ToolDefinition> {
+    vec![
+        crate::model::ToolDefinition {
+            name: "get_weather".into(),
+            description: "Get the weather for a city and unit.".into(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "city": {"type": "string"},
+                    "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]}
+                },
+                "required": ["city", "unit"]
+            }),
+            metadata: Default::default(),
+        },
+        crate::model::ToolDefinition {
+            name: "get_time".into(),
+            description: "Get the local time for a location.".into(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "location": {
+                        "type": "object",
+                        "properties": {
+                            "city": {"type": "string"},
+                            "utc_offset": {"type": "integer"}
+                        },
+                        "required": ["city", "utc_offset"]
+                    }
+                },
+                "required": ["location"]
+            }),
+            metadata: Default::default(),
+        },
+    ]
+}
+
+fn probe_cache_instructions() -> String {
+    let mut instructions = String::from(
+        "You are a precise assistant used for capability verification. Follow these stable rules:\n",
+    );
+    for index in 0..240 {
+        instructions.push_str(&format!(
+            "Rule {index}: Always preserve exact formatting, do not omit requested labels, and keep reasoning concise.\n"
+        ));
+    }
+    instructions
+}
+
+fn probe_thinking_configured(
+    model_type: ModelType,
+    family: crate::model::ModelFamily,
+    model_id: &str,
+    reasoning_effort: Option<&str>,
+    anthropic_thinking_effort: Option<&str>,
+    thinking_budget_tokens: Option<u64>,
+) -> bool {
+    match model_type {
+        ModelType::Anthropic => {
+            anthropic_thinking_effort.is_some() || thinking_budget_tokens.is_some()
+        }
+        ModelType::OpenAi => {
+            if reasoning_effort.is_some_and(|effort| {
+                !matches!(
+                    effort.trim().to_ascii_lowercase().as_str(),
+                    "" | "none" | "off" | "disabled"
+                )
+            }) {
+                return true;
+            }
+            let lower = model_id.to_ascii_lowercase();
+            let tokens: Vec<&str> = lower
+                .split(['-', '_', '/', '.', ':'])
+                .filter(|token| !token.is_empty())
+                .collect();
+            let reasoning_token = tokens
+                .iter()
+                .any(|token| matches!(*token, "o1" | "o3" | "o4" | "r1" | "reasoner" | "thinking"));
+            if reasoning_token {
+                return true;
+            }
+            (family == crate::model::ModelFamily::DeepSeek || lower.contains("deepseek"))
+                && tokens.contains(&"flash")
+        }
+    }
+}
+
+async fn consume_probe_stream<S>(
+    stream: S,
+    cancellation: &CancellationToken,
+    timeout: Duration,
+) -> Result<ProbeStreamOutcome>
+where
+    S: futures_util::Stream<Item = Result<ModelEvent>>,
+{
+    if cancellation.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    let result = tokio::time::timeout(timeout, async {
+        futures_util::pin_mut!(stream);
+        let mut thinking_chars = 0usize;
+        let mut reasoning_tokens = 0u64;
+        let mut output_text = String::new();
+        let mut usage = crate::model::Usage::default();
+        let mut tool_names: std::collections::BTreeMap<usize, String> =
+            std::collections::BTreeMap::new();
+        let mut tool_args: std::collections::BTreeMap<usize, String> =
+            std::collections::BTreeMap::new();
+        let mut done = false;
+        loop {
+            let next = tokio::select! {
+                _ = cancellation.cancelled() => return Err(Error::Cancelled),
+                next = stream.next() => next,
+            };
+            let Some(event) = next else {
+                break;
+            };
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let event = event?;
+            match event {
+                ModelEvent::ThinkingDelta(delta) => {
+                    thinking_chars += delta.chars().count();
+                }
+                ModelEvent::TextDelta(delta) => output_text.push_str(&delta),
+                ModelEvent::Usage(update) => {
+                    usage = update;
+                    if let Some(tokens) = update.reasoning_tokens {
+                        reasoning_tokens = reasoning_tokens.max(tokens);
+                    }
+                }
+                ModelEvent::ToolCallStart { index, name, .. } => {
+                    tool_names.insert(index, name);
+                }
+                ModelEvent::ToolCallArgumentsDelta { index, delta } => {
+                    tool_args.entry(index).or_default().push_str(&delta);
+                }
+                ModelEvent::ToolCallEnd { .. } => {}
+                ModelEvent::Done(_) => done = true,
+                _ => {}
+            }
+        }
+        if cancellation.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        if !done {
+            return Err(Error::Protocol(
+                "provider stream ended without Done during capability probe".into(),
+            ));
+        }
+        let tools = tool_names
+            .into_iter()
+            .map(|(index, name)| (name, tool_args.remove(&index).unwrap_or_default()))
+            .collect();
+        Ok(ProbeStreamOutcome::Completed {
+            thinking_chars,
+            reasoning_tokens,
+            output_text,
+            usage,
+            tools,
+        })
+    })
+    .await;
+    match result {
+        Ok(outcome) => outcome,
+        Err(_) => Err(Error::Provider(format!(
+            "model capability probe step timed out after {} seconds",
+            timeout.as_secs()
+        ))),
+    }
 }
 
 /// 连通性测试的整体上界：超过它按"已取消"收尾（见 `collect_connectivity_stream`）。
@@ -354,6 +614,624 @@ impl ControlService {
 
     pub fn cancel_model_test(&self, test_id: &str) {
         cancel_registered_test(&self.model_tests, test_id);
+    }
+
+    pub async fn probe_model(
+        &self,
+        model_hash: &str,
+        test_id: &str,
+    ) -> Result<ModelCapabilityProbeResult> {
+        let registration = TestRegistration::register(&self.model_tests, test_id);
+        self.run_model_probe(model_hash, registration.cancellation().clone())
+            .await
+    }
+
+    async fn run_model_probe(
+        &self,
+        model_hash: &str,
+        cancellation: CancellationToken,
+    ) -> Result<ModelCapabilityProbeResult> {
+        let started = Instant::now();
+        let outer = tokio::time::timeout(CAPABILITY_PROBE_TIMEOUT, async {
+            let target = self.resolve_probe_target(model_hash).await?;
+            let mut checks = Vec::new();
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            checks.push(self.probe_output_limit(&target)?);
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            checks.push(self.probe_thinking(&target, &cancellation).await?);
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            checks.push(self.probe_tools(&target, &cancellation).await?);
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            checks.push(self.probe_cache(&target, &cancellation).await?);
+            if cancellation.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            Ok((target, checks))
+        })
+        .await;
+        match outer {
+            Ok(Ok((target, checks))) => Ok(ModelCapabilityProbeResult {
+                model_hash: target.model_hash,
+                model_id: target.model_id,
+                provider_type: target.provider_type,
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+                effective_max_output_tokens: target.effective_max_output,
+                max_output_fallback: target.max_output_fallback,
+                checks,
+            }),
+            Ok(Err(error)) => Err(error),
+            Err(_) => {
+                cancellation.cancel();
+                Err(Error::Provider(format!(
+                    "model capability probe timed out after {} seconds",
+                    CAPABILITY_PROBE_TIMEOUT.as_secs()
+                )))
+            }
+        }
+    }
+
+    fn probe_output_limit(&self, target: &ProbeTarget) -> Result<CapabilityCheck> {
+        let started = Instant::now();
+        let (status, code, meta, summary, detail) = match target.provider_type {
+            ProviderType::Anthropic => {
+                let effective = target.effective_max_output.unwrap_or_else(|| {
+                    crate::model::anthropic_fallback_max_output_tokens(
+                        &target.model_id,
+                        target.thinking_configured,
+                    )
+                });
+                if target.max_output_fallback {
+                    (
+                        "warn",
+                        "anthropic_max_output_fallback",
+                        serde_json::json!({
+                            "tokens": effective,
+                            "thinking_configured": target.thinking_configured
+                        }),
+                        format!("未配置 Anthropic max_output_tokens，将使用兜底值 {effective}"),
+                        Some(format!(
+                            "thinking_configured={}",
+                            target.thinking_configured
+                        )),
+                    )
+                } else if effective < 8_192 {
+                    (
+                        "warn",
+                        "anthropic_output_limit_low",
+                        serde_json::json!({"tokens": effective}),
+                        format!("Anthropic 输出上限 {effective} 低于 8192"),
+                        Some("输出上限低于 8192 可能导致长回答被截断或思考预算被夹紧".into()),
+                    )
+                } else {
+                    (
+                        "pass",
+                        "anthropic_output_limit_pass",
+                        serde_json::json!({"tokens": effective}),
+                        format!("生效 Anthropic max_output_tokens={effective}"),
+                        None,
+                    )
+                }
+            }
+            ProviderType::OpenAiChat | ProviderType::OpenAiResponses | ProviderType::Plugin => {
+                match target.explicit_max_output {
+                    Some(limit) if limit < 4_096 => (
+                        "warn",
+                        "output_limit_low",
+                        serde_json::json!({"tokens": limit}),
+                        format!("输出上限 {limit} 低于 4096"),
+                        None,
+                    ),
+                    Some(limit) => (
+                        "pass",
+                        "output_limit_configured",
+                        serde_json::json!({"tokens": limit}),
+                        format!("使用输出上限 {limit}"),
+                        None,
+                    ),
+                    None => (
+                        "pass",
+                        "output_limit_provider_default",
+                        serde_json::json!({}),
+                        "未配置显式输出上限（使用 provider 默认）".into(),
+                        None,
+                    ),
+                }
+            }
+        };
+        Ok(CapabilityCheck {
+            id: "output_limit".into(),
+            status: status.into(),
+            summary,
+            code: Some(code.into()),
+            meta: Some(meta),
+            detail,
+            duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+        })
+    }
+
+    async fn probe_thinking(
+        &self,
+        target: &ProbeTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<CapabilityCheck> {
+        let started = Instant::now();
+        if target.provider_type != ProviderType::Plugin && !target.thinking_configured {
+            return Ok(CapabilityCheck {
+                id: "thinking".into(),
+                status: "skipped".into(),
+                summary: "未配置思考/推理参数，跳过思考能力探测".into(),
+                code: Some("thinking_skipped".into()),
+                meta: Some(serde_json::json!({})),
+                detail: None,
+                duration_ms: 0,
+            });
+        }
+        let mut model = probe_model_spec(target);
+        if target.provider_type == ProviderType::Anthropic {
+            let limit = target.effective_max_output.unwrap_or(16_384).min(4_096);
+            model.max_output_tokens = Some(limit);
+            model.reasoning.enabled = Some(true);
+            if let Some(effort) = &target.thinking_effort {
+                model.reasoning.effort = Some(effort.clone());
+            }
+            if let Some(budget) = target.thinking_budget_tokens {
+                model.reasoning.thinking_budget_tokens = Some(budget);
+            }
+        } else {
+            model.reasoning.enabled = Some(true);
+            if let Some(effort) = &target.thinking_effort {
+                model.reasoning.effort = Some(effort.clone());
+            }
+            if let Some(budget) = target.thinking_budget_tokens {
+                model.reasoning.thinking_budget_tokens = Some(budget);
+            }
+        }
+        let call_id = format!("model-probe-thinking-{}", uuid::Uuid::new_v4());
+        let invocation = probe_invocation(
+            ModelRequest {
+                prompt: PromptSpec {
+                    instructions: String::new(),
+                    tools: Vec::new(),
+                },
+                model,
+                history: vec![probe_user_message(
+                    "probe-thinking",
+                    "What is 17 * 23? Think briefly and reply with only the number.",
+                )],
+            },
+            call_id.clone(),
+            call_id.clone(),
+        );
+        let outcome = consume_probe_stream(
+            self.provider.stream(invocation, cancellation.clone()),
+            cancellation,
+            CAPABILITY_PROBE_STEP_TIMEOUT,
+        )
+        .await;
+        let ProbeStreamOutcome::Completed {
+            thinking_chars,
+            reasoning_tokens,
+            ..
+        } = match outcome {
+            Ok(outcome) => outcome,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                return Ok(CapabilityCheck {
+                    id: "thinking".into(),
+                    status: "fail".into(),
+                    summary: format!("思考能力探测失败: {error}"),
+                    code: Some("thinking_probe_failed".into()),
+                    meta: Some(serde_json::json!({"error": error.to_string()})),
+                    detail: None,
+                    duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+                });
+            }
+        };
+        let degraded = self
+            .store
+            .llm_call(&call_id)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|call| {
+                let degraded = call
+                    .thinking_degraded
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|reason| {
+                        !reason.is_empty()
+                            && !matches!(
+                                *reason,
+                                "prompt_cache_key_removed" | "cached_prompt_cache_key_removed"
+                            )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let retries = call.effort_fallback_retries;
+                (retries > 0 || !degraded.is_empty()).then_some((degraded, retries))
+            });
+        let mut details = Vec::new();
+        if thinking_chars > 0 {
+            details.push(format!("观测到 thinking_chars={thinking_chars}"));
+        }
+        if reasoning_tokens > 0 {
+            details.push(format!("观测到 reasoning_tokens={reasoning_tokens}"));
+        }
+        if let Some((degraded, retries)) = degraded {
+            if !degraded.is_empty() {
+                details.push(format!("thinking_degraded={degraded}"));
+            }
+            if retries > 0 {
+                details.push(format!("effort_fallback_retries={retries}"));
+            }
+            return Ok(CapabilityCheck {
+                id: "thinking".into(),
+                status: "warn".into(),
+                summary: "思考请求发生自动降级".into(),
+                code: Some("thinking_degraded".into()),
+                meta: Some(serde_json::json!({
+                    "degraded": degraded,
+                    "retries": retries,
+                    "thinking_chars": thinking_chars,
+                    "reasoning_tokens": reasoning_tokens
+                })),
+                detail: (!details.is_empty()).then(|| details.join("; ")),
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            });
+        }
+        if thinking_chars > 0 || reasoning_tokens > 0 {
+            Ok(CapabilityCheck {
+                id: "thinking".into(),
+                status: "pass".into(),
+                summary: "已观测到思考输出".into(),
+                code: Some("thinking_observed".into()),
+                meta: Some(serde_json::json!({
+                    "thinking_chars": thinking_chars,
+                    "reasoning_tokens": reasoning_tokens
+                })),
+                detail: (!details.is_empty()).then(|| details.join("; ")),
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        } else {
+            Ok(CapabilityCheck {
+                id: "thinking".into(),
+                status: "warn".into(),
+                summary: "请求成功但未观测到思考内容或 reasoning_tokens".into(),
+                code: Some("thinking_not_observed".into()),
+                meta: Some(serde_json::json!({})),
+                detail: None,
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        }
+    }
+
+    async fn probe_tools(
+        &self,
+        target: &ProbeTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<CapabilityCheck> {
+        let started = Instant::now();
+        let mut model = probe_model_spec(target);
+        model.reasoning.enabled = Some(false);
+        let call_id = format!("model-probe-tools-{}", uuid::Uuid::new_v4());
+        let invocation = probe_invocation(
+            ModelRequest {
+                prompt: PromptSpec {
+                    instructions: "You must call tools when requested.".into(),
+                    tools: probe_tool_definitions(),
+                },
+                model,
+                history: vec![probe_user_message(
+                    "probe-tools",
+                    "Call both get_weather (city='Beijing', unit='celsius') and get_time (location={city:'Beijing', utc_offset:8}) in parallel right now.",
+                )],
+            },
+            call_id.clone(),
+            call_id,
+        );
+        let tools = match consume_probe_stream(
+            self.provider.stream(invocation, cancellation.clone()),
+            cancellation,
+            CAPABILITY_PROBE_STEP_TIMEOUT,
+        )
+        .await
+        {
+            Ok(ProbeStreamOutcome::Completed { tools, .. }) => tools,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                return Ok(CapabilityCheck {
+                    id: "tools".into(),
+                    status: "fail".into(),
+                    summary: format!("工具调用探测失败: {error}"),
+                    code: Some("tools_probe_failed".into()),
+                    meta: Some(serde_json::json!({"error": error.to_string()})),
+                    detail: None,
+                    duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+                });
+            }
+        };
+        let mut valid_tools = Vec::new();
+        let mut invalid = Vec::new();
+        for (name, args) in tools {
+            match serde_json::from_str::<serde_json::Value>(&args) {
+                Ok(serde_json::Value::Object(_)) => valid_tools.push(name),
+                _ => invalid.push(name),
+            }
+        }
+        let has_weather = valid_tools.iter().any(|name| name == "get_weather");
+        let has_time = valid_tools.iter().any(|name| name == "get_time");
+        let detail =
+            (!invalid.is_empty()).then(|| format!("invalid_json_arguments={}", invalid.join(",")));
+        if has_weather && has_time && invalid.is_empty() {
+            Ok(CapabilityCheck {
+                id: "tools".into(),
+                status: "pass".into(),
+                summary: "成功并行生成两个合法工具调用".into(),
+                code: Some("tools_parallel_pass".into()),
+                meta: Some(serde_json::json!({"tools": valid_tools.clone()})),
+                detail: (!valid_tools.is_empty())
+                    .then(|| format!("tools={}", valid_tools.join(","))),
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        } else if valid_tools.len() == 1 && invalid.is_empty() {
+            Ok(CapabilityCheck {
+                id: "tools".into(),
+                status: "warn".into(),
+                summary: format!("仅观测到 1 个合法工具调用: {}", valid_tools[0]),
+                code: Some("tools_single".into()),
+                meta: Some(serde_json::json!({"tool": valid_tools[0]})),
+                detail,
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        } else {
+            let valid_count = valid_tools.len();
+            Ok(CapabilityCheck {
+                id: "tools".into(),
+                status: "fail".into(),
+                summary: format!("工具调用不完整或参数非法（合法 {valid_count} 个）"),
+                code: Some("tools_incomplete".into()),
+                meta: Some(serde_json::json!({
+                    "valid_count": valid_count,
+                    "valid": valid_tools,
+                    "invalid": invalid
+                })),
+                detail: Some(format!(
+                    "valid=[{}]; invalid=[{}]",
+                    valid_tools.join(","),
+                    invalid.join(",")
+                )),
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        }
+    }
+
+    async fn probe_cache(
+        &self,
+        target: &ProbeTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<CapabilityCheck> {
+        let started = Instant::now();
+        let conversation_id = format!("model-probe-cache-{}", uuid::Uuid::new_v4());
+        let instructions = probe_cache_instructions();
+        let mut model = probe_model_spec(target);
+        if target.provider_type == ProviderType::Anthropic
+            && model.family == crate::model::ModelFamily::Default
+        {
+            model.family = crate::model::ModelFamily::Claude;
+        }
+        model.max_output_tokens = Some(64);
+        model.reasoning.enabled = Some(false);
+        let call1 = format!("model-probe-cache-1-{}", uuid::Uuid::new_v4());
+        let first_history = vec![probe_user_message(
+            "probe-cache-1",
+            "Reply with exactly: OK",
+        )];
+        let first = consume_probe_stream(
+            self.provider.stream(
+                probe_invocation(
+                    ModelRequest {
+                        prompt: PromptSpec {
+                            instructions: instructions.clone(),
+                            tools: Vec::new(),
+                        },
+                        model: model.clone(),
+                        history: first_history.clone(),
+                    },
+                    conversation_id.clone(),
+                    call1.clone(),
+                ),
+                cancellation.clone(),
+            ),
+            cancellation,
+            CAPABILITY_PROBE_STEP_TIMEOUT,
+        )
+        .await;
+        let first_text = match first {
+            Ok(ProbeStreamOutcome::Completed { output_text, .. }) => output_text,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                return Ok(CapabilityCheck {
+                    id: "cache".into(),
+                    status: "fail".into(),
+                    summary: format!("提示缓存第 1 轮探测失败: {error}"),
+                    code: Some("cache_first_probe_failed".into()),
+                    meta: Some(serde_json::json!({"error": error.to_string()})),
+                    detail: None,
+                    duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+                });
+            }
+        };
+        let assistant_text = if first_text.trim().is_empty() {
+            "OK".to_owned()
+        } else {
+            first_text.trim().to_owned()
+        };
+        let mut history = first_history;
+        history.push(ProjectedMessage {
+            message_id: "probe-cache-assistant".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: assistant_text,
+                thinking: String::new(),
+                replay_state: None,
+                calls: Vec::new(),
+            },
+        });
+        history.push(probe_user_message(
+            "probe-cache-2",
+            "Reply with exactly: DONE",
+        ));
+        let call2 = format!("model-probe-cache-2-{}", uuid::Uuid::new_v4());
+        let second = consume_probe_stream(
+            self.provider.stream(
+                probe_invocation(
+                    ModelRequest {
+                        prompt: PromptSpec {
+                            instructions,
+                            tools: Vec::new(),
+                        },
+                        model,
+                        history,
+                    },
+                    conversation_id,
+                    call2.clone(),
+                ),
+                cancellation.clone(),
+            ),
+            cancellation,
+            CAPABILITY_PROBE_STEP_TIMEOUT,
+        )
+        .await;
+        let usage = match second {
+            Ok(ProbeStreamOutcome::Completed { usage, .. }) => usage,
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                return Ok(CapabilityCheck {
+                    id: "cache".into(),
+                    status: "fail".into(),
+                    summary: format!("提示缓存第 2 轮探测失败: {error}"),
+                    code: Some("cache_second_probe_failed".into()),
+                    meta: Some(serde_json::json!({"error": error.to_string()})),
+                    detail: None,
+                    duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+                });
+            }
+        };
+        let cache_read = usage.cache_read_tokens.unwrap_or(0);
+        let cache_write = usage.cache_write_tokens.unwrap_or(0);
+        let detail = Some(format!(
+            "cache_read_tokens={cache_read}; cache_write_tokens={cache_write}"
+        ));
+        if cache_read > 0 {
+            Ok(CapabilityCheck {
+                id: "cache".into(),
+                status: "pass".into(),
+                summary: format!("第 2 轮命中提示缓存（cache_read_tokens={cache_read}）"),
+                code: Some("cache_hit".into()),
+                meta: Some(serde_json::json!({
+                    "cache_read_tokens": cache_read,
+                    "cache_write_tokens": cache_write
+                })),
+                detail,
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        } else {
+            Ok(CapabilityCheck {
+                id: "cache".into(),
+                status: "warn".into(),
+                summary: "第 2 轮未观测到 cache_read_tokens".into(),
+                code: Some("cache_miss".into()),
+                meta: Some(serde_json::json!({
+                    "cache_read_tokens": cache_read,
+                    "cache_write_tokens": cache_write
+                })),
+                detail,
+                duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            })
+        }
+    }
+
+    async fn resolve_probe_target(&self, model_hash: &str) -> Result<ProbeTarget> {
+        if model_hash.starts_with(crate::plugin::ADAPTER_ID_PREFIX) {
+            let descriptor = self.plugins.model_descriptor(model_hash).await?;
+            let max_output_tokens = descriptor.max_output_tokens;
+            return Ok(ProbeTarget {
+                model_hash: model_hash.to_owned(),
+                model_id: descriptor.model_id.clone(),
+                display_name: descriptor.display_name,
+                provider_type: ProviderType::Plugin,
+                family: crate::model::ModelFamily::Default,
+                explicit_max_output: max_output_tokens,
+                effective_max_output: max_output_tokens,
+                thinking_configured: true,
+                thinking_effort: None,
+                thinking_budget_tokens: None,
+                max_output_fallback: false,
+            });
+        }
+        let configured = self.store.require_model(model_hash).await?;
+        let provider_type = configured.provider_type();
+        let thinking_configured = probe_thinking_configured(
+            configured.model_type,
+            configured.model_family,
+            &configured.model_id,
+            configured.reasoning_effort.as_deref(),
+            configured.anthropic_thinking_effort.as_deref(),
+            configured.thinking_budget_tokens,
+        );
+        let explicit_max_output = configured.max_output_tokens();
+        let (effective_max_output, max_output_fallback) = match provider_type {
+            ProviderType::Anthropic => {
+                if let Some(limit) = configured
+                    .anthropic_max_tokens
+                    .or(configured.max_completion_tokens)
+                {
+                    (Some(limit), false)
+                } else if crate::model::known_anthropic_max_output_tokens(&configured.model_id)
+                    .is_some()
+                {
+                    (configured.max_output_tokens(), false)
+                } else {
+                    (
+                        Some(crate::model::anthropic_fallback_max_output_tokens(
+                            &configured.model_id,
+                            thinking_configured,
+                        )),
+                        true,
+                    )
+                }
+            }
+            ProviderType::OpenAiChat | ProviderType::OpenAiResponses => {
+                (configured.max_output_tokens(), false)
+            }
+            ProviderType::Plugin => (None, false),
+        };
+        let thinking_effort = match configured.model_type {
+            ModelType::Anthropic => configured.anthropic_thinking_effort.clone(),
+            ModelType::OpenAi => configured.reasoning_effort.clone(),
+        };
+        Ok(ProbeTarget {
+            model_hash: configured.model_hash.clone(),
+            model_id: configured.model_id.clone(),
+            display_name: configured.display_name.clone(),
+            provider_type,
+            family: configured.model_family,
+            explicit_max_output,
+            effective_max_output,
+            thinking_configured,
+            thinking_effort,
+            thinking_budget_tokens: configured.thinking_budget_tokens,
+            max_output_fallback,
+        })
     }
 
     async fn run_model_test(
@@ -851,6 +1729,7 @@ fn apply_discovery_headers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     fn page(has_more: bool, last_id: Option<&str>) -> serde_json::Value {
         serde_json::json!({
@@ -1414,5 +2293,448 @@ mod tests {
             vec!["a".to_owned(), "b".to_owned()]
         );
         assert!(model_ids(&serde_json::json!({"object": "list"})).is_empty());
+    }
+
+    fn build_probe_service(
+        store: Store,
+    ) -> (
+        ControlService,
+        Arc<crate::provider::ProviderRouter>,
+        crate::network::NetworkClients,
+    ) {
+        let clients = crate::network::NetworkClients::new(store.clone());
+        let plugins = crate::plugin::PluginRegistry::managed(
+            store.clone(),
+            crate::plugin::PluginRuntime::managed().unwrap(),
+            "probe-test".into(),
+        )
+        .unwrap();
+        let router = Arc::new(crate::provider::ProviderRouter::new(
+            store.clone(),
+            plugins.clone(),
+            clients.clone(),
+            Duration::from_secs(30),
+            Duration::from_secs(30),
+        ));
+        let antigravity = crate::antigravity::AntigravityService::new(
+            store.clone(),
+            router.clone(),
+            clients.clone(),
+        );
+        let service = ControlService::new(
+            store,
+            router.clone(),
+            crate::plugin::PluginRuntime::managed().unwrap(),
+            plugins,
+            clients.clone(),
+            crate::devin::gateway::DevinListening::default(),
+            antigravity,
+        )
+        .unwrap();
+        (service, router, clients)
+    }
+
+    async fn probe_store() -> (tempfile::TempDir, Store) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        store
+            .set_proxy_settings(crate::store::ProxySettingsInput {
+                mode: crate::store::ProxyMode::Direct,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        (directory, store)
+    }
+
+    #[test]
+    fn probe_thinking_configured_uses_token_boundaries_and_ignores_disabled_effort() {
+        use crate::model::ModelFamily;
+        let openai = ModelType::OpenAi;
+        assert!(!probe_thinking_configured(
+            openai,
+            ModelFamily::Default,
+            "pro1",
+            None,
+            None,
+            None,
+        ));
+        assert!(!probe_thinking_configured(
+            openai,
+            ModelFamily::Default,
+            "coder1",
+            None,
+            None,
+            None,
+        ));
+        assert!(!probe_thinking_configured(
+            openai,
+            ModelFamily::DeepSeek,
+            "deepseek-chat",
+            None,
+            None,
+            None,
+        ));
+        assert!(!probe_thinking_configured(
+            openai,
+            ModelFamily::Claude,
+            "claude-sonnet-4",
+            None,
+            None,
+            None,
+        ));
+        for id in [
+            "deepseek-reasoner",
+            "deepseek-r1-0528",
+            "deepseek-v3.1-flash",
+            "o1",
+            "o3-mini",
+            "openai/o4-mini",
+            "foo:thinking",
+        ] {
+            assert!(
+                probe_thinking_configured(openai, ModelFamily::Default, id, None, None, None),
+                "{id} 应被视为推理模型"
+            );
+        }
+        for effort in [
+            None,
+            Some(""),
+            Some(" none "),
+            Some("OFF"),
+            Some("disabled"),
+        ] {
+            assert!(!probe_thinking_configured(
+                openai,
+                ModelFamily::Default,
+                "plain-model",
+                effort,
+                None,
+                None,
+            ));
+        }
+        assert!(probe_thinking_configured(
+            openai,
+            ModelFamily::Default,
+            "plain-model",
+            Some(" high "),
+            None,
+            None,
+        ));
+    }
+
+    #[tokio::test]
+    async fn capability_probe_all_checks_pass_on_explicit_anthropic_model() {
+        use axum::{response::IntoResponse, routing::post, Router};
+        let (_dir, store) = probe_store().await;
+        let captured = Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+        let capture = captured.clone();
+        let app = Router::new().route(
+            "/v1/messages",
+            post(move |axum::extract::Json(body): axum::extract::Json<serde_json::Value>| {
+                let capture = capture.clone();
+                async move {
+                    capture.lock().unwrap().push(body.clone());
+                    let has_tools = body
+                        .get("tools")
+                        .and_then(serde_json::Value::as_array)
+                        .is_some_and(|tools| !tools.is_empty());
+                    let messages = body
+                        .get("messages")
+                        .and_then(serde_json::Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    let is_cache_second = !has_tools && messages.len() >= 3;
+                    let is_cache_first = !has_tools
+                        && body.get("thinking").is_none()
+                        && messages.len() == 1;
+                    let sse = if has_tools {
+                        concat!(
+                            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"get_weather\",\"input\":{}}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"city\\\":\\\"Beijing\\\",\\\"unit\\\":\\\"celsius\\\"}\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"get_time\",\"input\":{}}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"location\\\":{\\\"city\\\":\\\"Beijing\\\",\\\"utc_offset\\\":8}}\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+                            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":12}}\n\n",
+                            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                        )
+                    } else if is_cache_first {
+                        concat!(
+                            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1000,\"cache_creation_input_tokens\":1500}}}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"OK\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\n\n",
+                            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                        )
+                    } else if is_cache_second {
+                        concat!(
+                            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20,\"cache_read_input_tokens\":1500}}}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"DONE\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\n\n",
+                            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                        )
+                    } else {
+                        concat!(
+                            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20}}}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"17*23=391\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"391\"}}\n\n",
+                            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+                            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":10}}\n\n",
+                            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                        )
+                    };
+                    ([(reqwest::header::CONTENT_TYPE, "text/event-stream")], sse).into_response()
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let base_url = format!("http://{address}");
+        let model = store
+            .create_model(&ModelConfigInput {
+                sort_order: 0,
+                display_name: "Probe Claude".into(),
+                group_name: None,
+                model_type: ModelType::Anthropic,
+                model_family: Default::default(),
+                base_url,
+                use_full_url: false,
+                api_key: "sk-test".into(),
+                tooltip_data: "probe".into(),
+                model_id: "claude-sonnet-4-20250514".into(),
+                reasoning_effort: None,
+                openai_endpoint: String::new(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: serde_json::json!({}),
+                custom_headers_enabled: false,
+                custom_headers: serde_json::json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: serde_json::json!({}),
+                context_window_tokens: Some(200_000),
+                max_completion_tokens: None,
+                anthropic_max_tokens: Some(16_384),
+                anthropic_thinking_effort: Some("high".into()),
+                thinking_budget_tokens: None,
+            })
+            .await
+            .unwrap();
+        let (service, _router, _clients) = build_probe_service(store);
+        let result = service
+            .probe_model(&model.model_hash, "probe-all-pass")
+            .await
+            .expect("probe should succeed");
+        assert_eq!(result.provider_type, ProviderType::Anthropic);
+        assert_eq!(result.effective_max_output_tokens, Some(16_384));
+        assert!(!result.max_output_fallback);
+        let statuses: Vec<(&str, &str)> = result
+            .checks
+            .iter()
+            .map(|check| (check.id.as_str(), check.status.as_str()))
+            .collect();
+        assert_eq!(
+            statuses,
+            vec![
+                ("output_limit", "pass"),
+                ("thinking", "pass"),
+                ("tools", "pass"),
+                ("cache", "pass"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn capability_probe_warns_on_fallback_and_skips_thinking() {
+        use axum::{response::IntoResponse, routing::post, Router};
+        let (_dir, store) = probe_store().await;
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(move |axum::extract::Json(body): axum::extract::Json<serde_json::Value>| async move {
+                let has_tools = body
+                    .get("tools")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|tools| !tools.is_empty());
+                if has_tools {
+                    let sse = concat!(
+                        "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"t1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Beijing\\\",\\\"unit\\\":\\\"celsius\\\"}\"}},{\"index\":1,\"id\":\"t2\",\"type\":\"function\",\"function\":{\"name\":\"get_time\",\"arguments\":\"{\\\"location\\\":{\\\"city\\\":\\\"Beijing\\\",\\\"utc_offset\\\":8}}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+                        "data: [DONE]\n\n",
+                    );
+                    return ([(reqwest::header::CONTENT_TYPE, "text/event-stream")], sse).into_response();
+                }
+                let sse = concat!(
+                    "data: {\"id\":\"c2\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"OK\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2,\"total_tokens\":12}}\n\n",
+                    "data: [DONE]\n\n",
+                );
+                ([(reqwest::header::CONTENT_TYPE, "text/event-stream")], sse).into_response()
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let model = store
+            .create_model(&ModelConfigInput {
+                sort_order: 0,
+                display_name: "Probe OpenAI".into(),
+                group_name: None,
+                model_type: ModelType::OpenAi,
+                model_family: Default::default(),
+                base_url: format!("http://{address}/v1/chat/completions"),
+                use_full_url: true,
+                api_key: "sk-test".into(),
+                tooltip_data: "probe".into(),
+                model_id: "plain-chat-model".into(),
+                reasoning_effort: None,
+                openai_endpoint: crate::model::OPENAI_CHAT_ENDPOINT.into(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: serde_json::json!({}),
+                custom_headers_enabled: false,
+                custom_headers: serde_json::json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: serde_json::json!({}),
+                context_window_tokens: Some(128_000),
+                max_completion_tokens: Some(4_096),
+                anthropic_max_tokens: None,
+                anthropic_thinking_effort: None,
+                thinking_budget_tokens: None,
+            })
+            .await
+            .unwrap();
+        let (service, _router, _clients) = build_probe_service(store);
+        let result = service
+            .probe_model(&model.model_hash, "probe-warn")
+            .await
+            .expect("probe should succeed");
+        let thinking = result.checks.iter().find(|c| c.id == "thinking").unwrap();
+        assert_eq!(thinking.status, "skipped");
+        let cache = result.checks.iter().find(|c| c.id == "cache").unwrap();
+        assert_eq!(cache.status, "warn");
+    }
+
+    #[tokio::test]
+    async fn capability_probe_warns_when_anthropic_max_output_falls_back() {
+        let (_dir, store) = probe_store().await;
+        let model = store
+            .create_model(&ModelConfigInput {
+                sort_order: 0,
+                display_name: "Probe Unknown Claude".into(),
+                group_name: None,
+                model_type: ModelType::Anthropic,
+                model_family: Default::default(),
+                base_url: "http://127.0.0.1:9".into(),
+                use_full_url: false,
+                api_key: "sk-test".into(),
+                tooltip_data: "probe".into(),
+                model_id: "unknown-claude-alias".into(),
+                reasoning_effort: None,
+                openai_endpoint: String::new(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: serde_json::json!({}),
+                custom_headers_enabled: false,
+                custom_headers: serde_json::json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: serde_json::json!({}),
+                context_window_tokens: Some(200_000),
+                max_completion_tokens: None,
+                anthropic_max_tokens: None,
+                anthropic_thinking_effort: Some("high".into()),
+                thinking_budget_tokens: None,
+            })
+            .await
+            .unwrap();
+        let (service, _router, _clients) = build_probe_service(store);
+        let target = service
+            .resolve_probe_target(&model.model_hash)
+            .await
+            .expect("probe target should resolve");
+        assert!(target.max_output_fallback);
+        assert_eq!(target.effective_max_output, Some(16_384));
+        let check = service.probe_output_limit(&target).unwrap();
+        assert_eq!(check.id, "output_limit");
+        assert_eq!(check.status, "warn");
+    }
+
+    #[tokio::test]
+    async fn capability_probe_can_be_cancelled_immediately() {
+        use axum::{routing::post, Router};
+        let (_dir, store) = probe_store().await;
+        let started = Arc::new(tokio::sync::Notify::new());
+        let notify = started.clone();
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(
+                move |axum::extract::Json(_body): axum::extract::Json<serde_json::Value>| {
+                    let notify = notify.clone();
+                    async move {
+                        notify.notify_one();
+                        futures_util::future::pending::<&'static str>().await
+                    }
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let model = store
+            .create_model(&ModelConfigInput {
+                sort_order: 0,
+                display_name: "Probe Hang".into(),
+                group_name: None,
+                model_type: ModelType::OpenAi,
+                model_family: Default::default(),
+                base_url: format!("http://{address}/v1/chat/completions"),
+                use_full_url: true,
+                api_key: "sk-test".into(),
+                tooltip_data: "probe".into(),
+                model_id: "hang-model".into(),
+                reasoning_effort: None,
+                openai_endpoint: crate::model::OPENAI_CHAT_ENDPOINT.into(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: serde_json::json!({}),
+                custom_headers_enabled: false,
+                custom_headers: serde_json::json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: serde_json::json!({}),
+                context_window_tokens: Some(128_000),
+                max_completion_tokens: Some(4_096),
+                anthropic_max_tokens: None,
+                anthropic_thinking_effort: None,
+                thinking_budget_tokens: None,
+            })
+            .await
+            .unwrap();
+        let (service, _router, _clients) = build_probe_service(store);
+        let service_clone = service.clone();
+        let model_hash = model.model_hash.clone();
+        let handle =
+            tokio::spawn(
+                async move { service_clone.probe_model(&model_hash, "probe-cancel").await },
+            );
+        started.notified().await;
+        service.cancel_model_test("probe-cancel");
+        let outcome = tokio::time::timeout(Duration::from_secs(5), handle)
+            .await
+            .expect("cancellation must resolve promptly")
+            .unwrap();
+        assert!(matches!(outcome, Err(Error::Cancelled)), "got {outcome:?}");
+        assert!(service.model_tests.lock().unwrap().is_empty());
     }
 }

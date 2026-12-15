@@ -205,6 +205,14 @@ mod llm_call {
         pub detailed: bool,
         /// `chat` 或 `compaction-summary`：摘要调用在列表里要能区分出来。
         pub purpose: String,
+        /// 本次调用累计观测到的思考字符数。
+        pub thinking_chars: i64,
+        /// 因上游拒绝而发生的强度/自适应思考降级重试次数。
+        pub effort_fallback_retries: i64,
+        /// 隐性降级原因列表（逗号分隔），为空表示未降级。
+        pub thinking_degraded: Option<String>,
+        /// 是否因未配置输出上限而启用了兜底 max_tokens。
+        pub max_tokens_fallback: bool,
     }
 
     #[derive(Clone, Debug, Serialize)]

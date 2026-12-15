@@ -351,13 +351,22 @@ fn usage_metadata(usage: &Usage) -> UsageMetadata {
     let candidates = usage
         .output_tokens
         .map(|output| output.saturating_sub(usage.reasoning_tokens.unwrap_or(0)));
-    let total = usage.total_tokens.or_else(|| {
-        let input = usage.input_tokens?;
-        let output = usage.output_tokens?;
-        Some(input.saturating_add(output))
-    });
+    let cached = usage.cache_read_tokens.unwrap_or(0);
+    let prompt = usage
+        .context_input_tokens
+        .or(usage.input_tokens)
+        .map(|prompt| prompt.max(cached));
+    let total = usage
+        .total_tokens
+        .or_else(|| Some(prompt?.saturating_add(usage.output_tokens?)))
+        .map(|total| {
+            let accounted = prompt
+                .unwrap_or_default()
+                .saturating_add(usage.output_tokens.unwrap_or_default());
+            total.max(accounted)
+        });
     UsageMetadata {
-        prompt_token_count: usage.input_tokens,
+        prompt_token_count: prompt,
         candidates_token_count: candidates,
         total_token_count: total,
         cached_content_token_count: usage.cache_read_tokens,
@@ -464,6 +473,26 @@ mod tests {
         assert_eq!(usage.thoughts_token_count, Some(2));
         assert_eq!(usage.total_token_count, Some(16));
         assert_eq!(usage.cached_content_token_count, Some(3));
+    }
+
+    #[test]
+    fn cached_input_tokens_are_included_in_prompt_and_total() {
+        let usage = usage_metadata(&Usage {
+            input_tokens: Some(10),
+            context_input_tokens: Some(1_010),
+            output_tokens: Some(20),
+            total_tokens: Some(30),
+            cache_read_tokens: Some(1_000),
+            cache_write_tokens: Some(0),
+            reasoning_tokens: Some(5),
+        });
+        assert_eq!(usage.prompt_token_count, Some(1_010));
+        assert_eq!(
+            usage.total_token_count,
+            Some(1_030),
+            "total must include cached input and never be smaller than prompt + candidates"
+        );
+        assert_eq!(usage.cached_content_token_count, Some(1_000));
     }
 
     #[test]

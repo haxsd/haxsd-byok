@@ -41,9 +41,10 @@ const MAX_CONTROL_BODY_BYTES: usize = 33 * 1024 * 1024;
 use crate::devin::gateway::DevinListening;
 
 pub use service::{
-    CallDetail, CallPage, CallSummary, ControlService, DevinStatus, DiscoveredModels,
-    LegacyModelImportPreview, LegacyModelImportResult, ModelConnectivityResult,
-    ModelDiscoveryInput, ObservabilitySettings,
+    CallDetail, CallPage, CallSummary, CapabilityCheck, ControlService, DevinStatus,
+    DiscoveredModels, LegacyModelImportPreview, LegacyModelImportResult,
+    ModelCapabilityProbeResult, ModelConnectivityResult, ModelDiscoveryInput,
+    ObservabilitySettings,
 };
 
 pub fn web_router(service: ControlService, assets: impl AsRef<std::path::Path>) -> Router {
@@ -186,6 +187,10 @@ pub fn api_router(service: ControlService) -> Router {
         .route(
             "/__byok-api__/api/models/{model_hash}/test/{test_id}",
             post(models::test).delete(models::cancel),
+        )
+        .route(
+            "/__byok-api__/api/models/{model_hash}/probe/{test_id}",
+            post(models::probe),
         )
         .route("/__byok-api__/api/llm-calls", get(calls::list))
         .route("/__byok-api__/api/llm-calls/page", get(calls::page))

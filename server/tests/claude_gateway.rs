@@ -476,3 +476,650 @@ async fn an_upstream_stop_sequence_reaches_the_client() {
     assert_eq!(delta["delta"]["stop_sequence"], "STOP");
     assert_eq!(delta["usage"]["output_tokens"], 7);
 }
+
+async fn mock_anthropic_body(body: String) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+    let captured = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let capture = captured.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(
+            move |axum::extract::Json(request): axum::extract::Json<Value>| {
+                let capture = capture.clone();
+                let body = body.clone();
+                async move {
+                    capture.lock().unwrap().push(request);
+                    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let url = format!("http://{address}/v1/messages");
+    (url, captured)
+}
+
+fn passthrough_gateway(
+    store: Store,
+    provider: Arc<dyn cursor_server::provider::Provider>,
+) -> ClaudeGateway {
+    let clients = NetworkClients::new(store.clone());
+    ClaudeGateway::new(store, provider, clients)
+        .with_native_passthrough(true)
+        .with_timeouts(Duration::from_secs(30), Duration::from_secs(30))
+}
+
+type CapturedRequest = (axum::http::HeaderMap, Value);
+
+async fn mock_anthropic_capture(
+    body: String,
+) -> (String, Arc<std::sync::Mutex<Vec<CapturedRequest>>>) {
+    let captured = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let capture = captured.clone();
+    let app = Router::new().route(
+        "/v1/messages",
+        post(
+            move |headers: axum::http::HeaderMap,
+                  axum::extract::Json(request): axum::extract::Json<Value>| {
+                let capture = capture.clone();
+                let body = body.clone();
+                async move {
+                    capture.lock().unwrap().push((headers, request));
+                    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let url = format!("http://{address}/v1/messages");
+    (url, captured)
+}
+
+async fn claude_model_with_headers(
+    store: &Store,
+    base_url: String,
+    custom_headers: Value,
+) -> String {
+    store
+        .create_model(&ModelConfigInput {
+            sort_order: 0,
+            display_name: "Claude Test Headers".into(),
+            group_name: None,
+            model_type: ModelType::Anthropic,
+            model_family: Default::default(),
+            base_url,
+            use_full_url: true,
+            api_key: "vendor-secret".into(),
+            tooltip_data: "Claude gateway test".into(),
+            model_id: "vendor-claude".into(),
+            reasoning_effort: None,
+            openai_endpoint: String::new(),
+            openai_extra_params_enabled: false,
+            openai_extra_params: json!({}),
+            custom_headers_enabled: true,
+            custom_headers,
+            anthropic_extra_params_enabled: false,
+            anthropic_extra_params: json!({}),
+            context_window_tokens: Some(200_000),
+            max_completion_tokens: None,
+            anthropic_max_tokens: Some(8_192),
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        })
+        .await
+        .unwrap()
+        .model_hash
+}
+
+#[tokio::test]
+async fn native_passthrough_preserves_anthropic_fields_and_clamps_max_tokens() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, captured) = mock_anthropic_body(upstream_body).await;
+    let hash = claude_model(&store, upstream, true).await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let body = json!({
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 16000,
+        "stream": true,
+        "metadata": {"user_id": "u-1"},
+        "output_config": {"format": {"type": "json_schema", "schema": {"type": "object"}}},
+        "system": [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+        "tools": [
+            {
+                "type": "web_search_20250305",
+                "name": "web_search",
+                "defer_loading": true,
+                "cache_control": {"type": "ephemeral", "ttl": "1h"}
+            }
+        ],
+        "messages": [{
+            "role": "user",
+            "content": [{"type": "text", "text": "hi", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
+        }],
+    });
+    let request = Request::post("/v1/messages")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = gateway.router().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    assert!(!bytes.is_empty());
+
+    let outbound = captured.lock().unwrap();
+    let received = &outbound[0];
+    assert_eq!(received["model"], "vendor-claude");
+    assert_eq!(received["max_tokens"], 8192);
+    assert_eq!(received["metadata"]["user_id"], "u-1");
+    assert_eq!(received["output_config"]["format"]["type"], "json_schema");
+    assert_eq!(received["system"][0]["cache_control"]["ttl"], "1h");
+    assert_eq!(received["tools"][0]["type"], "web_search_20250305");
+    assert_eq!(received["tools"][0]["defer_loading"], true);
+    assert_eq!(received["tools"][0]["cache_control"]["type"], "ephemeral");
+    assert_eq!(
+        received["messages"][0]["content"][0]["cache_control"]["ttl"],
+        "1h"
+    );
+}
+
+#[tokio::test]
+async fn native_passthrough_streams_raw_events_and_records_observability() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"vendor-claude\",\"usage\":{\"input_tokens\":10,\"cache_read_input_tokens\":20,\"cache_creation_input_tokens\":5}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"plan\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_1\",\"name\":\"web_search\",\"input\":{}}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"rust\\\"}\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":2,\"content_block\":{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_1\",\"content\":[]}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":2}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"pause_turn\"},\"usage\":{\"output_tokens\":9}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, _captured) = mock_anthropic_body(upstream_body).await;
+    let hash = claude_model(&store, upstream, true).await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let response = gateway
+        .router()
+        .oneshot(message_request(&token, "claude-sonnet-4-5"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    let events = parse_sse(&bytes);
+    let kinds: Vec<&str> = events.iter().map(|(event, _)| event.as_str()).collect();
+    assert!(kinds.contains(&"message_start"));
+    assert!(kinds.contains(&"content_block_delta"));
+    assert!(kinds.contains(&"message_delta"));
+    assert_eq!(*kinds.last().unwrap(), "message_stop");
+
+    let raw = String::from_utf8_lossy(&bytes);
+    assert!(raw.contains("server_tool_use"));
+    assert!(raw.contains("web_search_tool_result"));
+    assert!(raw.contains("\"stop_reason\":\"pause_turn\""));
+    assert!(raw.contains("\\\"query\\\":"));
+
+    let calls = store.llm_calls(10).await.unwrap();
+    let call = calls
+        .iter()
+        .find(|call| call.client_source == "claude")
+        .expect("passthrough call must be recorded");
+    assert_eq!(call.provider_type, "anthropic");
+    assert_eq!(call.status, "completed");
+    assert_eq!(call.input_tokens, Some(10));
+    assert_eq!(call.output_tokens, Some(9));
+    assert_eq!(call.cache_read_tokens, Some(20));
+    assert_eq!(call.cache_write_tokens, Some(5));
+    assert!(call.thinking_chars > 0);
+}
+
+#[tokio::test]
+async fn cross_protocol_claude_request_falls_back_to_shared_bridge() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let captured = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let capture = captured.clone();
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(
+            move |axum::extract::Json(request): axum::extract::Json<Value>| {
+                let capture = capture.clone();
+                async move {
+                    capture.lock().unwrap().push(request);
+                    let body = concat!(
+                        "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-test\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hello\"},\"finish_reason\":null}]}\n\n",
+                        "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"gpt-test\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1,\"total_tokens\":6}}\n\n",
+                        "data: [DONE]\n\n",
+                    );
+                    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let upstream = format!("http://{address}/v1/chat/completions");
+    let hash = store
+        .create_model(&ModelConfigInput {
+            sort_order: 0,
+            display_name: "OpenAI Chat Test".into(),
+            group_name: None,
+            model_type: ModelType::OpenAi,
+            model_family: Default::default(),
+            base_url: upstream,
+            use_full_url: true,
+            api_key: "sk-test".into(),
+            tooltip_data: "openai test".into(),
+            model_id: "gpt-test".into(),
+            reasoning_effort: None,
+            openai_endpoint: cursor_server::model::OPENAI_CHAT_ENDPOINT.into(),
+            openai_extra_params_enabled: false,
+            openai_extra_params: json!({}),
+            custom_headers_enabled: false,
+            custom_headers: json!({}),
+            anthropic_extra_params_enabled: false,
+            anthropic_extra_params: json!({}),
+            context_window_tokens: Some(128_000),
+            max_completion_tokens: Some(4_096),
+            anthropic_max_tokens: None,
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        })
+        .await
+        .unwrap()
+        .model_hash;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let clients = NetworkClients::new(store.clone());
+    let plugins = PluginRegistry::managed(
+        store.clone(),
+        PluginRuntime::managed().unwrap(),
+        "claude-cross-protocol-test".into(),
+    )
+    .unwrap();
+    let router = Arc::new(ProviderRouter::new(
+        store.clone(),
+        plugins,
+        clients.clone(),
+        Duration::from_secs(30),
+        Duration::from_secs(30),
+    ));
+    let gateway = ClaudeGateway::new(store.clone(), router, clients)
+        .with_native_passthrough(true)
+        .with_timeouts(Duration::from_secs(30), Duration::from_secs(30));
+
+    let response = gateway
+        .router()
+        .oneshot(message_request(&token, "claude-sonnet-4-5"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    let events = parse_sse(&bytes);
+    let kinds: Vec<&str> = events.iter().map(|(event, _)| event.as_str()).collect();
+    assert!(kinds.contains(&"message_start"));
+    assert!(kinds.contains(&"content_block_delta"));
+    assert_eq!(*kinds.last().unwrap(), "message_stop");
+    let text: String = events
+        .iter()
+        .filter(|(_, value)| value["delta"]["type"] == "text_delta")
+        .map(|(_, value)| value["delta"]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(text, "hello");
+    assert_eq!(captured.lock().unwrap().len(), 1);
+    assert_eq!(captured.lock().unwrap()[0]["model"], "gpt-test");
+}
+
+#[tokio::test]
+async fn native_passthrough_clamps_or_disables_thinking_budget_with_max_tokens() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, captured) = mock_anthropic_capture(upstream_body).await;
+    let hash = claude_model(&store, upstream, true).await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let send = |body: Value| {
+        let token = token.clone();
+        let router = gateway.router();
+        async move {
+            let request = Request::post("/v1/messages")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+            assert!(!bytes.is_empty());
+        }
+    };
+
+    send(json!({
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 16000,
+        "stream": true,
+        "thinking": {"type": "enabled", "budget_tokens": 12000},
+        "messages": [{"role": "user", "content": "hi"}],
+    }))
+    .await;
+    send(json!({
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 512,
+        "stream": true,
+        "thinking": {"type": "enabled", "budget_tokens": 2048},
+        "messages": [{"role": "user", "content": "hi"}],
+    }))
+    .await;
+
+    {
+        let outbound = captured.lock().unwrap();
+        assert_eq!(outbound.len(), 2);
+        let first = &outbound[0].1;
+        assert_eq!(first["max_tokens"], 8192);
+        assert_eq!(first["thinking"]["budget_tokens"], 8191);
+        let second = &outbound[1].1;
+        assert_eq!(second["max_tokens"], 512);
+        assert!(second.get("thinking").is_none());
+    }
+
+    let calls = store.llm_calls(10).await.unwrap();
+    let mut claude_calls: Vec<_> = calls
+        .iter()
+        .filter(|call| call.client_source == "claude")
+        .collect();
+    claude_calls.sort_by_key(|call| call.created_at_ms);
+    assert_eq!(claude_calls.len(), 2);
+    assert_eq!(claude_calls[0].thinking_degraded, None);
+    assert!(claude_calls[1]
+        .thinking_degraded
+        .as_deref()
+        .unwrap_or_default()
+        .contains("budget_exceeds_max_tokens"));
+}
+
+#[tokio::test]
+async fn native_passthrough_cleans_cross_protocol_redacted_thinking_and_guards_replay() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, captured) = mock_anthropic_capture(upstream_body).await;
+    let hash = claude_model(&store, upstream, true).await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let cross_replay = "aGF4c2Qtb3BlbmFpLXRlc3Q=";
+    let body = json!({
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 4096,
+        "stream": true,
+        "thinking": {"type": "adaptive"},
+        "output_config": {"effort": "high"},
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "content": [{"type": "redacted_thinking", "data": cross_replay}],
+            },
+            {"role": "user", "content": "continue"},
+            {
+                "role": "assistant",
+                "content": [
+                    {"type": "redacted_thinking", "data": cross_replay},
+                    {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}},
+                ],
+            },
+            {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "done"}],
+            },
+        ],
+    });
+    let request = Request::post("/v1/messages")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = gateway.router().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+
+    {
+        let outbound = captured.lock().unwrap();
+        let sent = &outbound[0].1;
+        assert!(sent.get("thinking").is_none(), "{sent}");
+        assert!(sent.get("output_config").is_none(), "{sent}");
+        let messages = sent["messages"].as_array().unwrap();
+        assert_eq!(
+            messages[1]["content"],
+            json!([{"type": "text", "text": "(thinking omitted)"}])
+        );
+        let last_assistant = messages[3]["content"].as_array().unwrap();
+        assert!(
+            last_assistant
+                .iter()
+                .all(|block| block["type"] != "redacted_thinking"),
+            "{last_assistant:?}"
+        );
+        assert!(last_assistant
+            .iter()
+            .any(|block| block["type"] == "tool_use"));
+    }
+
+    let calls = store.llm_calls(10).await.unwrap();
+    let call = calls
+        .iter()
+        .find(|call| call.client_source == "claude")
+        .expect("passthrough call must be recorded");
+    assert!(call
+        .thinking_degraded
+        .as_deref()
+        .unwrap_or_default()
+        .contains("missing_replay_signature"));
+}
+
+#[tokio::test]
+async fn native_passthrough_preserves_custom_auth_headers_without_duplicating_api_key() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, captured) = mock_anthropic_capture(upstream_body).await;
+    let hash = claude_model_with_headers(
+        &store,
+        upstream,
+        json!({
+            "authorization": "Bearer custom-bearer",
+            "x-api-key": "custom-key",
+            "cookie": "sid=1",
+        }),
+    )
+    .await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let response = gateway
+        .router()
+        .oneshot(message_request(&token, "claude-sonnet-4-5"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+
+    let outbound = captured.lock().unwrap();
+    let headers = &outbound[0].0;
+    assert_eq!(
+        headers.get("authorization").unwrap(),
+        "Bearer custom-bearer"
+    );
+    assert_eq!(headers.get("cookie").unwrap(), "sid=1");
+    let api_keys: Vec<_> = headers.get_all("x-api-key").iter().collect();
+    assert_eq!(api_keys.len(), 1, "{api_keys:?}");
+    assert_eq!(api_keys[0], "custom-key");
+}
+
+#[tokio::test]
+async fn native_passthrough_normalizes_mid_system_messages_without_consecutive_users() {
+    isolate_managed_data();
+    let (_directory, store) = temp_store_direct().await;
+    let upstream_body = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":12}}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .to_owned();
+    let (upstream, captured) = mock_anthropic_capture(upstream_body).await;
+    let hash = claude_model(&store, upstream, true).await;
+    store
+        .set_claude_settings(enabled_settings(hash))
+        .await
+        .unwrap();
+    let token = store.claude_token().await.unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    let gateway = passthrough_gateway(store.clone(), Arc::new(provider));
+
+    let body = json!({
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 4096,
+        "stream": true,
+        "messages": [
+            {"role": "system", "content": "lead"},
+            {"role": "user", "content": "hello"},
+            {
+                "role": "assistant",
+                "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}}],
+            },
+            {"role": "system", "content": "mid-tool-note"},
+            {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "done"}],
+            },
+            {"role": "assistant", "content": "ok"},
+            {"role": "system", "content": "mid-note"},
+            {"role": "user", "content": "next"},
+        ],
+    });
+    let request = Request::post("/v1/messages")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = gateway.router().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+
+    let outbound = captured.lock().unwrap();
+    let sent = &outbound[0].1;
+    assert_eq!(sent["system"], json!([{"type": "text", "text": "lead"}]));
+    let messages = sent["messages"].as_array().unwrap();
+    assert!(messages.iter().all(|message| message["role"] != "system"));
+    for pair in messages.windows(2) {
+        assert!(
+            !(pair[0]["role"] == "user" && pair[1]["role"] == "user"),
+            "consecutive user messages: {messages:?}"
+        );
+    }
+    let tool_result_message = messages
+        .iter()
+        .find(|message| {
+            message["content"]
+                .as_array()
+                .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"))
+        })
+        .expect("tool result message present");
+    let blocks = tool_result_message["content"].as_array().unwrap();
+    assert_eq!(blocks[0]["type"], "tool_result");
+    assert_eq!(
+        blocks[1]["text"],
+        "[operator note from the client]\nmid-tool-note"
+    );
+    let last_message = messages.last().unwrap();
+    assert_eq!(last_message["role"], "user");
+    let last_blocks = last_message["content"].as_array().unwrap();
+    assert_eq!(
+        last_blocks[0]["text"],
+        "[operator note from the client]\nmid-note"
+    );
+    assert_eq!(last_blocks[1]["text"], "next");
+}

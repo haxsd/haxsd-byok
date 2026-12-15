@@ -18,6 +18,10 @@ pub const DEFAULT_DEVIN_LOCAL_API_PORT: u16 = 43_112;
 pub(crate) const RESPONSES_SIGNATURE_PREFIX: &str = "haxsd-openai-responses:";
 pub(crate) const RESPONSES_SIGNATURE_TYPE: &str = "haxsd-openai-responses";
 
+/// Anthropic 多段/redacted thinking 的完整回放状态通过 Devin 消息签名透传时使用的标记。
+pub(crate) const ANTHROPIC_SIGNATURE_PREFIX: &str = "haxsd-anthropic-replay:";
+pub(crate) const ANTHROPIC_SIGNATURE_TYPE: &str = "haxsd-anthropic-replay";
+
 /// Everything the gateway does not serve locally is forwarded here, the same way
 /// the reference router forwards it. Sign-in, account state and telemetry keep
 /// reaching Devin's own service; only model traffic is answered locally.

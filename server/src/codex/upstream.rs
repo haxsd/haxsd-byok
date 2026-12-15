@@ -2,12 +2,13 @@
 use super::{
     bridge::{
         decode_responses, encode_responses, strip_update_plan_instructions,
-        translate_request_owned, BridgeStream, ToolKind, ToolMap, UpstreamFormat, REPLAY_PREFIX,
+        translate_request_owned, BridgeStream, RequestOptions, ToolKind, ToolMap, UpstreamFormat,
+        REPLAY_PREFIX,
     },
     gateway::{protocol_failure, protocol_failure_with_meta, ActiveRequest},
 };
 use crate::{
-    model::{CallClient, ModelConfig, NewLlmCall, ProviderType, Usage},
+    model::{CallClient, ModelConfig, ModelFamily, NewLlmCall, ProviderType, Usage},
     network::{NetworkClients, OutboundClient},
     provider::{effort_fallback, CallRecorder, FinishReason, ModelEvent},
     store::Store,
@@ -117,15 +118,39 @@ async fn prepare(
         subagent.as_deref().map(str::trim),
         Some("compact" | "memory_consolidation")
     );
+    let provider_type = model.provider_type();
+    let url = model.request_url()?;
+    let conversation_id = thread_id
+        .as_deref()
+        .or_else(|| {
+            source
+                .get("prompt_cache_key")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .or_else(|| {
+            source
+                .pointer("/client_metadata/x-codex-thread-id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or(&call_id)
+        .to_string();
+    let deepseek = config_is_deepseek(&model, &url);
+    let responses_compatible = is_openai_responses_compatible(&url, model.model_family);
+    let explicit_thinking_disabled = reasoning_explicitly_disabled(&source);
     normalize_reasoning(
         &mut source,
         if is_auxiliary_subagent {
             None
-        } else if model.provider_type() == ProviderType::Anthropic {
+        } else if provider_type == ProviderType::Anthropic {
             model.anthropic_thinking_effort.as_deref()
         } else {
             model.reasoning_effort.as_deref()
         },
+        provider_type == ProviderType::OpenAiResponses && (responses_compatible || deepseek),
     )?;
     if let Some(limit) = model.max_output_tokens() {
         source["max_output_tokens"] = json!(source
@@ -138,7 +163,6 @@ async fn prepare(
         .get("stream")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let provider_type = model.provider_type();
     let format = match provider_type {
         ProviderType::OpenAiChat => Some(UpstreamFormat::Chat),
         ProviderType::Anthropic => Some(UpstreamFormat::Anthropic),
@@ -149,7 +173,6 @@ async fn prepare(
             ))
         }
     };
-    let url = model.request_url()?;
     let max_tokens = model.max_output_tokens();
     let thinking_budget = (!is_auxiliary_subagent)
         .then_some(model.thinking_budget_tokens)
@@ -160,9 +183,13 @@ async fn prepare(
             &source,
             format,
             &model.model_id,
-            max_tokens,
-            thinking_budget,
-            &owner,
+            RequestOptions {
+                configured_max_tokens: max_tokens,
+                thinking_budget_tokens: thinking_budget,
+                explicit_thinking_disabled,
+                deepseek,
+                owner: &owner,
+            },
         )?;
         (
             translated.body,
@@ -173,11 +200,12 @@ async fn prepare(
             None,
         )
     } else {
-        let (body, adapter) = prepare_responses_request(&source, &url, &model.model_id, owner)?;
+        let (body, adapter) =
+            prepare_responses_request(&source, &url, &model.model_id, model.model_family, owner)?;
         (body, None, Some(adapter))
     };
-    for (key, value) in model
-        .extra_params()
+    let extra_params = crate::provider::render_extra_params(model.extra_params(), &conversation_id);
+    for (key, value) in extra_params
         .as_object()
         .ok_or_else(|| Error::Config("model extra params must be an object".into()))?
     {
@@ -217,24 +245,6 @@ async fn prepare(
     if format.is_some() {
         body["stream"] = json!(true);
     }
-    let conversation_id = thread_id
-        .as_deref()
-        .or_else(|| {
-            source
-                .get("prompt_cache_key")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-        })
-        .or_else(|| {
-            source
-                .pointer("/client_metadata/x-codex-thread-id")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-        })
-        .unwrap_or(&call_id)
-        .to_string();
     let purpose = if is_auxiliary_subagent {
         crate::model::CallPurpose::CompactionSummary
     } else {
@@ -546,25 +556,67 @@ async fn prepare(
     }
 }
 
+fn reasoning_explicitly_disabled(source: &Value) -> bool {
+    source
+        .pointer("/reasoning/effort")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|effort| matches!(effort.as_str(), "none" | "off" | "disabled"))
+}
+
+/// 家族是 DeepSeek，或家族未指定时模型 ID/URL 带 deepseek 字样。
+fn config_is_deepseek(model: &ModelConfig, url: &str) -> bool {
+    match model.model_family {
+        ModelFamily::DeepSeek => true,
+        ModelFamily::Default => [model.model_id.as_str(), url]
+            .iter()
+            .any(|value| value.to_ascii_lowercase().contains("deepseek")),
+        _ => false,
+    }
+}
+
 /// Codex 把它界面里的“思考强度”原样发过来，其中 `none` 之类的值上游不一定接受
 /// （例如只认 low…max 的模型会直接 400）。客户端明确选择优先，未指定才用模型默认值；
-/// 显式关闭保持关闭，不得被模型默认强度重新开启。
-fn normalize_reasoning(source: &mut Value, configured: Option<&str>) -> Result<()> {
+/// 显式关闭保持关闭，不得被模型默认强度重新开启。原生兼容的 Responses 上游认识
+/// `reasoning.effort = "none"`，显式关闭时按 "none" 保留而不是把字段删掉。
+fn normalize_reasoning(
+    source: &mut Value,
+    configured: Option<&str>,
+    preserve_explicit_off: bool,
+) -> Result<()> {
     let requested = source
         .pointer("/reasoning/effort")
         .and_then(Value::as_str)
         .map(str::trim)
         .unwrap_or_default()
-        .to_owned();
+        .to_ascii_lowercase();
     let effective = if source.pointer("/reasoning/effort").is_some() {
-        requested
+        requested.clone()
     } else {
-        configured.map(str::trim).unwrap_or_default().to_owned()
+        configured
+            .map(|value| value.trim().to_ascii_lowercase())
+            .unwrap_or_default()
     };
     let object = source
         .as_object_mut()
         .ok_or_else(|| Error::Protocol("Codex request must be an object".into()))?;
     if matches!(effective.as_str(), "" | "none" | "off" | "disabled") {
+        if preserve_explicit_off && matches!(requested.as_str(), "none" | "off" | "disabled") {
+            match object.get_mut("reasoning") {
+                Some(Value::Object(reasoning)) => {
+                    reasoning.insert("effort".into(), json!("none"));
+                }
+                Some(value) if value.is_null() => {
+                    *value = json!({"effort": "none"});
+                }
+                Some(_) => {
+                    return Err(Error::Protocol("reasoning must be an object".into()));
+                }
+                None => {}
+            }
+            return Ok(());
+        }
         let mut drop_reasoning = false;
         match object.get_mut("reasoning") {
             Some(Value::Object(reasoning)) => {
@@ -960,10 +1012,18 @@ fn is_official_openai_responses_url(url: &str) -> bool {
         || host.ends_with(".chatgpt.com")
 }
 
+/// OpenAI 家族或官方域名上的 Responses 端点原生兼容 Codex Responses 协议
+/// （custom/namespaced 工具、text.verbosity、include 等）；中转站只有显式标注
+/// `openai` 家族时才按原生兼容处理。
+fn is_openai_responses_compatible(url: &str, family: ModelFamily) -> bool {
+    is_official_openai_responses_url(url) || family == ModelFamily::OpenAi
+}
+
 fn prepare_responses_request(
     source: &Value,
     url: &str,
     model_id: &str,
+    family: ModelFamily,
     owner: String,
 ) -> Result<(Value, ResponsesAdapter)> {
     let mut body = source.clone();
@@ -971,12 +1031,13 @@ fn prepare_responses_request(
         .as_object_mut()
         .ok_or_else(|| Error::Protocol("Codex request must be an object".into()))?;
     object.insert("model".into(), json!(model_id));
-    let official = is_official_openai_responses_url(url);
+    let compatible = is_openai_responses_compatible(url, family);
+    // ChatGPT/Codex 桌面私有字段不属于公开 Responses 协议，任何上游都不转发。
+    for key in ["client_metadata", "stream_options", "access_programs"] {
+        object.remove(key);
+    }
 
-    let tools_for_rewrite = if !official {
-        for key in ["client_metadata", "stream_options", "access_programs"] {
-            object.remove(key);
-        }
+    let tools_for_rewrite = if !compatible {
         if let Some(Value::Object(text)) = object.get_mut("text") {
             text.remove("verbosity");
             if text.is_empty() {
@@ -1033,7 +1094,7 @@ fn prepare_responses_request(
                         .is_some_and(|raw| !raw.trim().is_empty())
                     {
                         let raw = item["encrypted_content"].as_str().unwrap_or("");
-                        if raw.trim_start().starts_with(REPLAY_PREFIX) || !official {
+                        if raw.trim_start().starts_with(REPLAY_PREFIX) || !compatible {
                             if let Some(item_obj) = item.as_object_mut() {
                                 item_obj.remove("encrypted_content");
                             }
@@ -1082,7 +1143,7 @@ fn prepare_responses_request(
             owner,
             tools: tools_for_rewrite,
             custom_items: std::collections::HashSet::new(),
-            project_reasoning_summary: !official,
+            project_reasoning_summary: !compatible,
             native_summary_items: std::collections::HashSet::new(),
             synthesized_summaries: std::collections::HashMap::new(),
         },
@@ -1378,7 +1439,7 @@ mod tests {
     fn a_placeholder_effort_is_never_sent_upstream() {
         for placeholder in ["none", "off", "disabled", "", "  "] {
             let mut source = json!({"input": "go", "reasoning": {"effort": placeholder}});
-            normalize_reasoning(&mut source, None).unwrap();
+            normalize_reasoning(&mut source, None, false).unwrap();
             assert_eq!(source.get("reasoning"), None, "effort {placeholder:?}");
         }
     }
@@ -1387,18 +1448,36 @@ mod tests {
     #[test]
     fn other_reasoning_fields_survive_placeholder_removal() {
         let mut source = json!({"reasoning": {"effort": "none", "summary": "auto"}});
-        normalize_reasoning(&mut source, None).unwrap();
+        normalize_reasoning(&mut source, None, false).unwrap();
         assert_eq!(source["reasoning"], json!({"summary": "auto"}));
+    }
+
+    /// 原生兼容的 Responses 上游保留显式关闭（统一成 none），不能把字段删掉。
+    #[test]
+    fn explicitly_disabled_effort_is_preserved_as_none_for_compatible_responses() {
+        for disabled in ["none", "off", "disabled"] {
+            let mut source = json!({"reasoning": {"effort": disabled, "summary": "auto"}});
+            normalize_reasoning(&mut source, None, true).unwrap();
+            assert_eq!(source["reasoning"]["effort"], "none", "effort {disabled:?}");
+            assert_eq!(source["reasoning"]["summary"], "auto");
+        }
+        // 模型默认 none 不是客户端显式关闭，仍按占位值摘除。
+        let mut source = json!({"reasoning": {"summary": "auto"}});
+        normalize_reasoning(&mut source, Some("none"), true).unwrap();
+        assert!(source["reasoning"].get("effort").is_none());
+        let mut source = json!({"reasoning": {"effort": "", "summary": "auto"}});
+        normalize_reasoning(&mut source, None, true).unwrap();
+        assert!(source["reasoning"].get("effort").is_none());
     }
 
     /// 显式客户端强度优先，只有未指定才使用模型默认值。
     #[test]
     fn the_client_effort_wins_over_the_configured_default() {
         let mut source = json!({"reasoning": {"effort": "low"}});
-        normalize_reasoning(&mut source, Some(" high ")).unwrap();
+        normalize_reasoning(&mut source, Some(" high "), false).unwrap();
         assert_eq!(source["reasoning"]["effort"], "low");
         let mut source = json!({"input": "go"});
-        normalize_reasoning(&mut source, Some("high")).unwrap();
+        normalize_reasoning(&mut source, Some("high"), false).unwrap();
         assert_eq!(source["reasoning"]["effort"], "high");
     }
 
@@ -1406,7 +1485,7 @@ mod tests {
     #[test]
     fn the_client_effort_is_kept_when_no_effort_is_configured() {
         let mut source = json!({"reasoning": {"effort": " medium "}});
-        normalize_reasoning(&mut source, Some("")).unwrap();
+        normalize_reasoning(&mut source, Some(""), false).unwrap();
         assert_eq!(source["reasoning"]["effort"], "medium");
     }
 
@@ -1414,9 +1493,29 @@ mod tests {
     #[test]
     fn a_malformed_reasoning_field_is_rejected() {
         let mut source = json!({"reasoning": "none"});
-        assert!(normalize_reasoning(&mut source, None).is_err());
+        assert!(normalize_reasoning(&mut source, None, false).is_err());
         let mut source = json!({"reasoning": "low"});
-        assert!(normalize_reasoning(&mut source, Some("high")).is_err());
+        assert!(normalize_reasoning(&mut source, Some("high"), false).is_err());
+    }
+
+    #[test]
+    fn openai_family_is_responses_compatible_on_third_party_relays() {
+        assert!(is_openai_responses_compatible(
+            "https://api.openai.com/v1/responses",
+            ModelFamily::Default
+        ));
+        assert!(is_openai_responses_compatible(
+            "https://relay.example.com/v1/responses",
+            ModelFamily::OpenAi
+        ));
+        assert!(!is_openai_responses_compatible(
+            "https://relay.example.com/v1/responses",
+            ModelFamily::DeepSeek
+        ));
+        assert!(!is_openai_responses_compatible(
+            "https://relay.example.com/v1/responses",
+            ModelFamily::Default
+        ));
     }
 
     #[test]
@@ -1457,6 +1556,7 @@ mod tests {
             &source,
             "https://api.deepseek.com/v1/responses",
             "deepseek-chat",
+            ModelFamily::DeepSeek,
             "owner-a".into(),
         )
         .unwrap();
@@ -1572,11 +1672,12 @@ mod tests {
             &source,
             "https://api.openai.com/v1/responses",
             "gpt-6.2-sol",
+            ModelFamily::Default,
             "owner-official".into(),
         )
         .unwrap();
         assert!(adapter.tools.is_none());
-        assert_eq!(body["client_metadata"], json!({"x": "1"}));
+        assert!(body.get("client_metadata").is_none());
         assert_eq!(body["tools"], source["tools"]);
         assert_eq!(body["input"][0]["encrypted_content"], "gAAAAAB-official");
     }
@@ -1613,6 +1714,7 @@ mod tests {
             &source,
             "https://api.deepseek.com/v1/responses",
             "deepseek-chat",
+            ModelFamily::DeepSeek,
             "owner-ds".into(),
         )
         .unwrap();
@@ -1699,6 +1801,7 @@ mod tests {
             &source,
             "https://api.deepseek.com/v1/responses",
             "deepseek-chat",
+            ModelFamily::DeepSeek,
             "owner-ds".into(),
         )
         .unwrap();
@@ -1734,6 +1837,7 @@ mod tests {
             &source,
             "https://api.openai.com/v1/responses",
             "gpt-6.2-sol",
+            ModelFamily::Default,
             "owner-official".into(),
         )
         .unwrap();
@@ -1749,5 +1853,46 @@ mod tests {
             .unwrap();
         assert_eq!(raw.len(), 1);
         assert_eq!(raw[0]["type"], "response.reasoning_text.delta");
+    }
+
+    #[test]
+    fn openai_family_relay_preserves_native_responses_options_while_dropping_private_fields() {
+        let source = json!({
+            "client_metadata": {"x": "1"},
+            "stream_options": {"reasoning_summary_delivery": "auto"},
+            "access_programs": ["codex"],
+            "text": {"verbosity": "high", "format": {"type": "json_object"}},
+            "include": ["reasoning.encrypted_content", "output.encrypted_content"],
+            "instructions": "Base.\n\n## Planning\nUse update_plan.",
+            "tools": [
+                {"type": "custom", "name": "apply_patch", "description": "Patch files"},
+                {"type": "function", "name": "strict_fn", "strict": true, "parameters": {"type": "object"}}
+            ],
+            "tool_choice": {"type": "custom", "name": "apply_patch"},
+            "input": [
+                {"type": "reasoning", "summary": [], "encrypted_content": "gAAAAAB-foreign"},
+                {"type": "custom_tool_call", "call_id": "c1", "name": "apply_patch", "input": "*** Begin Patch"}
+            ]
+        });
+        let (body, adapter) = prepare_responses_request(
+            &source,
+            "https://relay.example.com/v1/responses",
+            "gpt-6.2-sol",
+            ModelFamily::OpenAi,
+            "owner-openai".into(),
+        )
+        .unwrap();
+        assert!(adapter.tools.is_none());
+        assert!(body.get("client_metadata").is_none());
+        assert!(body.get("stream_options").is_none());
+        assert!(body.get("access_programs").is_none());
+        assert_eq!(body["text"]["verbosity"], "high");
+        assert_eq!(body["text"]["format"], source["text"]["format"]);
+        assert_eq!(body["include"], source["include"]);
+        assert_eq!(body["instructions"], source["instructions"]);
+        assert_eq!(body["tools"], source["tools"]);
+        assert_eq!(body["tool_choice"], source["tool_choice"]);
+        assert_eq!(body["input"][0]["encrypted_content"], "gAAAAAB-foreign");
+        assert_eq!(body["input"][1]["type"], "custom_tool_call");
     }
 }

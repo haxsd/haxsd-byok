@@ -7,6 +7,7 @@
 pub mod gateway;
 pub mod messages;
 pub mod models;
+mod passthrough;
 
 pub use gateway::ClaudeGateway;
 
@@ -129,8 +130,8 @@ pub struct ClaudeStatus {
 /// Anthropic 协议形状的错误。
 ///
 /// `x-should-retry` / `retry-after` 是 Claude 客户端的重试判据；上游适配器只把非成功
-/// 状态写进错误文案，取不到原始响应头，所以这里按状态码给出可重试性。`retry-after`
-/// 只在拿到明确秒数时才写（当前不写），不编造等待时间。
+/// 状态写进错误文案，所以这里按状态码给出可重试性。`retry-after` 只在上游明确给出
+/// 秒数时原样透传，不编造等待时间。
 #[derive(Debug)]
 pub struct ApiError {
     pub status: StatusCode,
@@ -248,7 +249,7 @@ impl ApiError {
                 kind,
                 message,
                 should_retry: status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error(),
-                retry_after: None,
+                retry_after: error.retry_after_secs(),
             };
         }
         let retryable = matches!(
@@ -364,5 +365,12 @@ mod tests {
             "upstream text mentions 401 Unauthorized: not an HTTP status".into(),
         ));
         assert_eq!(opaque.status, StatusCode::BAD_GATEWAY);
+        let limited = ApiError::from_error(&Error::UpstreamRejected {
+            label: "Anthropic".into(),
+            status: 429,
+            body: "fixture rejection".into(),
+            retry_after_secs: Some(7),
+        });
+        assert_eq!(limited.retry_after, Some(7));
     }
 }

@@ -163,6 +163,16 @@ impl Error {
         }
     }
 
+    /// 上游明确给出的重试等待秒数（`Retry-After`）；没有时不编造。
+    pub fn retry_after_secs(&self) -> Option<u64> {
+        match self {
+            Self::UpstreamRejected {
+                retry_after_secs, ..
+            } => *retry_after_secs,
+            _ => None,
+        }
+    }
+
     /// 上游真实 HTTP 状态；本地回给客户端的状态不冒充它。
     pub fn upstream_status(&self) -> Option<u16> {
         match self {

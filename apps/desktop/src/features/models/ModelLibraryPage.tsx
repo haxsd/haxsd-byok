@@ -5,6 +5,7 @@ import { clientErrorText } from "../harness/harnessErrorText";
 import { CursorModelCards, cursorModelGroups, type CursorModelGroup, type CursorModelGrouping } from "./CursorModelCards";
 import { CursorModelEditor, emptyCursorModelDraft, type CursorModelDraft } from "./CursorModelEditor";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
+import { ModelCapabilityProbeModal, type CapabilityProbeState } from "./ModelCapabilityProbeModal";
 import { classifyModelTestFailure } from "./modelTestOutcome";
 import { LegacyModelImport } from "./LegacyModelImport";
 import { modelLibraryFacts } from "./modelLibraryFacts";
@@ -64,6 +65,9 @@ export function ModelLibraryPage() {
   const [groupBaseUrlDraft, setGroupBaseUrlDraft] = useState("");
   const [groupApiKeyDraft, setGroupApiKeyDraft] = useState("");
   const [groupSettingsBusy, setGroupSettingsBusy] = useState(false);
+  const [probeTarget, setProbeTarget] = useState<{ model_hash: string; display_name: string } | null>(null);
+  const [probeState, setProbeState] = useState<CapabilityProbeState>({ status: "loading" });
+  const activeProbe = useRef<{ modelHash: string; testId: string; controller: AbortController } | null>(null);
   const activeModelTests = useRef(new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>());
   /** 正在跑的批量测试：取消时先置 `cancelled`，worker 据此不再派发新目标。 */
   const batchRun = useRef<{ cancelled: boolean } | null>(null);
@@ -116,6 +120,15 @@ export function ModelLibraryPage() {
       setGrouping("flat");
     }
   }, [canGroupByProvider, canGroupByType, grouping]);
+
+  useEffect(() => () => {
+    const active = activeProbe.current;
+    if (active) {
+      active.controller.abort();
+      void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+      activeProbe.current = null;
+    }
+  }, []);
 
   const openNew = () => {
     const next = emptyCursorModelDraft();
@@ -312,6 +325,61 @@ export function ModelLibraryPage() {
       });
     }
   };
+  const runProbe = async (target: { model_hash: string; display_name: string }) => {
+    const previous = activeProbe.current;
+    if (previous) {
+      previous.controller.abort();
+      void api.cancelModelTest(previous.modelHash, previous.testId).catch(() => undefined);
+    }
+    const active = { modelHash: target.model_hash, testId: crypto.randomUUID(), controller: new AbortController() };
+    activeProbe.current = active;
+    setProbeState({ status: "loading" });
+    try {
+      const result = await api.probeModel(target.model_hash, active.testId, active.controller.signal);
+      if (activeProbe.current !== active) return;
+      setProbeState({ status: "success", result });
+    } catch (cause) {
+      if (activeProbe.current !== active) return;
+      const text = errorText(cause);
+      const lower = text.toLowerCase();
+      if (
+        active.controller.signal.aborted
+        || lower.includes("run was cancelled")
+        || lower.includes("byok-cancelled")
+        || lower.includes("model capability probe timed out")
+        || lower.includes("capability probe timed out")
+      ) {
+        setProbeState({ status: "cancelled" });
+        return;
+      }
+      setProbeState({ status: "error", error: text });
+    } finally {
+      if (activeProbe.current === active) activeProbe.current = null;
+    }
+  };
+  const openProbe = (model: Model) => {
+    const target = { model_hash: model.model_hash, display_name: model.display_name };
+    setProbeTarget(target);
+    void runProbe(target);
+  };
+  const cancelProbe = () => {
+    const active = activeProbe.current;
+    if (!active) return;
+    activeProbe.current = null;
+    active.controller.abort();
+    setProbeState({ status: "cancelled" });
+    void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+  };
+  const closeProbe = () => {
+    const active = activeProbe.current;
+    if (active) {
+      activeProbe.current = null;
+      active.controller.abort();
+      void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+    }
+    setProbeTarget(null);
+  };
+
   const saveAndTest = async () => {
     setSavingAndTesting(true);
     let saved: Model | null = null;
@@ -467,6 +535,7 @@ export function ModelLibraryPage() {
           testingModelHashes={testingModelHashes}
           testResults={modelTestResults}
           onTest={(model) => void testModel(model)}
+          onProbe={openProbe}
           onEdit={openEdit}
           onDuplicate={(model) => void duplicateModel(model)}
           onDelete={setDeleting}
@@ -578,6 +647,14 @@ export function ModelLibraryPage() {
         }
         setDeleting(null);
       }}><p>{t("确定删除这个模型吗？")}</p></ConfirmDialog>
+      <ModelCapabilityProbeModal
+        open={probeTarget !== null}
+        modelName={probeTarget?.display_name ?? ""}
+        state={probeState}
+        onRetry={() => { if (probeTarget) void runProbe(probeTarget); }}
+        onCancel={cancelProbe}
+        onClose={closeProbe}
+      />
     </>;
   }}</LegacyModelImport>;
 }

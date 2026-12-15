@@ -73,6 +73,10 @@ struct Inner {
     attempt: Mutex<AttemptState>,
     next_generation: AtomicU64,
     finished: AtomicBool,
+    thinking_chars: AtomicU64,
+    effort_fallback_retries: AtomicI64,
+    thinking_degraded: std::sync::Mutex<Vec<String>>,
+    max_tokens_fallback: AtomicBool,
 }
 
 struct AttemptState {
@@ -124,6 +128,10 @@ impl CallRecorder {
                 attempt: Mutex::new(AttemptState::new(call.call_id.clone())),
                 next_generation: AtomicU64::new(0),
                 finished: AtomicBool::new(false),
+                thinking_chars: AtomicU64::new(0),
+                effort_fallback_retries: AtomicI64::new(0),
+                thinking_degraded: std::sync::Mutex::new(Vec::new()),
+                max_tokens_fallback: AtomicBool::new(false),
             }),
         })
     }
@@ -140,6 +148,38 @@ impl CallRecorder {
         CancelOnDrop {
             recorder: self.clone(),
         }
+    }
+
+    pub(crate) fn add_thinking_chars(&self, chars: usize) {
+        self.inner
+            .thinking_chars
+            .fetch_add(chars as u64, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_effort_fallback(&self) {
+        self.inner
+            .effort_fallback_retries
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_thinking_degraded(&self, reason: &str) {
+        if reason.trim().is_empty() {
+            return;
+        }
+        let mut reasons = self
+            .inner
+            .thinking_degraded
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        if !reasons.iter().any(|existing| existing == reason) {
+            reasons.push(reason.to_owned());
+        }
+    }
+
+    pub(crate) fn record_max_tokens_fallback(&self) {
+        self.inner
+            .max_tokens_fallback
+            .store(true, Ordering::Release);
     }
 
     pub async fn request(
@@ -283,6 +323,7 @@ impl CallRecorder {
                     }
                 }
             }
+            ModelEvent::ThinkingDelta(delta) => self.add_thinking_chars(delta.chars().count()),
             ModelEvent::Usage(usage) => self.usage(*usage).await?,
             ModelEvent::Done(reason) => self.completed(*reason).await?,
             _ => {}
@@ -343,6 +384,31 @@ impl CallRecorder {
             return Ok(());
         }
         self.flush_locked(&mut attempt).await?;
+        let thinking_chars = self
+            .inner
+            .thinking_chars
+            .load(Ordering::Relaxed)
+            .min(i64::MAX as u64) as i64;
+        let effort_fallback_retries = self.inner.effort_fallback_retries.load(Ordering::Relaxed);
+        let thinking_degraded = {
+            let reasons = self
+                .inner
+                .thinking_degraded
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            (!reasons.is_empty()).then(|| reasons.join(","))
+        };
+        let max_tokens_fallback = self.inner.max_tokens_fallback.load(Ordering::Acquire);
+        self.inner
+            .store
+            .record_llm_fidelity(
+                &attempt.call_id,
+                thinking_chars,
+                effort_fallback_retries,
+                thinking_degraded.as_deref(),
+                max_tokens_fallback,
+            )
+            .await?;
         self.inner
             .store
             .finish_llm_call(

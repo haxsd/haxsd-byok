@@ -8,7 +8,7 @@ use crate::{
 
 use super::{now_ms, Store};
 
-pub(super) const CALL_COLUMNS: &str = "client_source, call_id, run_id, conversation_id, provider_call_index, model_hash, provider_type, provider_url, request_type, request_url, model_id, display_name, reasoning_effort, fast, status, finish_reason, created_at_ms, request_started_at_ms, response_headers_at_ms, first_event_at_ms, first_text_at_ms, first_valid_response_at_ms, finished_at_ms, queue_ms, ttfb_ms, ttft_ms, ttfr_ms, duration_ms, input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, http_status, error_kind, error_message, detailed, purpose";
+pub(super) const CALL_COLUMNS: &str = "client_source, call_id, run_id, conversation_id, provider_call_index, model_hash, provider_type, provider_url, request_type, request_url, model_id, display_name, reasoning_effort, fast, status, finish_reason, created_at_ms, request_started_at_ms, response_headers_at_ms, first_event_at_ms, first_text_at_ms, first_valid_response_at_ms, finished_at_ms, queue_ms, ttfb_ms, ttft_ms, ttfr_ms, duration_ms, input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, http_status, error_kind, error_message, detailed, purpose, thinking_chars, effort_fallback_retries, thinking_degraded, max_tokens_fallback";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ContextUsageAnchor {
@@ -338,6 +338,29 @@ impl Store {
         Ok(())
     }
 
+    pub async fn record_llm_fidelity(
+        &self,
+        call_id: &str,
+        thinking_chars: i64,
+        effort_fallback_retries: i64,
+        thinking_degraded: Option<&str>,
+        max_tokens_fallback: bool,
+    ) -> Result<()> {
+        let _write = self.writes.lock().await;
+        sqlx::query(
+            "UPDATE llm_calls SET thinking_chars = ?, effort_fallback_retries = ?, thinking_degraded = ?, max_tokens_fallback = ? WHERE call_id = ?",
+        )
+        .bind(thinking_chars)
+        .bind(effort_fallback_retries)
+        .bind(thinking_degraded)
+        .bind(max_tokens_fallback)
+        .bind(call_id)
+        .execute(&self.pool)
+        .await?;
+        self.bump_calls_revision();
+        Ok(())
+    }
+
     pub(crate) async fn latest_context_usage(
         &self,
         conversation_id: &str,
@@ -535,6 +558,10 @@ pub(super) fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSu
         error_message: row.try_get("error_message")?,
         detailed: row.try_get("detailed")?,
         purpose: row.try_get("purpose")?,
+        thinking_chars: row.try_get("thinking_chars")?,
+        effort_fallback_retries: row.try_get("effort_fallback_retries")?,
+        thinking_degraded: row.try_get("thinking_degraded")?,
+        max_tokens_fallback: row.try_get::<i64, _>("max_tokens_fallback")? != 0,
     })
 }
 
@@ -756,6 +783,37 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(stored, 0, "非 detailed 不落正文");
+    }
+
+    #[tokio::test]
+    async fn llm_call_fidelity_round_trips_through_the_summary() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let call = new_call("fidelity-call");
+        store.start_llm_call(&call).await.unwrap();
+        store
+            .record_llm_fidelity(
+                "fidelity-call",
+                42,
+                2,
+                Some("effort_fallback,missing_replay_signature"),
+                true,
+            )
+            .await
+            .unwrap();
+        let summary = store.llm_call("fidelity-call").await.unwrap().unwrap();
+        assert_eq!(summary.thinking_chars, 42);
+        assert_eq!(summary.effort_fallback_retries, 2);
+        assert_eq!(
+            summary.thinking_degraded.as_deref(),
+            Some("effort_fallback,missing_replay_signature")
+        );
+        assert!(summary.max_tokens_fallback);
     }
 
     async fn plan_of(store: &Store, sql: &str) -> String {

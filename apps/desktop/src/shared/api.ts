@@ -946,6 +946,30 @@ export interface LlmCall {
   detailed: boolean;
   /** `chat` 或 `compaction-summary`：摘要调用在列表里要能区分出来。 */
   purpose: string;
+  thinking_chars?: number;
+  effort_fallback_retries?: number;
+  thinking_degraded?: string | null;
+  max_tokens_fallback?: boolean;
+}
+
+export interface CapabilityCheck {
+  id: string;
+  status: "pass" | "warn" | "fail" | "skipped" | string;
+  summary: string;
+  code?: string | null;
+  meta?: Record<string, unknown> | null;
+  detail: string | null;
+  duration_ms: number;
+}
+
+export interface ModelCapabilityProbeResult {
+  model_hash: string;
+  model_id: string;
+  provider_type: string;
+  duration_ms: number;
+  effective_max_output_tokens: number | null;
+  max_output_fallback: boolean;
+  checks: CapabilityCheck[];
 }
 
 /** 一次已提交的上下文压缩：压掉多少条、摘要多长、归档在哪。 */
@@ -1085,15 +1109,34 @@ export class RequestTimeoutError extends Error {
  * 处理（见调用页的搜索、模型库的筛选）。控制台信息只给开发者看，不参与翻译。
  */
 function normalizeLlmCall(call: LlmCall): LlmCall {
-  if (typeof call.context_input_tokens === "number") {
-    return call;
+  let next = call;
+  if (typeof next.context_input_tokens !== "number") {
+    const usageContext = next.usage && typeof next.usage.context_input_tokens === "number"
+      ? next.usage.context_input_tokens
+      : null;
+    if (usageContext !== null) {
+      next = { ...next, context_input_tokens: usageContext };
+    }
   }
-  const usageContext = call.usage && typeof call.usage.context_input_tokens === "number"
-    ? call.usage.context_input_tokens
-    : null;
-  return usageContext === null
-    ? call
-    : { ...call, context_input_tokens: usageContext };
+  const thinkingChars = typeof next.thinking_chars === "number" && Number.isFinite(next.thinking_chars) ? next.thinking_chars : 0;
+  const effortFallbackRetries = typeof next.effort_fallback_retries === "number" && Number.isFinite(next.effort_fallback_retries) ? next.effort_fallback_retries : 0;
+  const thinkingDegraded = typeof next.thinking_degraded === "string" ? next.thinking_degraded : null;
+  const maxTokensFallback = Boolean(next.max_tokens_fallback);
+  if (
+    next.thinking_chars !== thinkingChars
+    || next.effort_fallback_retries !== effortFallbackRetries
+    || next.thinking_degraded !== thinkingDegraded
+    || next.max_tokens_fallback !== maxTokensFallback
+  ) {
+    next = {
+      ...next,
+      thinking_chars: thinkingChars,
+      effort_fallback_retries: effortFallbackRetries,
+      thinking_degraded: thinkingDegraded,
+      max_tokens_fallback: maxTokensFallback,
+    };
+  }
+  return next;
 }
 
 function usableRows<T>(payload: unknown, identityField: string, label: string, requiredArrays: readonly string[] = []): T[] {
@@ -1683,6 +1726,7 @@ export const api = {
   deleteModel: (hash: string) => request<void>(`/models/${hash}`, { method: "DELETE" }),
   // 连通性测试可能跑几十秒，关掉默认超时，沿用调用方传进来的取消信号。
   testModel: (hash: string, testId: string, signal?: AbortSignal) => request<ModelConnectivityResult>(`/models/${encodeURIComponent(hash)}/test/${encodeURIComponent(testId)}`, { method: "POST", signal, timeoutMs: null }),
+  probeModel: (hash: string, testId: string, signal?: AbortSignal) => request<ModelCapabilityProbeResult>(`/models/${encodeURIComponent(hash)}/probe/${encodeURIComponent(testId)}`, { method: "POST", signal, timeoutMs: null }),
   cancelModelTest: (hash: string, testId: string) => request<void>(`/models/${encodeURIComponent(hash)}/test/${encodeURIComponent(testId)}`, { method: "DELETE" }),
   overview: (filter?: { startMs: number; endMs: number; modelHashes?: string[]; clientSource?: string; bucketMs?: number }, signal?: AbortSignal) => {
     const params = new URLSearchParams();

@@ -156,9 +156,12 @@ fn thinking_for(config: &ModelConfig) -> Option<ThinkingLevels> {
                 // 预算被静默覆盖。
                 return Some(ThinkingLevels::new(["high"], Some("high")));
             }
-            // Anthropic 类型也给中转站用；只有显式归为 Claude 家族的模型才按
-            // `anthropic_thinking_effort` 暴露思考，避免给普通兼容上游加档位。
-            if config.model_family != ModelFamily::Claude {
+            // Anthropic 类型也给中转站用；显式归为 Claude 家族或默认家族但模型 id 带 claude
+            // 的模型按 `anthropic_thinking_effort` 暴露思考，避免给普通兼容上游加档位。
+            let claude_family = config.model_family == ModelFamily::Claude
+                || (config.model_family == ModelFamily::Default
+                    && config.model_id.to_ascii_lowercase().contains("claude"));
+            if !claude_family {
                 return None;
             }
             let default = enabled_effort(config.anthropic_thinking_effort.as_deref())?;
@@ -174,7 +177,7 @@ fn thinking_for(config: &ModelConfig) -> Option<ThinkingLevels> {
 fn thinking_ladder(family: ModelFamily, default: &'static str) -> Vec<&'static str> {
     let mut levels: Vec<&'static str> = match family {
         ModelFamily::DeepSeek => vec!["low", "high", "max", "off"],
-        ModelFamily::Claude => vec!["low", "medium", "high", "off"],
+        ModelFamily::Claude => vec!["low", "medium", "high", "xhigh", "max", "off"],
         _ => vec!["low", "medium", "high", "off"],
     };
     if !levels.contains(&default) {
@@ -337,8 +340,22 @@ mod tests {
             None,
         );
         non_claude.model_family = ModelFamily::Default;
+        non_claude.model_id = "upstream-model".into();
         let models = AntigravityCatalog::from_configs(&[non_claude.clone()], &[]);
         assert!(models.models[0].thinking.is_none());
+
+        let mut claude_id = non_claude.clone();
+        claude_id.model_id = "anthropic/claude-sonnet-4-5".into();
+        claude_id.anthropic_thinking_effort = Some("xhigh".into());
+        let models = AntigravityCatalog::from_configs(&[claude_id], &[]);
+        assert_eq!(
+            models.models[0]
+                .thinking
+                .as_ref()
+                .expect("model id hints Claude family")
+                .levels(),
+            ["low", "medium", "high", "xhigh", "max", "off"]
+        );
 
         let with_budget = config(
             "ccc",
@@ -373,7 +390,7 @@ mod tests {
                 .as_ref()
                 .expect("claude effort")
                 .levels(),
-            ["low", "medium", "high", "xhigh", "off"]
+            ["low", "medium", "high", "xhigh", "max", "off"]
         );
     }
 

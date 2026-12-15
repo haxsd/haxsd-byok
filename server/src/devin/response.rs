@@ -10,7 +10,8 @@ use crate::{
 
 use super::{
     wire::{self, Field},
-    RESPONSES_SIGNATURE_PREFIX, RESPONSES_SIGNATURE_TYPE,
+    ANTHROPIC_SIGNATURE_PREFIX, ANTHROPIC_SIGNATURE_TYPE, RESPONSES_SIGNATURE_PREFIX,
+    RESPONSES_SIGNATURE_TYPE,
 };
 
 #[derive(Clone, Debug)]
@@ -292,13 +293,26 @@ fn replay_signature(state: Option<&ProviderReplayState>) -> Option<(String, Opti
     let state = state?;
     if let Value::Object(root) = &state.value {
         if let Some(Value::Array(blocks)) = root.get("blocks") {
-            let signature = blocks.iter().find_map(|block| {
-                block
-                    .get("signature")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })?;
-            return Some((signature, None));
+            // 单个普通 thinking 块沿用原始签名字段；多段或 redacted_thinking 必须把整份
+            // blocks 状态装进带前缀的签名字段，否则只有第一段能回放，上游会报签名不匹配。
+            if let [only] = blocks.as_slice() {
+                if only.get("type").and_then(Value::as_str) == Some("thinking") {
+                    if let Some(signature) = only
+                        .get("signature")
+                        .and_then(Value::as_str)
+                        .filter(|signature| !signature.is_empty())
+                    {
+                        return Some((signature.to_owned(), None));
+                    }
+                }
+            }
+            if state.provider_kind == "anthropic" {
+                let encoded = serde_json::to_string(&state.value).ok()?;
+                return Some((
+                    format!("{ANTHROPIC_SIGNATURE_PREFIX}{encoded}"),
+                    Some(ANTHROPIC_SIGNATURE_TYPE.to_owned()),
+                ));
+            }
         }
     }
     // Devin 的 ChatMessage.signature 在官方 Anthropic 路径里是签名字符串；
@@ -568,6 +582,41 @@ mod tests {
         assert_eq!(
             first_field(&stop, 17).unwrap().value,
             FieldValue::Bytes(b"response-5".to_vec())
+        );
+    }
+
+    #[test]
+    fn multi_block_anthropic_replay_uses_the_prefixed_signature_field() {
+        let value = serde_json::json!({
+            "blocks": [
+                {"type": "thinking", "thinking": "part one", "signature": "sig-1"},
+                {"type": "redacted_thinking", "data": "opaque-redacted"}
+            ]
+        });
+        let mut state = ResponseState::new("response-multi", ProviderType::Anthropic);
+        stream_event(
+            &mut state,
+            ModelEvent::ProviderReplayState(ProviderReplayState {
+                provider_kind: "anthropic".into(),
+                value: value.clone(),
+            }),
+        )
+        .unwrap();
+        stream_event(&mut state, ModelEvent::Done(FinishReason::Stop)).unwrap();
+        let frames = finish(state, "claude-sonnet").unwrap();
+        let signature =
+            parse_fields(&unwrap_request(&frames[0], None, None).unwrap().payload).unwrap();
+        let raw = match &first_field(&signature, 10).unwrap().value {
+            FieldValue::Bytes(value) => String::from_utf8(value.clone()).unwrap(),
+            _ => panic!("signature must be bytes"),
+        };
+        assert!(raw.starts_with(ANTHROPIC_SIGNATURE_PREFIX));
+        let decoded: serde_json::Value =
+            serde_json::from_str(raw.strip_prefix(ANTHROPIC_SIGNATURE_PREFIX).unwrap()).unwrap();
+        assert_eq!(decoded, value);
+        assert_eq!(
+            first_field(&signature, 21).unwrap().value,
+            FieldValue::Bytes(ANTHROPIC_SIGNATURE_TYPE.as_bytes().to_vec())
         );
     }
 

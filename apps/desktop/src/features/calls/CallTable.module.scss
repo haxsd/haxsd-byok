@@ -175,6 +175,24 @@ $columns: 28px 104px minmax(140px, 1.5fr) 96px 96px 118px 74px minmax(130px, 1fr
   white-space: nowrap;
 }
 
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.degradedBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.4em;
+  border-radius: 3px;
+  border: 1px solid var(--oa-warn, #d97706);
+  color: var(--oa-warn, #d97706);
+  font-size: type.$font-size-2xs;
+  white-space: nowrap;
+}
+
 .time,
 .number {
   color: var(--vscode-descriptionForeground);

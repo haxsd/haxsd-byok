@@ -58,8 +58,10 @@ export function CallFacts({ call }: { call: LlmCall }) {
     [t("缓存读取"), numberText(call.cache_read_tokens)],
     [t("缓存写入"), numberText(call.cache_write_tokens)],
     [t("推理 Token"), numberText(call.reasoning_tokens)],
+    ...((call.thinking_chars ?? 0) > 0 ? [[t("推理字符"), numberText(call.thinking_chars)] as [string, string]] : []),
     ...(developerMode ? [[t("消息 / 工具数"), `${numberText(call.message_count)} / ${numberText(call.tool_count)}`] as [string, string]] : []),
   ];
+  const degradationReasons = callDegradationReasons(call);
   const context: Array<[string, string]> = developerMode ? [
     [t("上游类型"), call.provider_type],
     [t("上游地址"), call.provider_url],
@@ -76,7 +78,63 @@ export function CallFacts({ call }: { call: LlmCall }) {
     <FactGroup title={t("耗时与结果")} rows={timing} />
     <FactGroup title={t("Token（合计 {tokens}）", { tokens: formatCompactInteger(tokens) })} rows={usage} />
     {context.length > 0 && <FactGroup title={t("请求与上游")} rows={context} />}
+    {degradationReasons.length > 0 && <DegradationNotice reasons={degradationReasons} />}
     {hasError && <ErrorDiagnostic call={call} developerMode={developerMode} />}
+  </div>;
+}
+
+function degradationReasonLabel(code: string): string {
+  switch (code) {
+    case "adaptive_thinking_fallback":
+      return t("上游不支持自适应思考，已自动回退为固定预算");
+    case "cached_adaptive_thinking_fallback":
+      return t("使用缓存的降级策略重写自适应思考");
+    case "effort_fallback":
+      return t("上游拒绝所选思考强度，已自动降级重试");
+    case "cached_effort_fallback":
+      return t("使用缓存的降级策略调整思考强度");
+    case "missing_replay_signature":
+      return t("历史缺少思考签名，已关闭本轮思考");
+    case "deepseek_no_reasoning_turn":
+      return t("DeepSeek 本轮未回放推理内容，已关闭思考");
+    case "budget_exceeds_max_tokens":
+      return t("最大输出上限过小，已关闭本轮思考");
+    case "prompt_cache_key_removed":
+      return t("上游不支持 prompt_cache_key，已移除以重试");
+    case "cached_prompt_cache_key_removed":
+      return t("使用缓存策略省略了不支持的 prompt_cache_key");
+    default:
+      return code;
+  }
+}
+
+export function callDegradationReasons(call: LlmCall): string[] {
+  const reasons: string[] = [];
+  const raw = call.thinking_degraded?.trim();
+  if (raw) {
+    for (const code of raw.split(",")) {
+      const trimmed = code.trim();
+      if (!trimmed) continue;
+      const label = degradationReasonLabel(trimmed);
+      if (!reasons.includes(label)) reasons.push(label);
+    }
+  }
+  const retries = call.effort_fallback_retries ?? 0;
+  if (retries > 0) {
+    reasons.push(t("思考降级重试 {count} 次", { count: retries }));
+  }
+  if (call.max_tokens_fallback) {
+    reasons.push(t("未配置最大输出上限，已使用兜底 max_tokens"));
+  }
+  return reasons;
+}
+
+function DegradationNotice({ reasons }: { reasons: string[] }) {
+  return <div className={styles.degradationGroup}>
+    <span className={styles.degradationTitle}>{t("静默降级告警")}</span>
+    <ul className={styles.degradationList}>
+      {reasons.map((reason) => <li key={reason}>{reason}</li>)}
+    </ul>
   </div>;
 }
 

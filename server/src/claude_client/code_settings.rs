@@ -1,10 +1,9 @@
-//! Claude Code 的用户设置（`~/.claude/settings.json`）只在需要长窗口时补一项
-//! `modelSettings.<model>.autoCompactWindow`。
+//! Claude Code 的用户设置（`~/.claude/settings.json`）为真实窗口不是 200K 的模型
+//! 补一项 `modelSettings.<model>.autoCompactWindow`。
 //!
-//! Claude Desktop 的 profile 只能声明 1M 变体，不能声明任意窗口。声明 1M 后，
-//! 内嵌 Claude Code 会按 1M 计算压缩；我们再把每个模型的自动压缩窗口改回它
-//! 的真实上下文。这样既绕开 Desktop 的 200K 默认窗口，又不会把 1M 当成真实
-//! 窗口发请求。
+//! Claude Desktop 的 profile 只能声明 1M 变体，不能声明任意窗口；内嵌 Claude Code
+//! 默认按 200K 计算自动压缩。长窗口模型必须改回真实上下文，低于 200K 的模型
+//! （如 128K/64K）也必须改小，否则压缩拖到 200K 才触发，请求会先撞上游上限 400。
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -23,9 +22,9 @@ use super::{
 
 const RECEIPT_FILE: &str = "claude-code-settings.json";
 const RECEIPT_VERSION: u32 = 1;
-const MIN_AUTO_COMPACT_WINDOW: u64 = 100_000;
+const MIN_AUTO_COMPACT_WINDOW: u64 = 32_000;
 const MAX_AUTO_COMPACT_WINDOW: u64 = 1_000_000;
-const LONG_CONTEXT_THRESHOLD: u64 = 200_000;
+const DEFAULT_CLAUDE_CONTEXT_WINDOW: u64 = 200_000;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Receipt {
@@ -62,7 +61,7 @@ fn receipt_path(state_dir: &Path) -> PathBuf {
 fn auto_compact_window(model: &DesktopModel) -> Option<u64> {
     model
         .context_window_tokens
-        .filter(|window| *window > LONG_CONTEXT_THRESHOLD)
+        .filter(|window| *window != DEFAULT_CLAUDE_CONTEXT_WINDOW)
         .map(|window| window.clamp(MIN_AUTO_COMPACT_WINDOW, MAX_AUTO_COMPACT_WINDOW))
 }
 
@@ -93,8 +92,8 @@ fn apply_at(state_dir: &Path, path: &Path, models: &[DesktopModel]) -> Result<()
         .map(model_id)
         .collect();
 
-    // A short-context-only selection is not a reason to create or rewrite the
-    // user's Claude Code settings. If an earlier takeover is being replaced,
+    // A selection with only 200K/default-context models is not a reason to create or
+    // rewrite the user's Claude Code settings. If an earlier takeover is being replaced,
     // fall through so its old entries can be restored.
     if desired.is_empty() && previous_receipt.is_none() {
         return Ok(());
@@ -323,13 +322,40 @@ mod tests {
     }
 
     #[test]
-    fn short_context_models_do_not_create_a_claude_settings_file() {
+    fn short_context_models_write_their_real_auto_compact_window() {
         let directory = tempfile::tempdir().unwrap();
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).unwrap();
         let path = directory.path().join("settings.json");
 
-        apply_at(&state, &path, &[model("short", Some(128_000))]).unwrap();
+        apply_at(
+            &state,
+            &path,
+            &[model("short", Some(128_000)), model("tiny", Some(16_000))],
+        )
+        .unwrap();
+        let document: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            document["modelSettings"]["claude-short"]["autoCompactWindow"],
+            128_000
+        );
+        assert_eq!(
+            document["modelSettings"]["claude-tiny"]["autoCompactWindow"], 32_000,
+            "below the supported floor must clamp to the minimum"
+        );
+        undo_at(&state, &path).unwrap();
+        assert!(!path.exists(), "undo removes the settings file it created");
+    }
+
+    #[test]
+    fn default_200k_models_do_not_create_a_claude_settings_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let path = directory.path().join("settings.json");
+
+        apply_at(&state, &path, &[model("default", Some(200_000))]).unwrap();
         assert!(!path.exists());
         undo_at(&state, &path).unwrap();
     }

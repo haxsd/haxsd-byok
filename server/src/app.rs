@@ -108,7 +108,12 @@ impl App {
             config.provider_stream_idle_timeout,
         );
         let devin_gateway = DevinGateway::new(store.clone(), provider.clone(), clients.clone());
-        let claude_gateway = ClaudeGateway::new(store.clone(), provider.clone(), clients.clone());
+        let claude_gateway = ClaudeGateway::new(store.clone(), provider.clone(), clients.clone())
+            .with_native_passthrough(true)
+            .with_timeouts(
+                config.provider_request_timeout,
+                config.provider_stream_idle_timeout,
+            );
         let registry = TransportRegistry::with_plugins(
             store.clone(),
             provider.clone(),

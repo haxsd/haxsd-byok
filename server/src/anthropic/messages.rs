@@ -155,6 +155,7 @@ async fn build(
         spec.reasoning.enabled = Some(false);
         spec.reasoning.effort = None;
         spec.reasoning.thinking_budget_tokens = None;
+        spec.reasoning.prefer_effort = false;
     } else if spec.reasoning.effort.is_some() && spec.reasoning.enabled == Some(false) {
         spec.reasoning.enabled = Some(true);
     }
@@ -493,7 +494,11 @@ fn apply_thinking(value: Option<&Value>, spec: &mut ModelSpec) -> Result<(), Api
                 spec.reasoning.thinking_budget_tokens =
                     object.get("budget_tokens").and_then(Value::as_u64);
             }
-            Some("adaptive") => enabled = true,
+            Some("adaptive") => {
+                enabled = true;
+                // 客户端明确要走 adaptive + effort，模型库里保存的固定预算不能覆盖它。
+                spec.reasoning.prefer_effort = true;
+            }
             // `disabled` 与缺省都表示这一轮不要在网关侧再补思考：Claude 客户端的请求
             // 是自己能力的声明，不能按模型配置替它打开。
             Some("disabled") | None => {}

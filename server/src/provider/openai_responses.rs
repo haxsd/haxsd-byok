@@ -89,6 +89,11 @@ impl Provider for OpenAiResponsesProvider {
             // 必须排在 `merge_extra_params` 之后：用参数里写了 `reasoning.effort` 时，
             // 会把刚关掉的思考模式重新打开，整轮被上游 400 拒绝。
             apply_deepseek_reasoning(&mut body, deepseek, preserve_reasoning);
+            if deepseek && !preserve_reasoning && request.model.reasoning.enabled != Some(false) {
+                if let Some(recorder) = &recorder {
+                    recorder.record_thinking_degraded("deepseek_no_reasoning_turn");
+                }
+            }
             apply_service_tier(&mut body, &request.model);
             apply_openai_prompt_cache_key(&mut body, &conversation_id, &config.request_url)?;
             let request_headers = recorded_headers(&config, &[("content-type", "application/json")]);

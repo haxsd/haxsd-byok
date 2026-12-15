@@ -524,7 +524,10 @@ impl ModelConfig {
         if model.reasoning.enabled.is_none() {
             model.reasoning.enabled = Some(model.reasoning.effort.is_some());
         }
-        if model.reasoning.thinking_budget_tokens.is_none() {
+        if model.reasoning.enabled != Some(false)
+            && !model.reasoning.prefer_effort
+            && model.reasoning.thinking_budget_tokens.is_none()
+        {
             model.reasoning.thinking_budget_tokens = self.thinking_budget_tokens;
         }
     }
@@ -541,18 +544,67 @@ impl ModelConfig {
 /// 判定逻辑在 `max_output_tokens` 里，公开给 provider 层的用例，让它能钉住"已知模型不被
 /// 兜底压低 / 未知模型仍出合法请求"这两条。
 pub(crate) fn known_anthropic_max_output_tokens(model_id: &str) -> Option<u64> {
-    const LIMITS: [(&str, u64); 5] = [
-        ("claude-sonnet-4", 64_000),
-        ("claude-opus-4", 32_000),
-        ("claude-3-7-sonnet", 64_000),
-        ("claude-3-5-sonnet", 8_192),
-        ("claude-3-5-haiku", 8_192),
-    ];
-    let id = model_id.trim().to_ascii_lowercase();
-    LIMITS
+    let canonical = canonical_claude_model_id(model_id)?;
+    let rest = canonical.strip_prefix("claude-")?;
+    if ["opus-4-6", "opus-4-7", "opus-4-8", "opus-4-9", "opus-5"]
         .iter()
-        .find(|(prefix, _)| id.starts_with(prefix))
-        .map(|(_, limit)| *limit)
+        .any(|prefix| rest.starts_with(prefix))
+    {
+        return Some(128_000);
+    }
+    if rest.starts_with("opus-4-5") {
+        return Some(64_000);
+    }
+    if rest.starts_with("opus-4") {
+        return Some(32_000);
+    }
+    if rest.starts_with("sonnet-4") || rest.starts_with("haiku-4") {
+        return Some(64_000);
+    }
+    if rest.starts_with("3-7-sonnet") {
+        return Some(64_000);
+    }
+    if rest.starts_with("3-5-sonnet") || rest.starts_with("3-5-haiku") {
+        return Some(8_192);
+    }
+    None
+}
+
+/// 把 `anthropic/claude-…`、Bedrock 的 `us.anthropic.claude-…-v1` 等前缀剥掉，
+/// 只留下从 `claude-` 开始的规范模型名。无法识别时返回 `None`。
+fn canonical_claude_model_id(model_id: &str) -> Option<String> {
+    let id = model_id.trim().to_ascii_lowercase();
+    let start = id.find("claude-")?;
+    Some(id[start..].replace('.', "-"))
+}
+
+/// 已知输出上限就是 4096 的老模型：没有配置上限时不能猜更高。
+fn is_legacy_anthropic_model(model_id: &str) -> bool {
+    let Some(canonical) = canonical_claude_model_id(model_id) else {
+        return false;
+    };
+    let Some(rest) = canonical.strip_prefix("claude-") else {
+        return false;
+    };
+    rest.starts_with("2")
+        || rest.starts_with("instant")
+        || rest.starts_with("3-opus")
+        || rest.starts_with("3-sonnet")
+        || rest.starts_with("3-haiku")
+}
+
+/// 模型配置与调用方都没给 Anthropic `max_tokens` 时的兜底。
+///
+/// 老模型仍取 4096 这个最小公共上限；未知别名/兼容网关在不思考时取 8192，
+/// 开启思考时取 16384，避免 32k 级思考预算被 4096 压成 4095。
+pub(crate) fn anthropic_fallback_max_output_tokens(model_id: &str, thinking_enabled: bool) -> u64 {
+    if is_legacy_anthropic_model(model_id) {
+        4_096
+    } else if thinking_enabled {
+        16_384
+    } else {
+        8_192
+    }
 }
 
 pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInput> {
@@ -804,6 +856,10 @@ pub struct ReasoningSpec {
     /// 思考预算（界面上的"思考预算 Token"）。有值时 Anthropic 用
     /// `{"type":"enabled","budget_tokens":N}` 形态，留空走 adaptive。
     pub thinking_budget_tokens: Option<u64>,
+    /// 本轮请求明确选择了 effort（如 Claude 的 adaptive thinking 或 Devin 的显式档位）
+    /// 时，不允许模型配置里的固定思考预算覆盖它。
+    #[serde(default)]
+    pub prefer_effort: bool,
 }
 
 impl ReasoningSpec {
@@ -1047,6 +1103,54 @@ mod tests {
                 "{model_id} 留空时要用它自己的上限"
             );
         }
+    }
+
+    #[test]
+    fn prefixed_and_newer_anthropic_models_keep_their_real_output_cap() {
+        for (model_id, expected) in [
+            ("anthropic/claude-sonnet-4", Some(64_000)),
+            ("us.anthropic.claude-opus-4-6-v1", Some(128_000)),
+            ("anthropic.claude-opus-4-6-v1:0", Some(128_000)),
+            ("claude-opus-4-5-20251101", Some(64_000)),
+            ("claude-haiku-4-5-20251001", Some(64_000)),
+            ("claude-sonnet-4-5", Some(64_000)),
+            ("claude-3-opus-20240229", None),
+        ] {
+            assert_eq!(
+                known_anthropic_max_output_tokens(model_id),
+                expected,
+                "{model_id}"
+            );
+        }
+    }
+
+    #[test]
+    fn dotted_anthropic_model_aliases_keep_their_real_output_cap() {
+        for (model_id, expected) in [
+            ("anthropic/claude-opus-4.6", Some(128_000)),
+            ("claude-opus-4.5", Some(64_000)),
+            ("anthropic/claude-3.5-sonnet", Some(8_192)),
+            ("claude-3.7-sonnet", Some(64_000)),
+        ] {
+            assert_eq!(
+                known_anthropic_max_output_tokens(model_id),
+                expected,
+                "{model_id}"
+            );
+        }
+    }
+
+    #[test]
+    fn prefer_effort_keeps_the_configured_thinking_budget_out_of_the_request() {
+        let config = anthropic_config(Some("xhigh"), Some(16_384));
+        let mut model = ModelSpec::new("claude-sonnet-4");
+        model.reasoning.enabled = Some(true);
+        model.reasoning.prefer_effort = true;
+
+        config.configure(&mut model);
+
+        assert_eq!(model.reasoning.thinking_budget_tokens, None);
+        assert_eq!(model.reasoning.effort.as_deref(), Some("xhigh"));
     }
 
     /// 用户填了就一定用它（两种字段都算），模型表只补空缺。

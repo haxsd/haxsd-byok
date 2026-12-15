@@ -8,7 +8,7 @@ import { StatusPill } from "../../shared/ui/StatusPill";
 import { Icon } from "../../shared/ui/Icon";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { EmptyState } from "../../shared/ui/EmptyState";
-import { CallFacts } from "./CallFacts";
+import { CallFacts, callDegradationReasons } from "./CallFacts";
 import { chartPalette } from "../home/charts/chartTheme";
 import { callRouteLabel, callStatusLabel, callStatusTone } from "../../shared/utils/callStatus";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
@@ -115,6 +115,7 @@ export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: 
         {rows.map((call) => {
           const total = call.total_tokens ?? (call.input_tokens ?? 0) + (call.output_tokens ?? 0);
           const isOpen = expanded === call.call_id;
+          const degradationReasons = callDegradationReasons(call);
           return <div key={call.call_id} className={styles.rowGroup}>
             <div className={styles.row} role="row" data-open={isOpen || undefined}>
               <button
@@ -130,7 +131,14 @@ export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: 
               <span className={styles.model} role="cell">
                 <span className={styles.modelName} title={call.display_name}>{call.display_name || call.model_id}</span>
                 <span className={styles.modelId} title={call.model_id}>{call.model_id}</span>
-                {call.purpose === "compaction-summary" && <span className={styles.purposeBadge}>{t("压缩摘要")}</span>}
+                {(call.purpose === "compaction-summary" || degradationReasons.length > 0) && <span className={styles.badges}>
+                  {call.purpose === "compaction-summary" && <span className={styles.purposeBadge}>{t("压缩摘要")}</span>}
+                  {degradationReasons.length > 0 && (
+                    <TooltipTrigger label={degradationReasons.join(locale === "zh-CN" ? "；" : "; ")}>
+                      <span className={styles.degradedBadge}>{t("已降级")}</span>
+                    </TooltipTrigger>
+                  )}
+                </span>}
               </span>
               <span className={styles.time} role="cell" title={Number.isFinite(call.created_at_ms) ? new Date(call.created_at_ms).toLocaleString() : "-"}>
                 {formatRelativeTime(call.created_at_ms, locale)}

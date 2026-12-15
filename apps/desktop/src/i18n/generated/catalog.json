@@ -156,7 +156,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 523,
+          "line": 592,
           "column": 43
         }
       ]
@@ -316,7 +316,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 519,
+          "line": 588,
           "column": 39
         }
       ]
@@ -410,12 +410,12 @@
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 216,
+          "line": 221,
           "column": 26
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 323,
+          "line": 330,
           "column": 121
         },
         {
@@ -513,7 +513,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 285,
+          "line": 298,
           "column": 27
         }
       ]
@@ -664,8 +664,8 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 133,
-          "column": 98
+          "line": 135,
+          "column": 100
         }
       ]
     },
@@ -750,7 +750,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 620,
+          "line": 697,
           "column": 73
         }
       ]
@@ -853,7 +853,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 648,
+          "line": 725,
           "column": 89
         }
       ]
@@ -989,7 +989,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 124,
+          "line": 125,
           "column": 38
         }
       ]
@@ -1059,7 +1059,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 125,
+          "line": 183,
           "column": 41
         },
         {
@@ -1153,12 +1153,12 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 69,
+          "line": 71,
           "column": 62
         },
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 70,
+          "line": 72,
           "column": 42
         }
       ]
@@ -1170,7 +1170,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 153,
+          "line": 161,
           "column": 87
         },
         {
@@ -1351,7 +1351,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 197,
+          "line": 200,
           "column": 38
         }
       ]
@@ -1613,7 +1613,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 342,
+          "line": 349,
           "column": 48
         },
         {
@@ -1623,7 +1623,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 647,
+          "line": 724,
           "column": 36
         }
       ]
@@ -1659,7 +1659,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 510,
+          "line": 579,
           "column": 15
         }
       ]
@@ -1685,7 +1685,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 133,
+          "line": 191,
           "column": 8
         }
       ]
@@ -1721,6 +1721,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 141,
           "column": 6
+        }
+      ]
+    },
+    "13f65a0449aab3d6": {
+      "source": "上游拒绝所选思考强度，已自动降级重试",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 93,
+          "column": 14
         }
       ]
     },
@@ -1888,6 +1900,20 @@
         }
       ]
     },
+    "159a4c31ca3d6eb2": {
+      "source": "生效 Anthropic max_output_tokens={tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 83,
+          "column": 47
+        }
+      ]
+    },
     "16267fb060589a2e": {
       "source": "摘要输出上限",
       "kind": "text",
@@ -1974,17 +2000,17 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 456,
+          "line": 524,
           "column": 130
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 535,
+          "line": 604,
           "column": 49
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 76
         }
       ]
@@ -2389,7 +2415,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 568,
+          "line": 637,
           "column": 66
         }
       ]
@@ -2735,6 +2761,18 @@
         }
       ]
     },
+    "1e9f2561b7cf43c4": {
+      "source": "通过",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 44,
+          "column": 14
+        }
+      ]
+    },
     "1eabaf7e39562ebe": {
       "source": "WAL 文件 {size}",
       "kind": "template",
@@ -2935,7 +2973,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 624,
+          "line": 701,
           "column": 89
         }
       ]
@@ -3099,7 +3137,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 493,
+          "line": 562,
           "column": 90
         }
       ]
@@ -3350,7 +3388,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 148,
+          "line": 156,
           "column": 32
         }
       ]
@@ -3459,6 +3497,18 @@
         }
       ]
     },
+    "276eb5f78498b39f": {
+      "source": "DeepSeek 本轮未回放推理内容，已关闭思考",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 99,
+          "column": 14
+        }
+      ]
+    },
     "277db877d22f0ca9": {
       "source": "官方模型目录：{catalog}",
       "kind": "template",
@@ -3555,7 +3605,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 451,
+          "line": 519,
           "column": 22
         }
       ]
@@ -3581,6 +3631,11 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 248,
           "column": 37
+        },
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 48,
+          "column": 14
         },
         {
           "file": "shared/utils/callStatus.ts",
@@ -3851,6 +3906,18 @@
         }
       ]
     },
+    "2c54d3fb44e4faab": {
+      "source": "未配置显式输出上限（使用 provider 默认）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 89,
+          "column": 14
+        }
+      ]
+    },
     "2cae3a55e060b669": {
       "source": "{field}：接管时 {applied} → 现在 {current}",
       "kind": "template",
@@ -3879,7 +3946,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 623,
+          "line": 700,
           "column": 186
         }
       ]
@@ -3958,7 +4025,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 568,
+          "line": 637,
           "column": 90
         },
         {
@@ -4109,7 +4176,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 70,
+          "line": 72,
           "column": 6
         }
       ]
@@ -4178,7 +4245,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 654,
+          "line": 731,
           "column": 70
         }
       ]
@@ -4243,12 +4310,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 218,
+          "line": 223,
           "column": 28
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 568,
+          "line": 637,
           "column": 113
         },
         {
@@ -4318,8 +4385,22 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 75,
+          "line": 77,
           "column": 47
+        }
+      ]
+    },
+    "302c5d0aae9084a3": {
+      "source": "仅观测到 1 个合法工具调用：{tool}",
+      "kind": "template",
+      "placeholders": [
+        "tool"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 105,
+          "column": 45
         }
       ]
     },
@@ -4463,6 +4544,20 @@
         }
       ]
     },
+    "31a036626903178f": {
+      "source": "未配置输出上限，当前使用兜底值 {tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 204,
+          "column": 13
+        }
+      ]
+    },
     "31d2547e87f0050e": {
       "source": "还没有调用记录",
       "kind": "text",
@@ -4540,12 +4635,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 561,
+          "line": 630,
           "column": 37
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 564,
+          "line": 633,
           "column": 43
         }
       ]
@@ -4730,7 +4825,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 489,
+          "line": 558,
           "column": 22
         }
       ]
@@ -4756,6 +4851,18 @@
           "file": "features/home/HomePage.tsx",
           "line": 428,
           "column": 73
+        }
+      ]
+    },
+    "33798055dd023238": {
+      "source": "取消体检",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 160,
+          "column": 37
         }
       ]
     },
@@ -4923,7 +5030,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 532,
+          "line": 601,
           "column": 25
         },
         {
@@ -5245,6 +5352,18 @@
         }
       ]
     },
+    "3754929ccf87379a": {
+      "source": "推理能力",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 18,
+          "column": 14
+        }
+      ]
+    },
     "3777d3667de2368a": {
       "source": "智谱 GLM",
       "kind": "text",
@@ -5377,12 +5496,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 178,
+          "line": 181,
           "column": 26
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 302,
+          "line": 308,
           "column": 54
         },
         {
@@ -5401,6 +5520,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 43,
           "column": 29
+        }
+      ]
+    },
+    "38f01b1be2b0c114": {
+      "source": "上游不支持 prompt_cache_key，已移除以重试",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 103,
+          "column": 14
         }
       ]
     },
@@ -5490,6 +5621,18 @@
         }
       ]
     },
+    "39b4e77ab65606a1": {
+      "source": "能力体检",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorModelCards.tsx",
+          "line": 220,
+          "column": 27
+        }
+      ]
+    },
     "39bbaaccf2299907": {
       "source": "Cloud Agents、Projects、Bugbot 与 Automations",
       "kind": "text",
@@ -5521,7 +5664,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 151,
+          "line": 159,
           "column": 94
         },
         {
@@ -5712,7 +5855,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 508,
+          "line": 577,
           "column": 17
         }
       ]
@@ -5935,7 +6078,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 486,
+          "line": 555,
           "column": 24
         }
       ]
@@ -5995,6 +6138,18 @@
         }
       ]
     },
+    "3fc96dfab46bb9aa": {
+      "source": "体检已取消",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 165,
+          "column": 41
+        }
+      ]
+    },
     "3fd118e2ffe0b2b6": {
       "source": "取消全部测试",
       "kind": "text",
@@ -6002,7 +6157,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 509,
+          "line": 578,
           "column": 17
         }
       ]
@@ -6016,6 +6171,11 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 549,
           "column": 80
+        },
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 154,
+          "column": 17
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
@@ -6290,7 +6450,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 150,
+          "line": 158,
           "column": 85
         },
         {
@@ -6377,6 +6537,11 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 53,
           "column": 6
+        },
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 189,
+          "column": 47
         }
       ]
     },
@@ -6668,6 +6833,18 @@
         }
       ]
     },
+    "46047faee10740c9": {
+      "source": "使用缓存的降级策略调整思考强度",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 95,
+          "column": 14
+        }
+      ]
+    },
     "461d6a57900c2ed7": {
       "source": "连通性测试失败：{error}",
       "kind": "template",
@@ -6677,7 +6854,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 304,
+          "line": 317,
           "column": 27
         }
       ]
@@ -6992,12 +7169,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 346,
+          "line": 353,
           "column": 82
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 347,
+          "line": 354,
           "column": 91
         }
       ]
@@ -7014,6 +7191,20 @@
         }
       ]
     },
+    "49901bfa5588183e": {
+      "source": "使用输出上限 {tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 87,
+          "column": 47
+        }
+      ]
+    },
     "499c729eb09aa2a6": {
       "source": "上下文窗口 Token",
       "kind": "text",
@@ -7026,7 +7217,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 623,
+          "line": 700,
           "column": 34
         }
       ]
@@ -7038,22 +7229,22 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 176,
+          "line": 179,
           "column": 55
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 203,
+          "line": 206,
           "column": 55
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 321,
+          "line": 328,
           "column": 61
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 1072
         }
       ]
@@ -7156,7 +7347,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 140,
+          "line": 198,
           "column": 10
         }
       ]
@@ -7238,7 +7429,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 441,
+          "line": 509,
           "column": 16
         }
       ]
@@ -7274,7 +7465,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 124,
+          "line": 125,
           "column": 50
         }
       ]
@@ -7356,6 +7547,20 @@
         }
       ]
     },
+    "4c4332a1e5b0023a": {
+      "source": "能力体检 · {model}",
+      "kind": "template",
+      "placeholders": [
+        "model"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 150,
+          "column": 12
+        }
+      ]
+    },
     "4c76dd0c9088fc4c": {
       "source": "当前已有可用的本地缓存。",
       "kind": "text",
@@ -7411,7 +7616,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 182,
+          "line": 195,
           "column": 15
         }
       ]
@@ -7437,6 +7642,18 @@
           "file": "features/home/HomePage.tsx",
           "line": 431,
           "column": 22
+        }
+      ]
+    },
+    "4d49e21d99f0b790": {
+      "source": "输出上限",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 16,
+          "column": 14
         }
       ]
     },
@@ -7471,12 +7688,12 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 106,
+          "line": 164,
           "column": 43
         },
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 140,
+          "line": 198,
           "column": 52
         },
         {
@@ -7917,7 +8134,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 357,
+          "line": 425,
           "column": 13
         }
       ]
@@ -8146,7 +8363,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 557,
+          "line": 626,
           "column": 46
         }
       ]
@@ -8228,7 +8445,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 427,
+          "line": 495,
           "column": 47
         }
       ]
@@ -8312,7 +8529,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 623,
+          "line": 700,
           "column": 83
         }
       ]
@@ -8523,7 +8740,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 632,
+          "line": 709,
           "column": 63
         }
       ]
@@ -8547,7 +8764,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 494,
+          "line": 563,
           "column": 82
         }
       ]
@@ -8962,7 +9179,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 152,
+          "line": 160,
           "column": 96
         },
         {
@@ -9130,7 +9347,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 66,
+          "line": 68,
           "column": 6
         }
       ]
@@ -9280,22 +9497,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1119,
+          "line": 1162,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1287,
+          "line": 1330,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1312,
+          "line": 1355,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1430,
+          "line": 1473,
           "column": 29
         }
       ]
@@ -9396,7 +9613,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 217,
+          "line": 222,
           "column": 31
         },
         {
@@ -9500,6 +9717,18 @@
         }
       ]
     },
+    "65089863a219941e": {
+      "source": "生效输出上限",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 193,
+          "column": 47
+        }
+      ]
+    },
     "651f274470153a05": {
       "source": "软件更新",
       "kind": "text",
@@ -9587,7 +9816,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 443,
+          "line": 511,
           "column": 102
         },
         {
@@ -9635,7 +9864,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 67,
+          "line": 69,
           "column": 6
         }
       ]
@@ -9721,6 +9950,20 @@
           "file": "features/models/ModelDiscoveryPicker.tsx",
           "line": 46,
           "column": 68
+        }
+      ]
+    },
+    "66cf448cccc6a2ef": {
+      "source": "提示缓存第 1 轮探测失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 109,
+          "column": 50
         }
       ]
     },
@@ -9874,7 +10117,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 532,
+          "line": 601,
           "column": 37
         }
       ]
@@ -10098,22 +10341,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1127,
+          "line": 1170,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1287,
+          "line": 1330,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1312,
+          "line": 1355,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1430,
+          "line": 1473,
           "column": 41
         }
       ]
@@ -10137,17 +10380,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 176,
+          "line": 179,
           "column": 67
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 203,
+          "line": 206,
           "column": 67
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 321,
+          "line": 328,
           "column": 73
         }
       ]
@@ -10161,7 +10404,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 340,
+          "line": 347,
           "column": 42
         }
       ]
@@ -10219,6 +10462,20 @@
         }
       ]
     },
+    "6b692423fb87d9ff": {
+      "source": "输出上限 {tokens} 低于 4096",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 85,
+          "column": 47
+        }
+      ]
+    },
     "6b9577cb3ea3af9a": {
       "source": "已保存 {saved} 个模型，{failed} 个失败：{models}",
       "kind": "template",
@@ -10230,7 +10487,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 411,
+          "line": 479,
           "column": 23
         },
         {
@@ -10273,6 +10530,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 278,
           "column": 13
+        }
+      ]
+    },
+    "6c8f41e627e157d8": {
+      "source": "请求成功但未观测到思考内容或 reasoning_tokens",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 99,
+          "column": 14
         }
       ]
     },
@@ -10375,7 +10644,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 198,
+          "line": 201,
           "column": 55
         }
       ]
@@ -10387,7 +10656,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1786,
+          "line": 1830,
           "column": 23
         }
       ]
@@ -10563,6 +10832,18 @@
         }
       ]
     },
+    "6f7abb1a439f2a0c": {
+      "source": "使用缓存策略省略了不支持的 prompt_cache_key",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 105,
+          "column": 14
+        }
+      ]
+    },
     "6f8e9de097ceecd1": {
       "source": "切换到{name}",
       "kind": "template",
@@ -10685,6 +10966,18 @@
         }
       ]
     },
+    "71e95b289aad1f6a": {
+      "source": "已跳过",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 50,
+          "column": 14
+        }
+      ]
+    },
     "722ed4780851b278": {
       "source": "接入模块",
       "kind": "text",
@@ -10714,8 +11007,20 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 492,
+          "line": 561,
           "column": 37
+        }
+      ]
+    },
+    "726d4e7f5e08f079": {
+      "source": "历史缺少思考签名，已关闭本轮思考",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 97,
+          "column": 14
         }
       ]
     },
@@ -10831,7 +11136,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 449,
+          "line": 517,
           "column": 24
         }
       ]
@@ -10845,6 +11150,20 @@
           "file": "features/codex/CodexSettingsForm.tsx",
           "line": 50,
           "column": 22
+        }
+      ]
+    },
+    "75a589f1e95cd259": {
+      "source": "工具调用不完整或参数非法（合法 {count} 个）",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 107,
+          "column": 46
         }
       ]
     },
@@ -10985,7 +11304,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 524,
+          "line": 593,
           "column": 43
         }
       ]
@@ -11013,6 +11332,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 574,
           "column": 29
+        }
+      ]
+    },
+    "7813bdcf07a8e888": {
+      "source": "已降级",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallTable.tsx",
+          "line": 138,
+          "column": 63
         }
       ]
     },
@@ -11136,7 +11467,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1773,
+          "line": 1817,
           "column": 43
         }
       ]
@@ -11177,6 +11508,20 @@
           "file": "features/settings/PricingSettingsCard.tsx",
           "line": 160,
           "column": 123
+        }
+      ]
+    },
+    "7a4f62084d008f68": {
+      "source": "Anthropic 输出上限 {tokens} 低于 8192",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 81,
+          "column": 47
         }
       ]
     },
@@ -11357,7 +11702,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 618,
+          "line": 695,
           "column": 67
         }
       ]
@@ -11634,7 +11979,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 453,
+          "line": 521,
           "column": 22
         }
       ]
@@ -11710,6 +12055,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 196,
+          "column": 17
+        },
+        {
           "file": "features/plugins/providers/ProviderPluginCard.tsx",
           "line": 131,
           "column": 82
@@ -11747,7 +12097,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1059,
+          "line": 1083,
           "column": 11
         },
         {
@@ -12712,6 +13062,18 @@
         }
       ]
     },
+    "8b84338de394a654": {
+      "source": "模型 ID",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 181,
+          "column": 47
+        }
+      ]
+    },
     "8bc36d6fff21c01d": {
       "source": "服务端没有返回新令牌",
       "kind": "text",
@@ -12719,7 +13081,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1724,
+          "line": 1768,
           "column": 23
         }
       ]
@@ -12923,7 +13285,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 137,
+          "line": 195,
           "column": 35
         },
         {
@@ -12994,7 +13356,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 655,
+          "line": 732,
           "column": 87
         }
       ]
@@ -13056,6 +13418,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 418,
           "column": 25
+        }
+      ]
+    },
+    "910f7cca7efb0e8f": {
+      "source": "推理字符",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 61,
+          "column": 44
         }
       ]
     },
@@ -13320,6 +13694,18 @@
         }
       ]
     },
+    "9395263e9af7b932": {
+      "source": "未配置最大输出上限，已使用兜底 max_tokens",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 127,
+          "column": 18
+        }
+      ]
+    },
     "93a8734cce300531": {
       "source": "搜索模型",
       "kind": "text",
@@ -13337,7 +13723,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 485,
+          "line": 554,
           "column": 22
         }
       ]
@@ -13385,7 +13771,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 580,
+          "line": 649,
           "column": 14
         }
       ]
@@ -13421,6 +13807,18 @@
       "refs": [
         {
           "file": "features/claude/claudeTakeoverPlan.ts",
+          "line": 101,
+          "column": 14
+        }
+      ]
+    },
+    "94cf13652075f03e": {
+      "source": "最大输出上限过小，已关闭本轮思考",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
           "line": 101,
           "column": 14
         }
@@ -13589,6 +13987,20 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 297,
           "column": 15
+        }
+      ]
+    },
+    "972411c671dea3b7": {
+      "source": "提示缓存第 2 轮探测失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 111,
+          "column": 50
         }
       ]
     },
@@ -13862,6 +14274,18 @@
         }
       ]
     },
+    "99b3b6c37541cd9d": {
+      "source": "上游不支持自适应思考，已自动回退为固定预算",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 89,
+          "column": 14
+        }
+      ]
+    },
     "99e8672793c5efba": {
       "source": "撤销后重新应用",
       "kind": "text",
@@ -13885,7 +14309,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 355,
+          "line": 423,
           "column": 11
         }
       ]
@@ -13921,7 +14345,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1072,
+          "line": 1096,
           "column": 11
         }
       ]
@@ -14096,7 +14520,7 @@
         },
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 68,
+          "line": 70,
           "column": 6
         },
         {
@@ -14154,7 +14578,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 127,
+          "line": 185,
           "column": 17
         }
       ]
@@ -14280,7 +14704,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 540,
+          "line": 609,
           "column": 18
         },
         {
@@ -14625,7 +15049,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 368,
+          "line": 436,
           "column": 22
         }
       ]
@@ -14817,12 +15241,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 644
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 555,
+          "line": 624,
           "column": 195
         },
         {
@@ -14895,7 +15319,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 128,
+          "line": 186,
           "column": 17
         }
       ]
@@ -15000,7 +15424,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 265,
+          "line": 278,
           "column": 15
         }
       ]
@@ -15170,7 +15594,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 1084
         }
       ]
@@ -15256,12 +15680,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 159,
+          "line": 167,
           "column": 40
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 160,
+          "line": 168,
           "column": 82
         },
         {
@@ -15298,6 +15722,18 @@
         }
       ]
     },
+    "a79525c62fff40df": {
+      "source": "未配置输出上限，当前使用兜底值",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 203,
+          "column": 13
+        }
+      ]
+    },
     "a7b2ccfd291355f4": {
       "source": "撤销中…",
       "kind": "text",
@@ -15329,12 +15765,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 295,
+          "line": 301,
           "column": 117
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 295,
+          "line": 301,
           "column": 135
         }
       ]
@@ -15411,6 +15847,18 @@
         }
       ]
     },
+    "a8b7a4480407ac8a": {
+      "source": "警告",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 46,
+          "column": 14
+        }
+      ]
+    },
     "a8c3698b5b8c485d": {
       "source": "已停用",
       "kind": "text",
@@ -15420,6 +15868,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 527,
           "column": 78
+        }
+      ]
+    },
+    "a8ca3c13eb75866d": {
+      "source": "工具调用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 20,
+          "column": 14
         }
       ]
     },
@@ -15442,7 +15902,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 521,
+          "line": 590,
           "column": 41
         }
       ]
@@ -15827,7 +16287,7 @@
         },
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 61,
+          "line": 62,
           "column": 27
         }
       ]
@@ -15879,6 +16339,18 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 149,
           "column": 15
+        }
+      ]
+    },
+    "adda8cd0c302fe22": {
+      "source": "协议类型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 185,
+          "column": 47
         }
       ]
     },
@@ -16061,6 +16533,18 @@
         }
       ]
     },
+    "af45325309926691": {
+      "source": "静默降级告警",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 134,
+          "column": 48
+        }
+      ]
+    },
     "af64c0e8fb60a3ea": {
       "source": "配置由系统策略托管，本应用不会改写它。",
       "kind": "text",
@@ -16231,7 +16715,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 457,
+          "line": 525,
           "column": 110
         }
       ]
@@ -16448,7 +16932,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 452,
+          "line": 520,
           "column": 51
         }
       ]
@@ -16499,12 +16983,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 148,
+          "line": 150,
           "column": 10
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 555,
+          "line": 624,
           "column": 51
         }
       ]
@@ -16641,7 +17125,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 64,
+          "line": 66,
           "column": 6
         }
       ]
@@ -16717,12 +17201,12 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 69,
+          "line": 71,
           "column": 53
         },
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 70,
+          "line": 72,
           "column": 33
         }
       ]
@@ -16734,7 +17218,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 442,
+          "line": 510,
           "column": 22
         }
       ]
@@ -16975,6 +17459,16 @@
           "column": 38
         },
         {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 167,
+          "column": 36
+        },
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 174,
+          "column": 36
+        },
+        {
           "file": "features/plugins/AntigravityPanel.tsx",
           "line": 262,
           "column": 49
@@ -17085,7 +17579,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 299,
+          "line": 312,
           "column": 29
         }
       ]
@@ -17148,6 +17642,18 @@
         }
       ]
     },
+    "b9deaf19bd09cd50": {
+      "source": "成功并行生成两个合法工具调用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 103,
+          "column": 14
+        }
+      ]
+    },
     "ba2e93e73037c71e": {
       "source": "恢复默认",
       "kind": "text",
@@ -17167,7 +17673,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 451,
+          "line": 519,
           "column": 52
         }
       ]
@@ -17227,7 +17733,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 76,
+          "line": 78,
           "column": 23
         }
       ]
@@ -17254,7 +17760,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 358,
+          "line": 426,
           "column": 13
         }
       ]
@@ -17271,6 +17777,18 @@
         }
       ]
     },
+    "bb1234eff4d1a015": {
+      "source": "重新体检",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 155,
+          "column": 78
+        }
+      ]
+    },
     "bb31c781faec9232": {
       "source": "点「发现模型」拉取模型 ID",
       "kind": "text",
@@ -17278,7 +17796,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 452,
+          "line": 520,
           "column": 22
         }
       ]
@@ -17383,7 +17901,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1797,
+          "line": 1841,
           "column": 43
         }
       ]
@@ -17627,12 +18145,12 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 560,
+          "line": 629,
           "column": 47
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 563,
+          "line": 632,
           "column": 44
         }
       ]
@@ -17726,7 +18244,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 453,
+          "line": 521,
           "column": 45
         }
       ]
@@ -17903,6 +18421,20 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 194,
           "column": 38
+        }
+      ]
+    },
+    "c17bf3ae00e0871a": {
+      "source": "未配置 Anthropic max_output_tokens，将使用兜底值 {tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 79,
+          "column": 47
         }
       ]
     },
@@ -18161,6 +18693,20 @@
         }
       ]
     },
+    "c3f4c16ecaecca3d": {
+      "source": "思考能力探测失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 93,
+          "column": 50
+        }
+      ]
+    },
     "c4168cd07a924557": {
       "source": "复制网关地址",
       "kind": "text",
@@ -18175,6 +18721,18 @@
           "file": "features/claude/ClaudeGatewayCard.tsx",
           "line": 91,
           "column": 35
+        }
+      ]
+    },
+    "c42a3bfb1f1a9e7d": {
+      "source": "正在体检模型能力…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 158,
+          "column": 41
         }
       ]
     },
@@ -18434,7 +18992,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 64
         }
       ]
@@ -18608,7 +19166,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 517,
+          "line": 586,
           "column": 37
         },
         {
@@ -19461,7 +20019,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 560,
+          "line": 629,
           "column": 29
         }
       ]
@@ -19514,7 +20072,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 545,
+          "line": 614,
           "column": 1004
         },
         {
@@ -19574,6 +20132,18 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 220,
           "column": 26
+        }
+      ]
+    },
+    "d48733c26565b8e0": {
+      "source": "第 2 轮未观测到 cache_read_tokens",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 115,
+          "column": 14
         }
       ]
     },
@@ -19832,12 +20402,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 324,
+          "line": 331,
           "column": 75
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 557,
+          "line": 626,
           "column": 29
         }
       ]
@@ -20097,6 +20667,18 @@
         }
       ]
     },
+    "daea92993ed551c9": {
+      "source": "提示缓存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 22,
+          "column": 14
+        }
+      ]
+    },
     "daede9881787abe7": {
       "source": "备注",
       "kind": "text",
@@ -20130,7 +20712,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 341,
+          "line": 348,
           "column": 38
         }
       ]
@@ -20157,7 +20739,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 299,
+          "line": 312,
           "column": 76
         }
       ]
@@ -20552,7 +21134,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 205,
+          "line": 208,
           "column": 106
         },
         {
@@ -20627,7 +21209,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 78,
+          "line": 80,
           "column": 46
         }
       ]
@@ -20814,7 +21396,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 375,
+          "line": 443,
           "column": 79
         }
       ]
@@ -20958,6 +21540,20 @@
         }
       ]
     },
+    "e31e161ce0567a99": {
+      "source": "思考降级重试 {count} 次",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 124,
+          "column": 18
+        }
+      ]
+    },
     "e34c6efe5f7ce252": {
       "source": "显示在 Grok Build 模型说明中，也会用于 Devin 的模型选择器；留空默认使用显示名称。",
       "kind": "text",
@@ -20989,7 +21585,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 221,
+          "line": 234,
           "column": 23
         }
       ]
@@ -21013,7 +21609,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 137,
+          "line": 195,
           "column": 46
         }
       ]
@@ -21582,6 +22178,18 @@
         }
       ]
     },
+    "e9cb527f0aee7cf0": {
+      "source": "思考请求发生自动降级",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 95,
+          "column": 14
+        }
+      ]
+    },
     "e9d021949a257bb9": {
       "source": "跟随系统代理，修改后自动生效。",
       "kind": "text",
@@ -21714,7 +22322,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 65,
+          "line": 67,
           "column": 6
         }
       ]
@@ -21829,6 +22437,32 @@
         }
       ]
     },
+    "ec82774097e1f2b0": {
+      "source": "第 2 轮命中提示缓存（cache_read_tokens={read}）",
+      "kind": "template",
+      "placeholders": [
+        "read"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 113,
+          "column": 45
+        }
+      ]
+    },
+    "ec8bdd6d3f63a5b3": {
+      "source": "已观测到思考输出",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 97,
+          "column": 14
+        }
+      ]
+    },
     "ec917db99e814b58": {
       "source": "{label}必须是非负数",
       "kind": "template",
@@ -21852,7 +22486,7 @@
       "refs": [
         {
           "file": "features/calls/CallFacts.tsx",
-          "line": 77,
+          "line": 79,
           "column": 23
         }
       ]
@@ -22020,7 +22654,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 699,
           "column": 78
         }
       ]
@@ -22048,6 +22682,20 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 505,
           "column": 84
+        }
+      ]
+    },
+    "eed4afe5b0478aa6": {
+      "source": "工具调用探测失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 101,
+          "column": 50
         }
       ]
     },
@@ -22252,7 +22900,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 236,
+          "line": 249,
           "column": 15
         }
       ]
@@ -22307,6 +22955,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 41,
           "column": 77
+        }
+      ]
+    },
+    "f42eb1415a2f3e47": {
+      "source": "使用缓存的降级策略重写自适应思考",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallFacts.tsx",
+          "line": 91,
+          "column": 14
         }
       ]
     },
@@ -22564,6 +23224,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 78,
           "column": 82
+        }
+      ]
+    },
+    "f808747988803262": {
+      "source": "未配置思考/推理参数，跳过思考能力探测",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 91,
+          "column": 14
         }
       ]
     },
@@ -22839,8 +23511,22 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 448,
+          "line": 516,
           "column": 18
+        }
+      ]
+    },
+    "fb07ef28b98b8bcb": {
+      "source": "体检失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/models/ModelCapabilityProbeModal.tsx",
+          "line": 172,
+          "column": 40
         }
       ]
     },
@@ -23170,7 +23856,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 541,
+          "line": 610,
           "column": 17
         }
       ]

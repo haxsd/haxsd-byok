@@ -1,0 +1,115 @@
+@use "../../styles/typography" as type;
+
+.stateBlock {
+  display: grid;
+  gap: var(--oa-space-3);
+  padding: var(--oa-space-3) 0;
+}
+
+.statusText {
+  margin: 0;
+  font-size: type.$font-size-base;
+  line-height: type.$line-height-normal;
+}
+
+.errorText {
+  margin: 0;
+  color: var(--oa-bad);
+  font-size: type.$font-size-base;
+  line-height: type.$line-height-normal;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oa-space-2);
+}
+
+.result {
+  display: grid;
+  gap: var(--oa-space-4);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--oa-space-3);
+}
+
+.summaryItem {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metaLabel {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-weight: type.$font-weight-medium;
+}
+
+.metaValue {
+  font-size: type.$font-size-base;
+  font-weight: type.$font-weight-semibold;
+  overflow-wrap: anywhere;
+}
+
+.fallbackWarning {
+  margin: 0;
+  padding: var(--oa-space-2) var(--oa-space-3);
+  border: 1px solid color-mix(in srgb, var(--oa-warn, #d97706) 40%, transparent);
+  border-radius: var(--oa-radius-sm);
+  background: color-mix(in srgb, var(--oa-warn, #d97706) 10%, transparent);
+  color: var(--oa-warn, #d97706);
+  font-size: type.$font-size-xs;
+  line-height: type.$line-height-snug;
+}
+
+.checkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--oa-space-3);
+}
+
+.checkRow {
+  display: grid;
+  gap: var(--oa-space-1);
+  padding: var(--oa-space-3);
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-sm);
+}
+
+.checkHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.checkTitle {
+  font-size: type.$font-size-base;
+  font-weight: type.$font-weight-semibold;
+}
+
+.checkDuration {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkSummary {
+  margin: 0;
+  font-size: type.$font-size-xs;
+  line-height: type.$line-height-snug;
+}
+
+.checkDetail {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-snug;
+  overflow-wrap: anywhere;
+}

@@ -10,11 +10,18 @@ use serde_json::{json, Map, Value};
 
 /// Anthropic 的 `max_tokens` 是必填字段，模型没配输出上限时总得给一个值。
 ///
-/// 与 provider 路径共用同一个口径（`provider/anthropic.rs` 的
-/// `DEFAULT_MAX_OUTPUT_TOKENS`）：取在役 Anthropic 模型都接受的最小公共上限，而不是按
-/// 最大的模型取值——400 不可重试，用户只会看到"max_tokens 超限"，联想不到"模型里留空了"。
-/// 它只是必填字段的兜底，不是上限：客户端自己给了值就听客户端的。
-const DEFAULT_ANTHROPIC_MAX_TOKENS: u64 = 4_096;
+/// 与 provider 路径共用同一个口径（`model::anthropic_fallback_max_output_tokens`）：
+/// 老模型取 4096，未知/兼容网关在不思考时取 8192、思考时取 16384。它只是必填字段的
+/// 兜底，不是上限：客户端自己给了值就听客户端的。
+/// 翻译 Codex 请求时来自模型配置/调用方的选项，不属于客户端请求正文本身。
+#[derive(Clone, Copy)]
+pub(crate) struct RequestOptions<'a> {
+    pub(crate) configured_max_tokens: Option<u64>,
+    pub(crate) thinking_budget_tokens: Option<u64>,
+    pub(crate) explicit_thinking_disabled: bool,
+    pub(crate) deepseek: bool,
+    pub(crate) owner: &'a str,
+}
 
 pub fn translate_request(
     source: &Value,
@@ -22,16 +29,25 @@ pub fn translate_request(
     model: &str,
     max_tokens: u64,
 ) -> Result<BridgeRequest> {
-    translate_request_owned(source, format, model, Some(max_tokens), None, model)
+    translate_request_owned(
+        source,
+        format,
+        model,
+        RequestOptions {
+            configured_max_tokens: Some(max_tokens),
+            thinking_budget_tokens: None,
+            explicit_thinking_disabled: false,
+            deepseek: requires_deepseek_tool_reasoning(model),
+            owner: model,
+        },
+    )
 }
 
 pub(crate) fn translate_request_owned(
     source: &Value,
     format: UpstreamFormat,
     model: &str,
-    configured_max_tokens: Option<u64>,
-    thinking_budget_tokens: Option<u64>,
-    owner: &str,
+    options: RequestOptions<'_>,
 ) -> Result<BridgeRequest> {
     let source = source
         .as_object()
@@ -40,19 +56,19 @@ pub(crate) fn translate_request_owned(
     let tools = ToolMap::parse(source.get("tools"))?;
     let items = input_items(source)?;
     validate_tool_history(&items)?;
-    let anthropic_fallback_max = if format == UpstreamFormat::Anthropic
-        && thinking_requested(source, thinking_budget_tokens)
-    {
-        16_384
-    } else {
-        DEFAULT_ANTHROPIC_MAX_TOKENS
-    };
+    let thinking_requested = thinking_requested(
+        source,
+        options.thinking_budget_tokens,
+        options.explicit_thinking_disabled,
+    );
+    let anthropic_fallback_max =
+        crate::model::anthropic_fallback_max_output_tokens(model, thinking_requested);
     // 客户端可以要求更小的输出上限，但不能超过模型配置；模型没配上限时，客户端的
     // 要求原样发出——以前这里凭空按 4096 夹取，配置留空的模型连客户端更大的请求
     // 都被压低，长回答在 4096 处被截断，而目录里没有任何地方说过这个上限。
     let max_tokens = match (
         source.get("max_output_tokens").and_then(Value::as_u64),
-        configured_max_tokens,
+        options.configured_max_tokens,
     ) {
         (Some(client), Some(limit)) => Some(client.min(limit)),
         (Some(client), None) => Some(client),
@@ -60,15 +76,14 @@ pub(crate) fn translate_request_owned(
     }
     .map(|value| value.max(1));
     let body = match format {
-        UpstreamFormat::Chat => chat_body(source, &items, model, max_tokens, &tools, owner)?,
+        UpstreamFormat::Chat => chat_body(source, &items, model, max_tokens, &tools, options)?,
         UpstreamFormat::Anthropic => anthropic_body(
             source,
             &items,
             model,
             max_tokens.unwrap_or(anthropic_fallback_max),
             &tools,
-            thinking_budget_tokens,
-            owner,
+            options,
         )?,
     };
     Ok(BridgeRequest { body, tools })
@@ -423,7 +438,7 @@ fn chat_body(
     model: &str,
     max_tokens: Option<u64>,
     tools: &ToolMap,
-    owner: &str,
+    options: RequestOptions<'_>,
 ) -> Result<Value> {
     let (system, leading) = system_text(source, items, tools)?;
     let mut messages: Vec<Value> = Vec::new();
@@ -479,7 +494,7 @@ fn chat_body(
                 if turn_results_complete(&turn) {
                     flush_chat(&mut messages, &mut turn, &mut pending_reasoning)?;
                 }
-                if let Some(text) = chat_reasoning_text(item, owner)? {
+                if let Some(text) = chat_reasoning_text(item, options.owner)? {
                     pending_reasoning = Some(match pending_reasoning.take() {
                         Some(previous) => format!("{previous}\n\n{text}"),
                         None => text,
@@ -543,7 +558,9 @@ fn chat_body(
     // `reasoning_content` 都回传，包括没有调用工具的轮次；缺一轮就 400，而且该会话
     // 之后每一轮都会带着这条坏历史重放。所以按"带工具 + 未显式关闭思考"补齐字段，
     // 已有真实推理内容的轮次不动。
-    if !thinking_disabled(source) && requires_deepseek_tool_reasoning(model) {
+    if !thinking_disabled(source, options.explicit_thinking_disabled)
+        && (options.deepseek || requires_deepseek_tool_reasoning(model))
+    {
         ensure_reasoning_content(&mut messages);
     }
     let mut body = json!({
@@ -747,7 +764,10 @@ fn ensure_reasoning_content(messages: &mut [Value]) {
 ///
 /// 这里判断"关闭"，不能判断"开启"：客户端不传 `reasoning.effort` 时上游仍然是
 /// 思考模式，按"开启"判断会漏补 `reasoning_content`，下一轮直接 400。
-fn thinking_disabled(source: &Map<String, Value>) -> bool {
+fn thinking_disabled(source: &Map<String, Value>, explicit_thinking_disabled: bool) -> bool {
+    if explicit_thinking_disabled {
+        return true;
+    }
     let effort_off = source
         .get("reasoning")
         .and_then(|reasoning| reasoning.get("effort"))
@@ -796,8 +816,7 @@ fn anthropic_body(
     model: &str,
     max_tokens: u64,
     tools: &ToolMap,
-    thinking_budget_tokens: Option<u64>,
-    owner: &str,
+    options: RequestOptions<'_>,
 ) -> Result<Value> {
     let (system, leading) = system_text(source, items, tools)?;
     let mut messages: Vec<Value> = Vec::new();
@@ -859,7 +878,7 @@ fn anthropic_body(
                 if turn_results_complete(&turn) {
                     flush_anthropic(&mut messages, &mut turn, &mut pending_thinking)?;
                 }
-                pending_thinking.extend(anthropic_thinking_blocks(item, owner)?);
+                pending_thinking.extend(anthropic_thinking_blocks(item, options.owner)?);
             }
             "function_call" | "custom_tool_call" => {
                 if turn_results_complete(&turn) {
@@ -942,7 +961,8 @@ fn anthropic_body(
         max_tokens,
         &body["messages"],
         forced_choice,
-        thinking_budget_tokens,
+        options.thinking_budget_tokens,
+        options.explicit_thinking_disabled,
     );
     match &thinking {
         Some(thinking) => {
@@ -1131,7 +1151,14 @@ fn requested_effort(source: &Map<String, Value>) -> Option<String> {
         .map(|effort| effort.to_ascii_lowercase())
 }
 
-fn thinking_requested(source: &Map<String, Value>, thinking_budget_tokens: Option<u64>) -> bool {
+fn thinking_requested(
+    source: &Map<String, Value>,
+    thinking_budget_tokens: Option<u64>,
+    explicit_thinking_disabled: bool,
+) -> bool {
+    if explicit_thinking_disabled {
+        return false;
+    }
     let explicit_off = source
         .get("reasoning")
         .and_then(|reasoning| reasoning.get("effort"))
@@ -1149,8 +1176,11 @@ fn thinking_and_effort_config(
     messages: &Value,
     forced_choice: bool,
     thinking_budget_tokens: Option<u64>,
+    explicit_thinking_disabled: bool,
 ) -> (Option<Value>, Option<Value>) {
-    if forced_choice || !thinking_requested(source, thinking_budget_tokens) {
+    if forced_choice
+        || !thinking_requested(source, thinking_budget_tokens, explicit_thinking_disabled)
+    {
         return (None, None);
     }
     if !trailing_turn_supports_thinking(messages) {
@@ -1435,9 +1465,20 @@ mod tests {
         configured: Option<u64>,
         model: &str,
     ) -> Value {
-        translate_request_owned(&source, format, model, configured, None, "owner")
-            .unwrap()
-            .body
+        translate_request_owned(
+            &source,
+            format,
+            model,
+            RequestOptions {
+                configured_max_tokens: configured,
+                thinking_budget_tokens: None,
+                explicit_thinking_disabled: false,
+                deepseek: requires_deepseek_tool_reasoning(model),
+                owner: "owner",
+            },
+        )
+        .unwrap()
+        .body
     }
 
     fn mapped(format: UpstreamFormat, source: Value, configured: Option<u64>) -> Value {
@@ -1466,10 +1507,19 @@ mod tests {
             chat.get("max_completion_tokens").is_none() && chat.get("max_tokens").is_none(),
             "留空就是交给上游默认值，不该自己造一个上限：{chat}"
         );
-        // Anthropic 的 max_tokens 必填：给最小的公共上限，而不是按最大的模型取值。
+        // Anthropic 的 max_tokens 必填：未知别名/网关不思考时取 8192，老模型仍取 4096。
         assert_eq!(
-            mapped(UpstreamFormat::Anthropic, source, None)["max_tokens"],
-            json!(DEFAULT_ANTHROPIC_MAX_TOKENS)
+            mapped(UpstreamFormat::Anthropic, source.clone(), None)["max_tokens"],
+            json!(8_192)
+        );
+        assert_eq!(
+            mapped_for(
+                UpstreamFormat::Anthropic,
+                source,
+                None,
+                "claude-3-haiku-20240307"
+            )["max_tokens"],
+            json!(4_096)
         );
     }
 
@@ -1679,9 +1729,13 @@ mod tests {
             &source,
             UpstreamFormat::Anthropic,
             "claude-sonnet",
-            None,
-            Some(8_192),
-            "owner",
+            RequestOptions {
+                configured_max_tokens: None,
+                thinking_budget_tokens: Some(8_192),
+                explicit_thinking_disabled: false,
+                deepseek: false,
+                owner: "owner",
+            },
         )
         .unwrap();
         assert_eq!(translated.body["max_tokens"], json!(16_384));
@@ -1860,15 +1914,102 @@ mod tests {
         });
 
         for format in [UpstreamFormat::Chat, UpstreamFormat::Anthropic] {
-            let error =
-                translate_request_owned(&source, format, "vendor-model", Some(4096), None, "owner")
-                    .expect_err(
-                        "unknown Codex input items must fail closed instead of being dropped",
-                    );
+            let error = translate_request_owned(
+                &source,
+                format,
+                "vendor-model",
+                RequestOptions {
+                    configured_max_tokens: Some(4096),
+                    thinking_budget_tokens: None,
+                    explicit_thinking_disabled: false,
+                    deepseek: false,
+                    owner: "owner",
+                },
+            )
+            .expect_err("unknown Codex input items must fail closed instead of being dropped");
             assert!(
                 matches!(error, Error::Protocol(ref message) if message.contains("future_codex_metadata")),
                 "unexpected error for {format:?}: {error:?}"
             );
         }
+    }
+
+    #[test]
+    fn explicit_thinking_disable_beats_a_configured_budget_and_deepseek_fill() {
+        let source = json!({
+            "input": [
+                {"type": "message", "role": "user", "content": "run"},
+                {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "c1", "output": "ok"}
+            ]
+        });
+        let chat = translate_request_owned(
+            &source,
+            UpstreamFormat::Chat,
+            "deepseek-chat",
+            RequestOptions {
+                configured_max_tokens: None,
+                thinking_budget_tokens: None,
+                explicit_thinking_disabled: true,
+                deepseek: true,
+                owner: "owner",
+            },
+        )
+        .unwrap();
+        let call_message = chat.body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message.get("tool_calls").is_some())
+            .expect("history should carry the tool call");
+        assert!(call_message.get("reasoning_content").is_none());
+
+        let anthropic = translate_request_owned(
+            &source,
+            UpstreamFormat::Anthropic,
+            "claude-sonnet",
+            RequestOptions {
+                configured_max_tokens: None,
+                thinking_budget_tokens: Some(8_192),
+                explicit_thinking_disabled: true,
+                deepseek: false,
+                owner: "owner",
+            },
+        )
+        .unwrap();
+        assert!(anthropic.body.get("thinking").is_none());
+        assert_eq!(anthropic.body["max_tokens"], json!(8_192));
+    }
+
+    #[test]
+    fn deepseek_family_flag_enables_reasoning_content_for_alias_model_ids() {
+        let source = json!({
+            "reasoning": {"effort": "max"},
+            "input": [
+                {"type": "message", "role": "user", "content": "run"},
+                {"type": "function_call", "call_id": "c1", "name": "exec_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "c1", "output": "ok"}
+            ]
+        });
+        let body = translate_request_owned(
+            &source,
+            UpstreamFormat::Chat,
+            "alias-model",
+            RequestOptions {
+                configured_max_tokens: None,
+                thinking_budget_tokens: None,
+                explicit_thinking_disabled: false,
+                deepseek: true,
+                owner: "owner",
+            },
+        )
+        .unwrap();
+        let call_message = body.body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message.get("tool_calls").is_some())
+            .expect("history should carry the tool call");
+        assert_eq!(call_message["reasoning_content"], json!(""));
     }
 }

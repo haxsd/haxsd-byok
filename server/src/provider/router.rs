@@ -454,7 +454,7 @@ fn root_error_message(error: &(dyn std::error::Error + 'static)) -> String {
     current.to_string()
 }
 
-fn custom_headers(
+pub(crate) fn custom_headers(
     value: &serde_json::Value,
     conversation_id: &str,
 ) -> Result<reqwest::header::HeaderMap> {
@@ -521,7 +521,7 @@ fn build_inner(
 ///
 /// 有些自建网关把凭据写进 `base_url`（`user:pass@host` 或 `?key=`）。调用记录会和
 /// 调用详情页一起长期保存，原样入库等于把凭据复制进本地数据库并展示出来。
-fn redact_url(url: &str) -> String {
+pub(crate) fn redact_url(url: &str) -> String {
     let Ok(mut parsed) = reqwest::Url::parse(url) else {
         return url.to_owned();
     };
