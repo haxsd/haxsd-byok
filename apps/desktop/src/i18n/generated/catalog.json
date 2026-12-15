@@ -108,7 +108,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 38,
+          "line": 40,
           "column": 79
         }
       ]
@@ -652,7 +652,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 178,
+          "line": 223,
           "column": 27
         }
       ]
@@ -1327,7 +1327,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 208,
+          "line": 242,
           "column": 15
         }
       ]
@@ -1498,7 +1498,7 @@
         },
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 39,
+          "line": 41,
           "column": 69
         }
       ]
@@ -1539,7 +1539,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 296,
+          "line": 339,
           "column": 23
         }
       ]
@@ -1781,6 +1781,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 180,
           "column": 324
+        }
+      ]
+    },
+    "149163e8c5887279": {
+      "source": "验证签名后会替换主程序与运行库并自动重启，data 文件夹保持不变",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 257,
+          "column": 17
         }
       ]
     },
@@ -2036,7 +2048,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 272,
+          "line": 308,
           "column": 22
         }
       ]
@@ -2153,7 +2165,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 217,
+          "line": 251,
           "column": 35
         }
       ]
@@ -2206,7 +2218,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 230,
+          "line": 266,
           "column": 64
         }
       ]
@@ -2514,7 +2526,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 206,
+          "line": 242,
           "column": 78
         },
         {
@@ -3350,8 +3362,13 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 142,
+          "line": 161,
           "column": 41
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 202,
+          "column": 43
         }
       ]
     },
@@ -3422,7 +3439,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 248,
+          "line": 284,
           "column": 76
         }
       ]
@@ -3945,6 +3962,11 @@
           "column": 90
         },
         {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 371,
+          "column": 20
+        },
+        {
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 358,
           "column": 70
@@ -4075,7 +4097,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 207,
+          "line": 241,
           "column": 16
         }
       ]
@@ -4424,7 +4446,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 245,
+          "line": 281,
           "column": 50
         }
       ]
@@ -4465,7 +4487,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 31,
+          "line": 33,
           "column": 79
         }
       ]
@@ -4535,7 +4557,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 288,
+          "line": 324,
           "column": 56
         }
       ]
@@ -4916,12 +4938,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 189,
-          "column": 90
-        },
-        {
-          "file": "features/settings/UpdateCard.tsx",
-          "line": 204,
+          "line": 233,
           "column": 88
         },
         {
@@ -5045,7 +5062,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 234,
+          "line": 277,
           "column": 13
         }
       ]
@@ -5293,8 +5310,8 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 192,
-          "column": 18
+          "line": 236,
+          "column": 16
         }
       ]
     },
@@ -5305,7 +5322,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 218,
+          "line": 254,
           "column": 20
         }
       ]
@@ -6244,7 +6261,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 71,
+          "line": 73,
           "column": 14
         }
       ]
@@ -6696,6 +6713,18 @@
         }
       ]
     },
+    "47190e2339206ad7": {
+      "source": "正在下载、校验签名并准备替换更新…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 205,
+          "column": 41
+        }
+      ]
+    },
     "471c788bbad44f50": {
       "source": "正在读取 Codex 配置…",
       "kind": "text",
@@ -6715,7 +6744,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 147,
+          "line": 166,
           "column": 39
         }
       ]
@@ -7233,7 +7262,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 277,
+          "line": 313,
           "column": 23
         }
       ]
@@ -7271,6 +7300,18 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 164,
           "column": 16
+        }
+      ]
+    },
+    "4c1d47458ef1eb08": {
+      "source": "已连通",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 331,
+          "column": 27
         }
       ]
     },
@@ -7339,6 +7380,18 @@
         }
       ]
     },
+    "4caba91cdb702e4b": {
+      "source": "已支持签名校验与一键替换更新，保留同目录 data 文件夹；也可以手动打开发布页下载 zip 覆盖。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 237,
+          "column": 15
+        }
+      ]
+    },
     "4cabcca6bf64ce7a": {
       "source": "应用会启用本机网关，并以接入模式启动 Antigravity Hub；如果 Hub 已在运行，请完全退出后重新打开。Hub 是否生效以模型选择器出现为准。",
       "kind": "text",
@@ -7346,7 +7399,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 303,
+          "line": 351,
           "column": 18
         }
       ]
@@ -7522,7 +7575,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 213,
+          "line": 247,
+          "column": 18
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 256,
           "column": 18
         }
       ]
@@ -7895,7 +7953,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 206,
+          "line": 242,
           "column": 65
         }
       ]
@@ -8401,7 +8459,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 34,
+          "line": 36,
           "column": 72
         }
       ]
@@ -9041,7 +9099,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 83,
+          "line": 94,
+          "column": 45
+        },
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 102,
           "column": 43
         }
       ]
@@ -9295,7 +9358,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 314,
+          "line": 362,
           "column": 50
         }
       ]
@@ -9418,7 +9481,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 233,
+          "line": 276,
           "column": 13
         }
       ]
@@ -9449,12 +9512,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 184,
-          "column": 14
-        },
-        {
-          "file": "features/settings/UpdateCard.tsx",
-          "line": 199,
+          "line": 228,
           "column": 12
         }
       ]
@@ -9666,6 +9724,18 @@
         }
       ]
     },
+    "66d6b8d998476726": {
+      "source": "Antigravity Hub 已在运行，请先彻底退出所有 Antigravity 进程（包括系统托盘），再回来点击「应用」。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 30,
+          "column": 62
+        }
+      ]
+    },
     "6703817002c92361": {
       "source": "应用中…",
       "kind": "text",
@@ -9673,7 +9743,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 314,
+          "line": 362,
           "column": 38
         }
       ]
@@ -9792,7 +9862,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 37,
+          "line": 39,
           "column": 63
         }
       ]
@@ -10018,12 +10088,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 189,
-          "column": 78
-        },
-        {
-          "file": "features/settings/UpdateCard.tsx",
-          "line": 204,
+          "line": 233,
           "column": 76
         },
         {
@@ -10322,7 +10387,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1780,
+          "line": 1786,
           "column": 23
         }
       ]
@@ -10425,6 +10490,18 @@
           "file": "features/models/CursorGates.tsx",
           "line": 46,
           "column": 16
+        }
+      ]
+    },
+    "6ed185bc272786bf": {
+      "source": "网关已监听，但检测到 Hub 旧实例尚未退出；请彻底退出 Hub 后重启。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 343,
+          "column": 27
         }
       ]
     },
@@ -10958,7 +11035,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 199,
+          "line": 235,
           "column": 39
         }
       ]
@@ -11059,7 +11136,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1767,
+          "line": 1773,
           "column": 43
         }
       ]
@@ -11381,6 +11458,18 @@
         }
       ]
     },
+    "7e1c32dd2df0d8b2": {
+      "source": "强制关闭并应用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 372,
+          "column": 21
+        }
+      ]
+    },
     "7e6ccb2a93870f3e": {
       "source": "网关已启用，但未监听",
       "kind": "text",
@@ -11434,8 +11523,8 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 185,
-          "column": 110
+          "line": 238,
+          "column": 84
         }
       ]
     },
@@ -11511,8 +11600,8 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 200,
-          "column": 152
+          "line": 229,
+          "column": 151
         }
       ]
     },
@@ -11750,7 +11839,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 61,
+          "line": 63,
           "column": 31
         }
       ]
@@ -11762,7 +11851,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 30,
+          "line": 31,
           "column": 75
         }
       ]
@@ -11887,12 +11976,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 188,
-          "column": 18
-        },
-        {
-          "file": "features/settings/UpdateCard.tsx",
-          "line": 203,
+          "line": 232,
           "column": 16
         }
       ]
@@ -12500,7 +12584,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 221,
+          "line": 264,
           "column": 46
         }
       ]
@@ -12635,7 +12719,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1718,
+          "line": 1724,
           "column": 23
         }
       ]
@@ -12858,7 +12942,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 281,
+          "line": 317,
           "column": 18
         }
       ]
@@ -13057,7 +13141,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 309,
+          "line": 357,
           "column": 51
         }
       ]
@@ -13342,6 +13426,18 @@
         }
       ]
     },
+    "94e60473fb3f95ce": {
+      "source": "下载并替换更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 260,
+          "column": 33
+        }
+      ]
+    },
     "951195334a287eb5": {
       "source": "出现了未归类的错误，请把这条信息发给开发者。",
       "kind": "text",
@@ -13503,12 +13599,12 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 222,
+          "line": 258,
           "column": 27
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 326,
+          "line": 386,
           "column": 17
         }
       ]
@@ -14147,7 +14243,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 212,
+          "line": 248,
           "column": 75
         }
       ]
@@ -14493,6 +14589,18 @@
           "file": "features/codex/CodexConflictCard.tsx",
           "line": 45,
           "column": 13
+        }
+      ]
+    },
+    "a0bacec44f47968a": {
+      "source": "更新中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/UpdateCard.tsx",
+          "line": 260,
+          "column": 21
         }
       ]
     },
@@ -15038,7 +15146,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 217,
+          "line": 251,
           "column": 73
         }
       ]
@@ -15197,7 +15305,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 309,
+          "line": 357,
           "column": 39
         }
       ]
@@ -15262,7 +15370,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 221,
+          "line": 264,
           "column": 58
         }
       ]
@@ -15637,7 +15745,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 217,
+          "line": 251,
           "column": 85
         }
       ]
@@ -15936,8 +16044,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 290,
-          "column": 43
+          "line": 329,
+          "column": 25
         }
       ]
     },
@@ -16046,7 +16154,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 231,
+          "line": 267,
           "column": 76
         }
       ]
@@ -16408,7 +16516,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 35,
+          "line": 37,
           "column": 77
         }
       ]
@@ -16744,7 +16852,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 278,
+          "line": 314,
           "column": 23
         }
       ]
@@ -16868,7 +16976,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 226,
+          "line": 262,
           "column": 49
         },
         {
@@ -16893,7 +17001,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 209,
+          "line": 243,
           "column": 80
         },
         {
@@ -17131,7 +17239,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 33,
+          "line": 35,
           "column": 82
         }
       ]
@@ -17275,7 +17383,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1791,
+          "line": 1797,
           "column": 43
         }
       ]
@@ -17287,12 +17395,12 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 224,
           "column": 32
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 217,
+          "line": 251,
           "column": 47
         }
       ]
@@ -17716,8 +17824,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 295,
-          "column": 23
+          "line": 344,
+          "column": 27
         }
       ]
     },
@@ -17884,6 +17992,18 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 155,
           "column": 22
+        }
+      ]
+    },
+    "c2578c2a9b242ed1": {
+      "source": "强制关闭后 Antigravity Hub 仍未退出，请手动完全退出所有 Antigravity 进程（包括系统托盘）后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityErrorText.ts",
+          "line": 32,
+          "column": 74
         }
       ]
     },
@@ -18848,7 +18968,7 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 231,
+          "line": 274,
           "column": 11
         }
       ]
@@ -18872,7 +18992,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 177,
+          "line": 222,
           "column": 28
         }
       ]
@@ -18963,18 +19083,6 @@
           "file": "features/settings/SettingsPage.tsx",
           "line": 85,
           "column": 75
-        }
-      ]
-    },
-    "cf11ec32329c031b": {
-      "source": "不支持应用内安装更新；下载新版 zip 后解压覆盖，保留同目录 data 文件夹即可。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/UpdateCard.tsx",
-          "line": 193,
-          "column": 17
         }
       ]
     },
@@ -19160,6 +19268,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 199,
           "column": 54
+        }
+      ]
+    },
+    "d1527dfc313a3c1f": {
+      "source": "检测到 Antigravity Hub 正在运行但尚未接入本机网关。强制关闭会立即结束所有 Antigravity 进程（未保存的更改可能丢失），随后自动应用配置并以接入模式重启 Hub。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 376,
+          "column": 11
         }
       ]
     },
@@ -20162,7 +20282,7 @@
       "refs": [
         {
           "file": "features/plugins/antigravityErrorText.ts",
-          "line": 36,
+          "line": 38,
           "column": 81
         }
       ]
@@ -20509,6 +20629,18 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 78,
           "column": 46
+        }
+      ]
+    },
+    "dffcaf7eb8a928ae": {
+      "source": "Hub 已连入本机网关；模型选择器出现即可使用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 341,
+          "column": 25
         }
       ]
     },
@@ -21227,6 +21359,18 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 138,
           "column": 20
+        }
+      ]
+    },
+    "e731b30d1e48a6ce": {
+      "source": "待重启 Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 333,
+          "column": 29
         }
       ]
     },
@@ -21978,7 +22122,7 @@
       "refs": [
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 179,
+          "line": 224,
           "column": 44
         }
       ]
@@ -22406,7 +22550,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 201,
+          "line": 237,
           "column": 12
         }
       ]
@@ -22466,7 +22610,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 275,
+          "line": 311,
           "column": 21
         }
       ]
@@ -22625,8 +22769,8 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 290,
-          "column": 32
+          "line": 334,
+          "column": 29
         }
       ]
     },
@@ -22734,7 +22878,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 205,
+          "line": 241,
           "column": 36
         },
         {
@@ -22749,13 +22893,25 @@
         },
         {
           "file": "features/settings/UpdateCard.tsx",
-          "line": 200,
-          "column": 140
+          "line": 229,
+          "column": 139
         },
         {
           "file": "shell/connectionStatus.ts",
           "line": 47,
           "column": 65
+        }
+      ]
+    },
+    "fb3c6670930e5622": {
+      "source": "强制关闭并重启 Antigravity Hub？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravityPanel.tsx",
+          "line": 370,
+          "column": 14
         }
       ]
     },

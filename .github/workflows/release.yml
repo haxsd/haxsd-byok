@@ -188,8 +188,8 @@ jobs:
             - **绿色免安装版**：`*-portable.zip`。解压到可写目录后直接运行，
               数据保存在同目录的 `data\`，删除整个目录即卸载，不需要安装器和管理员权限。
 
-            绿色版不支持应用内自动安装更新：更新时下载新的 portable zip，退出应用后覆盖
-            exe 与 dll，并保留原来的 `data\` 目录即可。详见压缩包内的 `README.txt`。
+            绿色版也支持应用内签名自更新（自动保留同目录 `data\`）；若手动更新，请下载新的
+            portable zip，退出应用后覆盖 exe 与 dll 并保留 `data\` 目录。详见压缩包内的 `README.txt`。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
@@ -224,6 +224,25 @@ jobs:
             target/*-portable.zip
           if-no-files-found: error
 
+      - name: Sign and generate portable updater manifest
+        if: needs.prepare.outputs.should_publish == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $archive = "target/haxsd-byok-$env:VERSION-windows-x64-portable.zip"
+          npx --prefix apps/desktop tauri signer sign $archive
+          node .github/scripts/generate-portable-update.mjs `
+            --version "$env:VERSION" `
+            --tag "haxsd-byok-v$env:VERSION" `
+            --repository "$env:GITHUB_REPOSITORY" `
+            --asset "haxsd-byok-$env:VERSION-windows-x64-portable.zip" `
+            --signature "$archive.sig" `
+            --output "target/portable-latest.json"
+
       - name: Upload portable archive to the draft release
         if: needs.prepare.outputs.should_publish == 'true'
         shell: pwsh
@@ -233,6 +252,8 @@ jobs:
         run: |
           gh release upload "haxsd-byok-v$env:VERSION" `
             "target/haxsd-byok-$env:VERSION-windows-x64-portable.zip" `
+            "target/haxsd-byok-$env:VERSION-windows-x64-portable.zip.sig" `
+            "target/portable-latest.json" `
             --repo "$env:GITHUB_REPOSITORY" --clobber
 
   finalize:
@@ -305,6 +326,8 @@ jobs:
           echo "${assets}" | grep -qE '\.exe\.sig$'
           echo "${assets}" | grep -qx 'latest.json'
           echo "${assets}" | grep -qx "haxsd-byok-${VERSION}-windows-x64-portable.zip"
+          echo "${assets}" | grep -qx "haxsd-byok-${VERSION}-windows-x64-portable.zip.sig"
+          echo "${assets}" | grep -qx 'portable-latest.json'
       # 签名必须能用应用内嵌的公钥验过：密钥轮换或误配时这一步失败，版本停在草稿状态，
       # 而不是发布一个所有客户端都装不上的更新。工具在 tools/verify-updater-signature。
       - uses: dtolnay/rust-toolchain@stable
@@ -317,11 +340,17 @@ jobs:
           tag="haxsd-byok-v${VERSION}"
           rm -rf verify && mkdir -p verify
           gh release download "${tag}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern '*-setup.exe' --pattern '*.sig' --pattern 'latest.json' \
+            --pattern '*-setup.exe' --pattern '*-portable.zip' --pattern '*.sig' \
+            --pattern 'latest.json' --pattern 'portable-latest.json' \
             --dir verify --clobber
           cargo run --locked -q -p verify-updater-signature -- \
             --config apps/desktop/src-tauri/tauri.conf.json \
             --manifest verify/latest.json \
+            --assets-dir verify \
+            --expected-version "${VERSION}"
+          cargo run --locked -q -p verify-updater-signature -- \
+            --config apps/desktop/src-tauri/tauri.conf.json \
+            --manifest verify/portable-latest.json \
             --assets-dir verify \
             --expected-version "${VERSION}"
 

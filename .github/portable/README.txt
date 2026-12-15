@@ -23,8 +23,10 @@ THIRD_PARTY_NOTICES.md   第三方声明
 
 更新
 ----
-绿色版不支持应用内安装更新。设置页的「软件更新」只会提供发布页入口。
-更新步骤：
+绿色版支持应用内自更新：设置页的「软件更新」会检查官方 Releases 的签名更新包，
+验证签名后自动替换主程序与 WebView2Loader.dll 并重启，保留本目录的 data\ 与
+portable.flag。
+也可以手动更新：
 1. 退出 haxsd byok；
 2. 下载新版 *-portable.zip 并解压；
 3. 保留原来的 data\ 文件夹，用新目录中的 exe、dll 和 portable.flag 覆盖旧文件

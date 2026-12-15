@@ -21,10 +21,14 @@ function required(options, name) {
   return value;
 }
 
-export function generatePortableUpdate({ version, repository, assetName, signature }) {
+export function generatePortableUpdate({ version, tag, repository, assetName, signature }) {
   const normalizedVersion = version.replace(/^v/, "");
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(normalizedVersion)) {
     throw new Error(`invalid semantic version: ${normalizedVersion}`);
+  }
+  const releaseTag = tag === undefined ? `v${normalizedVersion}` : String(tag).trim();
+  if (!releaseTag || !/^[^\s/\\]+$/.test(releaseTag) || releaseTag.includes("..")) {
+    throw new Error(`invalid release tag: ${releaseTag}`);
   }
   if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) {
     throw new Error(`invalid GitHub repository: ${repository}`);
@@ -36,12 +40,12 @@ export function generatePortableUpdate({ version, repository, assetName, signatu
 
   return {
     version: normalizedVersion,
-    notes: `Cursor BYOK v${normalizedVersion}`,
+    notes: `haxsd byok v${normalizedVersion}`,
     pub_date: new Date().toISOString(),
     platforms: {
       "windows-x86_64": {
         signature: signature.trim(),
-        url: `https://github.com/${repository}/releases/download/v${normalizedVersion}/${encodeURIComponent(assetName)}`,
+        url: `https://github.com/${repository}/releases/download/${encodeURIComponent(releaseTag)}/${encodeURIComponent(assetName)}`,
       },
     },
   };
@@ -50,12 +54,14 @@ export function generatePortableUpdate({ version, repository, assetName, signatu
 async function main() {
   const options = readOptions(process.argv.slice(2));
   const version = required(options, "version");
+  const tag = options.get("tag")?.trim();
   const repository = required(options, "repository");
   const asset = required(options, "asset");
   const signaturePath = resolve(required(options, "signature"));
   const output = resolve(required(options, "output"));
   const manifest = generatePortableUpdate({
     version,
+    tag,
     repository,
     assetName: basename(asset),
     signature: await readFile(signaturePath, "utf8"),

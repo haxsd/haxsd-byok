@@ -19,6 +19,8 @@
     "core:app:allow-set-dock-visibility",
     "allow-open-log-directory",
     "allow-open-cursor-ca-install-terminal",
+    "allow-check-portable-update",
+    "allow-install-portable-update",
     "clipboard-manager:allow-write-text",
     "autostart:default",
     "process:allow-restart",

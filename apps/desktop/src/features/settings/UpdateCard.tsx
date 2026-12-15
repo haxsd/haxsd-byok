@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "../../shared/api";
@@ -11,6 +12,13 @@ import { NOT_APPLIED, classifyUpdateFailure, describeUpdateFailure, type UpdateF
 import styles from "./SettingsPage.module.scss";
 
 const RELEASES_URL = "https://github.com/haxsd/haxsd-byok/releases/latest";
+
+type PortableUpdateInfo = {
+  version: string;
+  notes: string;
+  url: string;
+  signature: string;
+};
 
 /** 卡片底部的状态行：一句已翻译好的说明，或一次带分类的失败。 */
 type UpdateStatus =
@@ -36,6 +44,7 @@ export function UpdateCard() {
   const [infoError, setInfoError] = useState(false);
   const [infoAttempt, setInfoAttempt] = useState(0);
   const [update, setUpdate] = useState<Update | null>(null);
+  const [portableUpdate, setPortableUpdate] = useState<PortableUpdateInfo | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -70,14 +79,24 @@ export function UpdateCard() {
   }, [infoAttempt]);
 
   const checkForUpdate = async () => {
-    if (portable !== false) return;
+    if (portable === null) return;
     setChecking(true);
     setStatus({ kind: "none" });
     setUpdate(null);
+    setPortableUpdate(null);
     setDownloaded(false);
     setProgress(null);
     try {
       const current = version ?? await getVersion();
+      if (portable) {
+        const found = await invoke<PortableUpdateInfo | null>("check_portable_update");
+        if (!found) {
+          setStatus({ kind: "notice", text: t("已是最新版本（{version}）", { version: current }) });
+          return;
+        }
+        setPortableUpdate(found);
+        return;
+      }
       const found = await check();
       if (!found) {
         setStatus({ kind: "notice", text: t("已是最新版本（{version}）", { version: current }) });
@@ -97,12 +116,12 @@ export function UpdateCard() {
   };
 
   useEffect(() => {
-    if (portable !== false) return;
+    if (portable === null) return;
     if (autoCheckedRef.current) return;
-    if (!availableUpdate || update !== null || checking || applying || status.kind !== "none") return;
+    if (!availableUpdate || update !== null || portableUpdate !== null || checking || applying || status.kind !== "none") return;
     autoCheckedRef.current = true;
     void checkForUpdate();
-  }, [availableUpdate, update, checking, applying, status.kind, portable]);
+  }, [availableUpdate, update, portableUpdate, checking, applying, status.kind, portable]);
 
   /** 下载：失败只可能是连接或配额问题，说清"下载失败"就够。 */
   const downloadStep = async (target: Update) => {
@@ -172,6 +191,32 @@ export function UpdateCard() {
     }
   };
 
+  const applyPortableUpdate = async () => {
+    if (!portableUpdate) return;
+    setApplying(true);
+    setStatus({ kind: "none" });
+    try {
+      const current = version ?? await getVersion();
+      const remembered = await rememberPendingUpdate(current, portableUpdate.version).catch(() => false);
+      if (!remembered) {
+        setStatus({ kind: "notice", text: t("未能写入升级记录（服务可能正忙），请稍后重试安装。") });
+        return;
+      }
+      setStatus({ kind: "notice", text: t("正在下载、校验签名并准备替换更新…") });
+      await invoke("install_portable_update", { update: portableUpdate });
+    } catch (cause) {
+      await forgetPendingUpdate();
+      const failure = classifyUpdateFailure(cause);
+      setStatus({
+        kind: "failure",
+        phase: failure.kind === "network" ? "download" : "install",
+        failure,
+      });
+    } finally {
+      setApplying(false);
+    }
+  };
+
   /** 更新行的说明：下载中显示进度，下载完成后说明可以直接重试安装。 */
   const updateHint = () => {
     if (downloaded) return t("安装包已下载，可以直接重试安装");
@@ -179,30 +224,19 @@ export function UpdateCard() {
     return progress === null ? t("下载中…") : t("下载中 {percent}%", { percent: progress });
   };
 
-  if (portable) {
-    return <TitledCard
-      title={t("软件更新")}
-      action={<Button size="small" variant="primary" onClick={() => void api.openExternalUrl(RELEASES_URL)}>{t("打开发布页")}</Button>}
-    >
-      <div className={styles.runtimeRow}>
-        <strong>{t("当前版本")}</strong>
-        <small title={versionError ?? undefined}>{version ?? (versionError ? t("读取失败") : t("读取中…"))}</small>
-      </div>
-      <div className={styles.statusRow}>
-        <strong>{t("绿色免安装版")}</strong>
-        <small>{t("不支持应用内安装更新；下载新版 zip 后解压覆盖，保留同目录 data 文件夹即可。")}</small>
-      </div>
-    </TitledCard>;
-  }
-
   return <TitledCard
     title={t("软件更新")}
-    action={<Button size="small" variant="primary" disabled={busy || portable !== false} onClick={() => void checkForUpdate()}>{checking ? t("检查中…") : t("检查更新")}</Button>}
+    action={<Button size="small" variant="primary" disabled={busy || portable === null} onClick={() => void checkForUpdate()}>{checking ? t("检查中…") : t("检查更新")}</Button>}
   >
     <div className={styles.runtimeRow}>
       <strong>{t("当前版本")}</strong>
       <small title={versionError ?? undefined}>{version ?? (versionError ? t("读取失败") : t("读取中…"))}</small>
     </div>
+    {portable && <div className={styles.statusRow}>
+      <strong>{t("绿色免安装版")}</strong>
+      <small>{t("已支持签名校验与一键替换更新，保留同目录 data 文件夹；也可以手动打开发布页下载 zip 覆盖。")}</small>
+      <Button size="small" onClick={() => void api.openExternalUrl(RELEASES_URL)}>{t("打开发布页")}</Button>
+    </div>}
     {infoError && <div className={styles.statusRow} data-tone="bad">
       <strong>{t("无法读取运行模式")}</strong>
       <small>{t("读取不到是安装版还是绿色版，暂时不能检查更新。")}</small>
@@ -215,6 +249,15 @@ export function UpdateCard() {
       </div>
       <Button size="small" disabled={busy} onClick={() => void applyUpdate()}>
         {applying ? (downloaded ? t("安装中…") : t("下载中…")) : downloaded ? t("重试安装") : t("下载并安装")}
+      </Button>
+    </div>}
+    {portableUpdate && <div className={styles.settingRow}>
+      <div>
+        <strong>{t("可更新到 {version}", { version: portableUpdate.version })}</strong>
+        <small>{t("验证签名后会替换主程序与运行库并自动重启，data 文件夹保持不变")}</small>
+      </div>
+      <Button size="small" disabled={busy} onClick={() => void applyPortableUpdate()}>
+        {applying ? t("更新中…") : t("下载并替换更新")}
       </Button>
     </div>}
     {status.kind === "failure" && <div className={styles.statusRow} data-tone="bad">

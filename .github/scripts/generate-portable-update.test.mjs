@@ -19,6 +19,27 @@ test("generates a signed Windows portable updater manifest", () => {
   );
 });
 
+test("supports custom release tags and rejects invalid tags", () => {
+  const manifest = generatePortableUpdate({
+    version: "1.9.8",
+    tag: "haxsd-byok-v1.9.8",
+    repository: "haxsd/haxsd-byok",
+    assetName: "haxsd-byok-1.9.8-windows-x64-portable.zip",
+    signature: "signed-payload",
+  });
+  assert.equal(
+    manifest.platforms["windows-x86_64"].url,
+    "https://github.com/haxsd/haxsd-byok/releases/download/haxsd-byok-v1.9.8/haxsd-byok-1.9.8-windows-x64-portable.zip",
+  );
+  assert.throws(() => generatePortableUpdate({
+    version: "1.9.8",
+    tag: "../bad-tag",
+    repository: "haxsd/haxsd-byok",
+    assetName: "update.zip",
+    signature: "signature",
+  }), /release tag/);
+});
+
 test("rejects invalid inputs", () => {
   assert.throws(() => generatePortableUpdate({
     version: "latest",

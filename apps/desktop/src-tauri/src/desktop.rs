@@ -421,6 +421,9 @@ fn has_argument(arguments: impl IntoIterator<Item = OsString>, flag: &str) -> bo
 }
 
 pub fn run() -> ExitCode {
+    if let Some(code) = crate::update::replacement::handle_startup_args() {
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     // 必须在日志、服务端和 WebView 初始化之前：日志目录、数据库路径与 WebView2 缓存
     // 都要跟随便携目录，不能先写进用户主目录再改。
     let portable = match crate::portable::activate() {
@@ -482,6 +485,8 @@ pub fn run() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             open_cursor_ca_install_terminal,
             open_log_directory,
+            crate::update::check_portable_update,
+            crate::update::install_portable_update,
         ])
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if !args.iter().any(|arg| arg == AUTOSTART_ARG) {

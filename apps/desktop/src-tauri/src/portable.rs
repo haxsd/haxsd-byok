@@ -88,6 +88,10 @@ fn io_error(error: io::Error) -> String {
     error.to_string()
 }
 
+pub(crate) fn is_active() -> bool {
+    env::var_os(PORTABLE_ENV_NAME).is_some_and(|value| flag_truthy(&value))
+}
+
 /// 激活便携模式并返回布局；未带 `portable.flag`（也不是显式便携启动）时返回 `Ok(None)`。
 ///
 /// 用户明确要求便携、但目录建不了或不可写时返回 `Err`：静默退回安装模式会让数据写到用户主目录，

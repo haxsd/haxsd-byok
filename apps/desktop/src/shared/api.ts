@@ -1588,6 +1588,9 @@ export interface AntigravityStatus {
   enabled: boolean;
   port: number;
   listening: boolean;
+  hubRunning?: boolean;
+  hubConnected?: boolean;
+  lastHubSeenAtMs?: number | null;
   error: string | null;
   hubExe: string | null;
   models: AntigravityModelStatus[];
@@ -1631,6 +1634,9 @@ function usableAntigravityStatus(payload: unknown): AntigravityStatus {
     || typeof status.port !== "number" || !Number.isInteger(status.port) || status.port < 0
     || (status.error !== null && typeof status.error !== "string")
     || (status.hubExe !== null && typeof status.hubExe !== "string")
+    || (status.hubRunning !== undefined && typeof status.hubRunning !== "boolean")
+    || (status.hubConnected !== undefined && typeof status.hubConnected !== "boolean")
+    || (status.lastHubSeenAtMs !== undefined && status.lastHubSeenAtMs !== null && typeof status.lastHubSeenAtMs !== "number")
     || !Array.isArray(status.models)
     || status.models.some(invalidModel)
   ) {
@@ -1665,7 +1671,7 @@ export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
   antigravityStatus: (signal?: AbortSignal) => request<unknown>("/antigravity", { signal }).then(usableAntigravityStatus),
   setAntigravity: (settings: AntigravitySettingsInput) => request<unknown>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }).then(usableAntigravityStatus),
-  launchAntigravity: () => request<unknown>("/antigravity/launch", { method: "POST" }).then(usableAntigravityStatus),
+  launchAntigravity: (options?: { forceRestart?: boolean }) => request<unknown>("/antigravity/launch", { method: "POST", body: options ? JSON.stringify(options) : undefined }).then(usableAntigravityStatus),
   models: (signal?: AbortSignal) => request<unknown>("/models", { signal }).then(rows => usableRows<Model>(rows, "model_hash", "模型列表")),
   createModels: (models: ModelInput[]) => request<unknown>("/models", { method: "POST", body: JSON.stringify({ models }) }).then(rows => usableRows<Model>(rows, "model_hash", "模型库")),
   duplicateModel: (hash: string, displayName: string) => request<unknown>(`/models/${encodeURIComponent(hash)}/duplicate`, { method: "POST", body: JSON.stringify({ display_name: displayName }) }).then(row => requireRow<Model>(row, "model_hash", "复制模型")),
