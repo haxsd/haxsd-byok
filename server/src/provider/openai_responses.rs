@@ -719,7 +719,14 @@ fn replayed_reasoning_present(replay_state: &Option<ProviderReplayState>, owner:
     replay_state
         .as_ref()
         .filter(|state| state.provider_kind == "openai_responses")
-        .filter(|state| state.value.get("owner") == Some(owner))
+        .filter(|state| {
+            state.value.get("owner") == Some(owner)
+                || state
+                    .value
+                    .get("external_passthrough")
+                    .and_then(Value::as_bool)
+                    == Some(true)
+        })
         .and_then(|state| state.value.get("items"))
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty())
@@ -890,6 +897,28 @@ mod tests {
     use super::*;
     use crate::model::{ProviderReplayState, ToolMetadata};
     use crate::provider::testing;
+
+    #[test]
+    fn external_passthrough_reasoning_is_accepted_while_foreign_owner_is_rejected() {
+        let target_owner = json!({ "upstream": "https://api.openai.com", "model": "gpt-5" });
+        let external = Some(ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "external_passthrough": true,
+                "items": [{ "type": "reasoning", "id": "rs_ext", "encrypted_content": "cipher" }]
+            }),
+        });
+        assert!(replayed_reasoning_present(&external, &target_owner));
+
+        let foreign = Some(ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "owner": { "upstream": "https://other.example", "model": "other" },
+                "items": [{ "type": "reasoning", "id": "rs_other", "encrypted_content": "cipher" }]
+            }),
+        });
+        assert!(!replayed_reasoning_present(&foreign, &target_owner));
+    }
 
     #[test]
     fn strict_tool_metadata_is_forwarded_to_responses() {

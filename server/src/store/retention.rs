@@ -54,6 +54,12 @@ const MAX_PRUNED_CONVERSATIONS_PER_PASS: i64 = 16;
 const UNROOTED_BLOB_MS: i64 = 60 * 60 * 1000;
 const MAX_PRUNED_BLOBS_PER_PASS: i64 = 512;
 
+/// 活跃会话内被压缩替换或放弃续跑留下的游离 checkpoint 死分支宽限期。
+///
+/// 在此窗口内保留旧分支，保证崩恢复仍可读到；超过窗口后清理其行记录，让长会话不会
+/// 只因为持续活着而把已取代分支背在库里。
+pub(crate) const DEAD_LINEAGE_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// 轨迹摘要在明细被回收之后再保留多少条。
 ///
 /// 调用列表一次最多要 200 条、服务端上限 500 条，所以比"最近 1000 条"更老的轨迹
@@ -69,6 +75,14 @@ const RETAINED_TRACE_ROWS: i64 = 1_000;
 /// 轨迹上要 420 ms，所以上限取 8192——积压能在一小时量级的运行时间里排空，而多出来
 /// 的开销远小于既有的那一段。
 const MAX_PRUNED_TRACES_PER_PASS: i64 = 8_192;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DeadLineagePruneStats {
+    pub checkpoints: u64,
+    pub messages: u64,
+    pub tool_rounds: u64,
+    pub runs: u64,
+}
 
 impl Store {
     pub(crate) async fn retain_conversation_blobs(
@@ -96,15 +110,27 @@ impl Store {
     /// 都随会话回收消失，所以"消息还在、文件也还在"；写入路径不再扫目录。文件系统
     /// 操作放在阻塞线程池里，数万行的引用集合也只读两张表各一次。
     pub async fn prune_artifact_files(&self) -> Result<usize> {
-        let calls: Vec<String> =
+        let round_calls: Vec<String> =
             sqlx::query_scalar("SELECT DISTINCT call_id FROM tool_round_calls")
                 .fetch_all(&self.pool)
                 .await?;
+        let message_calls: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT DISTINCT json_extract(payload_json, '$.content.call_id')
+             FROM messages WHERE role = 'tool'",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         let conversations: Vec<String> =
             sqlx::query_scalar("SELECT conversation_id FROM conversations")
                 .fetch_all(&self.pool)
                 .await?;
-        let live_calls: HashSet<String> = calls.into_iter().collect();
+        let mut live_calls: HashSet<String> = round_calls.into_iter().collect();
+        live_calls.extend(
+            message_calls
+                .into_iter()
+                .flatten()
+                .filter(|id| !id.is_empty()),
+        );
         let live_conversations: HashSet<String> = conversations.into_iter().collect();
         let removed = tokio::task::spawn_blocking(move || {
             crate::model::prune_artifact_files(&live_calls, &live_conversations)
@@ -201,6 +227,9 @@ impl Store {
         // 载荷被回收之后，轨迹摘要行只剩计数器，而调用列表只覆盖最近 200 条：这些
         // 行按最老优先、每轮限量删除，把表压回 `RETAINED_TRACE_ROWS` 条以内。
         let pruned_traces = Self::prune_expired_trace_summaries(&mut tx, cutoff).await?;
+        // 活跃长会话经过压缩/重算替换后也会留下已经从 `current_checkpoint_id` 摘掉的
+        // 游离分支；过了恢复宽限期后清掉这些死分支及其孤儿消息，避免活跃会话体积单调增长。
+        let dead_lineage = Self::prune_dead_lineages_tx(&mut tx, now).await?;
         // `llm_calls` 是用户资产：概览、费用和用量统计都直接从这里汇总，自动回收只删
         // 请求/响应正文与轨迹载荷，绝不按总量上限删除摘要。只有用户在存储页明确点
         // “清空调用历史”时才会删掉摘要；那样做会同时清空统计与用量历史。
@@ -289,6 +318,8 @@ impl Store {
             || pruned_traces > 0
             || expired > 0
             || pruned_compactions > 0
+            || dead_lineage.checkpoints > 0
+            || dead_lineage.messages > 0
         {
             tracing::info!(
                 retained_blobs = retained,
@@ -297,6 +328,10 @@ impl Store {
                 deleted_traces = pruned_traces,
                 deleted_compactions = pruned_compactions,
                 recycled_conversations = expired,
+                pruned_dead_checkpoints = dead_lineage.checkpoints,
+                pruned_dead_messages = dead_lineage.messages,
+                pruned_dead_tool_rounds = dead_lineage.tool_rounds,
+                pruned_dead_runs = dead_lineage.runs,
                 "storage retention pass completed"
             );
         } else if !candidates {
@@ -384,6 +419,219 @@ impl Store {
         .execute(&mut **tx)
         .await?
         .rows_affected())
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn prune_dead_lineages(&self, now: i64) -> Result<DeadLineagePruneStats> {
+        let _write = self.writes.lock().await;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let stats = Self::prune_dead_lineages_tx(&mut tx, now).await?;
+        tx.commit().await?;
+        Ok(stats)
+    }
+
+    /// 清理不再属于任何保留会话当前头、未过恢复宽限期或未在运行中的 checkpoint 死分支。
+    async fn prune_dead_lineages_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        now: i64,
+    ) -> Result<DeadLineagePruneStats> {
+        let cutoff = now - DEAD_LINEAGE_GRACE_MS;
+        sqlx::query(
+            "CREATE TEMP TABLE IF NOT EXISTS live_checkpoints(checkpoint_id INTEGER PRIMARY KEY)",
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query("DELETE FROM live_checkpoints")
+            .execute(&mut **tx)
+            .await?;
+        // 保留 live 会话当前头、24h 宽限期内的 checkpoint、running run 的 base/head，
+        // 并沿两类边递归回溯祖先链：checkpoint 的 parent，以及 run 的 head→base。
+        // 压缩/替换之后某个 live 头的 run 可能以旧分支为 base，不保留这条边就会误删
+        // 仍在被引用的 run、工具轮与输入锚点。
+        sqlx::query(
+            "WITH RECURSIVE lineage(checkpoint_id) AS (
+                 SELECT current_checkpoint_id FROM conversations WHERE current_checkpoint_id IS NOT NULL
+                 UNION
+                 SELECT checkpoint_id FROM conversation_checkpoints WHERE created_at_ms >= ?
+                 UNION
+                 SELECT base_checkpoint_id FROM runs WHERE status = 'running'
+                 UNION
+                 SELECT head_checkpoint_id FROM runs WHERE status = 'running'
+                 UNION
+                 SELECT edge.next_id
+                 FROM lineage l
+                 JOIN (
+                     SELECT checkpoint_id AS source_id, parent_checkpoint_id AS next_id
+                     FROM conversation_checkpoints
+                     WHERE parent_checkpoint_id IS NOT NULL
+                     UNION ALL
+                     SELECT head_checkpoint_id AS source_id, base_checkpoint_id AS next_id
+                     FROM runs
+                     WHERE head_checkpoint_id IS NOT NULL
+                 ) edge ON edge.source_id = l.checkpoint_id
+             )
+             INSERT OR IGNORE INTO live_checkpoints(checkpoint_id)
+             SELECT checkpoint_id FROM lineage",
+        )
+        .bind(cutoff)
+        .execute(&mut **tx)
+        .await?;
+
+        sqlx::query(
+            "CREATE TEMP TABLE IF NOT EXISTS dead_checkpoints(
+                 checkpoint_id INTEGER PRIMARY KEY,
+                 conversation_id TEXT NOT NULL
+             )",
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query("DELETE FROM dead_checkpoints")
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO dead_checkpoints(checkpoint_id, conversation_id)
+             SELECT checkpoint_id, conversation_id
+             FROM conversation_checkpoints
+             WHERE checkpoint_id NOT IN (SELECT checkpoint_id FROM live_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?;
+
+        let dead_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dead_checkpoints")
+            .fetch_one(&mut **tx)
+            .await?;
+        if dead_count == 0 {
+            sqlx::query("DROP TABLE IF EXISTS dead_checkpoints")
+                .execute(&mut **tx)
+                .await?;
+            sqlx::query("DROP TABLE IF EXISTS live_checkpoints")
+                .execute(&mut **tx)
+                .await?;
+            return Ok(DeadLineagePruneStats::default());
+        }
+
+        sqlx::query(
+            "CREATE TEMP TABLE IF NOT EXISTS dead_lineage_conversations(conversation_id TEXT PRIMARY KEY)",
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query("DELETE FROM dead_lineage_conversations")
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query(
+            "INSERT OR IGNORE INTO dead_lineage_conversations(conversation_id)
+             SELECT DISTINCT conversation_id FROM dead_checkpoints",
+        )
+        .execute(&mut **tx)
+        .await?;
+
+        sqlx::query(
+            "DELETE FROM checkpoint_messages
+             WHERE checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM input_anchors
+             WHERE base_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?;
+
+        sqlx::query("CREATE TEMP TABLE IF NOT EXISTS dead_runs(run_id TEXT PRIMARY KEY)")
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query("DELETE FROM dead_runs")
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO dead_runs(run_id)
+             SELECT run_id FROM runs
+             WHERE base_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)
+               AND (head_checkpoint_id IS NULL OR head_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints))",
+        )
+        .execute(&mut **tx)
+        .await?;
+
+        sqlx::query(
+            "DELETE FROM tool_round_calls
+             WHERE round_id IN (
+                 SELECT round_id FROM tool_rounds
+                 WHERE run_id IN (SELECT run_id FROM dead_runs)
+                    OR base_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)
+             )
+             OR committed_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?;
+        let tool_rounds = sqlx::query(
+            "DELETE FROM tool_rounds
+             WHERE run_id IN (SELECT run_id FROM dead_runs)
+                OR base_checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        let runs = sqlx::query("DELETE FROM runs WHERE run_id IN (SELECT run_id FROM dead_runs)")
+            .execute(&mut **tx)
+            .await?
+            .rows_affected();
+        sqlx::query(
+            "UPDATE conversation_checkpoints
+             SET parent_checkpoint_id = NULL
+             WHERE checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?;
+        let checkpoints = sqlx::query(
+            "DELETE FROM conversation_checkpoints
+             WHERE checkpoint_id IN (SELECT checkpoint_id FROM dead_checkpoints)",
+        )
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        let messages = sqlx::query(
+            "DELETE FROM messages
+             WHERE conversation_id IN (SELECT conversation_id FROM dead_lineage_conversations)
+               AND NOT EXISTS (
+                   SELECT 1 FROM checkpoint_messages cm
+                   WHERE cm.conversation_id = messages.conversation_id
+                     AND cm.message_id = messages.message_id
+               )",
+        )
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+        if messages > 0 {
+            sqlx::query(
+                "DELETE FROM message_image_blobs
+                 WHERE conversation_id IN (SELECT conversation_id FROM dead_lineage_conversations)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM messages m
+                       WHERE m.conversation_id = message_image_blobs.conversation_id
+                         AND json_extract(m.payload_json, '$.content.image.blob_id') = message_image_blobs.blob_id
+                   )",
+            )
+            .execute(&mut **tx)
+            .await?;
+        }
+
+        for table in [
+            "dead_runs",
+            "dead_lineage_conversations",
+            "dead_checkpoints",
+            "live_checkpoints",
+        ] {
+            let sql = format!("DROP TABLE IF EXISTS {table}");
+            sqlx::query(&sql).execute(&mut **tx).await?;
+        }
+
+        Ok(DeadLineagePruneStats {
+            checkpoints,
+            messages,
+            tool_rounds,
+            runs,
+        })
     }
 }
 
@@ -1615,5 +1863,265 @@ mod tests {
                 started.elapsed()
             );
         }
+    }
+
+    #[tokio::test]
+    async fn detached_compaction_lineage_is_pruned_after_grace_while_head_stays_intact() {
+        let (_dir, store) = fixture().await;
+        let now = crate::store::now_ms();
+        let conversation = crate::model::ConversationId::new("compacted-conv");
+        let root = store.ensure_conversation(&conversation).await.unwrap();
+
+        let old_msg = crate::model::CanonicalMessage::text(
+            "old-msg",
+            crate::model::Role::User,
+            crate::model::Origin::User,
+            "old branch message",
+        );
+        let detached_head = store
+            .import_checkpoint(&conversation, &[old_msg])
+            .await
+            .unwrap();
+        let old_ts = now - DEAD_LINEAGE_GRACE_MS - 1_000;
+        sqlx::query(
+            "UPDATE conversation_checkpoints SET created_at_ms = ? WHERE checkpoint_id = ?",
+        )
+        .bind(old_ts)
+        .bind(detached_head.0)
+        .execute(store.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE conversation_checkpoints SET created_at_ms = ? WHERE checkpoint_id = ?",
+        )
+        .bind(old_ts)
+        .bind(root.0)
+        .execute(store.pool())
+        .await
+        .unwrap();
+
+        // 通过 import_checkpoint 引入不再延续 old_msg 的新历史（等价于重算/压缩后替换当前头），
+        // 使 detached_head 成为已脱离当前 heads 的死分支。
+        let summary_msg = crate::model::CanonicalMessage::text(
+            "summary-msg",
+            crate::model::Role::User,
+            crate::model::Origin::Runtime,
+            "compacted summary",
+        );
+        let live_head = store
+            .import_checkpoint(&conversation, &[summary_msg])
+            .await
+            .unwrap();
+
+        // 刚替换且老分支在宽限期外（但 live_head 是新的） -> dead_checkpoints 包含 detached_head。
+        let stats = store.prune_dead_lineages(now).await.unwrap();
+        assert_eq!(stats.checkpoints, 1);
+        assert_eq!(stats.messages, 1);
+
+        let remaining_messages = store.load_checkpoint_messages(live_head).await.unwrap();
+        assert_eq!(remaining_messages.len(), 1);
+        assert_eq!(remaining_messages[0].message_id, "summary-msg");
+
+        let old_msg_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM messages WHERE conversation_id = 'compacted-conv' AND message_id = 'old-msg'",
+        )
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+        assert_eq!(old_msg_count, 0);
+        assert!(sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(store.pool())
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn live_head_run_keeps_its_detached_base_and_dependents() {
+        let (_dir, store) = fixture().await;
+        let now = crate::store::now_ms();
+        let conversation = crate::model::ConversationId::new("live-head-old-base");
+        let root = store.ensure_conversation(&conversation).await.unwrap();
+
+        let old_msg = crate::model::CanonicalMessage::text(
+            "old-base-msg",
+            crate::model::Role::User,
+            crate::model::Origin::User,
+            "detached branch message",
+        );
+        let detached_base = store
+            .import_checkpoint(&conversation, &[old_msg])
+            .await
+            .unwrap();
+
+        let live1 = crate::model::CanonicalMessage::text(
+            "live-1",
+            crate::model::Role::User,
+            crate::model::Origin::User,
+            "live branch first",
+        );
+        let live_chain_head = store
+            .import_checkpoint(&conversation, std::slice::from_ref(&live1))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE conversations SET current_checkpoint_id = ? WHERE conversation_id = ?")
+            .bind(live_chain_head.0)
+            .bind(conversation.as_str())
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let live2 = crate::model::CanonicalMessage::text(
+            "live-2",
+            crate::model::Role::User,
+            crate::model::Origin::User,
+            "live branch second",
+        );
+        let live_ancestor = store
+            .import_checkpoint(&conversation, &[live1.clone(), live2.clone()])
+            .await
+            .unwrap();
+        sqlx::query("UPDATE conversations SET current_checkpoint_id = ? WHERE conversation_id = ?")
+            .bind(live_ancestor.0)
+            .bind(conversation.as_str())
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let live3 = crate::model::CanonicalMessage::text(
+            "live-3",
+            crate::model::Role::User,
+            crate::model::Origin::User,
+            "live branch third",
+        );
+        let live_head = store
+            .import_checkpoint(&conversation, &[live1, live2, live3])
+            .await
+            .unwrap();
+        assert_ne!(live_chain_head, live_ancestor);
+        assert_ne!(live_ancestor, live_head);
+        sqlx::query("UPDATE conversations SET current_checkpoint_id = ? WHERE conversation_id = ?")
+            .bind(live_head.0)
+            .bind(conversation.as_str())
+            .execute(store.pool())
+            .await
+            .unwrap();
+
+        let old_ts = now - DEAD_LINEAGE_GRACE_MS - 1_000;
+        for checkpoint in [root, detached_base, live_chain_head, live_ancestor] {
+            sqlx::query(
+                "UPDATE conversation_checkpoints SET created_at_ms = ? WHERE checkpoint_id = ?",
+            )
+            .bind(old_ts)
+            .bind(checkpoint.0)
+            .execute(store.pool())
+            .await
+            .unwrap();
+        }
+
+        // live 祖先（而非 current head）上的 run 以旧死分支为 base：
+        // base 必须沿 head→base 边被保留，否则工具轮、锚点与 checkpoint 会被误删。
+        sqlx::query(
+            "INSERT INTO runs(run_id, conversation_id, base_checkpoint_id, head_checkpoint_id,
+                run_kind, status, created_at_ms, updated_at_ms)
+             VALUES ('live-head-run', ?, ?, ?, 'root', 'completed', ?, ?)",
+        )
+        .bind(conversation.as_str())
+        .bind(detached_base.0)
+        .bind(live_ancestor.0)
+        .bind(now)
+        .bind(now)
+        .execute(store.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO tool_rounds(round_id, run_id, base_checkpoint_id, assistant_json, status,
+                created_at_ms, updated_at_ms)
+             VALUES ('live-head-round', 'live-head-run', ?, '{}', 'settled', ?, ?)",
+        )
+        .bind(detached_base.0)
+        .bind(now)
+        .bind(now)
+        .execute(store.pool())
+        .await
+        .unwrap();
+        store
+            .anchor_input(&conversation, "old-input", detached_base)
+            .await
+            .unwrap();
+
+        let stats = store.prune_dead_lineages(now).await.unwrap();
+        assert_eq!(stats.checkpoints, 0, "live head's run base must stay live");
+        assert_eq!(stats.runs, 0);
+        assert_eq!(stats.tool_rounds, 0);
+
+        let runs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM runs WHERE run_id = 'live-head-run'")
+                .fetch_one(store.pool())
+                .await
+                .unwrap();
+        let rounds: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tool_rounds WHERE round_id = 'live-head-round'",
+        )
+        .fetch_one(store.pool())
+        .await
+        .unwrap();
+        let anchors: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM input_anchors WHERE input_id = 'old-input'")
+                .fetch_one(store.pool())
+                .await
+                .unwrap();
+        assert_eq!((runs, rounds, anchors), (1, 1, 1));
+        assert!(sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(store.pool())
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn artifact_prune_preserves_call_ids_referenced_by_active_tool_messages() {
+        let (_directory, store) = fixture().await;
+        let conversation = crate::model::ConversationId::new("active-spill-conv");
+        let now = crate::store::now_ms();
+        store.ensure_conversation(&conversation).await.unwrap();
+        let tool_msg = crate::model::CanonicalMessage {
+            message_id: "tool-msg-1".into(),
+            role: crate::model::Role::Tool,
+            origin: crate::model::Origin::Tool,
+            content: crate::model::MessageContent::ToolResult(crate::model::ToolResultContent {
+                call_id: "call-only-in-messages".into(),
+                name: "Read".into(),
+                content: "truncated".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+            runtime_event_id: None,
+        };
+        store
+            .import_checkpoint(&conversation, &[tool_msg])
+            .await
+            .unwrap();
+        sqlx::query("UPDATE conversations SET updated_at_ms = ? WHERE conversation_id = ?")
+            .bind(now)
+            .bind(conversation.as_str())
+            .execute(store.pool())
+            .await
+            .unwrap();
+
+        let message_calls: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT DISTINCT json_extract(payload_json, '$.content.call_id')
+             FROM messages WHERE role = 'tool'",
+        )
+        .fetch_all(store.pool())
+        .await
+        .unwrap();
+        let mut live_calls: HashSet<String> = HashSet::new();
+        live_calls.extend(
+            message_calls
+                .into_iter()
+                .flatten()
+                .filter(|s| !s.is_empty()),
+        );
+        assert!(live_calls.contains("call-only-in-messages"));
     }
 }

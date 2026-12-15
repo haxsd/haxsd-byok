@@ -218,6 +218,7 @@ impl ConversationOutput {
         }
         let mut worker = CheckpointWorker::spawn(
             self.store.clone(),
+            self.core.history.clone(),
             self.checkpoint.clone(),
             self.handle.clone(),
             self.context.mode,

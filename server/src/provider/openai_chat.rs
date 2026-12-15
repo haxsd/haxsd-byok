@@ -362,6 +362,7 @@ fn openai_chat_messages(
             }
             ProjectedContent::Assistant {
                 text,
+                thinking,
                 replay_state,
                 calls,
                 ..
@@ -400,11 +401,16 @@ fn openai_chat_messages(
                 if let Some(reasoning) = replay_reasoning {
                     value.insert("reasoning_content".into(), Value::String(reasoning.into()));
                 } else if deepseek_reasoning {
-                    // DeepSeek thinking mode with tools requires `reasoning_content` on
-                    // every assistant turn — even text-only turns and turns that emitted
-                    // no visible reasoning. A single missing field is an immediate 400,
-                    // and the broken history then poisons every later request.
-                    value.insert("reasoning_content".into(), Value::String(String::new()));
+                    // 无 `openai_chat` replay_state 时（例如来自无状态协议/Antigravity 回放），
+                    // 优先用累积的非空 `thinking` 文本；仅当确实无思考文本时回落 `""`。
+                    value.insert(
+                        "reasoning_content".into(),
+                        Value::String(if thinking.is_empty() {
+                            String::new()
+                        } else {
+                            thinking.clone()
+                        }),
+                    );
                 }
                 if !calls.is_empty() {
                     value.insert(

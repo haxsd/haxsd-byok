@@ -231,6 +231,7 @@ pub(crate) async fn prepare(
             messages.retain(|message| {
                 !(message.role == Role::System && message.origin == Origin::Prompt)
             });
+            crate::model::settle_tool_pairs(messages);
             store.import_checkpoint(&conversation_id, messages).await?
         }
         // 客户端显式携带空 conversation_state 发起的**普通用户消息**新 turn（如编辑第 0 轮重发）：
@@ -434,6 +435,12 @@ pub(crate) async fn prepare(
         subagents_disabled,
         &subagent_model_overrides,
     );
+    if !exec.workspace_paths.is_empty() {
+        crate::search::warm_workspace_repositories(
+            Some(store.clone()),
+            exec.workspace_paths.clone(),
+        );
+    }
     let kind = run_kind(request, parent, store).await?;
     Ok((
         PreparedRun {

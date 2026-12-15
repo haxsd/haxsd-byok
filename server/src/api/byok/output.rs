@@ -15,12 +15,12 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    model::Usage,
+    model::{ProviderReplayState, Usage},
     provider::{FinishReason, ModelEvent, ProviderStream},
     Error, Result,
 };
 
-use super::protocol::Protocol;
+use super::{protocol::Protocol, replay};
 
 #[derive(Default)]
 struct ToolOutput {
@@ -33,6 +33,8 @@ struct ToolOutput {
 struct Output {
     text: String,
     thinking: String,
+    thinking_signature: Option<String>,
+    replay_state: Option<ProviderReplayState>,
     tools: BTreeMap<usize, ToolOutput>,
     usage: Option<Usage>,
     finish: Option<FinishReason>,
@@ -43,6 +45,15 @@ impl Output {
         match event {
             ModelEvent::TextDelta(delta) => self.text.push_str(delta),
             ModelEvent::ThinkingDelta(delta) => self.thinking.push_str(delta),
+            ModelEvent::ThinkingSignature(signature) if !signature.is_empty() => {
+                self.thinking_signature = Some(signature.clone());
+            }
+            ModelEvent::ProviderReplayState(state) => {
+                self.replay_state = Some(match self.replay_state.take() {
+                    Some(existing) => existing.merged_with(state.clone()),
+                    None => state.clone(),
+                });
+            }
             ModelEvent::ToolCallStart {
                 index,
                 call_id,
@@ -98,8 +109,32 @@ impl Output {
             Protocol::Responses => self.responses_json(id, model),
             Protocol::Messages => {
                 let mut content = Vec::new();
-                if !self.thinking.is_empty() {
-                    content.push(json!({"type":"thinking","thinking":self.thinking}));
+                if let Some(blocks) = self
+                    .replay_state
+                    .as_ref()
+                    .filter(|state| state.provider_kind == "anthropic")
+                    .and_then(|state| state.value.get("blocks"))
+                    .and_then(Value::as_array)
+                    .filter(|blocks| !blocks.is_empty())
+                {
+                    content.extend(blocks.iter().cloned());
+                } else if !self.thinking.is_empty() {
+                    let signature = self
+                        .replay_state
+                        .as_ref()
+                        .map(replay::encode_token)
+                        .or_else(|| self.thinking_signature.clone())
+                        .unwrap_or_else(|| crate::model::NO_REPLAY_SIGNATURE.to_owned());
+                    content.push(json!({
+                        "type": "thinking",
+                        "thinking": self.thinking,
+                        "signature": signature,
+                    }));
+                } else if let Some(state) = &self.replay_state {
+                    content.push(json!({
+                        "type": "redacted_thinking",
+                        "data": replay::encode_token(state),
+                    }));
                 }
                 if !self.text.is_empty() {
                     content.push(json!({"type":"text","text":self.text}));
@@ -134,21 +169,40 @@ impl Output {
     /// Responses 的非流式与非增量事件共用这一份回包：它不报错，所以既给 `json` 用，
     /// 也给 `response.completed` 事件用。
     fn responses_json(&self, id: &str, model: &str) -> Value {
-        let mut items = Vec::new();
-        if !self.thinking.is_empty() {
-            items.push(
-                json!({"id":format!("rs_{id}"),"type":"reasoning","status":"completed",
-                "summary":[{"type":"summary_text","text":self.thinking}]}),
-            );
+        self.responses_json_ordered(id, model, false, true)
+    }
+
+    fn responses_json_ordered(
+        &self,
+        id: &str,
+        model: &str,
+        align_streamed_thinking_id: bool,
+        reasoning_first: bool,
+    ) -> Value {
+        let mut reasoning =
+            replay::build_responses_reasoning_items(id, &self.thinking, self.replay_state.as_ref());
+        if align_streamed_thinking_id {
+            if let Some(first) = reasoning.first_mut().and_then(Value::as_object_mut) {
+                first.insert("id".into(), Value::String(format!("rs_{id}")));
+            }
         }
+        let mut body_items = Vec::new();
         if !self.text.is_empty() {
-            items.push(json!({"id":format!("msg_{id}"),"type":"message","status":"completed",
+            body_items.push(json!({"id":format!("msg_{id}"),"type":"message","status":"completed",
             "role":"assistant","content":[{"type":"output_text","text":self.text,"annotations":[]}]}));
         }
-        items.extend(self.tools.values().map(|tool| {
+        body_items.extend(self.tools.values().map(|tool| {
             json!({"type":"function_call","id":format!("fc_{}",tool.id),
             "call_id":tool.id,"name":tool.name,"arguments":tool.arguments,"status":"completed"})
         }));
+        let mut items = Vec::with_capacity(reasoning.len() + body_items.len());
+        if reasoning_first {
+            items.extend(reasoning);
+            items.extend(body_items);
+        } else {
+            items.extend(body_items);
+            items.extend(reasoning);
+        }
         json!({"id":id,"object":"response","created_at":chrono::Utc::now().timestamp(),
             "status":"completed","model":model,"output":items,"output_text":self.text,
             "usage":self.usage_json(Protocol::Responses)})
@@ -234,8 +288,15 @@ impl Drop for CancelOnDrop {
 #[derive(Default)]
 struct StreamIndices {
     next: usize,
+    /// 当前打开的 thinking 块（Messages）或 reasoning 输出项（Responses）下标。
     thinking: Option<usize>,
+    thinking_open: bool,
+    thinking_streamed: bool,
+    reasoning_item_done: bool,
+    /// 当前打开的 text 块/输出项下标。
     text: Option<usize>,
+    text_open: bool,
+    text_streamed: bool,
     tools: BTreeMap<usize, usize>,
 }
 
@@ -247,6 +308,7 @@ impl StreamIndices {
             let index = self.next;
             self.next += 1;
             self.thinking = Some(index);
+            self.thinking_streamed = true;
             (index, true)
         }
     }
@@ -258,6 +320,7 @@ impl StreamIndices {
             let index = self.next;
             self.next += 1;
             self.text = Some(index);
+            self.text_streamed = true;
             (index, true)
         }
     }
@@ -293,25 +356,42 @@ pub(super) fn streamed(
             yield Ok(Event::default().event("message_start").data(json!({"type":"message_start","message":{"id":id,"type":"message","role":"assistant","model":model,"content":[],"usage":{"input_tokens":0,"output_tokens":0}}}).to_string()));
         }
         let mut indices = StreamIndices::default();
-        let mut thinking_closed = false;
-        let mut text_closed = false;
         let mut closed_tools = HashSet::new();
         while let Some(result) = provider.next().await {
             match result {
                 Ok(event) => {
+                    let closes_thinking = matches!(
+                        event,
+                        ModelEvent::TextStart
+                            | ModelEvent::TextDelta(_)
+                            | ModelEvent::ToolCallStart { .. }
+                            | ModelEvent::ProviderReplayState(_)
+                            | ModelEvent::Done(_)
+                    );
+                    if closes_thinking && indices.thinking_open {
+                        for (name, value) in stream_events(protocol, &ModelEvent::ThinkingEnd, &id, &model, &output, &mut indices) {
+                            yield Ok(Event::default().event(name).data(value.to_string()));
+                        }
+                    }
+                    let closes_text = matches!(
+                        event,
+                        ModelEvent::ToolCallStart { .. }
+                            | ModelEvent::ProviderReplayState(_)
+                            | ModelEvent::Done(_)
+                    );
+                    if closes_text && indices.text_open {
+                        for (name, value) in stream_events(protocol, &ModelEvent::TextEnd, &id, &model, &output, &mut indices) {
+                            yield Ok(Event::default().event(name).data(value.to_string()));
+                        }
+                    }
                     if matches!(event, ModelEvent::Done(_)) {
-                        if indices.thinking.is_some() && !thinking_closed {
-                            for (name, value) in stream_events(protocol, &ModelEvent::ThinkingEnd, &id, &model, &output, &mut indices) {
-                                yield Ok(Event::default().event(name).data(value.to_string()));
-                            }
-                        }
-                        if indices.text.is_some() && !text_closed {
-                            for (name, value) in stream_events(protocol, &ModelEvent::TextEnd, &id, &model, &output, &mut indices) {
-                                yield Ok(Event::default().event(name).data(value.to_string()));
-                            }
-                        }
                         for index in output.tools.keys().filter(|index| !closed_tools.contains(*index)).copied().collect::<Vec<_>>() {
                             for (name, value) in stream_events(protocol, &ModelEvent::ToolCallEnd { index }, &id, &model, &output, &mut indices) {
+                                yield Ok(Event::default().event(name).data(value.to_string()));
+                            }
+                        }
+                        if matches!(protocol, Protocol::Responses) && !indices.reasoning_item_done {
+                            for (name, value) in finalize_responses_reasoning(&id, &output, &mut indices) {
                                 yield Ok(Event::default().event(name).data(value.to_string()));
                             }
                         }
@@ -320,18 +400,17 @@ pub(super) fn streamed(
                     for (name, value) in stream_events(protocol, &event, &id, &model, &output, &mut indices) {
                         yield Ok(Event::default().event(name).data(value.to_string()));
                     }
-                    if matches!(event, ModelEvent::ThinkingEnd | ModelEvent::Done(_)) {
-                        thinking_closed = true;
-                    }
-                    if matches!(event, ModelEvent::TextEnd | ModelEvent::Done(_)) {
-                        text_closed = true;
-                    }
                     if let ModelEvent::ToolCallEnd { index } = event {
                         closed_tools.insert(index);
                     }
                 }
                 Err(error) => {
-                    for (name, value) in stream_error_events(protocol, &id, &model, "upstream_error", &error.to_string()) {
+                    let message = error.public_message();
+                    tracing::warn!(
+                        error = %crate::diagnostics::error_chain(&error),
+                        "BYOK streaming upstream error"
+                    );
+                    for (name, value) in stream_error_events(protocol, &id, &model, "upstream_error", &message) {
                         yield Ok(Event::default().event(name).data(value.to_string()));
                     }
                     return;
@@ -395,6 +474,45 @@ fn stream_error_events(
             json!({"type": "error", "error": {"type": error_type, "message": message}}),
         )],
     }
+}
+
+fn finalize_responses_reasoning(
+    id: &str,
+    output: &Output,
+    indices: &mut StreamIndices,
+) -> Vec<(&'static str, Value)> {
+    indices.reasoning_item_done = true;
+    let items =
+        replay::build_responses_reasoning_items(id, &output.thinking, output.replay_state.as_ref());
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let mut events = Vec::new();
+    let mut iter = items.into_iter();
+    if let Some(thinking_idx) = indices.thinking {
+        if let Some(mut first) = iter.next() {
+            if let Some(obj) = first.as_object_mut() {
+                obj.insert("id".into(), Value::String(format!("rs_{id}")));
+            }
+            events.push((
+                "response.output_item.done",
+                json!({"type":"response.output_item.done","output_index":thinking_idx,"item":first}),
+            ));
+        }
+    }
+    for item in iter {
+        let idx = indices.next;
+        indices.next += 1;
+        events.push((
+            "response.output_item.added",
+            json!({"type":"response.output_item.added","output_index":idx,"item":item}),
+        ));
+        events.push((
+            "response.output_item.done",
+            json!({"type":"response.output_item.done","output_index":idx,"item":item}),
+        ));
+    }
+    events
 }
 
 fn chat_chunk(id: &str, model: &str, delta: Value, finish: Value) -> Value {
@@ -461,12 +579,75 @@ fn stream_events(
             _ => Vec::new(),
         },
         Protocol::Responses => match event {
-            ModelEvent::ThinkingDelta(delta) => vec![(
-                "response.reasoning_text.delta",
-                json!({"type":"response.reasoning_text.delta","delta":delta}),
-            )],
+            ModelEvent::ThinkingStart => {
+                if indices.thinking_open {
+                    return Vec::new();
+                }
+                let (output_index, is_new) = indices.ensure_thinking();
+                indices.thinking_open = true;
+                if !is_new {
+                    return Vec::new();
+                }
+                let item_id = format!("rs_{id}");
+                vec![
+                    (
+                        "response.output_item.added",
+                        json!({"type":"response.output_item.added","output_index":output_index,"item":{"id":item_id,"type":"reasoning","summary":[]}}),
+                    ),
+                    (
+                        "response.reasoning_summary_part.added",
+                        json!({"type":"response.reasoning_summary_part.added","item_id":item_id,"output_index":output_index,"summary_index":0,"part":{"type":"summary_text","text":""}}),
+                    ),
+                ]
+            }
+            ModelEvent::ThinkingDelta(delta) => {
+                let (output_index, is_new) = indices.ensure_thinking();
+                indices.thinking_open = true;
+                let item_id = format!("rs_{id}");
+                let mut events = Vec::new();
+                if is_new {
+                    events.push((
+                        "response.output_item.added",
+                        json!({"type":"response.output_item.added","output_index":output_index,"item":{"id":item_id,"type":"reasoning","summary":[]}}),
+                    ));
+                    events.push((
+                        "response.reasoning_summary_part.added",
+                        json!({"type":"response.reasoning_summary_part.added","item_id":item_id,"output_index":output_index,"summary_index":0,"part":{"type":"summary_text","text":""}}),
+                    ));
+                }
+                events.push((
+                    "response.reasoning_summary_text.delta",
+                    json!({"type":"response.reasoning_summary_text.delta","item_id":item_id,"output_index":output_index,"summary_index":0,"delta":delta}),
+                ));
+                events
+            }
+            ModelEvent::ThinkingEnd => {
+                if !indices.thinking_open {
+                    return Vec::new();
+                }
+                let Some(output_index) = indices.thinking else {
+                    indices.thinking_open = false;
+                    return Vec::new();
+                };
+                indices.thinking_open = false;
+                let item_id = format!("rs_{id}");
+                vec![
+                    (
+                        "response.reasoning_summary_text.done",
+                        json!({"type":"response.reasoning_summary_text.done","item_id":item_id,"output_index":output_index,"summary_index":0,"text":output.thinking}),
+                    ),
+                    (
+                        "response.reasoning_summary_part.done",
+                        json!({"type":"response.reasoning_summary_part.done","item_id":item_id,"output_index":output_index,"summary_index":0,"part":{"type":"summary_text","text":output.thinking}}),
+                    ),
+                ]
+            }
             ModelEvent::TextStart => {
+                if indices.text_open {
+                    return Vec::new();
+                }
                 let (output_index, is_new) = indices.ensure_text();
+                indices.text_open = true;
                 if !is_new {
                     return Vec::new();
                 }
@@ -483,6 +664,7 @@ fn stream_events(
             }
             ModelEvent::TextDelta(delta) => {
                 let (output_index, is_new) = indices.ensure_text();
+                indices.text_open = true;
                 let mut events = Vec::new();
                 if is_new {
                     events.push((
@@ -501,9 +683,14 @@ fn stream_events(
                 events
             }
             ModelEvent::TextEnd => {
-                let Some(output_index) = indices.text else {
+                if !indices.text_open {
+                    return Vec::new();
+                }
+                let Some(output_index) = indices.text.take() else {
+                    indices.text_open = false;
                     return Vec::new();
                 };
+                indices.text_open = false;
                 vec![
                     (
                         "response.output_text.done",
@@ -553,15 +740,29 @@ fn stream_events(
                     ),
                 ]
             }
-            ModelEvent::Done(_) => vec![(
-                "response.completed",
-                json!({"type":"response.completed","response":output.responses_json(id,model)}),
-            )],
+            ModelEvent::Done(_) => {
+                let align_streamed_thinking_id = indices.thinking.is_some();
+                let reasoning_first = indices.thinking.is_some()
+                    || (!indices.text_streamed && indices.tools.is_empty());
+                vec![(
+                    "response.completed",
+                    json!({"type":"response.completed","response":output.responses_json_ordered(
+                        id,
+                        model,
+                        align_streamed_thinking_id,
+                        reasoning_first,
+                    )}),
+                )]
+            }
             _ => Vec::new(),
         },
         Protocol::Messages => match event {
             ModelEvent::ThinkingStart => {
+                if indices.thinking_open {
+                    return Vec::new();
+                }
                 let (block_index, is_new) = indices.ensure_thinking();
+                indices.thinking_open = true;
                 if !is_new {
                     return Vec::new();
                 }
@@ -572,6 +773,7 @@ fn stream_events(
             }
             ModelEvent::ThinkingDelta(delta) => {
                 let (block_index, is_new) = indices.ensure_thinking();
+                indices.thinking_open = true;
                 let mut events = Vec::new();
                 if is_new {
                     events.push((
@@ -586,16 +788,35 @@ fn stream_events(
                 events
             }
             ModelEvent::ThinkingEnd => {
-                let Some(block_index) = indices.thinking else {
+                if !indices.thinking_open {
+                    return Vec::new();
+                }
+                let Some(block_index) = indices.thinking.take() else {
+                    indices.thinking_open = false;
                     return Vec::new();
                 };
-                vec![(
-                    "content_block_stop",
-                    json!({"type":"content_block_stop","index":block_index}),
-                )]
+                indices.thinking_open = false;
+                let signature = output
+                    .thinking_signature
+                    .as_deref()
+                    .unwrap_or(crate::model::NO_REPLAY_SIGNATURE);
+                vec![
+                    (
+                        "content_block_delta",
+                        json!({"type":"content_block_delta","index":block_index,"delta":{"type":"signature_delta","signature":signature}}),
+                    ),
+                    (
+                        "content_block_stop",
+                        json!({"type":"content_block_stop","index":block_index}),
+                    ),
+                ]
             }
             ModelEvent::TextStart => {
+                if indices.text_open {
+                    return Vec::new();
+                }
                 let (block_index, is_new) = indices.ensure_text();
+                indices.text_open = true;
                 if !is_new {
                     return Vec::new();
                 }
@@ -606,6 +827,7 @@ fn stream_events(
             }
             ModelEvent::TextDelta(delta) => {
                 let (block_index, is_new) = indices.ensure_text();
+                indices.text_open = true;
                 let mut events = Vec::new();
                 if is_new {
                     events.push(("content_block_start",json!({"type":"content_block_start","index":block_index,"content_block":{"type":"text","text":""}})));
@@ -614,9 +836,14 @@ fn stream_events(
                 events
             }
             ModelEvent::TextEnd => {
-                let Some(block_index) = indices.text else {
+                if !indices.text_open {
+                    return Vec::new();
+                }
+                let Some(block_index) = indices.text.take() else {
+                    indices.text_open = false;
                     return Vec::new();
                 };
+                indices.text_open = false;
                 vec![(
                     "content_block_stop",
                     json!({"type":"content_block_stop","index":block_index}),
@@ -646,6 +873,50 @@ fn stream_events(
                     "content_block_stop",
                     json!({"type":"content_block_stop","index":block_index}),
                 )]
+            }
+            ModelEvent::ProviderReplayState(replay_state) => {
+                if replay_state.provider_kind == "anthropic" {
+                    let mut events = Vec::new();
+                    if let Some(blocks) = replay_state.value.get("blocks").and_then(Value::as_array)
+                    {
+                        for block in blocks {
+                            if block.get("type").and_then(Value::as_str)
+                                == Some("redacted_thinking")
+                            {
+                                let Some(data) = block.get("data").and_then(Value::as_str) else {
+                                    continue;
+                                };
+                                let block_index = indices.next;
+                                indices.next += 1;
+                                events.push((
+                                    "content_block_start",
+                                    json!({"type":"content_block_start","index":block_index,"content_block":{"type":"redacted_thinking","data":data}}),
+                                ));
+                                events.push((
+                                    "content_block_stop",
+                                    json!({"type":"content_block_stop","index":block_index}),
+                                ));
+                            }
+                        }
+                    }
+                    events
+                } else if replay_state.provider_kind == "openai_chat" && indices.thinking_streamed {
+                    Vec::new()
+                } else {
+                    let block_index = indices.next;
+                    indices.next += 1;
+                    let encoded = replay::encode_token(replay_state);
+                    vec![
+                        (
+                            "content_block_start",
+                            json!({"type":"content_block_start","index":block_index,"content_block":{"type":"redacted_thinking","data":encoded}}),
+                        ),
+                        (
+                            "content_block_stop",
+                            json!({"type":"content_block_stop","index":block_index}),
+                        ),
+                    ]
+                }
             }
             ModelEvent::Done(reason) => {
                 let stop = match reason {
@@ -783,7 +1054,14 @@ mod tests {
             let chunks = collect_stream(protocol, vec![Err(Error::Provider("boom".into()))]).await;
             let joined = chunks.join("\n\n");
             assert!(joined.contains(expected), "{protocol:?}: {joined}");
-            assert!(joined.contains("boom"), "{protocol:?}: {joined}");
+            assert!(
+                joined.contains("the provider rejected the request"),
+                "{protocol:?}: {joined}"
+            );
+            assert!(
+                !joined.contains("boom"),
+                "{protocol:?}: raw upstream detail leaked: {joined}"
+            );
         }
     }
 
@@ -811,5 +1089,194 @@ mod tests {
             .json(Protocol::Responses, "resp_1", "m")
             .unwrap();
         assert_eq!(responses["output"][0]["arguments"], json!("{not-json"));
+    }
+
+    #[test]
+    fn responses_and_messages_output_round_trip_replay_state() {
+        let state = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "owner": { "upstream": "https://api.openai.com", "model": "gpt-5" },
+                "items": [{ "id": "rs_orig", "encrypted_content": "cipher", "summary": [] }]
+            }),
+        };
+        let mut output = Output {
+            text: "ok".into(),
+            thinking: "thought".into(),
+            replay_state: Some(state.clone()),
+            finish: Some(FinishReason::Stop),
+            ..Default::default()
+        };
+        output.tools.insert(
+            0,
+            ToolOutput {
+                id: "call_1".into(),
+                name: "read".into(),
+                arguments: "{}".into(),
+            },
+        );
+        let resp = output.json(Protocol::Responses, "r1", "m").unwrap();
+        let encrypted = resp["output"][0]["encrypted_content"].as_str().unwrap();
+        assert_eq!(replay::decode_token(encrypted), Some(state.clone()));
+
+        let msg = output.json(Protocol::Messages, "m1", "m").unwrap();
+        let sig = msg["content"][0]["signature"].as_str().unwrap();
+        assert_eq!(replay::decode_token(sig), Some(state));
+    }
+
+    #[tokio::test]
+    async fn messages_stream_skips_redundant_redacted_thinking_for_anthropic_thinking() {
+        let replay = ProviderReplayState {
+            provider_kind: "anthropic".into(),
+            value: json!({
+                "blocks": [{ "type": "thinking", "thinking": "step", "signature": "sig_native" }]
+            }),
+        };
+        let chunks = collect_stream(
+            Protocol::Messages,
+            vec![
+                Ok(ModelEvent::ThinkingDelta("step".into())),
+                Ok(ModelEvent::ThinkingSignature("sig_native".into())),
+                Ok(ModelEvent::ThinkingEnd),
+                Ok(ModelEvent::TextDelta("done".into())),
+                Ok(ModelEvent::TextEnd),
+                Ok(ModelEvent::ProviderReplayState(replay)),
+                Ok(ModelEvent::Done(FinishReason::Stop)),
+            ],
+        )
+        .await;
+        let joined = chunks.join("\n\n");
+        assert!(joined.contains("sig_native"));
+        assert!(!joined.contains("redacted_thinking"), "{joined}");
+    }
+
+    #[tokio::test]
+    async fn responses_stream_aligns_reasoning_item_id_with_added_event() {
+        let replay = ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: json!({
+                "owner": { "upstream": "https://api.openai.com", "model": "gpt-5" },
+                "items": [{ "id": "rs_orig", "encrypted_content": "cipher", "summary": [] }]
+            }),
+        };
+        let chunks = collect_stream(
+            Protocol::Responses,
+            vec![
+                Ok(ModelEvent::ThinkingDelta("plan".into())),
+                Ok(ModelEvent::ThinkingEnd),
+                Ok(ModelEvent::TextDelta("hi".into())),
+                Ok(ModelEvent::ProviderReplayState(replay)),
+                Ok(ModelEvent::Done(FinishReason::Stop)),
+            ],
+        )
+        .await;
+        let joined = chunks.join("\n\n");
+        assert!(joined.contains("\"id\":\"rs_id_1\""), "{joined}");
+        assert!(
+            !joined.contains("\"id\":\"rs_orig\""),
+            "done item id must align with added item id: {joined}"
+        );
+    }
+
+    fn sse_events(chunks: &[String]) -> Vec<(String, Value)> {
+        chunks
+            .iter()
+            .filter_map(|chunk| {
+                let mut event = String::new();
+                let mut data = None;
+                for line in chunk.lines() {
+                    if let Some(value) = line.strip_prefix("event: ") {
+                        event = value.to_owned();
+                    } else if let Some(value) = line.strip_prefix("data: ") {
+                        data = serde_json::from_str::<Value>(value).ok();
+                    }
+                }
+                data.map(|data| (event, data))
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn messages_stream_closes_text_block_before_starting_tool_use() {
+        let chunks = collect_stream(
+            Protocol::Messages,
+            vec![
+                Ok(ModelEvent::TextDelta("hi".into())),
+                Ok(ModelEvent::ToolCallStart {
+                    index: 0,
+                    call_id: "toolu_1".into(),
+                    name: "Bash".into(),
+                }),
+                Ok(ModelEvent::ToolCallArgumentsDelta {
+                    index: 0,
+                    delta: "{}".into(),
+                }),
+                Ok(ModelEvent::Done(FinishReason::ToolUse)),
+            ],
+        )
+        .await;
+        let events = sse_events(&chunks);
+        let stop = events
+            .iter()
+            .position(|(event, data)| event == "content_block_stop" && data["index"] == 0)
+            .expect("text block must be closed before tool_use");
+        let tool_start = events
+            .iter()
+            .position(|(event, data)| {
+                event == "content_block_start"
+                    && data["index"] == 1
+                    && data["content_block"]["type"] == "tool_use"
+            })
+            .expect("tool_use must start at the next block index");
+        assert!(stop < tool_start, "{chunks:?}");
+        assert!(
+            events
+                .iter()
+                .any(|(event, data)| event == "content_block_delta"
+                    && data["index"] == 0
+                    && data["delta"]["text"] == "hi"),
+            "{chunks:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|(event, data)| event == "content_block_stop" && data["index"] == 1),
+            "{chunks:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn messages_stream_gives_each_thinking_block_a_fresh_index() {
+        let chunks = collect_stream(
+            Protocol::Messages,
+            vec![
+                Ok(ModelEvent::ThinkingStart),
+                Ok(ModelEvent::ThinkingDelta("first".into())),
+                Ok(ModelEvent::ThinkingEnd),
+                Ok(ModelEvent::ThinkingStart),
+                Ok(ModelEvent::ThinkingDelta("second".into())),
+                Ok(ModelEvent::ThinkingEnd),
+                Ok(ModelEvent::Done(FinishReason::Stop)),
+            ],
+        )
+        .await;
+        let events = sse_events(&chunks);
+        let starts: Vec<_> = events
+            .iter()
+            .filter(|(event, data)| {
+                event == "content_block_start" && data["content_block"]["type"] == "thinking"
+            })
+            .map(|(_, data)| data["index"].clone())
+            .collect();
+        let stops: Vec<_> = events
+            .iter()
+            .filter(|(event, data)| {
+                event == "content_block_stop" && data["index"].as_u64().is_some()
+            })
+            .take(2)
+            .map(|(_, data)| data["index"].clone())
+            .collect();
+        assert_eq!(starts, vec![json!(0), json!(1)], "{chunks:?}");
+        assert_eq!(stops, vec![json!(0), json!(1)], "{chunks:?}");
     }
 }

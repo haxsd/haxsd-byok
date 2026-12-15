@@ -2,6 +2,7 @@
 mod models;
 mod output;
 mod protocol;
+mod replay;
 
 use std::sync::Arc;
 
@@ -46,6 +47,16 @@ fn api_error(status: StatusCode, message: impl std::fmt::Display) -> Response {
     (status, Json(json!({"error":{"message":message.to_string(),"type":if status.is_client_error() { "invalid_request_error" } else { "server_error" }}}))).into_response()
 }
 
+fn api_failure(status: StatusCode, error: &Error) -> Response {
+    tracing::warn!(
+        code = error.code(),
+        status = ?error.upstream_status(),
+        detail = %error.diagnostic_message(),
+        "external BYOK API request failed; returning safe summary only"
+    );
+    api_error(status, error.public_message())
+}
+
 async fn authorized(
     state: &ApiState,
     headers: &HeaderMap,
@@ -54,7 +65,7 @@ async fn authorized(
         .store
         .external_api_settings()
         .await
-        .map_err(|error| Box::new(api_error(StatusCode::INTERNAL_SERVER_ERROR, error)))?;
+        .map_err(|error| Box::new(api_failure(StatusCode::INTERNAL_SERVER_ERROR, &error)))?;
     if !settings.enabled {
         return Err(Box::new(api_error(
             StatusCode::FORBIDDEN,
@@ -99,7 +110,8 @@ async fn list_models(State(state): State<ApiState>, headers: HeaderMap) -> Respo
     }
     match models::list(&state.store, &state.plugins).await {
         Ok(models) => Json(models::response(&models)).into_response(),
-        Err(error) => api_error(StatusCode::CONFLICT, error),
+        Err(error @ Error::Config(_)) => api_error(StatusCode::CONFLICT, error),
+        Err(error) => api_failure(StatusCode::INTERNAL_SERVER_ERROR, &error),
     }
 }
 
@@ -145,7 +157,10 @@ async fn generate(
     };
     let models = match models::list(&state.store, &state.plugins).await {
         Ok(models) => models,
-        Err(error) => return api_error(StatusCode::CONFLICT, error),
+        Err(error @ Error::Config(_)) => return api_error(StatusCode::CONFLICT, error),
+        Err(error) => {
+            return api_failure(StatusCode::INTERNAL_SERVER_ERROR, &error);
+        }
     };
     let Some(model) = models
         .iter()
@@ -175,7 +190,10 @@ async fn generate(
             Error::Config(_) | Error::Protocol(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::BAD_GATEWAY,
         };
-        return api_error(status, error);
+        return match error {
+            Error::Config(message) | Error::Protocol(message) => api_error(status, message),
+            error => api_failure(status, &error),
+        };
     }
     let invocation = ModelInvocation {
         client_source: crate::model::CallClient::ExternalApi,
@@ -193,14 +211,20 @@ async fn generate(
         match output::complete(protocol, stream, &id, &parsed.public_model_id).await {
             Ok(response) => response.into_response(),
             Err(Error::Protocol(message)) => api_error(StatusCode::BAD_REQUEST, message),
-            Err(error) => api_error(StatusCode::BAD_GATEWAY, error),
+            Err(error) => api_failure(StatusCode::BAD_GATEWAY, &error),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::constant_time_eq;
+    use super::{api_failure, constant_time_eq};
+    use crate::Error;
+    use axum::{
+        body::to_bytes,
+        http::{header, StatusCode},
+        response::IntoResponse,
+    };
 
     #[test]
     fn external_api_keys_are_compared_without_early_exit() {
@@ -208,5 +232,31 @@ mod tests {
         assert!(!constant_time_eq(b"same-key", b"other-key"));
         assert!(!constant_time_eq(b"same-key", b"same-key-longer"));
         assert!(!constant_time_eq(b"", b"non-empty"));
+    }
+
+    #[tokio::test]
+    async fn api_failure_redacts_upstream_body_and_keeps_stable_code() {
+        let error = Error::UpstreamRejected {
+            label: "upstream HTTP".into(),
+            status: 502,
+            body: "secret-body sk-live-123".into(),
+            retry_after_secs: None,
+        };
+        let response = api_failure(StatusCode::BAD_GATEWAY, &error).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok()),
+            Some("application/json")
+        );
+        let body = to_bytes(response.into_body(), 16 * 1024).await.unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let message = value["error"]["message"].as_str().unwrap();
+        assert!(message.contains("BYOK-UPSTREAM_HTTP"), "{message}");
+        assert!(!message.contains("secret-body"), "{message}");
+        assert!(!message.contains("sk-live-123"), "{message}");
+        assert_eq!(value["error"]["type"], "server_error");
     }
 }

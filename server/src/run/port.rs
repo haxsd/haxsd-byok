@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::model::RunId;
 
-use super::{RunCommand, RunEvent, RunHandle, RunPhaseControl};
+use super::{CheckpointHistory, RunCommand, RunEvent, RunHandle, RunPhaseControl};
 
 /// 记录工具调用真正派发给客户端的时刻。
 ///
@@ -54,12 +54,14 @@ impl ToolStartTimes {
 pub struct RunPort {
     pub commands: mpsc::UnboundedReceiver<RunCommand>,
     pub events: mpsc::Sender<RunEvent>,
+    pub(crate) history: CheckpointHistory,
     pub(crate) tool_starts: ToolStartTimes,
     pub(crate) phase: RunPhaseControl,
 }
 
 pub struct RunSession {
     pub events: mpsc::Receiver<RunEvent>,
+    pub(crate) history: CheckpointHistory,
 }
 
 pub fn channel(run_id: RunId, capacity: usize) -> (RunPort, RunSession, RunHandle) {
@@ -67,6 +69,7 @@ pub fn channel(run_id: RunId, capacity: usize) -> (RunPort, RunSession, RunHandl
     let (events_tx, events_rx) = mpsc::channel(capacity);
     let phase = RunPhaseControl::new();
     let cancellation = CancellationToken::new();
+    let history = CheckpointHistory::default();
     let tool_starts = ToolStartTimes::default();
     let handle = RunHandle::new(
         run_id,
@@ -79,10 +82,14 @@ pub fn channel(run_id: RunId, capacity: usize) -> (RunPort, RunSession, RunHandl
         RunPort {
             commands: commands_rx,
             events: events_tx,
+            history: history.clone(),
             tool_starts,
             phase,
         },
-        RunSession { events: events_rx },
+        RunSession {
+            events: events_rx,
+            history,
+        },
         handle,
     )
 }

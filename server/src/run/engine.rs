@@ -532,7 +532,7 @@ impl RunEngine {
             if cancellation.is_cancelled() {
                 return (RunOutcome::Cancelled, usage);
             }
-            let messages = match self.store.load_checkpoint_messages(checkpoint).await {
+            let messages = match client.history.load(&self.store, checkpoint).await {
                 Ok(messages) => messages,
                 Err(error) => return (RunOutcome::Failed(error.into()), usage),
             };
@@ -1084,11 +1084,11 @@ impl RunEngine {
                                 Ok((checkpoint, _)) => checkpoint,
                                 Err(outcome) => return (outcome, usage),
                             };
-                            let messages =
-                                match self.store.load_checkpoint_messages(checkpoint).await {
-                                    Ok(messages) => messages,
-                                    Err(error) => return (RunOutcome::Failed(error.into()), usage),
-                                };
+                            let messages = match client.history.load(&self.store, checkpoint).await
+                            {
+                                Ok(messages) => messages,
+                                Err(error) => return (RunOutcome::Failed(error.into()), usage),
+                            };
                             let calibration = match crate::model::project_messages(&messages) {
                                 Ok(history) => super::compaction::estimate_calibration(
                                     &compaction_run,
