@@ -144,3 +144,86 @@ async fn the_cache_is_shared_across_clones() {
         "克隆体必须共享同一份缓存"
     );
 }
+
+/// 翻页（只改 offset/limit）必须复用已缓存的聚合统计；筛选条件或数据版本变化才刷新。
+#[tokio::test]
+async fn pagination_reuses_cached_summary_and_filter_change_refreshes_it() {
+    let (_directory, store) = temp_store().await;
+    store.start_llm_call(&new_call("llm-1")).await.unwrap();
+    store.start_llm_call(&new_call("llm-2")).await.unwrap();
+
+    let first_page = store
+        .query_calls_page(&CallPageQuery {
+            limit: 1,
+            offset: 0,
+            ..CallPageQuery::default()
+        })
+        .await
+        .unwrap();
+    let cached_summary = store.calls_cache.summary.read().as_ref().map(|cached| {
+        (
+            cached.watermark,
+            cached.filter.clone(),
+            cached.summary.clone(),
+        )
+    });
+    let (watermark, filter, summary_after_first) =
+        cached_summary.expect("首次查询必须写入 summary 缓存");
+    assert_eq!(summary_after_first.calls, 2);
+    {
+        let mut cached = store.calls_cache.summary.write();
+        cached.as_mut().expect("summary cache exists").summary.calls = 999;
+    }
+
+    let second_page = store
+        .query_calls_page(&CallPageQuery {
+            limit: 1,
+            offset: 1,
+            ..CallPageQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(first_page.total, 2);
+    assert_eq!(
+        second_page.total, 999,
+        "翻页必须直接复用缓存 summary（哨兵值）而不是重算"
+    );
+    assert_eq!(second_page.summary.calls, 999);
+    {
+        let cached = store.calls_cache.summary.read();
+        let cached = cached.as_ref().expect("翻页后 summary 缓存仍应存在");
+        assert_eq!(cached.watermark, watermark);
+        assert_eq!(cached.filter, filter, "翻页不应刷新或替换 summary 缓存");
+    }
+
+    let filtered = store
+        .query_calls_page(&CallPageQuery {
+            limit: 1,
+            offset: 0,
+            status: Some("completed".into()),
+            ..CallPageQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(filtered.total, 0);
+    assert_eq!(
+        filtered.summary.calls, 0,
+        "筛选条件变化后必须重算真实 summary"
+    );
+    assert_ne!(
+        store.calls_cache.summary.read().as_ref().unwrap().filter,
+        filter,
+        "筛选条件变化后 summary 缓存必须刷新"
+    );
+
+    store.start_llm_call(&new_call("llm-3")).await.unwrap();
+    let refreshed = store
+        .query_calls_page(&CallPageQuery {
+            limit: 1,
+            offset: 0,
+            ..CallPageQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(refreshed.total, 3, "写入新调用后 summary 缓存必须失效");
+}

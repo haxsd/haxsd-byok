@@ -17,24 +17,60 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use std::{
     net::SocketAddr,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, SystemTime},
 };
-use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle};
+use tokio::{
+    net::TcpListener,
+    sync::{Mutex, RwLock},
+    task::JoinHandle,
+};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub struct CodexGateway {
     inner: Arc<Inner>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileStamp {
+    modified: Option<SystemTime>,
+    len: u64,
+}
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    Some(FileStamp {
+        modified: metadata.modified().ok(),
+        len: metadata.len(),
+    })
+}
+
+/// 已验证的目录状态：设置、预期目录文件及其内容哈希、config.toml 与已发布目录的
+/// 文件时间戳/长度。请求只要三者都未变，就不必再读文件、算哈希或写盘。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CatalogCacheEntry {
+    settings: CodexSettings,
+    home: PathBuf,
+    catalog_path: PathBuf,
+    catalog_digest: [u8; 32],
+    config_stat: Option<FileStamp>,
+    catalog_stat: Option<FileStamp>,
+}
+
 struct Inner {
     store: Store,
     clients: NetworkClients,
     runtime: Mutex<Option<Running>>,
-    operations: Mutex<()>,
+    operations: RwLock<()>,
+    catalog_cache: std::sync::Mutex<Option<CatalogCacheEntry>>,
     last_error: std::sync::Mutex<Option<String>>,
     active: AtomicUsize,
     request_timeout: Duration,
@@ -99,7 +135,8 @@ impl CodexGateway {
                 store,
                 clients,
                 runtime: Mutex::new(None),
-                operations: Mutex::new(()),
+                operations: RwLock::new(()),
+                catalog_cache: std::sync::Mutex::new(None),
                 last_error: std::sync::Mutex::new(None),
                 active: AtomicUsize::new(0),
                 request_timeout,
@@ -127,7 +164,6 @@ impl CodexGateway {
             .await
             .map(String::as_str)
     }
-
     pub fn router(&self) -> Router {
         Router::new()
             .route(
@@ -146,8 +182,120 @@ impl CodexGateway {
             .unwrap_or_else(|poison| poison.into_inner()) = error;
     }
 
+    fn clear_catalog_cache(&self) {
+        *self
+            .inner
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = None;
+    }
+
+    fn store_catalog_cache(&self, entry: CatalogCacheEntry) {
+        *self
+            .inner
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(entry);
+    }
+
+    fn catalog_cache_matches(&self, candidate: &CatalogCacheEntry) -> bool {
+        let cache = self
+            .inner
+            .catalog_cache
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        cache.as_ref().is_some_and(|entry| entry == candidate)
+    }
+
+    async fn catalog_cache_candidate(
+        &self,
+        settings: &CodexSettings,
+        home: &Path,
+    ) -> Option<CatalogCacheEntry> {
+        use sha2::{Digest, Sha256};
+        let bytes = self.catalog_bytes(settings).await.ok()?;
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        let catalog_path = home.join(format!("haxsd-byok-models-{}.json", hex::encode(digest)));
+        let config_path = home.join("config.toml");
+        let catalog_path_io = catalog_path.clone();
+        let (config_stat, catalog_stat) = tokio::task::spawn_blocking(move || {
+            (file_stamp(&config_path), file_stamp(&catalog_path_io))
+        })
+        .await
+        .ok()?;
+        Some(CatalogCacheEntry {
+            settings: settings.clone(),
+            home: home.to_path_buf(),
+            catalog_path,
+            catalog_digest: digest,
+            config_stat,
+            catalog_stat,
+        })
+    }
+
+    fn register_active(&self) -> ActiveRequest {
+        self.inner.active.fetch_add(1, Ordering::SeqCst);
+        ActiveRequest {
+            gateway: self.clone(),
+        }
+    }
+
+    async fn active_cancellation(&self) -> CancellationToken {
+        self.inner
+            .runtime
+            .lock()
+            .await
+            .as_ref()
+            .map(|running| running.shutdown.clone())
+            .unwrap_or_default()
+    }
+
+    async fn resolve_model_for_request(
+        &self,
+        settings: &CodexSettings,
+        id: &str,
+    ) -> std::result::Result<(bool, Option<crate::model::ModelConfig>), Box<Response>> {
+        if !settings.enabled {
+            return Err(Box::new(protocol_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Codex gateway is disabled",
+            )));
+        }
+        let official =
+            settings.mode == super::CodexMode::Hybrid && super::catalog::is_official_model(id);
+        if !official && !settings.model_hashes.iter().any(|selected| selected == id) {
+            return Err(Box::new(protocol_error_with_code(
+                StatusCode::BAD_REQUEST,
+                Some("model_not_found"),
+                "Codex requested a model that is not enabled",
+            )));
+        }
+        let model = if official {
+            None
+        } else {
+            match self.inner.store.model(id).await {
+                Ok(Some(model)) => Some(model),
+                Ok(None) => {
+                    return Err(Box::new(protocol_error_with_code(
+                        StatusCode::NOT_FOUND,
+                        Some("model_not_found"),
+                        "Codex model no longer exists",
+                    )))
+                }
+                Err(error) => {
+                    return Err(Box::new(protocol_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        error.to_string(),
+                    )))
+                }
+            }
+        };
+        Ok((official, model))
+    }
+
     pub async fn start(&self) -> Result<()> {
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
+        self.clear_catalog_cache();
         let settings = self.inner.store.codex_settings().await?;
         // 旧版本把默认模型的窗口写成全局覆盖；启动时清一次，客户端界面不必等到
         // 下一次模型编辑或重新应用才显示逐模型窗口。
@@ -233,7 +381,8 @@ impl CodexGateway {
     }
 
     pub async fn save_settings(&self, settings: CodexSettings) -> Result<CodexSettings> {
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
+        self.clear_catalog_cache();
         settings.validate()?;
         if self.inner.active.load(Ordering::SeqCst) != 0 {
             return Err(Error::Config(
@@ -260,10 +409,12 @@ impl CodexGateway {
         // 每次保存都核对一次已发布目录：第一次刷新失败后 retry 的 model_hashes 已经和
         // 库里相同，只看"这次有没有换列表"会永远跳过重试。未接管时这里会快速 no-op。
         if config::inspect(&saved.resolved_home()?, &self.inner.requirements)?.applied {
-            if let Err(error) = self
-                .publish_current_catalog(&saved.resolved_home()?, &saved)
-                .await
-            {
+            let home = saved.resolved_home()?;
+            let catalog_result = match self.catalog_bytes(&saved).await {
+                Ok(bytes) => self.publish_current_catalog(&home, &saved, &bytes).await,
+                Err(error) => Err(error),
+            };
+            if let Err(error) = catalog_result {
                 // 设置已经落库，但显式保存操作不能只报成功：客户端读到的仍是旧目录，
                 // 用户会以为新模型已经可用。把两个事实一起返回，并让保存保持可重试。
                 return Err(Error::Config(format!(
@@ -363,7 +514,8 @@ impl CodexGateway {
     }
 
     pub async fn apply_with_force(&self, force: bool) -> Result<CodexStatus> {
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
+        self.clear_catalog_cache();
         let settings = self.inner.store.codex_settings().await?;
         if !settings.enabled {
             return Err(Error::Config(
@@ -475,7 +627,9 @@ impl CodexGateway {
         &self,
         home: &std::path::Path,
         settings: &CodexSettings,
-    ) -> Result<()> {
+        catalog_bytes: &[u8],
+    ) -> Result<Option<CatalogCacheEntry>> {
+        use sha2::{Digest, Sha256};
         let path = home.to_path_buf();
         let requirements = self.inner.requirements.clone();
         let applied = tokio::task::spawn_blocking({
@@ -485,22 +639,43 @@ impl CodexGateway {
         .await
         .map_err(|error| Error::Store(format!("catalog read task failed: {error}")))??;
         let Some(catalog) = applied else {
-            return Ok(());
+            return Ok(None);
         };
-        let fresh: serde_json::Value =
-            serde_json::from_slice(&self.catalog_bytes(settings).await?)?;
-        if fresh == catalog {
-            return Ok(());
+        let fresh: serde_json::Value = serde_json::from_slice(catalog_bytes)?;
+        if fresh != catalog {
+            let bytes = serde_json::to_vec_pretty(&fresh)?;
+            let write_path = path.clone();
+            tokio::task::spawn_blocking(move || config::republish_catalog(&write_path, &bytes))
+                .await
+                .map_err(|error| {
+                    Error::Store(format!("catalog republish task failed: {error}"))
+                })??;
         }
-        let bytes = serde_json::to_vec_pretty(&fresh)?;
-        tokio::task::spawn_blocking(move || config::republish_catalog(&path, &bytes))
-            .await
-            .map_err(|error| Error::Store(format!("catalog republish task failed: {error}")))??;
-        Ok(())
+        let digest: [u8; 32] = Sha256::digest(catalog_bytes).into();
+        let catalog_path = path.join(format!("haxsd-byok-models-{}.json", hex::encode(digest)));
+        let config_path = path.join("config.toml");
+        let catalog_path_io = catalog_path.clone();
+        let (config_stat, catalog_stat) = tokio::task::spawn_blocking(move || {
+            (file_stamp(&config_path), file_stamp(&catalog_path_io))
+        })
+        .await
+        .map_err(|error| Error::Store(format!("catalog stat task failed: {error}")))?;
+        if config_stat.is_none() || catalog_stat.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(CatalogCacheEntry {
+            settings: settings.clone(),
+            home: path,
+            catalog_path,
+            catalog_digest: digest,
+            config_stat,
+            catalog_stat,
+        }))
     }
 
     pub async fn restore(&self) -> Result<CodexStatus> {
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
+        self.clear_catalog_cache();
         if self.inner.active.load(Ordering::SeqCst) != 0 {
             return Err(Error::Config(
                 "Codex has active requests; wait before restoring configuration".into(),
@@ -512,7 +687,8 @@ impl CodexGateway {
     }
 
     pub async fn shutdown(&self) -> Result<()> {
-        let _operation = self.inner.operations.lock().await;
+        let _operation = self.inner.operations.write().await;
+        self.clear_catalog_cache();
         let settings = self.inner.store.codex_settings().await?;
         let home = settings.resolved_home()?;
         // 只按"请求出口是否仍属于本机网关"决定收回：目录指针或 model 被客户端改过时
@@ -627,69 +803,101 @@ async fn responses(State(gateway): State<CodexGateway>, request: Request<Body>) 
         .get("model")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
-    let operation = gateway.inner.operations.lock().await;
-    let settings = match gateway.inner.store.codex_settings().await {
-        Ok(s) => s,
-        Err(error) => return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
-    };
-    if !settings.enabled {
-        return protocol_error(StatusCode::SERVICE_UNAVAILABLE, "Codex gateway is disabled");
-    }
-    let official =
-        settings.mode == super::CodexMode::Hybrid && super::catalog::is_official_model(id);
-    if !official && !settings.model_hashes.iter().any(|selected| selected == id) {
-        return protocol_error(
-            StatusCode::BAD_REQUEST,
-            "Codex requested a model that is not enabled",
-        );
-    }
-    let model = if official {
-        None
-    } else {
-        match gateway.inner.store.model(id).await {
-            Ok(Some(model)) => Some(model),
-            Ok(None) => {
-                return protocol_error(StatusCode::NOT_FOUND, "Codex model no longer exists")
-            }
+    // 快路径：准入与目录新鲜度核对只需要共享锁，多个请求可以并行通过；
+    // 只有目录缺失/过期或未命中缓存时才升级到独占锁做写盘自愈。
+    let mut official;
+    let mut model;
+    let mut home;
+    let mut pending_active = None;
+    let mut fast_active = None;
+    {
+        let _operation = gateway.inner.operations.read().await;
+        let settings = match gateway.inner.store.codex_settings().await {
+            Ok(settings) => settings,
             Err(error) => {
                 return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
             }
+        };
+        let (resolved_official, resolved_model) =
+            match gateway.resolve_model_for_request(&settings, id).await {
+                Ok(resolved) => resolved,
+                Err(response) => return *response,
+            };
+        official = resolved_official;
+        model = resolved_model;
+        home = match settings.resolved_home() {
+            Ok(home) => home,
+            Err(error) => {
+                return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
+        };
+        let active = gateway.register_active();
+        let cache_hit = match gateway.catalog_cache_candidate(&settings, &home).await {
+            Some(candidate) => gateway.catalog_cache_matches(&candidate),
+            None => false,
+        };
+        if cache_hit {
+            let cancellation = gateway.active_cancellation().await;
+            fast_active = Some((active, cancellation));
+        } else {
+            pending_active = Some(active);
         }
-    };
-    // `home` 解析不出来是环境问题（没有可用的用户主目录），不是"配置冲突"：以前它被折进
-    // 下面那条 409 里，用户看到的是"去处理配置冲突"，而真正该做的是显式填一个 home。
-    let home = match settings.resolved_home() {
-        Ok(home) => home,
-        Err(error) => return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
-    };
-    // 目录过期（模型在 apply 之后被编辑）不是错误：把目录刷新成当前配置后继续
-    // 服务。刷新失败也只留 warn——请求用的是模型库里的最新配置，目录只影响客户端
-    // 下一次会话；让一次旁路自愈失败把整轮请求变成 409 并不划算。
-    if let Err(error) = gateway.publish_current_catalog(&home, &settings).await {
-        tracing::warn!(
-            error = %crate::diagnostics::error_chain(&error),
-            "Codex model catalog refresh failed; serving with the model store"
-        );
     }
-    gateway.inner.active.fetch_add(1, Ordering::SeqCst);
-    let active = ActiveRequest {
-        gateway: gateway.clone(),
+    let (active, cancellation) = if let Some(registered) = fast_active {
+        registered
+    } else {
+        let active = pending_active.expect("active request guard");
+        let operation = gateway.inner.operations.write().await;
+        let settings = match gateway.inner.store.codex_settings().await {
+            Ok(settings) => settings,
+            Err(error) => {
+                return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
+        };
+        let (resolved_official, resolved_model) =
+            match gateway.resolve_model_for_request(&settings, id).await {
+                Ok(resolved) => resolved,
+                Err(response) => return *response,
+            };
+        official = resolved_official;
+        model = resolved_model;
+        home = match settings.resolved_home() {
+            Ok(home) => home,
+            Err(error) => {
+                return protocol_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
+        };
+        // 目录过期（模型在 apply 之后被编辑）不是错误：把目录刷新成当前配置后继续
+        // 服务。刷新失败也只留 warn——请求用的是模型库里的最新配置，目录只影响客户端
+        // 下一次会话；失败时不能写入缓存，否则外部篡改会被当成已验证状态。
+        let catalog_result = match gateway.catalog_bytes(&settings).await {
+            Ok(bytes) => {
+                gateway
+                    .publish_current_catalog(&home, &settings, &bytes)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        match catalog_result {
+            Ok(Some(entry)) => gateway.store_catalog_cache(entry),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(
+                    error = %crate::diagnostics::error_chain(&error),
+                    "Codex model catalog refresh failed; serving with the model store"
+                );
+            }
+        }
+        let cancellation = gateway.active_cancellation().await;
+        drop(operation);
+        (active, cancellation)
     };
-    let cancellation = gateway
-        .inner
-        .runtime
-        .lock()
-        .await
-        .as_ref()
-        .map(|r| r.shutdown.clone())
-        .unwrap_or_default();
-    drop(operation);
     if official {
-        let client = match gateway
-            .inner
-            .clients
-            .provider_client(gateway.inner.request_timeout)
-            .await
+        let outbound = match crate::network::OutboundClient::provider(
+            gateway.inner.clients.clone(),
+            gateway.inner.request_timeout,
+        )
+        .await
         {
             Ok(client) => client,
             Err(error) => {
@@ -723,7 +931,7 @@ async fn responses(State(gateway): State<CodexGateway>, request: Request<Body>) 
             }
         }
         let response = match super::official::forward(
-            &client,
+            &outbound,
             &gateway.inner.official_base_url,
             &official_headers,
             bytes,
@@ -860,13 +1068,22 @@ fn official_response(
 }
 
 pub(super) fn protocol_error(status: StatusCode, message: impl Into<String>) -> Response {
-    (
-        status,
-        Json(
-            serde_json::json!({"error":{"type":"invalid_request_error","message":message.into()}}),
-        ),
-    )
-        .into_response()
+    protocol_error_with_code(status, None, message)
+}
+
+pub(super) fn protocol_error_with_code(
+    status: StatusCode,
+    code: Option<&str>,
+    message: impl Into<String>,
+) -> Response {
+    let mut error = serde_json::json!({
+        "type": "invalid_request_error",
+        "message": message.into(),
+    });
+    if let Some(code) = code.filter(|value| is_safe_error_token(value)) {
+        error["code"] = serde_json::json!(code);
+    }
+    (status, Json(serde_json::json!({"error": error}))).into_response()
 }
 
 /// 对话失败的外壳：协议结构不变，message 换成稳定码 + 安全摘要 + 定位编号。
@@ -1141,8 +1358,9 @@ mod tests {
             .unwrap();
         assert_eq!(renamed.model_hash, model.model_hash, "改名不动 slug");
 
+        let catalog = gateway.catalog_bytes(&settings).await.unwrap();
         gateway
-            .publish_current_catalog(&home, &settings)
+            .publish_current_catalog(&home, &settings, &catalog)
             .await
             .unwrap();
 

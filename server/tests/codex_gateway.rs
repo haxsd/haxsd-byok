@@ -2527,3 +2527,157 @@ async fn installed_engine_lists_official_models_and_sends_chatgpt_auth_in_hybrid
     let _ = child.kill().await;
     server.abort();
 }
+
+#[tokio::test]
+async fn disabled_or_missing_model_returns_model_not_found_code() {
+    let (_directory, store, gateway, id, _home) = applied_codex_gateway().await;
+    let token = store.codex_token().await.unwrap();
+
+    let unlisted = gateway
+        .router()
+        .oneshot(
+            Request::post("/v1/responses")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"model": "unlisted-model-slug", "stream": false, "input": "go"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unlisted.status(), StatusCode::BAD_REQUEST);
+    let body = to_bytes(unlisted.into_body(), 64 * 1024).await.unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(value["error"]["code"], "model_not_found", "{value}");
+
+    sqlx::query("DELETE FROM model_configs WHERE model_hash = ?")
+        .bind(&id)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    let missing = gateway
+        .router()
+        .oneshot(
+            Request::post("/v1/responses")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"model": id, "stream": false, "input": "go"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let body = to_bytes(missing.into_body(), 64 * 1024).await.unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(value["error"]["code"], "model_not_found", "{value}");
+
+    gateway.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn repeat_requests_hit_catalog_cache_without_rewriting_catalog() {
+    use axum::Json;
+    use serde_json::{json, Value};
+    let seen = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let captured = seen.clone();
+    let router = Router::new().route(
+        "/upstream",
+        post(move |Json(body): Json<Value>| {
+            let captured = captured.clone();
+            async move {
+                captured.lock().unwrap().push(body);
+                Json(
+                    json!({"id":"resp_vendor","object":"response","status":"completed","output":[],
+                    "usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}),
+                )
+            }
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/upstream", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    let (_dir, store, gateway, id) = configured_gateway("responses", url).await;
+    let mut settings = store.codex_settings().await.unwrap();
+    settings.port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    store.set_codex_settings(settings).await.unwrap();
+    gateway.apply().await.unwrap();
+    let home = std::path::PathBuf::from(&store.codex_settings().await.unwrap().home);
+    let token = store.codex_token().await.unwrap();
+    let before = published_catalog_path(&home);
+    let before_modified = std::fs::metadata(&before).unwrap().modified().unwrap();
+    let config_path = home.join("config.toml");
+    let config_modified = std::fs::metadata(&config_path).unwrap().modified().unwrap();
+
+    for round in 0..2 {
+        let response = gateway
+            .router()
+            .oneshot(
+                Request::post("/v1/responses")
+                    .header("authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"model": id, "stream": false, "input": format!("go-{round}")})
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let _ = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    }
+    assert_eq!(seen.lock().unwrap().len(), 2, "两次请求都应到达桩上游");
+    assert_eq!(
+        published_catalog_path(&home),
+        before,
+        "缓存命中时不应换目录指针"
+    );
+    assert_eq!(
+        std::fs::metadata(&before).unwrap().modified().unwrap(),
+        before_modified,
+        "缓存命中时不应重写发布的目录文件"
+    );
+    assert_eq!(
+        std::fs::metadata(&config_path).unwrap().modified().unwrap(),
+        config_modified,
+        "缓存命中时不应重写 config.toml"
+    );
+
+    sqlx::query("UPDATE model_configs SET reasoning_effort = 'high' WHERE model_hash = ?")
+        .bind(&id)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    let response = gateway
+        .router()
+        .oneshot(
+            Request::post("/v1/responses")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"model": id, "stream": false, "input": "after-edit"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let after = published_catalog_path(&home);
+    assert_ne!(before, after, "模型编辑后应重新发布目录");
+    assert!(!before.exists(), "上一份目录文件应被清理");
+    assert_catalog_is_current(&store, &home, &id).await;
+
+    gateway.shutdown().await.unwrap();
+    task.abort();
+}

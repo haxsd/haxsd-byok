@@ -153,8 +153,8 @@ impl ControlService {
         self.antigravity.update(settings).await
     }
 
-    pub async fn launch_antigravity(&self) -> Result<()> {
-        self.antigravity.launch_hub().await
+    pub async fn launch_antigravity(&self, force_restart: bool) -> Result<()> {
+        self.antigravity.launch_hub(force_restart).await
     }
 
     /// 模型库变化后让运行中的 Antigravity 网关重读目录；失败只记日志。

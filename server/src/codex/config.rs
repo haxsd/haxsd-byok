@@ -986,6 +986,7 @@ fn apply_inner(
             }
         }
     }
+    prune_stale_catalogs(home, Some(route.catalog_path.as_path()));
     inspect(home, requirements)
 }
 pub fn restore(home: &Path, requirements: &RequirementsSource) -> Result<ConfigStatus> {
@@ -1038,6 +1039,11 @@ fn restore_with_policy(
     }
     // 配置已经恢复；收据清理失败必须单独报告，不能伪装成恢复写入失败。
     // 未知目录不递归删除：失败时保留最终收据，用户修好残留后可以重试。
+    let active_catalog = doc
+        .get("model_catalog_json")
+        .and_then(Item::as_str)
+        .map(PathBuf::from);
+    prune_stale_catalogs(home, active_catalog.as_deref());
     if let Err(error) = remove_receipt_file(&home.join(PENDING)) {
         return Err(Error::Config(format!(
             "Codex configuration restored, but the pending receipt could not be removed: {error}"
@@ -1172,6 +1178,73 @@ pub(super) fn catalog_path_for(home: &Path, bytes: &[u8]) -> PathBuf {
     home.join(format!("haxsd-byok-models-{digest}.json"))
 }
 
+fn is_managed_catalog_name(name: &str) -> bool {
+    name.strip_prefix("haxsd-byok-models-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|digest| {
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
+fn same_catalog_path(home: &Path, keep: &Path, candidate: &Path) -> bool {
+    let resolved_keep = if keep.is_absolute() {
+        keep.to_path_buf()
+    } else {
+        home.join(keep)
+    };
+    match (
+        fs::canonicalize(&resolved_keep),
+        fs::canonicalize(candidate),
+    ) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => {
+            #[cfg(windows)]
+            {
+                resolved_keep
+                    .to_string_lossy()
+                    .replace('/', "\\")
+                    .eq_ignore_ascii_case(&candidate.to_string_lossy().replace('/', "\\"))
+            }
+            #[cfg(not(windows))]
+            {
+                resolved_keep == candidate
+            }
+        }
+    }
+}
+
+/// 清掉本应用在 Codex 目录里遗留的旧模型目录快照；只匹配自己的命名格式，
+/// 不碰用户的其它 JSON 文件，当前仍在使用的目录显式保留。
+fn prune_stale_catalogs(home: &Path, keep: Option<&Path>) {
+    let Ok(entries) = fs::read_dir(home) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if keep.is_some_and(|keep| same_catalog_path(home, keep, &path)) {
+            continue;
+        }
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        if !is_managed_catalog_name(name) {
+            continue;
+        }
+        if let Err(error) = fs::remove_file(&path) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(%error, path = %path.display(), "Codex catalog cleanup failed");
+            }
+        }
+    }
+}
+
 pub(super) fn write_catalog(home: &Path, bytes: &[u8]) -> Result<PathBuf> {
     absolute(home)?;
     let path = catalog_path_for(home, bytes);
@@ -1219,11 +1292,6 @@ pub(super) fn republish_catalog(home: &Path, catalog: &[u8]) -> Result<PathBuf> 
             "Codex config changed while preparing the update".into(),
         ));
     }
-    if read(&path)? != original {
-        return Err(Error::Config(
-            "Codex config changed before replacement; restore receipt retained".into(),
-        ));
-    }
     write_catalog(home, catalog)?;
     atomic_write(
         &home.join(RECEIPT),
@@ -1242,6 +1310,7 @@ pub(super) fn republish_catalog(home: &Path, catalog: &[u8]) -> Result<PathBuf> 
             }
         }
     }
+    prune_stale_catalogs(home, Some(catalog_path.as_path()));
     Ok(catalog_path)
 }
 
@@ -1999,5 +2068,112 @@ mod tests {
             provider["capabilities"]["external_web_access"].as_bool(),
             Some(false)
         );
+    }
+
+    #[test]
+    fn apply_and_republish_prune_orphaned_catalog_files_but_keep_unrelated_json() {
+        let directory = tempfile::tempdir().unwrap();
+        let home = directory.path();
+        let orphan = catalog_path_for(home, b"orphan-catalog");
+        fs::write(&orphan, b"orphan").unwrap();
+        let unrelated_json = home.join("haxsd-byok-models-notes.json");
+        fs::write(&unrelated_json, b"{}").unwrap();
+        let unrelated_ext = home.join(format!("haxsd-byok-models-{}.txt", "a".repeat(64)));
+        fs::write(&unrelated_ext, b"{}").unwrap();
+
+        let catalog_bytes = br#"{"models":[{"slug":"model-a"}]}"#;
+        let first_catalog = catalog_path_for(home, catalog_bytes);
+        let mut first = route(home);
+        first.catalog_path = first_catalog.clone();
+        apply_with_catalog(
+            home,
+            &first,
+            catalog_bytes,
+            &RequirementsSource::unmanaged(),
+            false,
+        )
+        .unwrap();
+        assert!(
+            !orphan.exists(),
+            "apply should prune orphaned managed catalogs"
+        );
+        assert!(unrelated_json.exists());
+        assert!(unrelated_ext.exists());
+        assert!(first_catalog.exists());
+
+        let next_bytes = br#"{"models":[{"slug":"model-a"},{"slug":"model-b"}]}"#;
+        let next_catalog = catalog_path_for(home, next_bytes);
+        let second = republish_catalog(home, next_bytes).unwrap();
+        assert_eq!(second, next_catalog);
+        assert!(next_catalog.exists());
+        assert!(
+            !first_catalog.exists(),
+            "republish should prune previous managed catalogs"
+        );
+        assert!(unrelated_json.exists());
+        assert!(unrelated_ext.exists());
+    }
+
+    #[test]
+    fn restore_removes_managed_catalog_files_when_original_had_none() {
+        let directory = tempfile::tempdir().unwrap();
+        let home = directory.path();
+        let catalog_bytes = br#"{"models":[{"slug":"model-a"}]}"#;
+        let managed_catalog = catalog_path_for(home, catalog_bytes);
+        let mut r = route(home);
+        r.catalog_path = managed_catalog.clone();
+        apply_with_catalog(
+            home,
+            &r,
+            catalog_bytes,
+            &RequirementsSource::unmanaged(),
+            false,
+        )
+        .unwrap();
+        assert!(managed_catalog.exists());
+
+        restore(home).unwrap();
+        assert!(
+            !managed_catalog.exists(),
+            "restore must remove managed catalogs no longer referenced"
+        );
+        assert!(
+            home.join("models.json").exists(),
+            "unrelated JSON files must survive restore"
+        );
+    }
+
+    #[test]
+    fn catalog_cleanup_keeps_relative_current_catalog_and_ignores_uppercase_hex() {
+        let directory = tempfile::tempdir().unwrap();
+        let home = directory.path();
+        let current_name = format!("haxsd-byok-models-{}.json", "a".repeat(64));
+        let current = home.join(&current_name);
+        fs::write(&current, b"current").unwrap();
+        let orphan_name = format!("haxsd-byok-models-{}.json", "0".repeat(64));
+        let orphan = home.join(&orphan_name);
+        fs::write(&orphan, b"orphan").unwrap();
+        let uppercase = home.join(format!("haxsd-byok-models-{}.json", "A".repeat(64)));
+        fs::write(&uppercase, b"uppercase").unwrap();
+
+        prune_stale_catalogs(home, Some(Path::new(&current_name)));
+        assert!(
+            current.exists(),
+            "relative keep path must protect the current catalog"
+        );
+        assert!(!orphan.exists(), "managed orphan catalogs are removed");
+        assert!(
+            uppercase.exists(),
+            "uppercase hex names are not produced by catalog_path_for"
+        );
+
+        #[cfg(windows)]
+        {
+            prune_stale_catalogs(home, Some(Path::new(&current_name.to_uppercase())));
+            assert!(
+                current.exists(),
+                "case-variant keep path must protect the current catalog on Windows"
+            );
+        }
     }
 }

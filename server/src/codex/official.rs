@@ -62,20 +62,49 @@ pub(crate) fn target_url(base_url: &str) -> String {
 }
 
 /// 转发官方 Responses 请求。返回值保留官方状态码和响应头，正文由调用方流式转发。
+///
+/// 连接类失败只重试一次：先按当前出网设置重建客户端（例如系统代理被关掉/换端口），
+/// 新建连接失败说明请求尚未发出，重发是安全的；超时不重发，避免重复提交。
 pub(crate) async fn forward(
-    client: &reqwest::Client,
+    outbound: &crate::network::OutboundClient,
     base_url: &str,
     headers: &HeaderMap,
     body: Bytes,
 ) -> Result<reqwest::Response> {
-    let mut request = client.post(target_url(base_url));
+    let url = target_url(base_url);
+    match send_official_request(outbound.client(), &url, headers, &body).await {
+        Ok(response) => Ok(response),
+        Err(error) if error.is_connect() => {
+            if let Some(client) = outbound.rebuild_after(&error).await {
+                send_official_request(&client, &url, headers, &body)
+                    .await
+                    .map_err(Error::Http)
+            } else {
+                Err(Error::Http(error))
+            }
+        }
+        Err(error) => {
+            // 超时等非连接类错误不重发 POST，但同样刷新缓存路由，避免后续请求继续复用过期客户端。
+            let _ = outbound.rebuild_after(&error).await;
+            Err(Error::Http(error))
+        }
+    }
+}
+
+async fn send_official_request(
+    client: &reqwest::Client,
+    url: &str,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> std::result::Result<reqwest::Response, reqwest::Error> {
+    let mut request = client.post(url);
     for (name, value) in headers {
         if should_skip_request_header(name) {
             continue;
         }
         request = request.header(name, value);
     }
-    request.body(body).send().await.map_err(Error::Http)
+    request.body(body.clone()).send().await
 }
 
 fn should_skip_request_header(name: &HeaderName) -> bool {

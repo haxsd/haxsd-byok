@@ -435,11 +435,11 @@ impl ControlService {
     }
 
     pub async fn discover_models(&self, input: &ModelDiscoveryInput) -> Result<DiscoveredModels> {
-        let client = self.clients.default_client().await?;
+        let outbound = crate::network::OutboundClient::default_client(self.clients.clone()).await?;
         let base_url = crate::model::normalize_request_url(&input.base_url)?;
         let api_key = discovery_api_key(&self.store, input, &base_url).await?;
         let discovery = discover_models_from_endpoint(
-            &client,
+            &outbound,
             match input.model_type {
                 ModelType::OpenAi => ProviderType::OpenAiResponses,
                 ModelType::Anthropic => ProviderType::Anthropic,
@@ -497,7 +497,7 @@ impl ControlService {
 }
 
 async fn discover_models_from_endpoint(
-    client: &reqwest::Client,
+    outbound: &crate::network::OutboundClient,
     provider_type: ProviderType,
     base_url: &str,
     api_key: &str,
@@ -505,10 +505,10 @@ async fn discover_models_from_endpoint(
 ) -> Result<DiscoveredModels> {
     let mut models = match provider_type {
         ProviderType::OpenAiChat | ProviderType::OpenAiResponses => {
-            openai_models(client, base_url, api_key, custom_headers).await?
+            openai_models(outbound, base_url, api_key, custom_headers).await?
         }
         ProviderType::Anthropic => {
-            anthropic_models(client, base_url, api_key, custom_headers).await?
+            anthropic_models(outbound, base_url, api_key, custom_headers).await?
         }
         ProviderType::Plugin => {
             return Err(Error::Config(
@@ -596,14 +596,15 @@ fn model_discovery_urls(base_url: &str) -> Result<Vec<Url>> {
 }
 
 async fn openai_models(
-    client: &reqwest::Client,
+    outbound: &crate::network::OutboundClient,
     base_url: &str,
     api_key: &str,
     custom_headers: &serde_json::Value,
 ) -> Result<Vec<String>> {
+    let mut discovery = DiscoveryClient::new(outbound.clone());
     let mut last_error = None;
     for url in model_discovery_urls(base_url)? {
-        match openai_models_at(client, url, api_key, custom_headers).await {
+        match openai_models_at(&mut discovery, url, api_key, custom_headers).await {
             Ok(models) => return Ok(models),
             Err(error) => last_error = Some(error),
         }
@@ -611,19 +612,54 @@ async fn openai_models(
     Err(last_error.unwrap_or_else(|| Error::Provider("no model discovery URL available".into())))
 }
 
+struct DiscoveryClient {
+    outbound: crate::network::OutboundClient,
+    current: reqwest::Client,
+}
+
+impl DiscoveryClient {
+    fn new(outbound: crate::network::OutboundClient) -> Self {
+        let current = outbound.client().clone();
+        Self { outbound, current }
+    }
+}
+
+async fn send_discovery_request(
+    discovery: &mut DiscoveryClient,
+    build: impl Fn(&reqwest::Client) -> Result<reqwest::RequestBuilder>,
+) -> Result<reqwest::Response> {
+    match build(&discovery.current)?.send().await {
+        Ok(response) => Ok(response),
+        Err(error) if error.is_connect() => {
+            if let Some(client) = discovery.outbound.rebuild_after(&error).await {
+                discovery.current = client.clone();
+                build(&client)?.send().await.map_err(Error::Http)
+            } else {
+                Err(Error::Http(error))
+            }
+        }
+        Err(error) => {
+            // 超时等非连接类错误不重发，但同样刷新缓存路由，避免后续请求继续复用过期客户端。
+            let _ = discovery.outbound.rebuild_after(&error).await;
+            Err(Error::Http(error))
+        }
+    }
+}
+
 async fn openai_models_at(
-    client: &reqwest::Client,
+    discovery: &mut DiscoveryClient,
     url: Url,
     api_key: &str,
     custom_headers: &serde_json::Value,
 ) -> Result<Vec<String>> {
-    let mut request = client.get(url);
-    if !api_key.is_empty() {
-        request = request.bearer_auth(api_key);
-    }
-    let response = apply_discovery_headers(request, custom_headers)?
-        .send()
-        .await?;
+    let response = send_discovery_request(discovery, |client| {
+        let mut request = client.get(url.clone());
+        if !api_key.is_empty() {
+            request = request.bearer_auth(api_key);
+        }
+        apply_discovery_headers(request, custom_headers)
+    })
+    .await?;
     let (status, body) = read_discovery_body(response).await?;
     if !status.is_success() {
         return Err(Error::Provider(format!(
@@ -677,14 +713,15 @@ fn body_prefix(bytes: &[u8]) -> String {
 }
 
 async fn anthropic_models(
-    client: &reqwest::Client,
+    outbound: &crate::network::OutboundClient,
     base_url: &str,
     api_key: &str,
     custom_headers: &serde_json::Value,
 ) -> Result<Vec<String>> {
+    let mut discovery = DiscoveryClient::new(outbound.clone());
     let mut last_error = None;
     for url in model_discovery_urls(base_url)? {
-        match anthropic_models_at(client, url, api_key, custom_headers).await {
+        match anthropic_models_at(&mut discovery, url, api_key, custom_headers).await {
             Ok(models) => return Ok(models),
             Err(error) => last_error = Some(error),
         }
@@ -693,7 +730,7 @@ async fn anthropic_models(
 }
 
 async fn anthropic_models_at(
-    client: &reqwest::Client,
+    discovery: &mut DiscoveryClient,
     url: Url,
     api_key: &str,
     custom_headers: &serde_json::Value,
@@ -703,19 +740,20 @@ async fn anthropic_models_at(
     let mut pages = 0usize;
     loop {
         pages += 1;
-        let mut request = client
-            .get(url.clone())
-            .query(&[("limit", "100")])
-            .header("anthropic-version", "2023-06-01");
-        if !api_key.is_empty() {
-            request = request.header("x-api-key", api_key);
-        }
-        if let Some(after_id) = &after_id {
-            request = request.query(&[("after_id", after_id)]);
-        }
-        let response = apply_discovery_headers(request, custom_headers)?
-            .send()
-            .await?;
+        let response = send_discovery_request(discovery, |client| {
+            let mut request = client
+                .get(url.clone())
+                .query(&[("limit", "100")])
+                .header("anthropic-version", "2023-06-01");
+            if !api_key.is_empty() {
+                request = request.header("x-api-key", api_key);
+            }
+            if let Some(after_id) = &after_id {
+                request = request.query(&[("after_id", after_id)]);
+            }
+            apply_discovery_headers(request, custom_headers)
+        })
+        .await?;
         let (status, body) = read_discovery_body(response).await?;
         if !status.is_success() {
             return Err(Error::Provider(format!(
@@ -1314,10 +1352,11 @@ mod tests {
         });
         // 本地回环请求不经过系统代理。
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let mut discovery = DiscoveryClient::new(crate::network::OutboundClient::fixed(client));
         let headers = serde_json::json!({});
 
         let error = openai_models_at(
-            &client,
+            &mut discovery,
             Url::parse(&format!("{base}/v1/models")).unwrap(),
             "test-key",
             &headers,
@@ -1332,7 +1371,7 @@ mod tests {
         );
 
         let models = openai_models_at(
-            &client,
+            &mut discovery,
             Url::parse(&format!("{base}/ok/v1/models")).unwrap(),
             "test-key",
             &headers,

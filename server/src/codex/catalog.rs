@@ -22,7 +22,7 @@ pub(crate) const MAX_CONTEXT_WINDOW: u64 = 10_000_000;
 /// 末尾那句 OpenAI 内部的任务截止时间。
 const MODEL_MESSAGES: &str = include_str!("../../prompt/codex/model_messages.json");
 
-/// 官方 Codex 0.171 模型目录中的一部分条目（Apache-2.0，署名与许可见
+/// 官方 Codex 0.178 模型目录中的一部分条目（Apache-2.0，署名与许可见
 /// `server/prompt/codex/LICENSE`）。混合模式只发布这里列出的官方模型；它们是
 /// 官方账号的模型，不参与本地路由指纹。
 const OFFICIAL_MODELS: &str = include_str!("../../prompt/codex/official_models.json");
@@ -504,6 +504,10 @@ mod tests {
             .iter()
             .filter_map(|model| model["slug"].as_str())
             .collect::<Vec<_>>();
+        assert!(
+            slugs.contains(&"gpt-6.3-astra"),
+            "官方模型必须出现在混合目录"
+        );
         assert!(slugs.contains(&"gpt-6.2-sol"), "官方模型必须出现在混合目录");
         assert!(
             slugs.contains(&"gpt-6.2-astra"),
@@ -528,19 +532,20 @@ mod tests {
     #[test]
     fn the_vendored_official_catalog_matches_the_current_official_set() {
         let models = official_models();
-        assert_eq!(models.len(), 14);
+        assert_eq!(models.len(), 15);
         assert_eq!(
             models
                 .iter()
                 .filter(|model| model["visibility"] == "list")
                 .count(),
-            11
+            12
         );
         let slugs = models
             .iter()
             .map(|model| model["slug"].as_str().unwrap())
             .collect::<Vec<_>>();
         for slug in [
+            "gpt-6.3-astra",
             "gpt-6.2-sol",
             "gpt-6.2-astra",
             "gpt-6.1-terra",
