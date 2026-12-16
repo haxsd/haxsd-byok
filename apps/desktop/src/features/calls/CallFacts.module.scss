@@ -3,7 +3,7 @@
 /* Four groups of facts, sized so a group never wraps a value. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: var(--oa-space-4);
 }
 
@@ -30,7 +30,7 @@
   div {
     min-width: 0;
     display: grid;
-    grid-template-columns: 108px minmax(0, 1fr);
+    grid-template-columns: 92px minmax(0, 1fr);
     gap: var(--oa-space-2);
     align-items: baseline;
   }

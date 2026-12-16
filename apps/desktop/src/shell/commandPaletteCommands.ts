@@ -45,7 +45,13 @@ export function commandPaletteCommands(input: {
     { id: "page-settings", group: t("页面"), label: t("系统设置"), icon: navSettingsIcon, run: go("/settings") },
     { id: "page-tutorial", group: t("页面"), label: t("使用教程"), icon: navTutorialIcon, run: go("/tutorial") },
   ];
-  // 「页面」一段必须连着排：分组标题按相邻项合并，中间插进别的组会把「页面」印两次。
+  const settingsCommands: PaletteCommand[] = [
+    { id: "settings-appearance", group: t("系统设置"), label: t("外观与语言"), keywords: "theme language appearance 主题 语言 外观", icon: navSettingsIcon, run: go("/settings?section=general") },
+    { id: "settings-usage", group: t("系统设置"), label: t("记录与用量"), keywords: "recording calls usage detailed 记录 详细 请求 响应", icon: navSettingsIcon, run: go("/settings?section=usage") },
+    { id: "settings-pricing", group: t("系统设置"), label: t("模型定价"), keywords: "pricing cost price 单价 价格 费用", icon: navSettingsIcon, run: go("/settings?section=usage&expand=pricing") },
+    { id: "settings-storage", group: t("系统设置"), label: t("存储管理"), keywords: "storage cleanup vacuum disk 存储 清理 空间", icon: navSettingsIcon, run: go("/settings?section=usage") },
+    { id: "settings-proxy", group: t("系统设置"), label: t("出网代理"), keywords: "proxy network 代理 网络", icon: navSettingsIcon, run: go("/settings?section=network") },
+  ];
   const clients: PaletteCommand[] = harnessClients.map((client) => ({
     id: `page-harness-${client.id}`,
     group: t("接入模块"),
@@ -81,7 +87,7 @@ export function commandPaletteCommands(input: {
       run: go("/tutorial"),
     },
   ];
-  const modelCommands: PaletteCommand[] = models.slice(0, 8).map((model) => ({
+  const modelCommands: PaletteCommand[] = models.map((model) => ({
     id: `model-${model.model_hash}`,
     group: t("模型"),
     // 缺字段时逐级回退：标签总要有个能读的东西，也避免 undefined 进入 matchScore。
@@ -89,7 +95,7 @@ export function commandPaletteCommands(input: {
     hint: model.model_id,
     icon: navModelsIcon,
     keywords: `${model.model_id ?? ""} ${model.base_url ?? ""}`,
-    run: () => { navigate("/models"); close(); },
+    run: () => { const q = model.model_id || model.display_name || ""; navigate(q ? `/models?q=${encodeURIComponent(q)}` : "/models"); close(); },
   }));
   const callCommands: PaletteCommand[] = calls.slice(0, 40).map((call) => ({
     id: `call-${call.call_id}`,
@@ -102,7 +108,7 @@ export function commandPaletteCommands(input: {
     // 什么都不做（裸 api 的 rejection 没人接），现在至少会弹出一条提示。
     run: () => { void appStore.openCallDetails(call.call_id); close(); },
   }));
-  return [...pages, ...clients, ...actions, ...modelCommands, ...callCommands];
+  return [...pages, ...settingsCommands, ...clients, ...actions, ...modelCommands, ...callCommands];
 }
 
 function themeName(id: string) {

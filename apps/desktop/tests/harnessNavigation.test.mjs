@@ -15,7 +15,7 @@ await loader.load("/src/shared/ui/Controls.module.scss");
 installBrowserDoubles();
 test.after(() => loader.close());
 
-const idle = { cursorHarness: null, devinStatus: null, devinHostStatus: null, codexStatus: null, claudeStatus: null, claudeTakeover: null };
+const idle = { cursorHarness: null, devinStatus: null, devinHostStatus: null, codexStatus: null, claudeStatus: null, claudeTakeover: null, antigravityStatus: null };
 const state = (overrides) => ({ ...idle, ...overrides });
 const connectedDevin = {
   devinStatus: {
@@ -44,14 +44,14 @@ test("Devin settings without the extension patch do not count as connected", asy
     codexStatus: { enabled: true, listening: true, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
   });
   assert.equal(harnessClients.find((client) => client.id === "devin").entry(snapshot).active, false);
-  assert.equal(harnessEntryStatus(snapshot).label, "1/4 已接入");
+  assert.equal(harnessEntryStatus(snapshot).label, "1/5 已接入");
 });
 
 test("every client module is declared once, with its own path and status", async () => {
   const { harnessClients, harnessClientAt } = await loader.load("/src/features/harness/harnessClients.ts");
 
-  assert.deepEqual(harnessClients.map((client) => client.id), ["cursor", "devin", "codex", "claude"]);
-  assert.deepEqual(harnessClients.map((client) => client.path), ["/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude"]);
+  assert.deepEqual(harnessClients.map((client) => client.id), ["cursor", "devin", "codex", "claude", "antigravity"]);
+  assert.deepEqual(harnessClients.map((client) => client.path), ["/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/harness/antigravity"]);
   for (const client of harnessClients) {
     assert.ok(client.label.length > 0, `${client.id} needs a label`);
     assert.ok(client.icon, `${client.id} needs an icon`);
@@ -62,6 +62,13 @@ test("every client module is declared once, with its own path and status", async
   assert.equal(harnessClients[1].entry(idle).status, null, "Devin reports nothing before the first read");
   assert.equal(harnessClients[2].entry(idle).status.state, "checking", "Codex reports that it is still reading");
   assert.equal(harnessClients[3].entry(idle).status.state, "checking", "Claude reports that it is still reading");
+  assert.equal(harnessClients[4].entry(idle).status, null, "Antigravity reports nothing before the first read");
+  // Antigravity 4 种状态推导：error 优先红、listening 为活跃 ok、enabled 未监听为 pending warn、其余为 idle。
+  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: false, listening: false, hubConnected: false, hubRunning: false, error: "boom", port: 43122, models: [] } })).status.tone, "bad");
+  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] } })).active, true);
+  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] } })).status.state, "active");
+  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: false, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).status.tone, "warn");
+  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: false, listening: false, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).status.state, "idle");
 
   assert.equal(harnessClientAt("/harness/devin")?.id, "devin", "an exact client path resolves");
   assert.equal(harnessClientAt("/harness/codex/sessions")?.id, "codex", "a child path resolves to its client");
@@ -80,7 +87,7 @@ test("the top entry keeps a neutral tone while only some clients are in use", as
   }));
   assert.equal(cursorOnly.state, "1-active");
   assert.equal(cursorOnly.tone, "idle");
-  assert.match(cursorOnly.label, /1\/4/);
+  assert.match(cursorOnly.label, /1\/5/);
 
   // Devin 保存了但端口还没起来：客户端自己可以提醒，但"没全接"不该把总入口染黄。
   const pending = harnessEntryStatus(state({
@@ -95,8 +102,19 @@ test("the top entry keeps a neutral tone while only some clients are in use", as
     ...connectedDevin,
     codexStatus: { enabled: true, listening: true, port: 43120, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
   }));
-  assert.equal(partial.label, "3/4 已接入");
+  assert.equal(partial.label, "3/5 已接入");
   assert.equal(partial.tone, "idle");
+  // 5 端全接通时显示 5/5 且 ok。
+  const allActive = harnessEntryStatus(state({
+    cursorHarness: { mode: "local", settings_applied: true },
+    ...connectedDevin,
+    codexStatus: { enabled: true, listening: true, port: 43120, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
+    claudeStatus: { enabled: true, listening: true, port: 43121, base_url: "http://127.0.0.1:43121", token: "x", models: 1, default_model_hash: "m", calls: 0, last_error: null },
+    claudeTakeover: { desktop: { state: "applied", config_source: "local", profile_path: "/x", backup_path: "/b", restorable: true, running: false, conflicts: [], guided: false } },
+    antigravityStatus: { enabled: true, listening: true, hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] },
+  }));
+  assert.equal(allActive.label, "5/5 已接入");
+  assert.equal(allActive.tone, "ok");
 
   // 真正的配置冲突仍然要红：这不是"还没全接"，而是需要处理的问题。
   const conflict = harnessEntryStatus(state({
@@ -126,7 +144,7 @@ test("the page-level switch renders one entry per declared client with its own s
     ),
   ));
 
-  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"]]) {
+  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"], ["/harness/antigravity", "Antigravity"]]) {
     assert.match(markup, new RegExp(`href="${path}"`), `${path} is reachable from the switch`);
     assert.match(markup, new RegExp(`>${label}<`), `${label} keeps its own label`);
   }

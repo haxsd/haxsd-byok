@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor/editor.api";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
@@ -22,7 +22,10 @@ function loadMonaco() {
       import("../../../node_modules/monaco-editor/min/vs/editor/editor.main.css"),
       import("monaco-editor/editor/editor.api"),
       import("monaco-editor/language/json/monaco.contribution"),
-    ]).then(([, monaco]) => monaco);
+    ]).then(([, monaco]) => monaco).catch((error: unknown) => {
+      monacoPromise = null;
+      throw error;
+    });
   }
   return monacoPromise;
 }
@@ -121,6 +124,8 @@ export function JsonEditor({ value, onChange, readOnly = false, autoFormat = tru
   const hostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const modelRef = useRef<Monaco.editor.ITextModel | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "fallback">("loading");
+  const preview = useMemo(() => (readOnly && autoFormat ? formatStructuredText(value) : value), [autoFormat, readOnly, value]);
   const onChangeRef = useRef(onChange);
   const valueRef = useRef(value);
   const readOnlyRef = useRef(readOnly);
@@ -152,6 +157,10 @@ export function JsonEditor({ value, onChange, readOnly = false, autoFormat = tru
     let contentSubscription: Monaco.IDisposable | null = null;
     let blurSubscription: Monaco.IDisposable | null = null;
     let themeObserver: MutationObserver | null = null;
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      editorRef.current?.layout();
+    });
+    resizeObserver?.observe(host);
     void loadMonaco().then((monaco) => {
       if (disposed) return;
       applyEditorTheme(monaco);
@@ -203,9 +212,13 @@ export function JsonEditor({ value, onChange, readOnly = false, autoFormat = tru
       });
       themeObserver = new MutationObserver(() => applyEditorTheme(monaco));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      setStatus("ready");
+    }).catch(() => {
+      if (!disposed) setStatus("fallback");
     });
     return () => {
       disposed = true;
+      resizeObserver?.disconnect();
       themeObserver?.disconnect();
       blurSubscription?.dispose();
       contentSubscription?.dispose();
@@ -231,8 +244,9 @@ export function JsonEditor({ value, onChange, readOnly = false, autoFormat = tru
 
   return <div ref={rootRef} className={[styles.root, detail && styles.detail].filter(Boolean).join(" ")}>
     <div className={styles.toolbar}>
-      <button type="button" className={styles.formatButton} onClick={format}>{t("格式化")}</button>
+      <button type="button" className={styles.formatButton} disabled={status !== "ready"} onClick={format}>{t("格式化")}</button>
     </div>
+    {status !== "ready" && <pre className={styles.fallback} aria-label={ariaLabel} aria-busy={status === "loading" || undefined}>{preview}</pre>}
     <div ref={hostRef} className={styles.host} />
   </div>;
 }

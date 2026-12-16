@@ -345,8 +345,9 @@
  * 标记的文字。导航入口的完整标签始终保留；窄窗口收起分组分隔线，最窄一档再让
  * 图标为标签让位。
  */
-@media (max-width: 1240px) {
-  .statusFact { display: none; }
+@media (max-width: 1180px) {
+  .statusFact,
+  .statusFactDivider { display: none; }
   .commandButton kbd { display: none; }
   .commandButton { padding: 0 5px; }
 }

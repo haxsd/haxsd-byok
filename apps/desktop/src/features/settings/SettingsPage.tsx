@@ -6,6 +6,7 @@ import { setLocalePreference, useI18n, type LocalePreference } from "../../i18n/
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { themeOptions } from "../../shared/theme/theme";
 import { Button } from "../../shared/ui/Button";
+import { Card } from "../../shared/ui/Card";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { Select } from "../../shared/ui/Select";
@@ -105,12 +106,12 @@ export function SettingsPage() {
         {query.trim() && <h2 className={styles.resultsHeading}>{section.label}</h2>}
         {section.items.map(item => <div key={item.id} hidden={!visibleItems.has(item.id)}>{items[item.id]}</div>)}
       </section>)}
-      {destinations.map(item => <div key={item.label} className={styles.settingRow}><strong>{item.label}</strong><Button size="small" onClick={() => void navigate(item.path)}>{t("打开对应页面")}</Button></div>)}
+      {destinations.map(item => <Card key={item.label} className={styles.settingRow}><strong>{item.label}</strong><Button size="small" onClick={() => void navigate(item.path)}>{t("打开对应页面")}</Button></Card>)}
       {shown.length === 0 && destinations.length === 0 && <div className={styles.empty}><strong>{t("没有匹配的设置")}</strong><Button size="small" onClick={() => setParams({ section: selected }, { replace: true })}>{t("清除筛选")}</Button></div>}
     </ScrollableContent>
   </div>;
   return <>
     <PageActions><SearchInput className={styles.search} value={query} ariaLabel={t("搜索设置")} placeholder={t("搜索设置…")} onValueChange={value => setParams(value ? { section: selected, q: value } : { section: selected }, { replace: true })} /></PageActions>
-    <PageContent fixed title={<PageTitle title={t("设置")} />} contentClassName={styles.pageContent} sections={[{ key: "settings", estimatedHeight: 720, content }]} />
+    <PageContent fixed title={<PageTitle title={t("系统设置")} />} contentClassName={styles.pageContent} sections={[{ key: "settings", estimatedHeight: 720, content }]} />
   </>;
 }

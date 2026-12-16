@@ -41,8 +41,8 @@
   font-weight: type.$font-weight-semibold;
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--vscode-button-background) 88%, white);
-    border-color: color-mix(in srgb, var(--vscode-button-background) 88%, white);
+    background: var(--oa-button-hover);
+    border-color: var(--oa-button-hover);
   }
 
   &:active:not(:disabled) {
@@ -59,6 +59,30 @@
   &:hover:not(:disabled) {
     background: var(--vscode-list-hoverBackground);
     border-color: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+  }
+}
+
+.danger {
+  @extend %control-base;
+  color: #ffffff;
+  background: var(--oa-bad);
+  border-color: var(--oa-bad);
+  font-weight: type.$font-weight-semibold;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--oa-bad) 86%, black);
+    border-color: color-mix(in srgb, var(--oa-bad) 86%, black);
+  }
+}
+
+.ghost {
+  @extend %control-base;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border-color: transparent;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
   }
 }
 
@@ -97,10 +121,6 @@
     opacity: 0.45;
     cursor: default;
   }
-}
-
-.danger:hover {
-  color: var(--vscode-errorForeground, #f48771);
 }
 
 .spin {

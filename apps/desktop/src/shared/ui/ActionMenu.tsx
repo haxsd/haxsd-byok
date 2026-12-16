@@ -63,15 +63,17 @@ export function ActionMenu({ label, items, disabled, icon, quiet = false }: {
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
   const [open, setOpen] = useState(false);
+  const [positioned, setPositioned] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
 
   useLayoutEffect(() => {
     if (!open || !trigger.current || !menu.current) return;
+    setPositioned(false);
     return autoUpdate(trigger.current, menu.current, () =>
       void computePosition(trigger.current!, menu.current!, {
         placement: "bottom-end",
         middleware: [offset(5), flip({ padding: 10 }), shift({ padding: 10 })],
-      }).then(({ x, y }) => setPosition({ left: x, top: y })));
+      }).then(({ x, y }) => { setPosition({ left: x, top: y }); setPositioned(true); }));
   }, [open]);
 
   // 打开就把焦点交给第一项：菜单挂在 body 末尾，不主动接管焦点的话，按 Tab 只会从
@@ -133,7 +135,8 @@ export function ActionMenu({ label, items, disabled, icon, quiet = false }: {
         ref={menu}
         className={styles.menu}
         role="menu"
-        style={{ left: position.left, top: position.top }}
+        data-floating-overlay="true"
+        style={{ left: position.left, top: position.top, visibility: positioned ? undefined : "hidden" }}
         onKeyDown={(event) => {
           const current = itemRefs.current.findIndex((node) => node === document.activeElement);
           switch (event.key) {

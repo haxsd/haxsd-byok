@@ -47,3 +47,31 @@
   border-radius: var(--oa-radius-xs);
   object-fit: contain;
 }
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 1px dashed var(--vscode-editorWidget-border, rgba(255, 255, 255, 0.16));
+  border-radius: 999px;
+  font: inherit;
+  font-size: type.$font-size-2xs;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--vscode-foreground);
+    border-color: var(--vscode-focusBorder, #49b0ff);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
+.matched {
+  color: var(--vscode-focusBorder, #49b0ff);
+}

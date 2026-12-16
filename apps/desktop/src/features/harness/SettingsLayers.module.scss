@@ -1,3 +1,5 @@
+@use "../../styles/typography" as type;
+
 .layer {
   border-top: 1px solid var(--oa-border);
 }
@@ -23,7 +25,7 @@
 .layer[open] > summary::before { display: inline-block; transform: rotate(90deg); }
 .layer > summary:hover { color: var(--vscode-foreground); }
 .layer > summary:focus-visible { outline: none; box-shadow: var(--oa-focus-ring); }
-.layer > summary strong { color: var(--vscode-foreground); font-weight: 600; }
+.layer > summary strong { color: var(--vscode-foreground); font-weight: type.$font-weight-semibold; }
 .layer > summary span { min-width: 0; overflow-wrap: anywhere; opacity: .85; }
 
 .body {
@@ -51,7 +53,7 @@
 
 .groupHeading strong {
   color: var(--vscode-foreground);
-  font-weight: 600;
+  font-weight: type.$font-weight-semibold;
 }
 
 .groupHeading small {

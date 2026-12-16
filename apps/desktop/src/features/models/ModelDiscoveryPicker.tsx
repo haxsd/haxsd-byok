@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import controls from "../../shared/ui/Controls.module.scss";
 import { Checkbox } from "../../shared/ui/Checkbox";
 import { SearchInput } from "../../shared/ui/SearchInput";
@@ -13,6 +13,11 @@ export function ModelDiscoveryPicker({ models, existing, busy, onClose, onConfir
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    root.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
 
   useEffect(() => {
     setQuery("");
@@ -28,7 +33,7 @@ export function ModelDiscoveryPicker({ models, existing, busy, onClose, onConfir
     ? t("选择这个模型")
     : t("添加 {count} 个模型", { count: selectedIds.length });
 
-  return <section className={styles.discoveryPicker} aria-label={t("选择模型")}>
+  return <section ref={root} className={styles.discoveryPicker} aria-label={t("选择模型")}>
     <div className={styles.discoveryHeader}>
       <div>
         <strong>{t("选择模型")}</strong>
@@ -43,6 +48,15 @@ export function ModelDiscoveryPicker({ models, existing, busy, onClose, onConfir
       ariaLabel={t("搜索模型")}
       placeholder={t("搜索模型")}
     />
+    <div className={styles.discoveryToolbar}>
+      <span className={styles.discoveryCount}>{t("已选 {count} 个", { count: selectedIds.length })}</span>
+      <button
+        type="button"
+        className={styles.discoveryToolButton}
+        disabled={busy || selected.size === 0}
+        onClick={() => setSelected(new Set())}
+      >{t("清空")}</button>
+    </div>
     <div className={styles.discoveryList} role="group" aria-label={t("可添加的模型")}>
       {visible.map((modelId) => {
         const configured = existing.has(modelId);

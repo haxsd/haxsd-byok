@@ -1,8 +1,8 @@
 import type { IconifyIcon } from "@iconify/react";
 import cursorIconUrl from "../../shared/assets/icons/cursor.svg";
-import { navCodexIcon, navDevinIcon } from "../../shared/ui/navIcons";
+import { navAntigravityIcon, navCodexIcon, navDevinIcon } from "../../shared/ui/navIcons";
 import { terminalIcon } from "../../shared/ui/icons";
-import type { ClaudeStatus, ClaudeTakeover, CodexStatus, CursorHarnessStatus, DevinHostStatus, DevinStatus } from "../../shared/api";
+import type { AntigravityStatus, ClaudeStatus, ClaudeTakeover, CodexStatus, CursorHarnessStatus, DevinHostStatus, DevinStatus } from "../../shared/api";
 import type { EntryStatus, StatusTone } from "../../shell/connectionStatus";
 import { cursorEntryStatus, devinEntryStatus } from "../../shell/connectionStatus";
 import { codexConnectionView } from "../codex/codexConnectionView";
@@ -36,6 +36,7 @@ export interface HarnessState {
   codexStatus: CodexStatus | null;
   claudeStatus: ClaudeStatus | null;
   claudeTakeover: ClaudeTakeover | null;
+  antigravityStatus?: AntigravityStatus | null;
 }
 
 export const harnessClients: HarnessClient[] = [
@@ -78,6 +79,25 @@ export const harnessClients: HarnessClient[] = [
     entry: ({ claudeStatus, claudeTakeover }) => {
       const status = claudeConnectionView(claudeStatus, claudeTakeover);
       return { active: status.state === "taken-over", status };
+    },
+  },
+  {
+    id: "antigravity",
+    path: "/harness/antigravity",
+    label: "Antigravity",
+    icon: navAntigravityIcon,
+    entry: ({ antigravityStatus }) => {
+      if (!antigravityStatus) return { active: false, status: null };
+      if (antigravityStatus.error) {
+        return { active: false, status: { state: "error", tone: "bad", label: t("需要处理") } };
+      }
+      if (antigravityStatus.listening) {
+        return { active: true, status: { state: "active", tone: "ok", label: t("已接入") } };
+      }
+      if (antigravityStatus.enabled) {
+        return { active: false, status: { state: "pending", tone: "warn", label: t("待启动") } };
+      }
+      return { active: false, status: { state: "idle", tone: "idle", label: t("未接入") } };
     },
   },
 ];

@@ -131,12 +131,13 @@ export const CommandPalette = memo(function CommandPalette() {
 
   if (!open) return null;
 
-  const groups: Array<{ group: string; items: Array<{ command: Command; index: number }> }> = [];
+  const groupMap = new Map<string, Array<{ command: Command; index: number }>>();
   matches.forEach((command, index) => {
-    const last = groups.at(-1);
-    if (last && last.group === command.group) last.items.push({ command, index });
-    else groups.push({ group: command.group, items: [{ command, index }] });
+    const items = groupMap.get(command.group);
+    if (items) items.push({ command, index });
+    else groupMap.set(command.group, [{ command, index }]);
   });
+  const groups = [...groupMap.entries()].map(([group, items]) => ({ group, items }));
 
   return createPortal(
     <div className={styles.mask} onPointerDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
@@ -155,8 +156,8 @@ export const CommandPalette = memo(function CommandPalette() {
             aria-activedescendant={matches[active] ? `${listId}-option-${active}` : undefined}
             onChange={(event) => { setQuery(event.target.value); setActive(0); }}
             onKeyDown={(event) => {
-              if (event.key === "ArrowDown") { event.preventDefault(); setActive((index) => Math.min(matches.length - 1, index + 1)); }
-              if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => Math.max(0, index - 1)); }
+              if (event.key === "ArrowDown") { event.preventDefault(); if (matches.length > 0) setActive((index) => (index + 1) % matches.length); }
+              if (event.key === "ArrowUp") { event.preventDefault(); if (matches.length > 0) setActive((index) => (index - 1 + matches.length) % matches.length); }
               if (event.key === "Enter" && matches[active]) { event.preventDefault(); matches[active].run(); }
             }}
           />

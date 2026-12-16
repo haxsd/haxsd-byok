@@ -1,0 +1,6 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: var(--oa-section-gap);
+}

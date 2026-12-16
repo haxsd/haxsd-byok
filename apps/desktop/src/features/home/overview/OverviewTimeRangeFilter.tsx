@@ -50,10 +50,12 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   const customButton = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const popoverId = useId();
+  const [positioned, setPositioned] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, width: 320, maxHeight: 480 });
 
   useLayoutEffect(() => {
     if (!customOpen || !customButton.current || !popover.current) return;
+    setPositioned(false);
     return autoUpdate(customButton.current, popover.current, () => void computePosition(customButton.current!, popover.current!, {
       placement: "bottom-end",
       middleware: [offset(6), flip({ padding: 10 }), shift({ padding: 10 }), size({
@@ -63,14 +65,17 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
           maxHeight: Math.max(240, availableHeight),
         })),
       })],
-    }).then(({ x, y }) => setPosition((current) => ({ ...current, left: x, top: y }))));
+    }).then(({ x, y }) => { setPosition((current) => ({ ...current, left: x, top: y })); setPositioned(true); }));
   }, [customOpen]);
 
   useEffect(() => {
     if (!customOpen) return;
     const closeOutside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!customButton.current?.contains(target) && !popover.current?.contains(target)) onCustomOpenChange(false);
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (customButton.current?.contains(target) || popover.current?.contains(target)) return;
+      if (target instanceof Element && target.closest("[data-floating-overlay]")) return;
+      onCustomOpenChange(false);
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
@@ -79,6 +84,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   // 「应用」按钮不可用时必须说出原因：只灰掉按钮，用户分不清是格式不认还是区间反了。
   const problem = timeRangeProblem(customStart, customEnd);
   const customValid = problem === null;
+  const activeFilterCount = (selectedClient !== "all" ? 1 : 0) + selectedModels.length;
   return <div className={styles.root} aria-label={t("概览时间范围")}>
     <Segmented<OverviewRangePreset>
       ariaLabel={t("概览时间范围")}
@@ -95,7 +101,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       aria-expanded={customOpen}
       aria-pressed={value === "custom"}
       onClick={() => onCustomOpenChange(!customOpen)}
-    >{t("自定义")}</button>
+    >{t("自定义")}{activeFilterCount > 0 && <span className={styles.filterBadge} aria-label={t("已启用 {count} 个筛选", { count: activeFilterCount })}>{activeFilterCount}</span>}</button>
     <TooltipTrigger label={t("刷新")}><button className={controls.iconButton} aria-label={t("刷新")} disabled={busy} onClick={onRefresh}>
       <Icon className={busy ? controls.spin : ""} icon={refreshIcon} size="1.1em" />
     </button></TooltipTrigger>
@@ -105,7 +111,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       className={styles.popover}
       role="dialog"
       aria-label={t("自定义概览筛选")}
-      style={position}
+      style={{ ...position, visibility: positioned ? undefined : "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {

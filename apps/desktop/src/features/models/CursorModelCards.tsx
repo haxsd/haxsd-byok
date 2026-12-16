@@ -61,12 +61,12 @@ export function CursorModelCards(props: CursorModelCardsProps) {
   const builtins = props.grouping === "flat"
     ? <ModelGrid {...props} sortable={props.allowReorder} />
     : <div className={styles.modelGroups}>
-      {cursorModelGroups(props.models, props.grouping).map((group) => <CollapsibleGroup
+      {cursorModelGroups(props.models, props.grouping).map((group, index) => <CollapsibleGroup
         key={group.key}
         label={group.label}
         icon={group.icon}
         count={group.models.length}
-        defaultOpen={false}
+        defaultOpen={index === 0}
         forceOpen={props.searchActive}
         onSettings={props.grouping === "provider" ? () => props.onGroupSettings(group) : undefined}
       >
@@ -178,6 +178,7 @@ function ModelListRow({ model, disabled, testing, result, onTest, onProbe, onEdi
       <button type="button" className={styles.testButton} disabled={disabled && !testing} onClick={onTest}>
         <Icon icon={playIcon} size="1em" />{testing ? t("取消测试") : t("测试")}
       </button>
+      <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={onEdit}>{t("编辑")}</button>
       <ActionMenu label={t("更多")} disabled={disabled} items={rowActions({ onProbe, onEdit, onDuplicate, onDelete })} />
     </div>
   </div>;
@@ -328,6 +329,7 @@ function ModelGrid({
               <Icon icon={playIcon} size="1em" />{testing ? t("取消测试") : t("测试")}
             </button>
             <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={() => onEdit(model)}>{t("编辑")}</button>
+            <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={() => onProbe(model)}>{t("体检")}</button>
             {model.group_name && <span className={styles.groupTag} title={t("分组名称")}>{model.group_name}</span>}
           </div>
         </div>

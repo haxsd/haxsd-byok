@@ -33,7 +33,18 @@ import type {
 import { inferModelFamily } from "../shared/utils/modelFamily";
 
 const API_ROOT = "/__byok-api__/api";
-const FIXED_NOW = Date.UTC(2026, 7, 27, 8, 0, 0);
+const DEMO_NOW = Date.now();
+
+function demoUrlPreferences(): Pick<DesktopSettings, "theme" | "locale"> {
+  const search = typeof window !== "undefined" ? window.location?.search ?? "" : "";
+  const params = new URLSearchParams(search);
+  const theme = params.get("theme");
+  const locale = params.get("locale");
+  return {
+    theme: theme === "midnight" || theme === "default-dark" || theme === "default-light" ? theme : "default-dark",
+    locale: locale === "zh-CN" || locale === "en-US" || locale === "ru-RU" ? locale : "zh-CN",
+  };
+}
 
 const models: Model[] = [
   createModel({ hash: "mock-claude-sonnet", order: 1, name: "Claude Sonnet 4", type: "anthropic", url: "https://api.anthropic.com", modelId: "claude-sonnet-4-20250514" }),
@@ -76,7 +87,7 @@ let calls: LlmCall[] = Array.from({ length: 24 }, (_, index) => {
     fast: index % 3 === 0,
     status: failed ? "failed" : "completed",
     finish_reason: failed ? null : "stop",
-    created_at_ms: FIXED_NOW - index * 3 * 60_000,
+    created_at_ms: DEMO_NOW - index * 3 * 60_000,
     ttfb_ms: 210 + index * 13,
     ttfr_ms: 290 + index * 15,
     ttft_ms: 370 + index * 17,
@@ -199,7 +210,7 @@ let pricingSettings: TokenPricingSettings = {
 };
 let detailed = true;
 let portSettings = { proxy_port: 0, service_port: 0 };
-let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, developer_mode: false };
+let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, developer_mode: false, ...demoUrlPreferences() };
 let proxySettings: ProxySettings = {
   mode: "default",
   address: "",
@@ -339,6 +350,7 @@ function antigravityStatus(): AntigravityStatus {
 }
 
 export function installDemoApi() {
+  desktopSettings = { ...desktopSettings, ...demoUrlPreferences() };
   const nativeFetch = window.fetch.bind(window);
 
   window.fetch = async (input, init) => {
@@ -846,8 +858,8 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
     anthropic_thinking_effort: type === "anthropic" ? "high" : null,
     thinking_budget_tokens: null,
     supports_images: true,
-    created_at_ms: FIXED_NOW - order * 86_400_000,
-    updated_at_ms: FIXED_NOW,
+    created_at_ms: DEMO_NOW - order * 86_400_000,
+    updated_at_ms: DEMO_NOW,
   };
 }
 
@@ -858,7 +870,7 @@ function createOverview(params: URLSearchParams): Overview {
   const granularity = duration <= 2 * 60 * 60_000 ? "minute" : duration <= 2 * 86_400_000 ? "hour" : "day";
   const step = granularity === "minute" ? 60_000 : granularity === "hour" ? 3_600_000 : 86_400_000;
   const count = granularity === "minute" ? Math.min(60, Math.max(10, Math.ceil(duration / step))) : granularity === "hour" ? Math.min(24, Math.max(8, Math.ceil(duration / step))) : Math.min(365, Math.max(7, Math.ceil(duration / step)));
-  const series = createSeries(count, step, Number.isFinite(end) && end > 0 ? end : FIXED_NOW);
+  const series = createSeries(count, step, Number.isFinite(end) && end > 0 ? end : Date.now());
   const totals = series.reduce((sum, bucket) => ({
     input: sum.input + bucket.input_tokens,
     cacheRead: sum.cacheRead + bucket.cache_read_tokens,

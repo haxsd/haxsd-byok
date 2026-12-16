@@ -13,6 +13,7 @@ const CursorSettingsPage = lazy(() => import("./features/models/CursorSettingsPa
 const DevinSettingsPage = lazy(() => import("./features/devin/DevinSettingsPage").then((m) => ({ default: m.DevinSettingsPage })));
 const CodexSettingsPage = lazy(() => import("./features/codex/CodexSettingsPage").then((m) => ({ default: m.CodexSettingsPage })));
 const ClaudeSettingsPage = lazy(() => import("./features/claude/ClaudeSettingsPage").then((m) => ({ default: m.ClaudeSettingsPage })));
+const AntigravitySettingsPage = lazy(() => import("./features/plugins/AntigravitySettingsPage").then((m) => ({ default: m.AntigravitySettingsPage })));
 const PluginManagementPage = lazy(() => import("./features/plugins/PluginManagementPage").then((m) => ({ default: m.PluginManagementPage })));
 const SettingsPage = lazy(() => import("./features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const TutorialPage = lazy(() => import("./features/tutorial/TutorialPage").then((m) => ({ default: m.TutorialPage })));
@@ -36,6 +37,7 @@ export function App() {
                   <Route path="harness/devin" element={<DevinSettingsPage />} />
                   <Route path="harness/codex" element={<CodexSettingsPage />} />
                   <Route path="harness/claude" element={<ClaudeSettingsPage />} />
+                  <Route path="harness/antigravity" element={<AntigravitySettingsPage />} />
                   <Route path="plugins" element={<PluginManagementPage />} />
                   <Route path="settings" element={<SettingsPage />} />
                   <Route path="tutorial" element={<TutorialPage />} />

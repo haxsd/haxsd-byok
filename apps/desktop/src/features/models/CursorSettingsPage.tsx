@@ -342,6 +342,7 @@ export function CursorSettingsPage() {
     <Card as="section" className={styles.statusCard}>
       <StatusHero
         connected={connected}
+        tone={foreignConfiguration ? "bad" : connected ? "ok" : "idle"}
         title={!takesOver ? t("官方模式") : connected ? t("已接管") : t("还没有接管")}
         description={statusDescription}
         stages={stages}

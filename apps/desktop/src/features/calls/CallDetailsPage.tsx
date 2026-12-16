@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api, type CallDetail } from "../../shared/api";
 import { CallDetails } from "./CallDetails";
 import { Button } from "../../shared/ui/Button";
@@ -10,7 +10,7 @@ import { Card } from "../../shared/ui/Card";
 import { callRouteLabel, callStatusLabel, callStatusTone } from "../../shared/utils/callStatus";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
 import { formatDuration } from "../../shared/utils/relativeTime";
-import { alertCircleIcon, activityIcon, refreshIcon } from "../../shared/ui/icons";
+import { alertCircleIcon, activityIcon, refreshIcon, chevronLeftIcon } from "../../shared/ui/icons";
 import styles from "./CallDetailsPage.module.scss";
 import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
 
@@ -25,6 +25,7 @@ import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
  */
 export function CallDetailsPage() {
   const { callId = "" } = useParams();
+  const navigate = useNavigate();
   const [detail, setDetail] = useState<CallDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -45,10 +46,16 @@ export function CallDetailsPage() {
 
   const call = detail?.call;
   const tokens = call ? call.total_tokens ?? (call.input_tokens ?? 0) + (call.output_tokens ?? 0) : 0;
+  // 独立窗口里没有上一页可回；浏览器/同窗打开时提供返回调用列表的入口。
+  const inDesktopShell = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  const canReturn = !inDesktopShell || window.history.length > 1;
 
   return <main className={styles.root}>
     <ScrollableContent className={styles.scroller} contentClassName={styles.content}>
       <header className={styles.header}>
+        {canReturn && <Button size="small" variant="ghost" className={styles.backButton} onClick={() => void navigate("/calls")}>
+          <Icon icon={chevronLeftIcon} size="1.05em" />{t("返回调用列表")}
+        </Button>}
         <div className={styles.titleRow}>
           {call && <StatusPill tone={callStatusTone(call.status)} title={call.status}>{callStatusLabel(call.status)}</StatusPill>}
           <h1>{call ? call.display_name || call.model_id : t("调用详情")}</h1>

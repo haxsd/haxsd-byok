@@ -76,14 +76,18 @@
 
   &:hover:not(:disabled) {
     color: var(--vscode-button-foreground);
-    background: color-mix(in srgb, var(--vscode-button-background) 88%, white);
+    background: var(--oa-button-hover);
     border-color: transparent;
   }
 }
 
 /* ---------- 模型卡片 ---------- */
 
-/* 统计条按内容宽度排布：模型库里通常只有两三个数字，让它们各占半屏会显得空。 */
+/* 统计条只放有信息量的数字：模型库里通常只有两三个数字，让它们各占半屏会显得空。 */
+.summary {
+  padding: var(--oa-space-3) var(--oa-card-padding);
+}
+
 .facts {
   justify-content: flex-start;
 
@@ -94,10 +98,10 @@
 }
 
 .modelGrid {
-  /* 卡片最小宽度由间距刻度推导（32 × 7 = 224px），列数交给窗口宽度决定：
-     宽窗口一行多排几列，窄窗口自动减列，卡片本身仍是弹性宽度。 */
+  /* 卡片最小宽度固定 280px：操作行要同时放下「测试」「编辑」「体检」三个按钮，
+     窄于这个宽度按钮会被挤到换行。列数交给窗口宽度决定。 */
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--oa-space-6) * 7), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: var(--oa-space-3);
 }
 
@@ -396,7 +400,7 @@
 }
 
 .deleteButton:hover {
-  color: var(--vscode-errorForeground, #f48771);
+  color: var(--oa-bad);
 }
 
 .sortHandle {
@@ -692,6 +696,13 @@
   gap: var(--oa-space-3);
 }
 
+.checkboxCell {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding-top: 20px;
+}
+
 .advancedCount {
   padding: 0 var(--oa-space-2);
   color: var(--vscode-descriptionForeground);
@@ -786,6 +797,34 @@
   width: 100%;
 }
 
+.discoveryToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.discoveryCount {
+  margin-right: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.discoveryToolButton {
+  padding: 2px 6px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-xs);
+  font: inherit;
+  font-size: type.$font-size-2xs;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { color: var(--vscode-foreground); }
+  &:focus-visible { outline: none; box-shadow: var(--oa-focus-ring); }
+  &:disabled { opacity: 0.45; cursor: default; }
+}
+
 .discoveryList {
   max-height: 260px;
   overflow-y: auto;
@@ -796,6 +835,17 @@
   background: var(--vscode-input-background);
   border: 1px solid var(--oa-border);
   border-radius: var(--oa-radius-sm);
+  scrollbar-width: thin;
+  scrollbar-color: var(--oa-border-strong) transparent;
+
+  &::-webkit-scrollbar { width: 8px; }
+  &::-webkit-scrollbar-thumb {
+    background: var(--oa-border-strong);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  &::-webkit-scrollbar-track { background: transparent; }
 }
 
 .discoveryRow {

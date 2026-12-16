@@ -215,7 +215,7 @@
 }
 
 .invalid {
-  color: var(--vscode-errorForeground, #f48771) !important;
+  color: var(--oa-bad) !important;
 }
 
 .success {
@@ -239,6 +239,6 @@
 }
 
 .error {
-  color: var(--vscode-errorForeground, #f48771);
+  color: var(--oa-bad);
   font-size: type.$font-size-xs;
 }

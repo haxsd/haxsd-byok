@@ -162,7 +162,7 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
   };
 
   return <div className={styles.editor}>
-    <CursorPresetChips type={draft.model.type} baseUrl={draft.model.base_url} onPick={applyPreset} />
+    <CursorPresetChips type={draft.model.type} baseUrl={draft.model.base_url} onPick={applyPreset} collapsible={hasStoredKey} defaultOpen={!hasStoredKey} />
     <div className={styles.grid}>
       <FormField label={t("模型类型")}><Select ariaLabel={t("模型类型")} value={draft.providerId} options={providerOptions} onChange={setProvider} /></FormField>
       <FormField label={t("模型系列")} hint={t("标识底层模型家族，便于按系列做协议与客户端优化；未知模型可保持默认。")}><Select ariaLabel={t("模型系列")} value={draft.model.model_family ?? "default"} options={modelFamilyOptions()} onChange={(value) => onChange({ ...draft, familySource: "manual", model: { ...draft.model, model_family: value as ModelFamily } })} /></FormField>
@@ -188,7 +188,9 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
           {!advancedOpen && advancedCount > 0 && <span className={styles.advancedCount}>{t("已设置 {count} 项", { count: advancedCount })}</span>}
         </button>
         {advancedOpen && <div className={styles.grid}>
-          <Checkbox checked={draft.model.supports_images !== false} label={t("支持图片输入")} onChange={(supports_images) => setModel({ supports_images })} />
+          <div className={styles.checkboxCell}>
+            <Checkbox checked={draft.model.supports_images !== false} label={t("支持图片输入")} onChange={(supports_images) => setModel({ supports_images })} />
+          </div>
           <FormField label={t("上下文窗口 Token")} hint={t("Grok Build 可留空；Codex 网关与 Orchestrator++（Antigravity）必须填写模型文档中的真实上限。")}> <TextInput type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.context_window_tokens ?? ""} onChange={(event) => setModel({ context_window_tokens: numberValue(event.target.value) })} /></FormField>
           {draft.model.type === "openai" ? <>
             <FormField label={t("最大输出 Token")} hint={t("留空时使用默认值。")}> <TextInput type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.max_completion_tokens ?? ""} onChange={(event) => setModel({ max_completion_tokens: numberValue(event.target.value) })} /></FormField>

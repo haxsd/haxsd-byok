@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LlmCall } from "../../shared/api";
 import { useI18n } from "../../i18n/store";
+import { useAppStoreSelector } from "../../shared/store/appStore";
+import { Button } from "../../shared/ui/Button";
 import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
 import { Pagination } from "../../shared/ui/Pagination";
 import { Meter } from "../../shared/ui/ProgressRing";
@@ -33,7 +35,7 @@ export function callListEmptyCopy(noCallsYet: boolean) {
     }
     : {
       title: t("没有符合条件的调用"),
-      description: t("清掉筛选条件再试，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。"),
+      description: t("清掉筛选条件再试，或先在 Grok Build / Devin / Codex / Claude / Antigravity 里发起一次对话。"),
     };
 }
 
@@ -51,9 +53,10 @@ export interface CallTablePagination {
   onPageSizeChange: (size: number) => void;
 }
 
-export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void; pagination?: CallTablePagination }) {
+export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters, pagination }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void; onClearFilters?: () => void; pagination?: CallTablePagination }) {
   const { locale } = useI18n();
-  const palette = chartPalette();
+  const theme = useAppStoreSelector((state) => state.theme);
+  const palette = useMemo(() => chartPalette(), [theme]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -83,7 +86,12 @@ export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: 
   // 支到一件不存在的事上（首屏就是这个状态）。
   if (calls.length === 0) {
     const copy = callListEmptyCopy(noCallsYet);
-    return <EmptyState icon={activityIcon} title={copy.title} description={copy.description} />;
+    return <EmptyState
+      icon={activityIcon}
+      title={copy.title}
+      description={copy.description}
+      actions={!noCallsYet && onClearFilters ? <Button size="small" onClick={onClearFilters}>{t("清除筛选")}</Button> : undefined}
+    />;
   }
 
   return <div className={styles.root}>
@@ -117,7 +125,10 @@ export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: 
           const isOpen = expanded === call.call_id;
           const degradationReasons = callDegradationReasons(call);
           return <div key={call.call_id} className={styles.rowGroup}>
-            <div className={styles.row} role="row" data-open={isOpen || undefined}>
+            <div className={styles.row} role="row" data-open={isOpen || undefined} onClick={(event) => {
+              if ((event.target as Element).closest("button, a, input, label, [role='button']")) return;
+              setExpanded(isOpen ? null : call.call_id);
+            }}>
               <button
                 type="button"
                 className={styles.expanderCell}
@@ -125,7 +136,7 @@ export function CallTable({ calls, noCallsYet = false, onDetails, pagination }: 
                 aria-label={isOpen ? t("收起详情") : t("展开详情")}
                 onClick={() => setExpanded(isOpen ? null : call.call_id)}
               >
-                <Icon icon={chevronRightIcon} size="1em" className={styles.chevron} data-open={isOpen || undefined} />
+                <Icon icon={chevronRightIcon} size="1em" className={styles.chevron} />
               </button>
               <span role="cell"><StatusPill tone={callStatusTone(call.status)} title={call.status}>{callStatusLabel(call.status)}</StatusPill></span>
               <span className={styles.model} role="cell">

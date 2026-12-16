@@ -12,6 +12,19 @@
   line-height: type.$line-height-normal;
 }
 
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.loadingHint {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  line-height: type.$line-height-snug;
+}
+
 .errorText {
   margin: 0;
   color: var(--oa-bad);
@@ -109,6 +122,7 @@
 .checkDetail {
   margin: 0;
   color: var(--vscode-descriptionForeground);
+  font-family: var(--oa-code-font);
   font-size: type.$font-size-2xs;
   line-height: type.$line-height-snug;
   overflow-wrap: anywhere;

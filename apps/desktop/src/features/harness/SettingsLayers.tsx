@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useAppStoreSelector } from "../../shared/store/appStore";
-import styles from "./SettingsLayers.module.css";
+import styles from "./SettingsLayers.module.scss";
 
 /**
  * Client settings are split into three layers:

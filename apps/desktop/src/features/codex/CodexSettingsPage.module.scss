@@ -36,7 +36,7 @@
 .fieldError {
   display: block;
   margin-top: 6px;
-  color: var(--vscode-errorForeground);
+  color: var(--oa-bad);
   font-size: type.$font-size-xs;
 }
 
@@ -94,7 +94,7 @@
 .error {
   margin: 0;
   padding: 0 16px 16px;
-  color: var(--vscode-errorForeground);
+  color: var(--oa-bad);
   overflow-wrap: anywhere;
 }
 

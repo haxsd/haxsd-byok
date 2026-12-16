@@ -197,14 +197,14 @@
     textLink-foreground: #8fa8ff,
     textLink-activeForeground: #b3c4ff,
     textCodeBlock-background: #1b2130,
-    editor-background: #0b0e14,
+    editor-background: #090d16,
     editor-selectionBackground: #7c9cff40,
     editor-selectionForeground: #ffffff,
     editorCursor-foreground: #ffffff,
     editorLineNumber-foreground: #7b88a4,
     editorLineNumber-activeForeground: #eef1f8,
-    editorWidget-background: #161b25,
-    editorWidget-border: #ffffff1f,
+    editorWidget-background: #131a29,
+    editorWidget-border: #8fa8ff24,
     editorHoverWidget-background: #1c2330,
     editorHoverWidget-border: #ffffff2b,
     editorHoverWidget-foreground: #eef1f8,
@@ -233,6 +233,8 @@
     checkbox-foreground: #ffffff,
     checkbox-border: #ffffff2b,
   ));
+  --oa-bad: #ff6b6b;
+  --oa-bad-soft: rgba(255, 107, 107, 0.16);
   --oa-button-hover: #6380ff;
   --oa-chart-grid: rgba(238, 241, 248, 0.1);
   --oa-heat-0: rgba(238, 241, 248, 0.06);

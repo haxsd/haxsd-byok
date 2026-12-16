@@ -26,6 +26,11 @@
   margin-bottom: var(--oa-space-5);
 }
 
+.backButton {
+  justify-self: start;
+  margin-left: -6px;
+}
+
 .titleRow {
   display: flex;
   align-items: center;

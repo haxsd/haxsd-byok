@@ -1,5 +1,7 @@
+import { useMemo } from "react";
 import { formatCompactInteger } from "../../../shared/utils/numberFormat";
 import { Meter } from "../../../shared/ui/ProgressRing";
+import { useAppStoreSelector } from "../../../shared/store/appStore";
 import { chartPalette } from "../charts/chartTheme";
 import styles from "./ModelUsageList.module.scss";
 import { formatMoney, type Currency } from "../metrics/tokenCost";
@@ -12,7 +14,8 @@ import type { ModelUsageRow } from "./overviewStats";
  * 但问的问题不同，所以放在不同的页面上。
  */
 export function ModelUsageList({ rows, currency, limit = 5 }: { rows: ModelUsageRow[]; currency: Currency; limit?: number }) {
-  const palette = chartPalette();
+  const theme = useAppStoreSelector((state) => state.theme);
+  const palette = useMemo(() => chartPalette(), [theme]);
   if (rows.length === 0) return <p className={styles.empty}>{t("这段时间内还没有模型调用。")}</p>;
   const visible = rows.slice(0, limit);
   const rest = rows.slice(limit);

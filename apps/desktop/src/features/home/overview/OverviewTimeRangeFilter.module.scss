@@ -11,6 +11,9 @@
    the segmented control's geometry so the row reads as one control group. */
 .customTrigger {
   height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 0 11px;
   color: var(--vscode-descriptionForeground);
   background: transparent;
@@ -37,6 +40,21 @@
     outline: none;
     box-shadow: var(--oa-focus-ring);
   }
+}
+
+.filterBadge {
+  min-width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border-radius: 999px;
+  font-size: type.$font-size-3xs;
+  font-weight: type.$font-weight-semibold;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .popover {
@@ -122,7 +140,7 @@
 
 /* 「应用」为什么点不了：写在两个输入框下面，和它们同宽。 */
 .rangeProblem {
-  color: var(--vscode-errorForeground, #f14c4c);
+  color: var(--oa-bad);
   font-size: type.$font-size-2xs;
 }
 

@@ -72,6 +72,8 @@ export function ClaudeGatewayCard({
         <span>{writeFailureText(writeError)}</span>
       </div>}
 
+      {children}
+
       <DeveloperSettings
         title={t("高级配置")}
         description={t("端口、连接信息与模型别名")}
@@ -175,7 +177,6 @@ export function ClaudeGatewayCard({
       {status?.last_error && <p className={styles.error} role="alert">
         {t("网关最近的错误：{error}", { error: clientErrorText(status.last_error) })}
       </p>}
-      {children}
     </div>
   </TitledCard>;
 }

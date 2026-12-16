@@ -3,7 +3,7 @@
 /* 与离线提示占用同一个底部位置；两者同时出现时优先显示离线提示，见组件里的 offline 判断。 */
 .root {
   position: fixed;
-  z-index: 15400;
+  z-index: 12400;
   bottom: calc(16px + var(--window-corner-safe-bottom));
   left: 50%;
   transform: translateX(-50%);

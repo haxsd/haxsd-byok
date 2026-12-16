@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { CallDetail, LlmCall } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { JsonEditor } from "../../shared/ui/JsonEditor";
@@ -55,6 +56,8 @@ export function CallDetails({ detail }: { detail: CallDetail }) {
   const { call, request, cursor_trace: cursorTrace } = detail;
   const chunks = detail.response_chunks ?? [];
   const [showAllResponse, setShowAllResponse] = useState(false);
+  const navigate = useNavigate();
+  const openUsageSettings = () => void navigate("/settings?section=usage");
 
   const tabs: TabItem[] = [
     { value: "call", label: t("调用信息"), content: <section className={styles.section}>
@@ -84,9 +87,12 @@ export function CallDetails({ detail }: { detail: CallDetail }) {
         <div className={styles.meta}>{t("字节数")}：{request.byte_count}</div>
         <h4>{t("请求头")}</h4><LazyJsonEditor ariaLabel={t("请求头")} source={request.headers} />
         <h4>{t("请求体")}</h4><LazyJsonEditor ariaLabel={t("请求体")} source={request.body} detail />
-      </> : <div className={styles.empty}>{t("未记录请求内容，请在「系统设置 → 详细记录」开启后重试。")}</div>}
+      </> : <div className={styles.empty}>
+        <span>{t("未记录请求内容，请在「系统设置 → 记录与用量 → 保存请求与响应」开启后重试。")}</span>
+        <Button size="small" onClick={openUsageSettings}>{t("前往设置")}</Button>
+      </div>}
     </section> },
-    { value: "response", label: t("响应流"), content: <ResponseTabContent chunks={chunks} showAll={showAllResponse} onShowAll={() => setShowAllResponse(true)} /> },
+    { value: "response", label: t("响应流"), content: <ResponseTabContent chunks={chunks} showAll={showAllResponse} onShowAll={() => setShowAllResponse(true)} onOpenSettings={openUsageSettings} /> },
   ];
 
   if (cursorTrace) tabs.push({ value: "cursor-trace", label: t("Grok Build 追踪"), content: <section className={styles.section}>
@@ -103,10 +109,11 @@ export function CallDetails({ detail }: { detail: CallDetail }) {
   return <div className={styles.root}><Tabs items={tabs} /></div>;
 }
 
-function ResponseTabContent({ chunks, showAll, onShowAll }: {
+function ResponseTabContent({ chunks, showAll, onShowAll, onOpenSettings }: {
   chunks: CallDetail["response_chunks"];
   showAll: boolean;
   onShowAll: () => void;
+  onOpenSettings: () => void;
 }) {
   const response = useMemo(() => responsePreview(chunks, { showAll }), [chunks, showAll]);
   return <section className={styles.section}>
@@ -118,6 +125,9 @@ function ResponseTabContent({ chunks, showAll, onShowAll }: {
       </div>}
       <JsonEditor ariaLabel={t("响应流")} value={response.text} readOnly detail />
       {response.truncated && <small>{t("默认只渲染前 {limit}；点「显示全部」会一次性加载整段响应。", { limit: formatBytes(RESPONSE_PREVIEW_BYTES) })}</small>}
-    </> : <div className={styles.empty}>{t("未记录响应内容，请在「系统设置 → 详细记录」开启后重试。")}</div>}
+    </> : <div className={styles.empty}>
+      <span>{t("未记录响应内容，请在「系统设置 → 记录与用量 → 保存请求与响应」开启后重试。")}</span>
+      <Button size="small" onClick={onOpenSettings}>{t("前往设置")}</Button>
+    </div>}
   </section>;
 }

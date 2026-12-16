@@ -4,7 +4,7 @@
    所以这个提示不会压住任何控件的点击区域。 */
 .root {
   position: fixed;
-  z-index: 15500;
+  z-index: 12450;
   bottom: calc(16px + var(--window-corner-safe-bottom));
   left: 50%;
   transform: translateX(-50%);

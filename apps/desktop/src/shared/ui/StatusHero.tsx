@@ -17,8 +17,10 @@ export type StatusStep = {
  *
  * 只显示**还没完成**的步骤：全都通了以后还挂着四个勾，等于每次访问都要重新扫一遍。
  */
-export function StatusHero({ connected, title, description, stages, steps, action, aside, footnotes }: {
+export function StatusHero({ connected, tone, title, description, stages, steps, action, aside, footnotes }: {
   connected: boolean;
+  /** 显式指定灯色；不传时沿用旧口径（已连通为 ok，其余为 warn）。 */
+  tone?: "ok" | "idle" | "warn" | "bad";
   title: ReactNode;
   /** 结论下的补充说明；没有额外信息时可以省略。 */
   description?: ReactNode;
@@ -31,7 +33,7 @@ export function StatusHero({ connected, title, description, stages, steps, actio
   footnotes?: ReactNode;
 }) {
   return <div className={styles.root}>
-    <div className={styles.verdict} data-tone={connected ? "ok" : "warn"}>
+    <div className={styles.verdict} data-tone={tone ?? (connected ? "ok" : "warn")}>
       <span className={styles.lamp} aria-hidden="true" />
       <div className={styles.text}>
         <strong>{title}</strong>

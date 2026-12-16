@@ -19,6 +19,7 @@
 
 .verdict[data-tone="ok"] { border-color: color-mix(in srgb, var(--oa-ok) 35%, transparent); }
 .verdict[data-tone="warn"] { border-color: color-mix(in srgb, var(--oa-warn) 35%, transparent); }
+.verdict[data-tone="bad"] { border-color: color-mix(in srgb, var(--oa-bad) 45%, transparent); }
 
 /* A lamp rather than an icon: the state is the colour, so it reads at any size. */
 .lamp {
@@ -33,6 +34,16 @@
 .verdict[data-tone="ok"] .lamp {
   background: var(--oa-ok);
   box-shadow: 0 0 0 4px var(--oa-ok-soft);
+}
+
+.verdict[data-tone="idle"] .lamp {
+  background: var(--vscode-descriptionForeground);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--vscode-descriptionForeground) 16%, transparent);
+}
+
+.verdict[data-tone="bad"] .lamp {
+  background: var(--oa-bad);
+  box-shadow: 0 0 0 4px var(--oa-bad-soft);
 }
 
 .text {

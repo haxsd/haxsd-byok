@@ -63,7 +63,7 @@ function InfoTooltip({ content }: { content: string }) {
  * 每个数字都配一条趋势线：图上的分桶数据本来就有，只是以前只有总和被取走，
  * 于是「这个月比上个月多吗」这种问题在界面上无迹可寻。
  */
-export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingFailure = null, refreshVersion = 0 }: {
+export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingFailure = null, refreshVersion = 0, onViewPricing }: {
   data: HomeMetricsData;
   stats: BucketStat[];
   callCounts: number[];
@@ -72,6 +72,7 @@ export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingF
   /** Why there is no estimate: "range" (客户端区间上限) / "read" (读取失败)，null 表示正常。 */
   pricingFailure?: "range" | "read" | null;
   refreshVersion?: number;
+  onViewPricing?: () => void;
 }) {
   const { developerMode } = useAppStore();
   // 币种跟随界面语言：中文用人民币，其它语言用美元。
@@ -207,6 +208,9 @@ export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingF
       value={costValue}
       hint={costHint}
       visual={costTrend && <Sparkline values={costTrend} tone="warn" ariaLabel={t("费用趋势")} />}
+      footer={unpricedModels.length > 0 && onViewPricing
+        ? <button type="button" className={styles.linkButton} onClick={onViewPricing}>{t("去设置单价")}</button>
+        : undefined}
     />
   </section>;
 }

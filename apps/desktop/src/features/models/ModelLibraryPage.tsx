@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, configuredPluginModels, type Model, type ModelInput } from "../../shared/api";
 import { clientErrorText } from "../harness/harnessErrorText";
 import { CursorModelCards, cursorModelGroups, type CursorModelGroup, type CursorModelGrouping } from "./CursorModelCards";
@@ -59,7 +59,9 @@ export function ModelLibraryPage() {
   const [batchTesting, setBatchTesting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [grouping, setGrouping] = useState<CursorModelGrouping>("flat");
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const querySearch = searchParams.get("q") ?? "";
+  const [search, setSearch] = useState(querySearch);
   const [settingsGroup, setSettingsGroup] = useState<CursorModelGroup | null>(null);
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupBaseUrlDraft, setGroupBaseUrlDraft] = useState("");
@@ -114,6 +116,10 @@ export function ModelLibraryPage() {
     testedOk,
     testedFailed,
   });
+
+  useEffect(() => {
+    setSearch(querySearch);
+  }, [querySearch]);
 
   useEffect(() => {
     if ((grouping === "provider" && !canGroupByProvider) || (grouping === "type" && !canGroupByType)) {
@@ -514,7 +520,7 @@ export function ModelLibraryPage() {
         ? <EmptyState
           icon={providerIcon}
           title={t("模型库还是空的")}
-          description={t("添加一个模型后，Grok Build、Devin、Codex 和 Claude 都能用它；也可以从本机旧版配置里导入。")}
+          description={t("添加一个模型后，Grok Build、Devin、Codex、Claude 和 Antigravity 都能用它；也可以从本机旧版配置里导入。")}
           steps={[
             { title: t("填服务器地址与 API Key"), detail: t("任何 OpenAI 兼容或 Anthropic 兼容的接口都可以。") },
             { title: t("点「发现模型」拉取模型 ID"), detail: t("也可以手动填写模型 ID。") },
@@ -546,6 +552,21 @@ export function ModelLibraryPage() {
         />;
 
     const content = <div className={styles.page}>
+      {/* 统计条只放有信息量的数字：哪些该出现由 modelLibraryFacts 决定，
+          否则「插件模型 0、测试通过 0、测试失败 0」三个 0 只是噪音。 */}
+      {facts.length > 0 && <Card className={styles.summary}>
+        <div className={`${toolbar.facts} ${styles.facts}`}>
+          {facts.map((kind) => kind === "models"
+            ? <Fact key={kind} label={t("模型")} value={String(models.length)} />
+            : kind === "providers"
+              ? <Fact key={kind} label={t("供应商")} value={String(providerGroups.length)} />
+              : kind === "pluginModels"
+                ? <Fact key={kind} label={t("插件模型")} value={String(pluginModels.length)} />
+                : kind === "testsPassed"
+                  ? <Fact key={kind} label={t("测试通过")} value={String(testedOk)} tone={testedOk > 0 ? "ok" : "none"} />
+                  : <Fact key={kind} label={t("测试失败")} value={String(testedFailed)} tone={testedFailed > 0 ? "bad" : "none"} />)}
+        </div>
+      </Card>}
       <Card className={styles.modelToolbar}>
         <SearchInput
           className={styles.modelSearch}
@@ -579,19 +600,6 @@ export function ModelLibraryPage() {
             : t("一键测试")}
         </button>
       </Card>
-      {/* 统计条只放有信息量的数字：哪些该出现由 modelLibraryFacts 决定，
-          否则「插件模型 0、测试通过 0、测试失败 0」三个 0 只是噪音。 */}
-      {facts.length > 0 && <div className={`${toolbar.facts} ${styles.facts}`}>
-        {facts.map((kind) => kind === "models"
-          ? <Fact key={kind} label={t("模型")} value={String(models.length)} />
-          : kind === "providers"
-            ? <Fact key={kind} label={t("供应商")} value={String(providerGroups.length)} />
-            : kind === "pluginModels"
-              ? <Fact key={kind} label={t("插件模型")} value={String(pluginModels.length)} />
-              : kind === "testsPassed"
-                ? <Fact key={kind} label={t("测试通过")} value={String(testedOk)} tone={testedOk > 0 ? "ok" : "none"} />
-                : <Fact key={kind} label={t("测试失败")} value={String(testedFailed)} tone={testedFailed > 0 ? "bad" : "none"} />)}
-      </div>}
       {list}
     </div>;
 
@@ -646,7 +654,7 @@ export function ModelLibraryPage() {
           void appStore.deleteModel(deletedHash);
         }
         setDeleting(null);
-      }}><p>{t("确定删除这个模型吗？")}</p></ConfirmDialog>
+      }}><p>{t("确定删除模型「{name}」吗？", { name: deleting?.display_name ?? "" })}</p></ConfirmDialog>
       <ModelCapabilityProbeModal
         open={probeTarget !== null}
         modelName={probeTarget?.display_name ?? ""}

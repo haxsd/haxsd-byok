@@ -30,11 +30,16 @@ const state = {
 };
 
 test("a listening Codex gateway is not presented as applied client configuration", async () => {
-  const { codexConnectionView } = await loader.load("/src/features/codex/codexConnectionView.ts");
+  const { codexConnectionView, codexClientStage } = await loader.load("/src/features/codex/codexConnectionView.ts");
   assert.equal(codexConnectionView(state).state, "pending-apply");
   assert.equal(codexConnectionView({ ...state, configured: true }).state, "taken-over");
   assert.equal(codexConnectionView({ ...state, configured: true, listening: false }).state, "unavailable");
   assert.equal(codexConnectionView({ ...state, configured: true, config_conflict: true, conflict_kind: "foreign_provider" }).state, "conflict");
+
+  const disabled = { ...state, enabled: false, listening: false, configured: false };
+  assert.equal(codexConnectionView(disabled).state, "disabled");
+  assert.equal(codexClientStage(disabled).state, "unknown", "未启用时客户端节点保持中性灰，不亮成警示色");
+  assert.equal(codexClientStage(state).state, "down", "已启用但还没写入配置时提示待应用");
 });
 
 test("a managed field the client changed is not a routing conflict and keeps both actions usable", async () => {

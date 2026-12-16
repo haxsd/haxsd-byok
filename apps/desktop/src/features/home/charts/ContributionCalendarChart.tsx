@@ -16,7 +16,7 @@ const CELL_GAP = 3;
  *  which drew 13px squares across a 1280px page. It now grows only until the squares
  *  are comfortable to point at, then stops. */
 const MIN_CELL_SIZE = 9;
-const MAX_CELL_SIZE = 17;
+const MAX_CELL_SIZE = 20;
 const WEEKDAY_COLUMN = 30;
 const ROUNDED = 2;
 /** Height of the strip above the grid that carries the month labels. The weekday

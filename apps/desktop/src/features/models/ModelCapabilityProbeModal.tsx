@@ -1,7 +1,10 @@
 import type { CapabilityCheck, ModelCapabilityProbeResult } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
+import controls from "../../shared/ui/Controls.module.scss";
+import { Icon } from "../../shared/ui/Icon";
 import { Modal } from "../../shared/ui/Modal";
 import { StatusPill, type StatusTone } from "../../shared/ui/StatusPill";
+import { refreshIcon } from "../../shared/ui/icons";
 import styles from "./ModelCapabilityProbeModal.module.scss";
 
 export type CapabilityProbeState =
@@ -152,10 +155,14 @@ export function ModelCapabilityProbeModal({
     busy={false}
     onClose={onClose}
     closeLabel={t("关闭")}
-    secondaryAction={state.status === "success" ? <Button onClick={onRetry}>{t("重新体检")}</Button> : undefined}
+    secondaryAction={state.status === "success" ? <Button variant="primary" onClick={onRetry}>{t("重新体检")}</Button> : undefined}
   >
     {state.status === "loading" && <div className={styles.stateBlock}>
-      <p className={styles.statusText}>{t("正在体检模型能力…")}</p>
+      <div className={styles.loadingRow}>
+        <Icon icon={refreshIcon} size="1.1em" className={controls.spin} />
+        <p className={styles.statusText}>{t("正在体检模型能力…")}</p>
+      </div>
+      <p className={styles.loadingHint}>{t("正在依次探测输出上限、推理、工具调用与提示缓存，通常需要 10–30 秒。")}</p>
       <div className={styles.actions}>
         <Button onClick={onCancel}>{t("取消体检")}</Button>
       </div>

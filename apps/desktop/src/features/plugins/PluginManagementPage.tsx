@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   api,
   type PluginRuntimePhase,
@@ -32,6 +33,7 @@ import toolbar from "../../shared/ui/Toolbar.module.scss";
 
 export function PluginManagementPage() {
   const { pluginRuntime, plugins, offline } = useAppStore();
+  const navigate = useNavigate();
   const { locale } = useI18n();
   const [progressOpen, setProgressOpen] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -227,7 +229,14 @@ export function PluginManagementPage() {
                   hostState={(plugin.integrations ?? []).some((integration) => integration.id === "antigravity")
                     ? integrationHost
                     : null}
-                  onOpen={(pluginId) => setSelected({ pluginId, mode: "integration" })}
+                  onOpen={(pluginId) => {
+                    const plugin = visibleIntegrations.find((item) => item.id === pluginId);
+                    if ((plugin?.integrations ?? []).some((integration) => integration.id === "antigravity")) {
+                      void navigate("/harness/antigravity");
+                      return;
+                    }
+                    setSelected({ pluginId, mode: "integration" });
+                  }}
                 />)}
               </div>
             </section>}

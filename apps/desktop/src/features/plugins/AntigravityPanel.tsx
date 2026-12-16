@@ -8,6 +8,7 @@ import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { EmptyState } from "../../shared/ui/EmptyState";
+import { SearchInput } from "../../shared/ui/SearchInput";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, providerIcon } from "../../shared/ui/icons";
 import { antigravityErrorText, type AntigravityErrorText } from "./antigravityErrorText";
@@ -38,7 +39,11 @@ export function selectedModelCount(models: AntigravityModelStatus[]): number {
  * 和撤销（停用网关）。端口由宿主决定，不暴露给用户；CLI/IDE 不属于当前接入范围。
  * 面板不新增独立页面，入口在插件卡片里。
  */
-export function AntigravityPanel() {
+export function AntigravityPanel({ embedded = false, onStatusChange, onOpenModels }: {
+  embedded?: boolean;
+  onStatusChange?: (status: AntigravityStatus) => void;
+  onOpenModels?: () => void;
+} = {}) {
   const [status, setStatus] = useState<AntigravityStatus | null>(null);
   const [models, setModels] = useState<AntigravityModelStatus[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +51,8 @@ export function AntigravityPanel() {
   const [actionCause, setActionCause] = useState<unknown>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [confirmForceRestart, setConfirmForceRestart] = useState(false);
+  const [confirmRevert, setConfirmRevert] = useState(false);
+  const [modelQuery, setModelQuery] = useState("");
   // 读状态是异步的：卸载后或旧请求后到时写状态会对已卸载组件 setState，
   // 旧响应还会覆盖新选择，所以用「挂载标记 + 请求序号」双保险。
   const mounted = useRef(true);
@@ -56,7 +63,8 @@ export function AntigravityPanel() {
     setStatus(next);
     setModels(next.models);
     setActionCause(next.error);
-  }, []);
+    onStatusChange?.(next);
+  }, [onStatusChange]);
 
   const refresh = useCallback(async () => {
     inflight.current?.abort();
@@ -153,6 +161,15 @@ export function AntigravityPanel() {
     applyStatus(await api.setAntigravity({ enabled: false, port, bindings: bindings() }));
   });
 
+  const selectAvailable = () => {
+    if (busy || loading) return;
+    setModels((rows) => rows.map((row) => row.hasContextWindow ? { ...row, enabled: true, orchestrator: true, executor: true } : row));
+  };
+  const clearSelection = () => {
+    if (busy || loading) return;
+    setModels((rows) => rows.map((row) => ({ ...row, enabled: false, orchestrator: false, executor: false })));
+  };
+
   const toggle = (hash: string, key: RoleKey) => {
     if (busy || loading) return;
     setModels((rows) => rows.map((row) => (
@@ -160,24 +177,47 @@ export function AntigravityPanel() {
     )));
   };
 
-  return <AntigravityPanelView
-    loading={loading}
-    loadCause={loadCause}
-    actionCause={actionCause}
-    status={status}
-    models={models}
-    busy={busy}
-    confirmForceRestart={confirmForceRestart}
-    onRetry={() => void refresh()}
-    onToggle={toggle}
-    onApply={() => apply(false)}
-    onRevert={() => void revert()}
-    onCancelForceRestart={() => setConfirmForceRestart(false)}
-    onConfirmForceRestart={() => {
-      setConfirmForceRestart(false);
-      apply(true);
-    }}
-  />;
+  return <>
+    <AntigravityPanelView
+      loading={loading}
+      loadCause={loadCause}
+      actionCause={actionCause}
+      status={status}
+      models={models}
+      busy={busy}
+      confirmForceRestart={confirmForceRestart}
+      embedded={embedded}
+      modelQuery={modelQuery}
+      onModelQueryChange={setModelQuery}
+      onSelectAvailable={selectAvailable}
+      onClearSelection={clearSelection}
+      onOpenModels={onOpenModels}
+      onRetry={() => void refresh()}
+      onToggle={toggle}
+      onApply={() => apply(false)}
+      onRevert={() => setConfirmRevert(true)}
+      onCancelForceRestart={() => setConfirmForceRestart(false)}
+      onConfirmForceRestart={() => {
+        setConfirmForceRestart(false);
+        apply(true);
+      }}
+    />
+    <ConfirmDialog
+      open={confirmRevert}
+      destructive
+      busy={busy !== null}
+      title={t("撤销 Antigravity 接入？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("撤销并停止网关")}
+      onCancel={() => setConfirmRevert(false)}
+      onConfirm={() => {
+        setConfirmRevert(false);
+        void revert();
+      }}
+    >
+      <p>{t("撤销会停用本机网关并停止模型暴露；之后可在 Antigravity 中恢复使用官方模型。")}</p>
+    </ConfirmDialog>
+  </>;
 }
 
 export interface AntigravityPanelViewProps {
@@ -196,6 +236,13 @@ export interface AntigravityPanelViewProps {
   onRevert: () => void;
   onCancelForceRestart?: () => void;
   onConfirmForceRestart?: () => void;
+  /** 嵌入独立接入页时隐藏面板自己的标题栏。 */
+  embedded?: boolean;
+  modelQuery?: string;
+  onModelQueryChange?: (value: string) => void;
+  onSelectAvailable?: () => void;
+  onClearSelection?: () => void;
+  onOpenModels?: () => void;
 }
 
 /**
@@ -215,6 +262,12 @@ export function AntigravityPanelView({
   onRevert,
   onCancelForceRestart,
   onConfirmForceRestart,
+  embedded = false,
+  modelQuery = "",
+  onModelQueryChange,
+  onSelectAvailable,
+  onClearSelection,
+  onOpenModels,
 }: AntigravityPanelViewProps) {
   const applied = status?.listening === true;
   // 撤销 = 关掉已保存的启用状态；只看 listening 会在端口被占用时把用户卡死。
@@ -228,9 +281,13 @@ export function AntigravityPanelView({
   const disabled = busy !== null || loading;
   const loadError = loadCause !== null ? antigravityErrorText(loadCause) : null;
   const actionError = actionCause !== null ? antigravityErrorText(actionCause) : null;
+  const modelNeedle = modelQuery.trim().toLowerCase();
+  const visibleModels = modelNeedle
+    ? models.filter((model) => [model.displayName, model.modelHash].some((field) => field.toLowerCase().includes(modelNeedle)))
+    : models;
 
   return <section className={styles.panel} aria-busy={loading || busy !== null}>
-    <header className={styles.header}>
+    {!embedded && <header className={styles.header}>
       <div className={styles.intro}>
         <h3 className={styles.title}>{t("Orchestrator++（Antigravity 接入）")}</h3>
         <p className={styles.hint}>
@@ -240,7 +297,7 @@ export function AntigravityPanelView({
       {loading
         ? <StatusPill tone="idle">{t("检查中…")}</StatusPill>
         : <StatusPill tone={applied ? "ok" : "idle"}>{applied ? t("网关已启用") : t("网关未启用")}</StatusPill>}
-    </header>
+    </header>}
 
     {actionError && <AntigravityErrorAlert error={actionError} />}
 
@@ -264,45 +321,60 @@ export function AntigravityPanelView({
         : <>
             {models.length === 0
               ? <EmptyState compact icon={providerIcon} title={t("模型库为空，请先在模型页添加模型。")} />
-              : <div className={styles.modelList} role="group" aria-label={t("Antigravity 模型与角色")}>
-                  {models.map((model) => <div
-                    className={styles.modelRow}
-                    key={model.modelHash}
-                    data-enabled={model.enabled || undefined}
-                  >
-                    <div className={styles.modelMain}>
-                      <Checkbox
-                        checked={model.enabled}
-                        disabled={disabled}
-                        label={model.displayName}
-                        onChange={() => onToggle(model.modelHash, "enabled")}
-                      />
-                      {!model.hasContextWindow && (
-                        <StatusPill tone="warn">{t("未填上下文窗口")}</StatusPill>
-                      )}
-                    </div>
-                    <div className={styles.roles} role="group" aria-label={t("模型角色")}>
-                      {model.enabled && <>
-                        <button
-                          type="button"
-                          className={styles.role}
-                          data-active={model.orchestrator || undefined}
-                          aria-pressed={model.orchestrator}
-                          disabled={disabled}
-                          onClick={() => onToggle(model.modelHash, "orchestrator")}
-                        >Orchestrator</button>
-                        <button
-                          type="button"
-                          className={styles.role}
-                          data-active={model.executor || undefined}
-                          aria-pressed={model.executor}
-                          disabled={disabled}
-                          onClick={() => onToggle(model.modelHash, "executor")}
-                        >Executor</button>
-                      </>}
-                    </div>
-                  </div>)}
-                </div>}
+              : <>
+                  {onModelQueryChange && <div className={styles.modelToolbar}>
+                    <SearchInput
+                      className={styles.modelSearch}
+                      value={modelQuery}
+                      onValueChange={onModelQueryChange}
+                      ariaLabel={t("搜索模型")}
+                      placeholder={t("搜索模型名称或 ID…")}
+                    />
+                    <button type="button" className={styles.toolbarButton} disabled={disabled || !models.some((model) => model.hasContextWindow && !(model.enabled && model.orchestrator && model.executor))} onClick={onSelectAvailable}>{t("全选可用")}</button>
+                    <button type="button" className={styles.toolbarButton} disabled={disabled || !models.some((model) => model.enabled)} onClick={onClearSelection}>{t("清空")}</button>
+                  </div>}
+                  <div className={styles.modelList} role="group" aria-label={t("Antigravity 模型与角色")}>
+                    {visibleModels.length === 0
+                      ? <p className={styles.emptyFilter}>{t("没有匹配的模型")}</p>
+                      : visibleModels.map((model) => <div
+                          className={styles.modelRow}
+                          key={model.modelHash}
+                          data-enabled={model.enabled || undefined}
+                        >
+                          <div className={styles.modelMain}>
+                            <Checkbox
+                              checked={model.enabled}
+                              disabled={disabled}
+                              label={model.displayName}
+                              onChange={() => onToggle(model.modelHash, "enabled")}
+                            />
+                            {!model.hasContextWindow && (
+                              <StatusPill tone="warn">{t("未填上下文窗口")}</StatusPill>
+                            )}
+                          </div>
+                          <div className={styles.roles} role="group" aria-label={t("模型角色")}>
+                            {model.enabled && <>
+                              <button
+                                type="button"
+                                className={styles.role}
+                                data-active={model.orchestrator || undefined}
+                                aria-pressed={model.orchestrator}
+                                disabled={disabled}
+                                onClick={() => onToggle(model.modelHash, "orchestrator")}
+                              >Orchestrator</button>
+                              <button
+                                type="button"
+                                className={styles.role}
+                                data-active={model.executor || undefined}
+                                aria-pressed={model.executor}
+                                disabled={disabled}
+                                onClick={() => onToggle(model.modelHash, "executor")}
+                              >Executor</button>
+                            </>}
+                          </div>
+                        </div>)}
+                  </div>
+                </>}
 
             <div className={styles.summary}>
               <span>{t("已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。", { selected })}</span>
@@ -316,6 +388,9 @@ export function AntigravityPanelView({
               {selected > 0 && missingWindowCount > 0 && <span className={styles.warning} role="note">
                 {t("另有 {count} 个已勾选模型未配置上下文窗口，应用时会自动跳过。", { count: missingWindowCount })}
               </span>}
+              {onOpenModels && (windowMissingOnly || (selected > 0 && missingWindowCount > 0)) && <div className={styles.summaryActions}>
+                <Button size="small" variant="ghost" onClick={onOpenModels}>{t("去模型库补全")}</Button>
+              </div>}
             </div>
 
             <ul className={styles.clients}>

@@ -108,12 +108,12 @@
   border-radius: var(--oa-radius-md);
   &[data-theme-id="midnight"] { background: #0b0e14; border-top: 5px solid #7c9cff; }
   &[data-theme-id="default-dark"] { background: #141414; border-top: 5px solid #49b0ff; }
-  &[data-theme-id="default-light"] { background: #f5f5f5; border-top: 5px solid #317cff; }
+  &[data-theme-id="default-light"] { background: #f5f5f5; border-top: 5px solid #1d64e0; }
 }
 .themeLabel { color: var(--vscode-descriptionForeground); }
 .languageControl { width: 180px; flex: 0 0 auto; }
 .portSettings { display: grid; gap: var(--oa-space-3); padding: var(--oa-card-padding); small { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; } }
-.portFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oa-space-3); }
+.portFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oa-space-3) var(--oa-space-6); }
 .portValue { min-width: 0; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--oa-space-4); span { color: var(--vscode-descriptionForeground); font-family: var(--oa-number-font); font-variant-numeric: tabular-nums; } }
 .cardActions { display: flex; align-items: center; gap: 6px; }
 .empty { display: grid; justify-items: start; gap: var(--oa-space-3); padding: var(--oa-card-padding); }

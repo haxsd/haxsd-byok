@@ -43,9 +43,9 @@
 .error {
   margin: 0;
   padding: var(--oa-space-2) var(--oa-space-3);
-  color: var(--vscode-errorForeground, #f48771);
-  background: color-mix(in srgb, var(--vscode-errorForeground, #f48771) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--vscode-errorForeground, #f48771) 25%, transparent);
+  color: var(--oa-bad);
+  background: color-mix(in srgb, var(--oa-bad) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--oa-bad) 25%, transparent);
   border-radius: var(--oa-radius-sm);
   font-size: type.$font-size-2xs;
   line-height: type.$line-height-normal;
@@ -93,6 +93,17 @@
   border: 1px solid var(--oa-border);
   border-radius: var(--oa-radius-md);
   overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oa-border-strong) transparent;
+
+  &::-webkit-scrollbar { width: 8px; }
+  &::-webkit-scrollbar-thumb {
+    background: var(--oa-border-strong);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  &::-webkit-scrollbar-track { background: transparent; }
 }
 
 .modelRow {
@@ -175,6 +186,45 @@
   color: var(--vscode-descriptionForeground);
   font-size: type.$font-size-2xs;
   line-height: type.$line-height-normal;
+}
+
+.modelToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
+.modelSearch {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.toolbarButton {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-xs);
+  font: inherit;
+  font-size: type.$font-size-2xs;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { color: var(--vscode-foreground); }
+  &:focus-visible { outline: none; box-shadow: var(--oa-focus-ring); }
+  &:disabled { opacity: 0.45; cursor: default; }
+}
+
+.emptyFilter {
+  margin: 0;
+  padding: var(--oa-space-4);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  text-align: center;
+}
+
+.summaryActions {
+  margin-top: 2px;
 }
 
 .clients {

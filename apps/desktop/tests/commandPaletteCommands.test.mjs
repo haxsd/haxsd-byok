@@ -93,3 +93,56 @@ test("the palette module never reaches for the bare api client", async () => {
   assert.doesNotMatch(source, /^import \{[^}]*\bapi\b[^}]*\} from/m, "命令表不得引入裸 api 客户端");
   assert.match(source, /appStore\.openCallDetails/);
 });
+
+test("the palette lists every model and navigates straight to filtered model library", async () => {
+  const { commandPaletteCommands } = await loadModules();
+  const models = Array.from({ length: 12 }, (_, index) => ({
+    model_hash: `h-${index}`,
+    display_name: `Model ${index}`,
+    model_id: `model-${index}`,
+    base_url: "https://api.example.com",
+  }));
+  const visited = [];
+  let closed = 0;
+  const commands = commandPaletteCommands({
+    calls: [],
+    models,
+    locale: "zh-CN",
+    theme: "midnight",
+    navigate: (path) => visited.push(path),
+    close: () => { closed += 1; },
+  });
+
+  const modelCommands = commands.filter((entry) => entry.group === "模型");
+  assert.equal(modelCommands.length, 12, "all models are included, not just the first eight");
+
+  const command = modelCommands[5];
+  command.run();
+  assert.equal(closed, 1);
+  assert.deepEqual(visited, ["/models?q=model-5"]);
+});
+
+test("the palette exposes system settings shortcuts including pricing expand", async () => {
+  const { commandPaletteCommands } = await loadModules();
+  const visited = [];
+  const commands = commandPaletteCommands({
+    calls: [],
+    models: [],
+    locale: "zh-CN",
+    theme: "midnight",
+    navigate: (path) => visited.push(path),
+    close: () => {},
+  });
+
+  for (const [id, expected] of [
+    ["settings-appearance", "/settings?section=general"],
+    ["settings-pricing", "/settings?section=usage&expand=pricing"],
+    ["settings-proxy", "/settings?section=network"],
+  ]) {
+    const command = commands.find((entry) => entry.id === id);
+    assert.ok(command, `${id} exists`);
+    visited.length = 0;
+    command.run();
+    assert.deepEqual(visited, [expected]);
+  }
+});

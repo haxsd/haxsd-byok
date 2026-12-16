@@ -26,7 +26,7 @@ import { getUiPreferences, saveUiPreferences, useUiPreferences } from "../../sha
 import { portInputValue } from "../../shared/utils/portInput";
 import { probeHostPath } from "./hostPathProbe";
 import { HarnessCapabilities } from "../harness/HarnessCapabilities";
-import { DeveloperSettings, SettingsGroup } from "../harness/SettingsLayers";
+import { AdvancedSettings, DeveloperSettings, SettingsGroup } from "../harness/SettingsLayers";
 import styles from "./DevinSettingsPage.module.scss";
 
 const emptySettings: DevinSettings = {
@@ -98,6 +98,7 @@ export function DevinSettingsPage() {
   const [repairingHost, setRepairingHost] = useState(false);
   const [hostNeedsInspect, setHostNeedsInspect] = useState(false);
   const [confirmForceHost, setConfirmForceHost] = useState(false);
+  const [confirmRestoreHost, setConfirmRestoreHost] = useState(false);
   const hostPathSaveTimer = useRef<number | null>(null);
   const hostInstallRootSaveTimer = useRef<number | null>(null);
   const devinStatus = useAppStoreSelector((state) => state.devinStatus);
@@ -398,7 +399,11 @@ export function DevinSettingsPage() {
     binding.enabled
     && binding.model_uid.trim() === settings.default_model_uid?.trim()
   )) ?? null;
-  const defaultMissingReason = settings.enabled && !defaultBinding
+  const savedDefaultBinding = saved.bindings.some((binding) => (
+    binding.enabled
+    && binding.model_uid.trim() === saved.default_model_uid?.trim()
+  ));
+  const defaultMissingReason = !defaultBinding
     ? settings.default_model_uid
       ? t("当前默认模型已停用或不可用，请重新选择。")
       : t("请选择一个默认模型，保存后才能使用。")
@@ -459,10 +464,17 @@ export function DevinSettingsPage() {
       return { label: t("重新检查"), disabled: hostBusy, run: () => void inspectHost() };
     }
     if (view.pendingChanges) {
-      return { label: t("保存"), disabled: saving || Boolean(defaultMissingReason), run: save };
+      return {
+        label: !saved.enabled && !defaultMissingReason ? t("启用并保存") : t("保存"),
+        disabled: saving || Boolean(defaultMissingReason),
+        run: save,
+      };
     }
-    if (!saved.enabled || !saved.bindings.some(binding => binding.enabled
-      && binding.model_uid.trim() === saved.default_model_uid?.trim())) {
+    if (!saved.enabled) {
+      if (!savedDefaultBinding || defaultMissingReason) return { label: t("保存"), disabled: true, run: save };
+      return { label: t("启用并保存"), disabled: saving || hostBusy, run: save };
+    }
+    if (!savedDefaultBinding) {
       return { label: t("保存"), disabled: true, run: save };
     }
     if (hostRepairable) {
@@ -490,13 +502,14 @@ export function DevinSettingsPage() {
     <Card as="section">
       <StatusHero
         connected={view.hero.connected}
+        tone={view.hero.connected ? "ok" : hostFailure || Boolean(hostStatus?.configured && !hostIntegrated) ? "bad" : "idle"}
         title={view.hero.title}
         description={view.hero.description}
         stages={view.hero.stages}
         steps={[]}
         action={<>
           {hostStatus?.configured && !hostIntegrated && !hostStatus.extension.patched && <Button size="small" disabled={saving || hostBusy} onClick={() => setConfirmForceHost(true)}>{t("强制接管")}</Button>}
-          {hostRestorable && <Button size="small" disabled={saving || hostBusy || hostNeedsInspect} onClick={() => void restoreHostConfiguration()}>{t("撤销接管")}</Button>}
+          {hostRestorable && <Button size="small" disabled={saving || hostBusy || hostNeedsInspect} onClick={() => setConfirmRestoreHost(true)}>{t("撤销接管")}</Button>}
           <Button size="small" variant="primary" disabled={primaryAction.disabled} onClick={primaryAction.run}>{primaryAction.label}</Button>
         </>}
       />
@@ -554,10 +567,9 @@ export function DevinSettingsPage() {
         {hostStatus && !hostStatus.unconfigured && !hostStatus.configured && hostStatus.message && <p>{clientErrorText(hostStatus.message)}</p>}
       </div>
     </TitledCard>}
-    <DeveloperSettings
+    <AdvancedSettings
       title={t("高级配置")}
-      description={t("端口、上游地址、文件路径与诊断")}
-      forceVisible={showTechnicalDetails}
+      description={t("端口、上游地址与文件路径")}
     >
       <SettingsGroup title={t("端口与上游")} description={t("通常不用改；网关固定监听 127.0.0.1。")}>
         <div className={styles.fields}>
@@ -581,18 +593,22 @@ export function DevinSettingsPage() {
           </FormField>
         </div>
       </SettingsGroup>
-      {showTechnicalDetails && <SettingsGroup title={t("诊断")} description={t("设置文件、扩展版本与兼容补丁状态。")}>
-        <div className={styles.technicalBody}>
-          {hostStatus?.path && <p>{t("设置文件：{path}", { path: hostStatus.path })}</p>}
-          {hostStatus?.extension.path && <p>{t("扩展文件：{path}", { path: hostStatus.extension.path })}</p>}
-          {hostStatus?.configured && hostStatus.ports && <p>{t("端口：{ports}", { ports: `${hostStatus.ports.api_port} / ${hostStatus.ports.inference_port}` })}</p>}
-          {hostStatus && <p>{t("兼容补丁：{state}", { state: hostStatus.extension.patched ? t("已写入") : t("未写入") })}</p>}
-          {hostStatus?.extension.version && <p>{t("Devin 版本：{version}", { version: hostStatus.extension.version })}</p>}
-          {hostStatus?.message && <p>{clientErrorText(hostStatus.message)}</p>}
-          {hostStatus?.extension.message && <p>{clientErrorText(hostStatus.extension.message)}</p>}
-        </div>
-      </SettingsGroup>}
       {!hostRestorable && <p className={styles.note}>{t("只有本应用写入的配置才能一键恢复。")}</p>}
+    </AdvancedSettings>
+    <DeveloperSettings
+      title={t("诊断")}
+      description={t("设置文件、扩展版本与兼容补丁状态。")}
+      forceVisible={showTechnicalDetails}
+    >
+      <div className={styles.technicalBody}>
+        {hostStatus?.path && <p>{t("设置文件：{path}", { path: hostStatus.path })}</p>}
+        {hostStatus?.extension.path && <p>{t("扩展文件：{path}", { path: hostStatus.extension.path })}</p>}
+        {hostStatus?.configured && hostStatus.ports && <p>{t("端口：{ports}", { ports: `${hostStatus.ports.api_port} / ${hostStatus.ports.inference_port}` })}</p>}
+        {hostStatus && <p>{t("兼容补丁：{state}", { state: hostStatus.extension.patched ? t("已写入") : t("未写入") })}</p>}
+        {hostStatus?.extension.version && <p>{t("Devin 版本：{version}", { version: hostStatus.extension.version })}</p>}
+        {hostStatus?.message && <p>{clientErrorText(hostStatus.message)}</p>}
+        {hostStatus?.extension.message && <p>{clientErrorText(hostStatus.extension.message)}</p>}
+      </div>
     </DeveloperSettings>
     <HarnessCapabilities client="devin" collapsible />
     {view.pendingChanges && <div className={styles.saveBar}>
@@ -603,7 +619,20 @@ export function DevinSettingsPage() {
       </div>
     </div>}
   </div>;
-  return <>    <ConfirmDialog
+  return <>
+    <ConfirmDialog
+      open={confirmRestoreHost}
+      destructive
+      title={t("撤销 Devin 接管？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("撤销接管")}
+      busy={hostBusy}
+      onCancel={() => setConfirmRestoreHost(false)}
+      onConfirm={() => { setConfirmRestoreHost(false); void restoreHostConfiguration(); }}
+    >
+      <p>{t("撤销会恢复 Devin 原有的接入配置并移除本应用写入的接管补丁；重新接入时可再次应用。")}</p>
+    </ConfirmDialog>
+    <ConfirmDialog
       open={confirmForceHost}
       destructive
       title={t("强制接管 Devin？")}

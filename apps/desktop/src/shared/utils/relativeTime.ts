@@ -21,7 +21,7 @@ export function formatRelativeTime(epochMs: number, locale: Locale, now = Date.n
   if (magnitude < HOUR) return formatter.format(Math.round(delta / MINUTE), "minute");
   if (magnitude < DAY) return formatter.format(Math.round(delta / HOUR), "hour");
   if (magnitude < 7 * DAY) return formatter.format(Math.round(delta / DAY), "day");
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(epochMs));
+  return new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(epochMs));
 }
 
 /** 时间跨度，用于耗时一类的短区间。 */

@@ -53,7 +53,7 @@
   align-items: center;
   gap: var(--oa-space-2);
   padding: var(--oa-space-2) var(--oa-space-3);
-  color: var(--vscode-errorForeground, #f48771);
+  color: var(--oa-bad);
   background: var(--oa-surface-raised);
   border: 1px solid var(--oa-border);
   border-radius: var(--oa-card-radius);
@@ -100,7 +100,7 @@
   line-height: 1.5;
 
   small[role="alert"] {
-    color: var(--vscode-errorForeground, #f48771);
+    color: var(--oa-bad);
   }
 }
 

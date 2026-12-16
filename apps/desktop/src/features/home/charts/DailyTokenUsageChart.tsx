@@ -2,6 +2,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { useMemo } from "react";
 import type { TokenUsageGranularity } from "../../../shared/api";
 import { useI18n } from "../../../i18n/store";
+import { useAppStoreSelector } from "../../../shared/store/appStore";
 import { formatCompactInteger } from "../../../shared/utils/numberFormat";
 import { EChart } from "./EChart";
 import { chartPalette } from "./chartTheme";
@@ -71,9 +72,10 @@ export function DailyTokenUsageChart({
   onSelectBucket?: (bucketStartMs: number) => void;
 }) {
   const { locale } = useI18n();
+  const theme = useAppStoreSelector((state) => state.theme);
   // Read from the theme rather than module constants, so the bars follow a theme
   // change instead of keeping whatever colours this file was written with.
-  const palette = chartPalette();
+  const palette = useMemo(() => chartPalette(), [theme]);
   const seriesColors = {
     input: palette.input,
     cacheRead: palette.cacheRead,

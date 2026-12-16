@@ -434,6 +434,31 @@
 }
 
 /* ---- 动作 ---- */
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--oa-surface-raised) 94%, transparent);
+  border: 1px solid var(--oa-border-strong);
+  border-radius: var(--oa-radius-md);
+  box-shadow: var(--oa-shadow-raised);
+}
+
+.saveBar > span {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
+
+.saveBarActions {
+  display: flex;
+  gap: 8px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -455,4 +480,5 @@
   .modelAdd { flex: 1 1 auto; }
   .modelRow { flex-wrap: wrap; }
   .modelActions { margin-left: auto; }
+  .saveBar { flex-wrap: wrap; }
 }

@@ -65,6 +65,7 @@ export function CodexSettingsPage() {
   // 未登录 ChatGPT 时点「应用到 Codex」先确认：Work 界面可能无法新建任务。
   const [confirmApply, setConfirmApply] = useState(false);
   const [confirmForce, setConfirmForce] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const message = useMessage();
   // 模型库里的插件模型只是为了让设置页说清「为什么它们不能选」，不进入 Codex 目录。
   const pluginModels = configuredPluginModels(plugins);
@@ -171,16 +172,17 @@ export function CodexSettingsPage() {
     <Card as="section">
       <StatusHero
         connected={view.state === "taken-over"}
+        tone={view.tone === "bad" ? "bad" : view.tone === "warn" ? "warn" : view.state === "taken-over" ? "ok" : "idle"}
         title={view.label}
         description={codexVerdictDescription(view.state)}
         stages={[
           { key: "codex", label: "Codex", detail: clientStage.detail, state: clientStage.state },
-          { key: "gateway", label: t("本机网关"), detail: codexStatus?.listening ? t("运行中") : t("未监听"), state: codexStatus?.listening ? "up" : "down" },
+          { key: "gateway", label: t("本机网关"), detail: !codexStatus ? t("读取中…") : codexStatus.listening ? t("运行中") : t("未监听"), state: !codexStatus ? "unknown" : codexStatus.listening ? "up" : view.state === "disabled" ? "unknown" : "down" },
           { key: "models", label: t("模型库"), detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("未选择模型"), state: modelCount ? "up" : "unknown" },
         ]}
         steps={[]}
         action={<>
-          {gate.restore && <Button size="small" disabled={busy} onClick={() => void restore()}>{t("撤销接管")}</Button>}
+          {gate.restore && <Button size="small" disabled={busy} onClick={() => setConfirmRestore(true)}>{t("撤销接管")}</Button>}
           {applied && gate.apply && !dirty && <Button size="small" disabled={busy} onClick={requestApply}>{t("应用到 Codex")}</Button>}
           <Button size="small" variant="primary" disabled={primary.disabled} onClick={primary.run}>{primary.label}</Button>
         </>}
@@ -197,7 +199,7 @@ export function CodexSettingsPage() {
     </Card>
     <CodexConflictCard status={codexStatus} onForce={() => setConfirmForce(true)} forceBusy={busy} />
     {locale === "zh-CN" && <CodexUiCacheNote status={uiCache} busy={busy} error={uiCacheError} onRepair={() => void repairUiCache()} />}
-    <TitledCard title={t("接入配置")} icon={settingsIcon} collapsible storageKey="codex-settings" badge={<StatusPill tone="idle">{t("{count} 个模型", { count: modelCount })}</StatusPill>}>
+    <TitledCard title={t("接入配置")} icon={settingsIcon} collapsible defaultExpanded storageKey="codex-settings" badge={<StatusPill tone="idle">{t("{count} 个模型", { count: modelCount })}</StatusPill>}>
       {draft
         ? <CodexSettingsForm draft={draft} models={models} pluginModels={pluginModels} locked={locked || busy} lockReason={lockReason} applied={applied} hybridNeedsLogin={hybridNeedsLogin} onChange={setDraft} />
         : error
@@ -213,7 +215,20 @@ export function CodexSettingsPage() {
       </div>
     </Card>}
   </div>;
-  return <>    <ConfirmDialog
+  return <>
+    <ConfirmDialog
+      open={confirmRestore}
+      destructive
+      title={t("撤销 Codex 接管？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("撤销接管")}
+      busy={busy}
+      onCancel={() => setConfirmRestore(false)}
+      onConfirm={() => { setConfirmRestore(false); void restore(); }}
+    >
+      <p>{t("撤销会把 Codex 配置还原为接管前的基线；若之后还要使用本机网关，可再次应用。")}</p>
+    </ConfirmDialog>
+    <ConfirmDialog
       open={confirmForce}
       destructive
       title={t("强制接管 Codex？")}

@@ -1,7 +1,7 @@
 import { TitledCard } from "../../shared/ui/TitledCard";
 import styles from "./HarnessCapabilities.module.scss";
 
-type Client = "cursor" | "codex" | "devin" | "claude";
+type Client = "cursor" | "codex" | "devin" | "claude" | "antigravity";
 
 /**
  * One shared list for every takeover page: local features stay usable, while
@@ -54,6 +54,19 @@ export function HarnessCapabilities({ client, collapsible = false }: { client: C
       t("Tab 补全、内联 Command 和 embedding"),
       t("Devin Cloud 会话与远程索引"),
       t("Slack、Linear、Jira、Teams、GitHub 集成"),
+    ];
+  } else if (client === "antigravity") {
+    usable = [
+      t("Orchestrator / Executor 模型角色分配"),
+      t("由本机网关把模型库里的模型暴露给 Antigravity"),
+      t("自动启用网关并以接入模式启动 Antigravity Hub"),
+      t("本地会话与模型选择器"),
+    ];
+    official = [
+      t("Antigravity 账号、订阅与额度"),
+      t("官方模型目录与云端模型"),
+      t("云端任务、Remote 与厂商托管工具"),
+      t("Antigravity CLI / IDE 独立配置"),
     ];
   } else {
     usable = [

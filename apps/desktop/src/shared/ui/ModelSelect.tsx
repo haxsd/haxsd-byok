@@ -87,6 +87,7 @@ export function ModelSelect(props: ModelSelectProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [positioned, setPositioned] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, width: 220, maxHeight: 280 });
   const items = useMemo(() => groupedItems(options), [options]);
   const firstOptionIndex = useMemo(() => items.findIndex((item) => item.kind === "option"), [items]);
@@ -101,6 +102,7 @@ export function ModelSelect(props: ModelSelectProps) {
 
   useLayoutEffect(() => {
     if (!open || !root.current || !menu.current) return;
+    setPositioned(false);
     return autoUpdate(root.current, menu.current, () => void computePosition(root.current!, menu.current!, {
       placement: "bottom-start",
       middleware: [offset(5), flip({ padding: 10 }), shift({ padding: 10 }), size({
@@ -111,7 +113,7 @@ export function ModelSelect(props: ModelSelectProps) {
           maxHeight: Math.max(120, availableHeight),
         })),
       })],
-    }).then(({ x, y }) => setPosition((current) => ({ ...current, left: x, top: y }))));
+    }).then(({ x, y }) => { setPosition((current) => ({ ...current, left: x, top: y })); setPositioned(true); }));
   }, [open]);
 
   const close = () => {
@@ -259,7 +261,8 @@ export function ModelSelect(props: ModelSelectProps) {
       ref={menu}
       className={styles.menu}
       aria-label={label}
-      style={position}
+      data-floating-overlay="true"
+      style={{ ...position, visibility: positioned ? undefined : "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }}
     >

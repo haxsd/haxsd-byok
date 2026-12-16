@@ -155,7 +155,8 @@ export function codexClientStage(status: CodexStatus | null): CodexClientStage {
     case "unreadable":
       return { detail: t("配置无法解析"), state: "unknown" };
     default:
-      return { detail: t("未写入配置"), state: "down" };
+      // 未启用时客户端的「未写入配置」属于中性待机，不应亮成需处理的警示色。
+      return { detail: t("未写入配置"), state: status.enabled ? "down" : "unknown" };
   }
 }
 

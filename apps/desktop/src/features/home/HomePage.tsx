@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useKeepAliveContext } from "keepalive-for-react";
-import { pluginText, type Overview, type OverviewTokenUsageBucket } from "../../shared/api";
+import { pluginText, configuredPluginModels, type Overview, type OverviewTokenUsageBucket } from "../../shared/api";
+import { callClientLabel } from "../../shared/utils/callStatus";
 import { requestRangeOverview } from "./overview/rangeOverviewRequest";
 import { ContributionCalendarChart } from "./charts/ContributionCalendarChart";
 import { DailyTokenUsageChart } from "./charts/DailyTokenUsageChart";
@@ -16,6 +17,7 @@ import { RecentCalls } from "./overview/RecentCalls";
 import { OverviewTimeRangeFilter, type OverviewRangePreset, type QuickPreset } from "./overview/OverviewTimeRangeFilter";
 import { PageActions } from "../../shell/PageActions";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
+import { saveUiPreferences, useUiPreferences } from "../../shared/store/uiPreferences";
 import { formatTimeInput, parseTimeInput } from "../../shared/utils/parseTimeInput";
 import { modelProviderName } from "../../shared/utils/modelProvider";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
@@ -79,7 +81,6 @@ function presetRange(preset: Exclude<OverviewRangePreset, "custom">, now = new D
   return { startMs: now.getTime() - duration, endMs };
 }
 
-const ONBOARDING_DISMISSED_KEY = "haxsd-byok.onboarding-dismissed";
 
 export function HomePage() {
   const overview = useAppStoreSelector((state) => state.overview);
@@ -90,12 +91,13 @@ export function HomePage() {
   const plugins = useAppStoreSelector((state) => state.plugins);
   const pricing = useAppStoreSelector((state) => state.pricing);
   const offline = useAppStoreSelector((state) => state.offline);
+  const theme = useAppStoreSelector((state) => state.theme);
   const { locale } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  const [onboardingDismissed, setOnboardingDismissed] = useState(() => {
-    try { return localStorage.getItem(ONBOARDING_DISMISSED_KEY) === "1"; } catch { return false; }
-  });
+  const onboardingDismissed = useUiPreferences().disclosure?.["home-onboarding-dismissed"] === true;
+  const pluginModelCount = useMemo(() => configuredPluginModels(plugins).length, [plugins]);
+  const hasAnyModel = models.length > 0 || pluginModelCount > 0;
   const [preset, setPreset] = useState<OverviewRangePreset>("today");
   const [quick, setQuick] = useState<QuickPreset | null>(null);
   const [customRange, setCustomRange] = useState<TimeRange | null>(null);
@@ -297,6 +299,17 @@ export function HomePage() {
     setQuick(null);
     setCustomOpen(false);
   };
+  // 客户端与模型筛选不再绑在「应用」按钮上：弹窗里一点选就立即生效，
+  // 不必为了看某个模型的用量去改时间范围或关窗。
+  const selectModels = (next: string[]) => {
+    setSelectedModels(next);
+    setAppliedModels(next);
+  };
+  const selectClient = (next: string) => {
+    const normalized = next === "all" ? "" : next;
+    setSelectedClient(normalized);
+    setAppliedClient(normalized);
+  };
   /** 图表和日历都支持把范围收到一个时间点上，这样「哪一天用的多」可以直接追问。 */
   const zoomToRange = (startMs: number, endMs: number) => {
     setCustomStart(formatTimeInput(new Date(startMs)));
@@ -331,6 +344,13 @@ export function HomePage() {
   ];
 
   const rangeLabel = presetLabel(preset, quick, customRange, locale);
+  const filterSummary = [
+    appliedClient ? callClientLabel(appliedClient) : null,
+    appliedModels.length > 0 ? t("{count} 个模型", { count: appliedModels.length }) : null,
+  ].filter(Boolean).join(" · ");
+  const overviewMeta = filterSummary
+    ? t("用量、费用与调用，按 {range} · {filters} 汇总", { range: rangeLabel, filters: filterSummary })
+    : t("用量、费用与调用，按 {range} 汇总", { range: rangeLabel });
   const usageDescription = stats.length === 0
     ? t("还没有这个范围的用量数据。")
     : rangeIsEmpty
@@ -382,6 +402,7 @@ export function HomePage() {
         estimate={estimate}
         pricingFailure={granularity === "day" ? pricingFailure : null}
         refreshVersion={refreshVersion}
+        onViewPricing={() => void navigate("/settings?section=usage&expand=pricing")}
       />,
     },
     {
@@ -399,16 +420,16 @@ export function HomePage() {
               ? t("本机管理服务未连接")
               : !modelsLoaded
                 ? t("正在加载…")
-                : models.length === 0
+                : !hasAnyModel
                   ? t("还没有配置任何模型")
                   : t("这个范围内还没有用量")}
             description={offline
               ? t("请先启动网关服务，再刷新查看用量统计。")
               : !modelsLoaded
                 ? undefined
-                : models.length === 0
+                : !hasAnyModel
                   ? t("先在模型库中添加一个可用模型，然后在客户端里发起对话。")
-                  : t("换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。")}
+                  : t("换一个时间范围，或先在 Grok Build / Devin / Codex / Claude / Antigravity 里发起一次对话。")}
           /></div>
           : <div className={styles.chartBlock}>
             <DailyTokenUsageChart
@@ -420,7 +441,7 @@ export function HomePage() {
       </TitledCard>,
     },
   ];
-  const showOnboarding = modelsLoaded && models.length === 0 && !offline && !onboardingDismissed;
+  const showOnboarding = modelsLoaded && !hasAnyModel && !offline && !onboardingDismissed;
   const sections: VirtualPageSection[] = [
     ...(showOnboarding ? [{
       key: "onboarding",
@@ -432,8 +453,7 @@ export function HomePage() {
             <small>{t("配置好模型与客户端接管后，这里会实时展示调用统计与费用估算。")}</small>
           </div>
           <Button size="small" onClick={() => {
-            setOnboardingDismissed(true);
-            try { localStorage.setItem(ONBOARDING_DISMISSED_KEY, "1"); } catch {}
+            void saveUiPreferences({ disclosure: { "home-onboarding-dismissed": true } });
           }}>{t("不再提示")}</Button>
         </div>
         <ol className={styles.onboardingSteps}>
@@ -443,7 +463,7 @@ export function HomePage() {
           </li>
           <li>
             <strong>{t("2. 接管客户端")}</strong>
-            <span>{t("在 Grok Build、Devin、Codex 或 Claude 中选择本机网关。")}</span>
+            <span>{t("在 Grok Build、Devin、Codex、Claude 或 Antigravity 中选择本机网关。")}</span>
           </li>
           <li>
             <strong>{t("3. 发起对话")}</strong>
@@ -462,7 +482,7 @@ export function HomePage() {
       estimatedHeight: 168,
       content: <TitledCard
         title={t("每日用量")}
-        description={t("过去一年，每格一天；颜色越亮用量越高。")}
+        description={theme === "default-light" ? t("过去一年，每格一天；颜色越深用量越高。") : t("过去一年，每格一天；颜色越亮用量越高。")}
       >
         <div className={styles.calendarBlock}>
           <ContributionCalendarChart
@@ -514,15 +534,15 @@ export function HomePage() {
       onCustomOpenChange={openCustom}
       onCustomStartChange={setCustomStart}
       onCustomEndChange={setCustomEnd}
-      onSelectedModelsChange={setSelectedModels}
-      onSelectedClientChange={(next) => setSelectedClient(next === "all" ? "" : next)}
+      onSelectedModelsChange={selectModels}
+      onSelectedClientChange={selectClient}
       onCustomApply={applyCustom}
       onRefresh={() => void refresh()}
     /></PageActions>
     <PageContent
-      title={<PageTitle title={t("概览")} meta={t("用量、费用与调用，按 {range} 汇总", { range: rangeLabel })} />}
+      title={<PageTitle title={t("概览")} meta={overviewMeta} />}
       sections={sections}
-    />;
+    />
   </>;
 }
 

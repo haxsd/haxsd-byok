@@ -10,6 +10,7 @@ import { TooltipTrigger } from "../shared/ui/TooltipTrigger";
 import { navCallsIcon, navHarnessIcon, navModelsIcon, navOverviewIcon, navPluginsIcon, navSettingsIcon, navTutorialIcon } from "../shared/ui/navIcons";
 import { refreshIcon, searchIcon } from "../shared/ui/icons";
 import { appStore, useAppStoreSelector } from "../shared/store/appStore";
+import { desktopPlatform } from "../shared/native/platform";
 import { configuredPluginModels } from "../shared/api";
 import { saveUiPreferences, useUiPreferences } from "../shared/store/uiPreferences";
 import { MessageProvider } from "../shared/ui/MessageProvider";
@@ -29,7 +30,7 @@ type MenuItem =
   | { kind: "page"; path: string; label: string; icon: IconifyIcon | string; status?: { tone: string; label: string } }
   | { kind: "group"; label: string };
 
-const keptAlivePages = ["/", "/calls", "/models", "/settings", "/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/plugins", "/tutorial"];
+const keptAlivePages = ["/", "/calls", "/models", "/settings", "/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/harness/antigravity", "/plugins", "/tutorial"];
 /** 教程从「外部文档」变成产品内页面后，这个标记表示「打开过」。存在服务端，见 uiPreferences.ts。 */
 
 export function AppLayout() {
@@ -40,12 +41,12 @@ export function AppLayout() {
   const codexStatus = useAppStoreSelector((state) => state.codexStatus);
   const claudeStatus = useAppStoreSelector((state) => state.claudeStatus);
   const claudeTakeover = useAppStoreSelector((state) => state.claudeTakeover);
+  const antigravityStatus = useAppStoreSelector((state) => state.antigravityStatus);
   const models = useAppStoreSelector((state) => state.models);
   const plugins = useAppStoreSelector((state) => state.plugins);
   const offline = useAppStoreSelector((state) => state.offline);
   const error = useAppStoreSelector((state) => state.error);
   const availableUpdate = useAvailableUpdate();
-  const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
   const location = useLocation();
   const navigate = useNavigate();
   const [leftActionTarget, setLeftActionTarget] = useState<HTMLDivElement | null>(null);
@@ -109,10 +110,12 @@ export function AppLayout() {
   // 客户端状态挂在各自的接入页上（见 HarnessTabs）：Cursor 的接管模式和 Devin、
   // Codex 的网关状态互不代表对方，也都不是「整个应用」的状态。顶栏那一个入口只
   // 汇总成「几个客户端在用本机网关」；只有全接或硬冲突才着色，部分接入保持中性。
-  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover };
+  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover, antigravityStatus };
   const harnessEntry = harnessEntryStatus(harnessState);
   // 接入页多一条切换带，窗口顶部的两条带依次往下排（见 .harnessModule / .harnessBar）。
   const currentClient = harnessClientAt(location.pathname);
+  const lastHarnessPathRef = useRef(harnessClients[0].path);
+  if (currentClient) lastHarnessPathRef.current = currentClient.path;
   // 全局那一颗只说一件事：本地管理服务能不能连上。
   const service = localServiceStatus(offline);
 
@@ -123,7 +126,7 @@ export function AppLayout() {
     { kind: "page", path: "/calls", label: t("调用"), icon: navCallsIcon },
     { kind: "group", label: t("接入模块") },
     // 客户端收成一个入口：接入页里切换，顶栏不随客户端数量变长。
-    { kind: "page", path: currentClient?.path ?? harnessClients[0].path, label: t("接入"), icon: navHarnessIcon, status: harnessEntry },
+    { kind: "page", path: lastHarnessPathRef.current, label: t("接入"), icon: navHarnessIcon, status: harnessEntry },
     { kind: "group", label: t("共享") },
     { kind: "page", path: "/models", label: t("模型库"), icon: navModelsIcon },
     { kind: "group", label: t("设置") },
@@ -169,7 +172,7 @@ export function AppLayout() {
         <TooltipTrigger label={t("本地管理服务")}>
           <StatusPill tone={service.tone}>{service.label}</StatusPill>
         </TooltipTrigger>
-        <span className={styles.statusDivider} aria-hidden="true" />
+        <span className={`${styles.statusDivider} ${styles.statusFactDivider}`} aria-hidden="true" />
         <TooltipTrigger label={t("模型库里可用的模型")}>
           <span className={styles.statusFact}><strong>{models.length + configuredPluginModels(plugins).length}</strong>{t("个模型")}</span>
         </TooltipTrigger>
@@ -196,7 +199,7 @@ export function AppLayout() {
             onClick={() => window.dispatchEvent(new Event("byok:open-command-palette"))}
           >
             <Icon icon={searchIcon} size="1em" />
-            <kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd>
+            <kbd>{desktopPlatform() === "macos" ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
         </TooltipTrigger>
       </div>

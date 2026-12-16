@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ScrollableContent } from "../virtual/ScrollableContent";
 import controls from "./Controls.module.scss";
-import { isTopModalLayer, pushModalLayer, removeModalLayer } from "./modalLayer";
+import { Icon } from "./Icon";
+import { windowCloseIcon } from "./icons";
+import { hasModalLayer, isTopModalLayer, pushModalLayer, removeModalLayer } from "./modalLayer";
 import styles from "./Modal.module.scss";
 
 type ModalProps = {
@@ -24,6 +26,7 @@ type ModalProps = {
   closeLabel?: string;
   submitLabel?: string;
   submitDisabled?: boolean;
+  submitVariant?: "primary" | "danger";
 };
 
 const focusableSelector = [
@@ -40,7 +43,7 @@ function focusableElements(root: HTMLElement) {
     .filter((element) => element.getClientRects().length > 0);
 }
 
-export function Modal({ id, open, title, children, banner, busy, wide, compact, fullHeight, role = "dialog", ariaDescribedBy, initialFocus = "first", onClose, onSubmit, secondaryAction, closeLabel = t("取消"), submitLabel = t("保存"), submitDisabled = false }: ModalProps) {
+export function Modal({ id, open, title, children, banner, busy, wide, compact, fullHeight, role = "dialog", ariaDescribedBy, initialFocus = "first", onClose, onSubmit, secondaryAction, closeLabel = t("取消"), submitLabel = t("保存"), submitDisabled = false, submitVariant = "primary" }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const layer = useRef(Symbol("modal-layer"));
@@ -52,6 +55,7 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
   useEffect(() => {
     if (!open) return;
     pushModalLayer(layer.current);
+    document.getElementById("root")?.setAttribute("inert", "");
     const previous = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => {
       if (!isTopModalLayer(layer.current)) return;
@@ -89,6 +93,7 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
       cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", onKey);
       removeModalLayer(layer.current);
+      if (!hasModalLayer()) document.getElementById("root")?.removeAttribute("inert");
       if (previous && document.contains(previous)) previous.focus();
     };
   }, [initialFocus, open]);
@@ -96,7 +101,12 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
   return createPortal(<div className={styles.mask}>
     <div className={styles.dragLayer} data-tauri-drag-region aria-hidden="true" />
     <div id={id} ref={dialog} className={[styles.dialog, wide && styles.wide, compact && styles.compact, fullHeight && styles.fullHeight].filter(Boolean).join(" ")} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={ariaDescribedBy} tabIndex={-1}>
-      <header id={titleId}>{title}</header>
+      <header>
+        <span id={titleId}>{title}</span>
+        <button type="button" className={styles.close} aria-label={t("关闭")} disabled={busy} onClick={onClose}>
+          <Icon icon={windowCloseIcon} size="1em" />
+        </button>
+      </header>
       {banner && <div className={styles.banner}>{banner}</div>}
       <ScrollableContent alwaysShowVertical className={styles.body} contentClassName={styles.bodyContent}>{children}</ScrollableContent>
       <footer>
@@ -104,7 +114,7 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
             primary，footer 里最显眼的按钮反而是丢弃改动的那一个。 */}
         <button type="button" className={controls.secondary} disabled={busy} onClick={onClose}>{closeLabel}</button>
         {secondaryAction}
-        {onSubmit && <button ref={submitButton} type="button" className={controls.primary} disabled={busy || submitDisabled} onClick={onSubmit}>{busy ? t("处理中…") : submitLabel}</button>}
+        {onSubmit && <button ref={submitButton} type="button" className={submitVariant === "danger" ? controls.danger : controls.primary} disabled={busy || submitDisabled} onClick={onSubmit}>{busy ? t("处理中…") : submitLabel}</button>}
       </footer>
     </div>
   </div>, document.body);

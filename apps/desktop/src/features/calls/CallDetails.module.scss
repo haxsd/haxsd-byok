@@ -21,6 +21,13 @@
   font-size: type.$font-size-xs;
 }
 
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oa-space-2);
+}
+
 .meta {
   margin-bottom: var(--oa-space-3);
   font-variant-numeric: tabular-nums;

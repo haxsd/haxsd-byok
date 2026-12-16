@@ -3,21 +3,17 @@ import type { PaletteCommand } from "./commandPaletteCommands";
 /** 调用记录的命令 id 前缀：默认列表不列它们（可能有几百条）。 */
 export const CALL_COMMAND_PREFIX = "call-";
 
-/** 空查询时最多给几条。 */
-export const EMPTY_QUERY_LIMIT = 12;
-
 /** 非空查询时最多给几条。 */
 export const QUERY_LIMIT = 14;
 
 /**
- * 空查询的默认列表：**按组给名额**，而不是整体切前 N 条。
+ * 空查询的默认列表：列出除调用记录外的全部命令（页面、系统设置、接入模块、动作与模型）。
  *
- * 整体 slice 的话，「页面」7 条 + 「接入模块」3 条就把 12 条名额吃满了，后面的动作和模型
- * 一条都进不来——注释写着「只给页面、动作和模型」，实际永远列不到模型。这里每组先分
- * `floor(限额/组数)` 条，剩下的名额再按组顺序补；组的先后顺序保持连续（渲染按相邻项合并
- * 分组标题，交错会把同一个标题印好几次）。
+ * 面板本身可滚动，不再用固定条数或按组名额截断：否则模型库里的大部分模型和后面的
+ * 系统设置子项在默认列表里根本看不到。调用记录可能有几百条，仍然不默认列出。
+ * 同组命令必须连续输出，避免分组标题重复出现。
  */
-export function emptyQueryMatches(commands: PaletteCommand[], limit = EMPTY_QUERY_LIMIT): PaletteCommand[] {
+export function emptyQueryMatches(commands: PaletteCommand[]): PaletteCommand[] {
   const groups: PaletteCommand[][] = [];
   const indexOfGroup = new Map<string, number>();
   for (const command of commands) {
@@ -30,27 +26,7 @@ export function emptyQueryMatches(commands: PaletteCommand[], limit = EMPTY_QUER
       groups[known].push(command);
     }
   }
-  if (!groups.length) return [];
-
-  const quota = Math.max(1, Math.floor(limit / groups.length));
-  // 名额先算清楚再输出：补齐剩余名额要按轮次轮流分，但输出必须按组连续
-  //（渲染按相邻项合并分组标题，交错会把同一个标题印好几次）。
-  const counts = groups.map((group) => Math.min(quota, group.length));
-  let remaining = limit - counts.reduce((total, count) => total + count, 0);
-  while (remaining > 0) {
-    let placed = false;
-    for (let index = 0; index < groups.length && remaining > 0; index += 1) {
-      if (counts[index] < groups[index].length) {
-        counts[index] += 1;
-        remaining -= 1;
-        placed = true;
-      }
-    }
-    if (!placed) break;
-  }
-  const rows: PaletteCommand[] = [];
-  groups.forEach((group, index) => rows.push(...group.slice(0, counts[index])));
-  return rows;
+  return groups.flat();
 }
 
 /**

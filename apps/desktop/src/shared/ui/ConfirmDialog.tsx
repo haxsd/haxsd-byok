@@ -29,6 +29,7 @@ export function ConfirmDialog({ id, open, title, children, busy, wide, destructi
     submitLabel={confirmLabel}
     onClose={onCancel}
     onSubmit={onConfirm}
+    submitVariant={destructive ? "danger" : "primary"}
   >
     <div id={contentId}>{children}</div>
   </Modal>;
