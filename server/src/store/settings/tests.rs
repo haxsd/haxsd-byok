@@ -408,7 +408,8 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
                     "pending_update":{"from":"1.0.0","to":"1.1.0"},
                     "devin_host_path":"/usr/local/bin/devin",
                     "devin_install_root":"/opt/Devin",
-                    "disclosure":{"models":true,"storage":false}}"#,
+                    "disclosure":{"models":true,"storage":false},
+                    "visible_harness_clients":["cursor","codex","antigravity","claude"]}"#,
         ))
         .await
         .unwrap();
@@ -429,6 +430,15 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
     assert_eq!(saved.devin_install_root.as_deref(), Some("/opt/Devin"));
     assert_eq!(saved.disclosure.get("models"), Some(&true));
     assert_eq!(
+        saved.visible_harness_clients,
+        Some(vec![
+            "cursor".into(),
+            "codex".into(),
+            "antigravity".into(),
+            "claude".into()
+        ])
+    );
+    assert_eq!(
         store.desktop_settings().await.unwrap(),
         saved,
         "回显 = 落库的样子"
@@ -445,6 +455,15 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
     assert_eq!(later.tutorial_read, Some(true));
     assert_eq!(later.devin_install_root.as_deref(), Some("/opt/Devin"));
     assert_eq!(later.disclosure.get("storage"), Some(&false));
+    assert_eq!(
+        later.visible_harness_clients,
+        Some(vec![
+            "cursor".into(),
+            "codex".into(),
+            "antigravity".into(),
+            "claude".into()
+        ])
+    );
     assert_eq!(store.desktop_settings().await.unwrap(), later);
 }
 
@@ -497,6 +516,30 @@ async fn devin_host_paths_can_be_cleared_with_null() {
 
     assert_eq!(cleared.devin_host_path, None);
     assert_eq!(cleared.devin_install_root, None);
+}
+
+#[tokio::test]
+async fn visible_harness_clients_keep_order_and_can_be_cleared_with_null() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", directory.path().join("test.db").display());
+    let store = Store::connect(&url).await.unwrap();
+
+    let saved = store
+        .update_desktop_settings(patch(
+            r#"{"visible_harness_clients":["cursor","codex","antigravity"]}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        saved.visible_harness_clients,
+        Some(vec!["cursor".into(), "codex".into(), "antigravity".into()])
+    );
+
+    let cleared = store
+        .update_desktop_settings(patch(r#"{"visible_harness_clients":null}"#))
+        .await
+        .unwrap();
+    assert_eq!(cleared.visible_harness_clients, None);
 }
 
 /// `disclosure` 按卡片键合并：两个卡片先后折叠不会互相撤销；`null` 才是清空整份。

@@ -198,3 +198,51 @@ test("server errors are shown as readable text, never as the raw service sentenc
     assert.doesNotMatch(clientErrorText(new Error(raw)), /error: /);
   }
 });
+
+test("visible harness client selection filters entry status, tabs and falls back to default", async () => {
+  const {
+    DEFAULT_VISIBLE_HARNESS_CLIENTS,
+    harnessClients,
+    harnessEntryStatus,
+    normalizeVisibleHarnessClientIds,
+    visibleHarnessClients,
+  } = await loader.load("/src/features/harness/harnessClients.ts");
+  const { HarnessTabs } = await loader.load("/src/features/harness/HarnessTabs.tsx");
+  const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
+
+  assert.deepEqual(DEFAULT_VISIBLE_HARNESS_CLIENTS, ["cursor", "codex", "antigravity"]);
+  assert.deepEqual(normalizeVisibleHarnessClientIds(["claude", "unknown", "cursor", "claude"]), ["cursor", "claude"]);
+  assert.equal(normalizeVisibleHarnessClientIds([]), null);
+  assert.equal(normalizeVisibleHarnessClientIds("cursor"), null);
+
+  const defaultClients = visibleHarnessClients(null);
+  assert.deepEqual(defaultClients.map((client) => client.id), ["cursor", "codex", "antigravity"]);
+
+  // 即使隐藏的 Devin 已接管，按默认可见子集聚合时也不计入分母/分子；而 Cursor 接管时显示 1/3。
+  const subsetStatus = harnessEntryStatus(
+    state({ cursorHarness: { mode: "local", settings_applied: true }, ...connectedDevin }),
+    defaultClients,
+  );
+  assert.equal(subsetStatus.label, "1/3 已接入");
+  assert.equal(subsetStatus.tone, "idle");
+
+  // 传自定义子集给 HarnessTabs 时仅渲染这些切换项。
+  const customClients = harnessClients.filter((client) => client.id === "cursor" || client.id === "claude");
+  const markup = renderToStaticMarkup(createElement(
+    TooltipProvider,
+    null,
+    createElement(
+      MemoryRouter,
+      { initialEntries: ["/harness/cursor"] },
+      createElement(HarnessTabs, {
+        state: state({}),
+        clients: customClients,
+      }),
+    ),
+  ));
+  assert.match(markup, /href="\/harness\/cursor"/);
+  assert.match(markup, /href="\/harness\/claude"/);
+  assert.doesNotMatch(markup, /href="\/harness\/devin"/);
+  assert.doesNotMatch(markup, /href="\/harness\/codex"/);
+  assert.doesNotMatch(markup, /href="\/harness\/antigravity"/);
+});

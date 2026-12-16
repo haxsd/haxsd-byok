@@ -136,6 +136,7 @@ test("the palette exposes system settings shortcuts including pricing expand", a
 
   for (const [id, expected] of [
     ["settings-appearance", "/settings?section=general"],
+    ["settings-harness-clients", "/settings?section=general"],
     ["settings-pricing", "/settings?section=usage&expand=pricing"],
     ["settings-proxy", "/settings?section=network"],
   ]) {
@@ -145,4 +146,28 @@ test("the palette exposes system settings shortcuts including pricing expand", a
     command.run();
     assert.deepEqual(visited, [expected]);
   }
+});
+
+test("visibleClients limits harness commands and the top-level harness entry route", async () => {
+  const { commandPaletteCommands } = await loadModules();
+  const { harnessClients } = await loader.load("/src/features/harness/harnessClients.ts");
+  const visited = [];
+  const customClients = harnessClients.filter((client) => client.id === "codex" || client.id === "antigravity");
+  const commands = commandPaletteCommands({
+    calls: [],
+    models: [],
+    locale: "zh-CN",
+    theme: "midnight",
+    visibleClients: customClients,
+    navigate: (path) => visited.push(path),
+    close: () => {},
+  });
+
+  const clientIds = commands.filter((entry) => entry.id.startsWith("page-harness-")).map((entry) => entry.id);
+  assert.deepEqual(clientIds, ["page-harness-codex", "page-harness-antigravity"]);
+
+  const harnessEntry = commands.find((entry) => entry.id === "page-harness");
+  assert.ok(harnessEntry);
+  harnessEntry.run();
+  assert.deepEqual(visited, ["/harness/codex"]);
 });

@@ -11,7 +11,6 @@ import { EmptyState } from "../../shared/ui/EmptyState";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, providerIcon } from "../../shared/ui/icons";
-import { antigravityConnectionView } from "./antigravityConnectionView";
 import { antigravityErrorText, type AntigravityErrorText } from "./antigravityErrorText";
 import styles from "./AntigravityPanel.module.scss";
 
@@ -399,8 +398,7 @@ export function AntigravityPanelView({
                   </div>
                 </>}
 
-            <div className={styles.summary}>
-              <span>{t("已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。", { selected })}</span>
+            {(selected === 0 && models.length > 0 || (selected > 0 && missingWindowCount > 0)) && <div className={styles.summary}>
               {selected === 0 && models.length > 0 && <span className={styles.warning} role="note">
                 {windowMissingOnly
                   ? t("勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑模型，展开「高级」并填写上下文窗口 Token（4096–10000000）。")
@@ -414,25 +412,9 @@ export function AntigravityPanelView({
               {onOpenModels && (windowMissingOnly || (selected > 0 && missingWindowCount > 0)) && <div className={styles.summaryActions}>
                 <Button size="small" variant="ghost" onClick={onOpenModels}>{t("去模型库补全")}</Button>
               </div>}
-            </div>
-
-            <ul className={styles.clients}>
-              {(() => {
-                const connection = antigravityConnectionView(status, loadCause);
-                return <li className={styles.client}>
-                  <span className={styles.clientHead}>
-                    <span className={styles.clientName}>{t("Antigravity Hub（当前客户端）")}</span>
-                    <StatusPill tone={connection.clientPillTone}>{connection.clientPillLabel}</StatusPill>
-                  </span>
-                  <span className={styles.clientDetail}>{connection.clientDetail}</span>
-                </li>;
-              })()}
-            </ul>
+            </div>}
 
             <footer className={styles.footer}>
-              <p className={styles.note}>
-                {t("应用会启用本机网关，并以接入模式启动 Antigravity Hub；如果 Hub 已在运行，请完全退出后重新打开。Hub 是否生效以模型选择器出现为准。")}
-              </p>
               <div className={styles.actions}>
                 <Button
                   onClick={onRevert}

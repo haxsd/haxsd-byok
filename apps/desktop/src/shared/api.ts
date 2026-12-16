@@ -587,6 +587,8 @@ export interface DesktopUiPreferences {
   devin_install_root?: string | null;
   /** 折叠状态：卡片键 → 是否展开。 */
   disclosure?: Record<string, boolean> | null;
+  /** 顶栏「接入」与切换栏里显示的接入客户端 ID 列表；null / 缺席时使用默认集合。 */
+  visible_harness_clients?: string[] | null;
 }
 
 export interface DesktopSettings extends DesktopUiPreferences {

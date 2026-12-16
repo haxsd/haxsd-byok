@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { Icon } from "../../shared/ui/Icon";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
-import { harnessClients, type HarnessState } from "./harnessClients";
+import { harnessClients, type HarnessClient, type HarnessState } from "./harnessClients";
 import styles from "./HarnessTabs.module.scss";
 
 /**
@@ -11,9 +11,9 @@ import styles from "./HarnessTabs.module.scss";
  * 不覆盖页面标题，也不与页面里那句说明争同一行。每个切换项自己带状态，原来挂在
  * 导航项上的那行状态没有丢。
  */
-export function HarnessTabs({ state }: { state: HarnessState }) {
+export function HarnessTabs({ state, clients = harnessClients }: { state: HarnessState; clients?: readonly HarnessClient[] }) {
   return <nav className={styles.tabs} aria-label={t("接入模块")}>
-    {harnessClients.map((client) => {
+    {clients.map((client) => {
       const status = client.entry(state).status;
       return <TooltipTrigger key={client.id} label={status ? `${client.label} · ${status.label}` : client.label}>
         <NavLink to={client.path} className={styles.tab}>

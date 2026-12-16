@@ -46,7 +46,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 188,
+          "line": 173,
           "column": 26
         }
       ]
@@ -311,7 +311,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 415,
+          "line": 413,
           "column": 78
         }
       ]
@@ -386,7 +386,7 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 66,
+          "line": 69,
           "column": 14
         }
       ]
@@ -667,7 +667,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 377,
+          "line": 357,
           "column": 21
         }
       ]
@@ -756,7 +756,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 137,
+          "line": 120,
           "column": 15
         }
       ]
@@ -856,12 +856,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 147,
+          "line": 130,
           "column": 18
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 180,
+          "line": 165,
           "column": 47
         }
       ]
@@ -1204,7 +1204,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 45,
+          "line": 46,
           "column": 14
         }
       ]
@@ -1356,7 +1356,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 25,
+          "line": 26,
           "column": 31
         },
         {
@@ -1366,7 +1366,7 @@
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 52,
+          "line": 55,
           "column": 56
         }
       ]
@@ -1575,7 +1575,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 27,
+          "line": 28,
           "column": 30
         }
       ]
@@ -1777,7 +1777,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 35,
+          "line": 36,
           "column": 27
         }
       ]
@@ -2207,20 +2207,6 @@
         }
       ]
     },
-    "175c840198a092c0": {
-      "source": "已选 {selected} 个模型（需分配 Orchestrator 或 Executor 角色）。",
-      "kind": "template",
-      "placeholders": [
-        "selected"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 403,
-          "column": 22
-        }
-      ]
-    },
     "17aa70be109768a1": {
       "source": "默认（跟随系统代理）",
       "kind": "text",
@@ -2386,7 +2372,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 346,
+          "line": 345,
           "column": 64
         }
       ]
@@ -2663,8 +2649,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 171,
-          "column": 28
+          "line": 156,
+          "column": 63
         }
       ]
     },
@@ -2718,7 +2704,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 322,
+          "line": 321,
           "column": 78
         },
         {
@@ -2999,7 +2985,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 357,
+          "line": 356,
           "column": 166
         }
       ]
@@ -3236,7 +3222,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 59,
+          "line": 60,
           "column": 37
         }
       ]
@@ -3330,6 +3316,20 @@
         }
       ]
     },
+    "22cf40009a261acb": {
+      "source": "已选 {count} 个模型",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "line": 86,
+          "column": 39
+        }
+      ]
+    },
     "22d2b154fe14451d": {
       "source": "按时间范围筛选",
       "kind": "text",
@@ -3397,7 +3397,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 135,
+          "line": 140,
           "column": 26
         }
       ]
@@ -3447,12 +3447,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
+          "line": 308,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 361,
+          "line": 341,
           "column": 122
         }
       ]
@@ -3682,7 +3682,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 319,
+          "line": 299,
           "column": 36
         }
       ]
@@ -3706,7 +3706,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 378,
+          "line": 377,
           "column": 82
         }
       ]
@@ -3906,7 +3906,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 114,
+          "line": 116,
           "column": 82
         }
       ]
@@ -4096,17 +4096,17 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 240,
+          "line": 216,
           "column": 16
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 133,
+          "line": 141,
           "column": 46
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 44,
+          "line": 46,
           "column": 50
         }
       ]
@@ -4281,17 +4281,17 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 233,
+          "line": 232,
           "column": 20
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 454,
+          "line": 436,
           "column": 20
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 351,
+          "line": 331,
           "column": 70
         },
         {
@@ -4447,7 +4447,7 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 122,
+          "line": 146,
           "column": 38
         }
       ]
@@ -4813,7 +4813,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 375,
+          "line": 374,
           "column": 56
         }
       ]
@@ -4931,18 +4931,6 @@
         }
       ]
     },
-    "3264390547366ec0": {
-      "source": "Antigravity Hub（当前客户端）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 424,
-          "column": 58
-        }
-      ]
-    },
     "3267c73e6f2fbc98": {
       "source": "这些内容在接管之后被改过，撤销没有覆盖它们。",
       "kind": "text",
@@ -5039,7 +5027,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 181,
+          "line": 186,
           "column": 57
         }
       ]
@@ -5759,7 +5747,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 174,
+          "line": 159,
           "column": 46
         }
       ]
@@ -5815,7 +5803,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 334,
+          "line": 333,
           "column": 20
         }
       ]
@@ -6183,7 +6171,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 314,
+          "line": 294,
           "column": 25
         }
       ]
@@ -6404,12 +6392,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 57,
+          "line": 58,
           "column": 18
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 58,
+          "line": 59,
           "column": 87
         }
       ]
@@ -6575,12 +6563,12 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 269,
+          "line": 249,
           "column": 54
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 351,
+          "line": 331,
           "column": 80
         },
         {
@@ -6636,7 +6624,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 311,
           "column": 70
         }
       ]
@@ -6764,7 +6752,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 33,
+          "line": 34,
           "column": 35
         }
       ]
@@ -6776,12 +6764,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 66,
+          "line": 67,
           "column": 116
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 117,
+          "line": 120,
           "column": 10
         }
       ]
@@ -6822,7 +6810,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 262,
+          "line": 242,
           "column": 11
         }
       ]
@@ -7228,23 +7216,13 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 39,
+          "line": 41,
           "column": 35
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 40,
-          "column": 32
-        },
-        {
-          "file": "shell/commandPaletteCommands.ts",
           "line": 42,
-          "column": 34
-        },
-        {
-          "file": "shell/commandPaletteCommands.ts",
-          "line": 43,
-          "column": 33
+          "column": 32
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -7254,11 +7232,21 @@
         {
           "file": "shell/commandPaletteCommands.ts",
           "line": 45,
-          "column": 35
+          "column": 33
         },
         {
           "file": "shell/commandPaletteCommands.ts",
           "line": 46,
+          "column": 34
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 47,
+          "column": 35
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 48,
           "column": 35
         }
       ]
@@ -7835,7 +7823,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 350,
+          "line": 330,
           "column": 12
         }
       ]
@@ -7873,7 +7861,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 311,
           "column": 48
         }
       ]
@@ -7926,7 +7914,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 129,
+          "line": 134,
           "column": 81
         }
       ]
@@ -7948,7 +7936,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 361,
+          "line": 360,
           "column": 60
         }
       ]
@@ -7972,7 +7960,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 408,
+          "line": 406,
           "column": 23
         }
       ]
@@ -8059,12 +8047,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 183,
+          "line": 191,
           "column": 34
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 187,
+          "line": 195,
           "column": 27
         }
       ]
@@ -8155,18 +8143,6 @@
         }
       ]
     },
-    "4cabcca6bf64ce7a": {
-      "source": "应用会启用本机网关，并以接入模式启动 Antigravity Hub；如果 Hub 已在运行，请完全退出后重新打开。Hub 是否生效以模型选择器出现为准。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 434,
-          "column": 18
-        }
-      ]
-    },
     "4cdbe3ae22336c67": {
       "source": "没有发现可添加的模型",
       "kind": "text",
@@ -8234,7 +8210,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 130,
+          "line": 138,
           "column": 29
         }
       ]
@@ -8302,12 +8278,12 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 22,
+          "line": 23,
           "column": 33
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 76,
           "column": 35
         },
         {
@@ -8324,7 +8300,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 180,
+          "line": 165,
           "column": 32
         }
       ]
@@ -8745,7 +8721,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 322,
+          "line": 321,
           "column": 65
         }
       ]
@@ -8903,7 +8879,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 109,
+          "line": 111,
           "column": 178
         }
       ]
@@ -8984,7 +8960,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 31,
+          "line": 32,
           "column": 40
         },
         {
@@ -9051,7 +9027,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 152,
+          "line": 157,
           "column": 67
         }
       ]
@@ -9174,6 +9150,18 @@
           "file": "features/codex/CodexUiCacheNote.tsx",
           "line": 42,
           "column": 31
+        }
+      ]
+    },
+    "57bb60f3a7710082": {
+      "source": "恢复默认接入客户端失败，请稍后重试",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessClientsSettingsCard.tsx",
+          "line": 74,
+          "column": 33
         }
       ]
     },
@@ -9477,7 +9465,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 343,
+          "line": 323,
           "column": 7
         }
       ]
@@ -9868,7 +9856,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 134,
+          "line": 117,
           "column": 13
         }
       ]
@@ -10055,7 +10043,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 241,
+          "line": 240,
           "column": 11
         }
       ]
@@ -10142,22 +10130,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1163,
+          "line": 1165,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1331,
+          "line": 1333,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1356,
+          "line": 1358,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1474,
+          "line": 1476,
           "column": 29
         }
       ]
@@ -10208,7 +10196,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 445,
+          "line": 427,
           "column": 50
         }
       ]
@@ -10369,7 +10357,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 36,
+          "line": 37,
           "column": 30
         },
         {
@@ -10401,17 +10389,17 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 126,
+          "line": 134,
           "column": 44
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 40,
+          "line": 42,
           "column": 48
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 102,
+          "line": 105,
           "column": 12
         }
       ]
@@ -10464,7 +10452,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 110,
+          "line": 112,
           "column": 210
         },
         {
@@ -10629,7 +10617,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 445,
+          "line": 427,
           "column": 38
         }
       ]
@@ -10796,42 +10784,47 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 115,
+          "line": 117,
           "column": 49
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 134,
+          "line": 142,
           "column": 47
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 45,
+          "line": 47,
           "column": 51
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 49,
+          "line": 51,
           "column": 41
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 50,
-          "column": 36
-        },
-        {
-          "file": "shell/commandPaletteCommands.ts",
-          "line": 51,
-          "column": 38
-        },
-        {
-          "file": "shell/commandPaletteCommands.ts",
           "line": 52,
-          "column": 38
+          "column": 46
         },
         {
           "file": "shell/commandPaletteCommands.ts",
           "line": 53,
+          "column": 36
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 54,
+          "column": 38
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 55,
+          "column": 38
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 56,
           "column": 36
         }
       ]
@@ -11041,22 +11034,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1171,
+          "line": 1173,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1331,
+          "line": 1333,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1356,
+          "line": 1358,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1474,
+          "line": 1476,
           "column": 41
         }
       ]
@@ -11145,7 +11138,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 317,
+          "line": 297,
           "column": 11
         }
       ]
@@ -11361,7 +11354,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1831,
+          "line": 1833,
           "column": 23
         }
       ]
@@ -11532,12 +11525,12 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 18,
+          "line": 19,
           "column": 29
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 53,
+          "line": 56,
           "column": 54
         }
       ]
@@ -11563,7 +11556,7 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 74,
+          "line": 77,
           "column": 14
         }
       ]
@@ -11712,12 +11705,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 127,
+          "line": 135,
           "column": 29
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 57,
+          "line": 60,
           "column": 12
         }
       ]
@@ -11870,7 +11863,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 232,
+          "line": 231,
           "column": 14
         }
       ]
@@ -12122,7 +12115,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 315,
+          "line": 314,
           "column": 39
         }
       ]
@@ -12134,7 +12127,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 63,
+          "line": 64,
           "column": 18
         }
       ]
@@ -12151,7 +12144,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 30,
+          "line": 31,
           "column": 49
         }
       ]
@@ -12223,7 +12216,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1818,
+          "line": 1820,
           "column": 43
         }
       ]
@@ -12317,7 +12310,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 177,
+          "line": 185,
           "column": 121
         }
       ]
@@ -12365,7 +12358,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 376,
+          "line": 356,
           "column": 31
         }
       ]
@@ -12569,7 +12562,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 51,
+          "line": 52,
           "column": 64
         }
       ]
@@ -12605,7 +12598,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 455,
+          "line": 437,
           "column": 21
         }
       ]
@@ -12892,7 +12885,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1084,
+          "line": 1086,
           "column": 11
         },
         {
@@ -12909,7 +12902,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 136,
+          "line": 141,
           "column": 25
         }
       ]
@@ -12921,7 +12914,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 316,
+          "line": 296,
           "column": 27
         }
       ]
@@ -13151,12 +13144,12 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 23,
+          "line": 24,
           "column": 31
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 51,
+          "line": 54,
           "column": 56
         }
       ]
@@ -13171,12 +13164,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
+          "line": 308,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 361,
+          "line": 341,
           "column": 20
         }
       ]
@@ -13419,7 +13412,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 19,
+          "line": 20,
           "column": 36
         },
         {
@@ -13661,7 +13654,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 373,
+          "line": 353,
           "column": 32
         }
       ]
@@ -13709,8 +13702,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 84,
-          "column": 24
+          "line": 85,
+          "column": 14
         }
       ]
     },
@@ -13894,7 +13887,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1769,
+          "line": 1771,
           "column": 23
         }
       ]
@@ -13934,6 +13927,18 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 180,
           "column": 41
+        }
+      ]
+    },
+    "8c9c4da23cee93ad": {
+      "source": "搜插件名称或账号…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 156,
+          "column": 83
         }
       ]
     },
@@ -14002,7 +14007,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 85,
+          "line": 87,
           "column": 53
         }
       ]
@@ -14105,7 +14110,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 412,
+          "line": 410,
           "column": 18
         }
       ]
@@ -14304,7 +14309,7 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 67,
+          "line": 70,
           "column": 13
         }
       ]
@@ -14316,7 +14321,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 440,
+          "line": 422,
           "column": 51
         }
       ]
@@ -14352,7 +14357,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 151,
+          "line": 156,
           "column": 91
         }
       ]
@@ -14376,7 +14381,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 182,
+          "line": 187,
           "column": 208
         }
       ]
@@ -14529,7 +14534,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 353,
+          "line": 352,
           "column": 34
         }
       ]
@@ -14565,7 +14570,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 375,
+          "line": 355,
           "column": 31
         }
       ]
@@ -14666,7 +14671,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 234,
+          "line": 233,
           "column": 21
         }
       ]
@@ -14817,12 +14822,12 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 338,
+          "line": 337,
           "column": 27
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 469,
+          "line": 451,
           "column": 17
         }
       ]
@@ -14858,7 +14863,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 17,
+          "line": 18,
           "column": 29
         }
       ]
@@ -15151,7 +15156,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1097,
+          "line": 1099,
           "column": 11
         }
       ]
@@ -15271,7 +15276,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 172,
+          "line": 180,
           "column": 32
         }
       ]
@@ -15408,12 +15413,12 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 21,
+          "line": 22,
           "column": 27
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 50,
+          "line": 53,
           "column": 54
         }
       ]
@@ -15425,7 +15430,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 110,
+          "line": 112,
           "column": 98
         }
       ]
@@ -15483,7 +15488,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 328,
+          "line": 327,
           "column": 75
         }
       ]
@@ -15530,12 +15535,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 131,
+          "line": 139,
           "column": 45
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 43,
+          "line": 45,
           "column": 49
         }
       ]
@@ -15559,12 +15564,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 307,
+          "line": 287,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 345,
+          "line": 325,
           "column": 9
         }
       ]
@@ -15700,7 +15705,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 264,
+          "line": 244,
           "column": 13
         }
       ]
@@ -15724,7 +15729,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 374,
+          "line": 354,
           "column": 30
         }
       ]
@@ -16363,7 +16368,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 320,
+          "line": 300,
           "column": 36
         }
       ]
@@ -16440,7 +16445,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 265,
+          "line": 245,
           "column": 13
         }
       ]
@@ -16545,8 +16550,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 242,
-          "column": 15
+          "line": 219,
+          "column": 13
         }
       ]
     },
@@ -16637,7 +16642,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 440,
+          "line": 422,
           "column": 39
         }
       ]
@@ -16988,7 +16993,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 130,
+          "line": 113,
           "column": 9
         }
       ]
@@ -17113,7 +17118,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 101,
+          "line": 104,
           "column": 13
         }
       ]
@@ -17139,6 +17144,18 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 251,
           "column": 85
+        }
+      ]
+    },
+    "ac7e53989d43c3ba": {
+      "source": "选择显示在顶栏「接入」与切换栏中的客户端。关闭仅隐藏入口，不影响底层接管与服务配置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessClientsSettingsCard.tsx",
+          "line": 84,
+          "column": 18
         }
       ]
     },
@@ -17269,7 +17286,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 136,
+          "line": 119,
           "column": 15
         }
       ]
@@ -17412,12 +17429,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 212,
+          "line": 220,
           "column": 60
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 212,
+          "line": 220,
           "column": 135
         }
       ]
@@ -17443,7 +17460,7 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 122,
+          "line": 146,
           "column": 27
         },
         {
@@ -17580,7 +17597,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 359,
+          "line": 358,
           "column": 78
         }
       ]
@@ -17913,7 +17930,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 356,
+          "line": 355,
           "column": 236
         }
       ]
@@ -17925,7 +17942,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 364,
+          "line": 344,
           "column": 70
         }
       ]
@@ -17966,12 +17983,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 66,
+          "line": 67,
           "column": 68
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 115,
+          "line": 118,
           "column": 33
         }
       ]
@@ -18115,7 +18132,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 312,
+          "line": 292,
           "column": 15
         }
       ]
@@ -18302,7 +18319,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 409,
+          "line": 407,
           "column": 23
         }
       ]
@@ -18456,7 +18473,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 342,
+          "line": 341,
           "column": 49
         },
         {
@@ -18649,6 +18666,11 @@
           "file": "features/cursor/CommitSettingsCard.tsx",
           "line": 267,
           "column": 14
+        },
+        {
+          "file": "features/settings/HarnessClientsSettingsCard.tsx",
+          "line": 86,
+          "column": 8
         }
       ]
     },
@@ -18794,12 +18816,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 66,
+          "line": 67,
           "column": 104
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 116,
+          "line": 119,
           "column": 37
         }
       ]
@@ -18839,6 +18861,20 @@
           "file": "shell/OfflineBanner.tsx",
           "line": 83,
           "column": 11
+        }
+      ]
+    },
+    "bc318f172ae47c29": {
+      "source": "插件运行时 {version} · 接入第三方订阅账号与模型",
+      "kind": "template",
+      "placeholders": [
+        "version"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 222,
+          "column": 13
         }
       ]
     },
@@ -18887,7 +18923,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1842,
+          "line": 1844,
           "column": 43
         }
       ]
@@ -18956,12 +18992,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 76,
+          "line": 78,
           "column": 23
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 77,
+          "line": 79,
           "column": 70
         },
         {
@@ -19026,7 +19062,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 311,
           "column": 85
         }
       ]
@@ -19062,7 +19098,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 24,
+          "line": 25,
           "column": 34
         }
       ]
@@ -19074,17 +19110,17 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 65,
+          "line": 68,
           "column": 14
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 73,
+          "line": 76,
           "column": 14
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 82,
+          "line": 85,
           "column": 14
         }
       ]
@@ -19096,7 +19132,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 321,
+          "line": 301,
           "column": 38
         }
       ]
@@ -19345,7 +19381,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 351,
+          "line": 331,
           "column": 45
         }
       ]
@@ -19374,7 +19410,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 180,
+          "line": 185,
           "column": 88
         }
       ]
@@ -19398,7 +19434,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 148,
+          "line": 131,
           "column": 24
         }
       ]
@@ -19410,7 +19446,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 181,
+          "line": 166,
           "column": 38
         }
       ]
@@ -19811,7 +19847,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 76,
+          "line": 78,
           "column": 53
         }
       ]
@@ -19835,7 +19871,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 309,
+          "line": 289,
           "column": 13
         }
       ]
@@ -19847,7 +19883,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 321,
+          "line": 301,
           "column": 16
         }
       ]
@@ -19945,7 +19981,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 47,
+          "line": 48,
           "column": 14
         }
       ]
@@ -20186,7 +20222,7 @@
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 92,
+          "line": 95,
           "column": 12
         }
       ]
@@ -20258,7 +20294,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 170,
+          "line": 155,
           "column": 26
         }
       ]
@@ -20504,12 +20540,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 162,
-          "column": 28
+          "line": 146,
+          "column": 30
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 206,
+          "line": 191,
           "column": 57
         }
       ]
@@ -20553,7 +20589,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 319,
+          "line": 299,
           "column": 16
         }
       ]
@@ -20644,17 +20680,17 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 28,
+          "line": 29,
           "column": 33
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 83,
+          "line": 85,
           "column": 35
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 86,
+          "line": 88,
           "column": 75
         }
       ]
@@ -20839,7 +20875,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 459,
+          "line": 441,
           "column": 11
         }
       ]
@@ -21133,7 +21169,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 207,
+          "line": 192,
           "column": 26
         }
       ]
@@ -21290,12 +21326,12 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 55,
+          "line": 56,
           "column": 36
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 49,
+          "line": 51,
           "column": 59
         }
       ]
@@ -21307,12 +21343,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 194,
+          "line": 202,
           "column": 32
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 198,
+          "line": 206,
           "column": 25
         }
       ]
@@ -21398,7 +21434,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 365,
+          "line": 345,
           "column": 44
         }
       ]
@@ -21511,7 +21547,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 156,
+          "line": 164,
           "column": 54
         }
       ]
@@ -21637,7 +21673,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 320,
+          "line": 300,
           "column": 16
         }
       ]
@@ -21735,7 +21771,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 189,
+          "line": 197,
           "column": 57
         }
       ]
@@ -22176,7 +22212,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 132,
+          "line": 140,
           "column": 29
         }
       ]
@@ -22217,7 +22253,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 98,
+          "line": 100,
           "column": 52
         }
       ]
@@ -22277,12 +22313,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 157,
+          "line": 140,
           "column": 24
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 187,
+          "line": 172,
           "column": 53
         }
       ]
@@ -22742,7 +22778,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 171,
+          "line": 179,
           "column": 56
         }
       ]
@@ -22980,7 +23016,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 15,
+          "line": 16,
           "column": 30
         },
         {
@@ -23119,7 +23155,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 155,
+          "line": 138,
           "column": 28
         }
       ]
@@ -23388,7 +23424,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 194,
+          "line": 179,
           "column": 47
         }
       ]
@@ -23491,7 +23527,7 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 85,
+          "line": 88,
           "column": 14
         }
       ]
@@ -23749,7 +23785,7 @@
       "refs": [
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 75,
+          "line": 78,
           "column": 35
         }
       ]
@@ -23930,7 +23966,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 354,
+          "line": 353,
           "column": 36
         }
       ]
@@ -24045,12 +24081,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 129,
+          "line": 137,
           "column": 62
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 42,
+          "line": 44,
           "column": 50
         }
       ]
@@ -24124,7 +24160,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 114,
+          "line": 116,
           "column": 106
         }
       ]
@@ -24237,6 +24273,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 475,
           "column": 23
+        }
+      ]
+    },
+    "f5a20df96a4532bd": {
+      "source": "保存接入客户端设置失败，请稍后重试",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessClientsSettingsCard.tsx",
+          "line": 62,
+          "column": 33
         }
       ]
     },
@@ -24365,7 +24413,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 317,
+          "line": 316,
           "column": 12
         }
       ]
@@ -24437,7 +24485,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 406,
+          "line": 404,
           "column": 21
         }
       ]
@@ -24473,7 +24521,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 176,
+          "line": 184,
           "column": 32
         }
       ]
@@ -24551,7 +24599,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 85,
+          "line": 87,
           "column": 23
         }
       ]
@@ -24663,7 +24711,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 271,
+          "line": 251,
           "column": 20
         },
         {
@@ -24680,12 +24728,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 305,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 357,
+          "line": 337,
           "column": 76
         }
       ]
@@ -24750,17 +24798,17 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 321,
+          "line": 320,
           "column": 36
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 128,
+          "line": 111,
           "column": 7
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 311,
           "column": 21
         },
         {
@@ -24782,7 +24830,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 453,
+          "line": 435,
           "column": 14
         }
       ]
@@ -24830,12 +24878,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 285,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 372,
+          "line": 352,
           "column": 29
         }
       ]
@@ -24953,7 +25001,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 46,
+          "line": 47,
           "column": 14
         }
       ]
@@ -24977,7 +25025,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 161,
+          "line": 144,
           "column": 28
         }
       ]
@@ -25059,6 +25107,28 @@
         }
       ]
     },
+    "fe7af4e20223949f": {
+      "source": "接入客户端",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/HarnessClientsSettingsCard.tsx",
+          "line": 83,
+          "column": 12
+        },
+        {
+          "file": "features/settings/settingsNavigation.ts",
+          "line": 15,
+          "column": 39
+        },
+        {
+          "file": "shell/commandPaletteCommands.ts",
+          "line": 52,
+          "column": 64
+        }
+      ]
+    },
     "fe95745d1ef41702": {
       "source": "复制安装命令",
       "kind": "text",
@@ -25088,12 +25158,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 125,
+          "line": 133,
           "column": 39
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 39,
+          "line": 41,
           "column": 51
         }
       ]
@@ -25127,12 +25197,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 135,
+          "line": 143,
           "column": 47
         },
         {
           "file": "shell/commandPaletteCommands.ts",
-          "line": 46,
+          "line": 48,
           "column": 51
         }
       ]

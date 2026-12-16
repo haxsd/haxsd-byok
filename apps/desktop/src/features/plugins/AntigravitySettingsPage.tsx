@@ -81,7 +81,10 @@ export function AntigravitySettingsPage() {
         steps={[]}
       />
     </Card>
-    <TitledCard title={t("模型分配与网关控制")}>
+    <TitledCard
+      title={t("模型分配与网关控制")}
+      badge={<StatusPill tone="idle">{t("已选 {count} 个模型", { count: assigned })}</StatusPill>}
+    >
       <AntigravityPanel
         embedded
         externalStatus={status}

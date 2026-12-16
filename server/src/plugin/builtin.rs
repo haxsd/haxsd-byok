@@ -6,30 +6,6 @@ use super::definition::write_if_changed;
 use crate::Result;
 
 /// 随二进制打包的内置插件文件;发布构建没有源码目录,靠这里预装。
-const ORCHESTRATOR_PLUS: &[(&str, &str)] = &[
-    (
-        "plugin.json",
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/plugins/build-in/orchestrator-plus/plugin.json"
-        )),
-    ),
-    (
-        "main.ts",
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/plugins/build-in/orchestrator-plus/main.ts"
-        )),
-    ),
-    (
-        "assets/orchestrator-plus.svg",
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/plugins/build-in/orchestrator-plus/assets/orchestrator-plus.svg"
-        )),
-    ),
-];
-
 const CODEX_AUTH: &[(&str, &str)] = &[
     (
         "plugin.json",
@@ -264,7 +240,6 @@ const PLUGINS: &[(&str, &[(&str, &str)])] = &[
     ("grok-auth", GROK_AUTH),
     ("antigravity-auth", ANTIGRAVITY_AUTH),
     ("claude-code-auth", CLAUDE_CODE_AUTH),
-    ("orchestrator-plus", ORCHESTRATOR_PLUS),
 ];
 
 /// 发布构建只加载随应用签名的内置插件。第三方插件没有独立安装入口，
@@ -284,11 +259,11 @@ pub(super) const BUILTIN_PLUGIN_DIRECTORIES: &[(&str, &str)] = &[
         "claude-code-auth",
         "dev.cursorbyok.plugins.claude-code-auth",
     ),
-    (
-        "orchestrator-plus",
-        "dev.cursorbyok.plugins.orchestrator-plus",
-    ),
 ];
+
+/// 已退役且不再随宿主分发的内置插件目录：升级启动时清理磁盘残留，
+/// 避免旧空壳插件在调试扫描或历史目录检查中重新露头。
+const RETIRED_BUILTIN_DIRECTORIES: &[&str] = &["orchestrator-plus"];
 
 /// 把内置插件预装到 installed 目录。manifest 的 version 是缓存键:
 /// 版本一致且受管文件逐字节匹配时零写盘;内容变化或版本变化时整目录同步并清理旧版本残留文件。
@@ -296,6 +271,12 @@ pub(super) const BUILTIN_PLUGIN_DIRECTORIES: &[(&str, &str)] = &[
 /// **改动任何内置插件的内容都必须同时升 `plugin.json` 的 version**, 否则已有安装的
 /// 版本号不会变；内容校验会负责恢复被改动的受管文件，但版本号仍是明确的发布标识。
 pub(super) fn install(installed: &Path) -> Result<()> {
+    for name in RETIRED_BUILTIN_DIRECTORIES {
+        let retired = installed.join(name);
+        if retired.exists() {
+            let _ = fs::remove_dir_all(&retired);
+        }
+    }
     for (name, files) in PLUGINS {
         let directory = installed.join(name);
         if disk_version(&directory) == Some(embedded_version(files)?)
@@ -481,6 +462,19 @@ mod tests {
         install(root.path()).unwrap();
         assert!(!plugin.join("legacy_helper.ts").exists());
         assert!(!plugin.join("old_dir").exists());
+    }
+
+    #[test]
+    fn install_removes_retired_orchestrator_plus_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let retired = root.path().join("orchestrator-plus");
+        std::fs::create_dir_all(&retired).unwrap();
+        std::fs::write(retired.join("plugin.json"), "{}").unwrap();
+
+        install(root.path()).unwrap();
+        assert!(!retired.exists());
+        assert!(root.path().join("codex-auth/plugin.json").is_file());
+        assert!(root.path().join("antigravity-auth/plugin.json").is_file());
     }
 
     #[test]

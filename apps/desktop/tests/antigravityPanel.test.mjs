@@ -91,34 +91,20 @@ test("an empty library is only reported after a successful load", async () => {
   assert.doesNotMatch(html, /正在加载模型/);
 });
 
-test("the Hub row is the primary client status", async () => {
-  const html = await render({ models: [MODEL] });
-
-  assert.match(html, /Antigravity Hub（当前客户端）/);
-  assert.match(html, /awaiting-hub|待接入 Hub|本机网关已监听端口 43122/);
-  assert.doesNotMatch(html, /Antigravity CLI/);
-  assert.doesNotMatch(html, /Antigravity IDE/);
-
+test("the embedded panel omits duplicate Hero status prose and keeps card padding", async () => {
   const connected = await render({
+    embedded: true,
     models: [MODEL],
     status: status({ hubConnected: true, hubRunning: true }),
   });
-  assert.match(connected, />已连通</);
-  assert.match(connected, /Hub 已连入本机网关/);
+  assert.doesNotMatch(connected, /Antigravity Hub（当前客户端）/);
+  assert.doesNotMatch(connected, /应用会启用本机网关，并以接入模式启动/);
+  assert.doesNotMatch(connected, /需分配 Orchestrator 或 Executor 角色/);
+  assert.doesNotMatch(connected, /Antigravity CLI/);
+  assert.doesNotMatch(connected, /Antigravity IDE/);
 
-  const staleHub = await render({
-    models: [MODEL],
-    status: status({ hubConnected: false, hubRunning: true }),
-  });
-  assert.match(staleHub, />待重启 Hub</);
-  assert.match(staleHub, /请彻底退出 Hub 后重启/);
-
-  const awaitingHub = await render({
-    models: [MODEL],
-    status: status({ hubExe: "/hub", hubConnected: false, hubRunning: false }),
-  });
-  assert.match(awaitingHub, />待接入 Hub</);
-  assert.doesNotMatch(awaitingHub, />已接入</, "listening without hubConnected must not report connected");
+  const panelStyle = readFileSync(new URL("../src/features/plugins/AntigravityPanel.module.scss", import.meta.url), "utf8");
+  assert.match(panelStyle, /\.panel\s*\{[\s\S]*padding:\s*var\(--oa-card-padding\)/);
 });
 
 test("selection counts only enabled models with a role and blocks apply otherwise", async () => {

@@ -22,8 +22,12 @@ export interface HarnessClientEntry {
   status: EntryStatus<string> | null;
 }
 
+export type HarnessClientId = "cursor" | "devin" | "codex" | "claude" | "antigravity";
+
+export const DEFAULT_VISIBLE_HARNESS_CLIENTS: readonly HarnessClientId[] = ["cursor", "codex", "antigravity"];
+
 export interface HarnessClient {
-  id: string;
+  id: HarnessClientId;
   path: string;
   label: string;
   icon: IconifyIcon | string;
@@ -104,18 +108,38 @@ export function harnessClientAt(pathname: string): HarnessClient | null {
 }
 
 /**
+ * 把持久化值规范成按清单顺序去重的客户端 ID 列表；非法或过滤后为空时返回 null（调用方回退默认）。
+ */
+export function normalizeVisibleHarnessClientIds(raw: unknown): HarnessClientId[] | null {
+  if (!Array.isArray(raw)) return null;
+  const selected = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry === "string") selected.add(entry);
+  }
+  const ordered = harnessClients.filter((client) => selected.has(client.id)).map((client) => client.id);
+  return ordered.length > 0 ? ordered : null;
+}
+
+/** 按声明顺序返回当前应当出现在顶栏与切换栏中的接入客户端列表。 */
+export function visibleHarnessClients(ids?: readonly HarnessClientId[] | null): HarnessClient[] {
+  const activeIds = normalizeVisibleHarnessClientIds(ids) ?? DEFAULT_VISIBLE_HARNESS_CLIENTS;
+  const idSet = new Set<HarnessClientId>(activeIds);
+  return harnessClients.filter((client) => idSet.has(client.id));
+}
+
+/**
  * 顶部「接入」入口的状态：文案只用计数，单个客户端的细节放在页面内的切换项里。
  *
  * 部分接入是正常用法（很多人只用一两个客户端），不能因为没接满就整项变黄；
  * 只有硬冲突仍用红色提示。
  */
-export function harnessEntryStatus(state: HarnessState): EntryStatus<string> {
-  const entries = harnessClients.map((client) => client.entry(state));
+export function harnessEntryStatus(state: HarnessState, clients: readonly HarnessClient[] = harnessClients): EntryStatus<string> {
+  const entries = clients.map((client) => client.entry(state));
   const active = entries.filter((entry) => entry.active).length;
   const total = entries.length;
   const tone: StatusTone = entries.some((entry) => entry.status?.tone === "bad")
     ? "bad"
-    : active === total ? "ok" : "idle";
+    : total > 0 && active === total ? "ok" : "idle";
   return {
     state: active === 0 ? "none-active" : `${active}-active`,
     tone,

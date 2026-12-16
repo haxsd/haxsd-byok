@@ -223,6 +223,6 @@ Google Antigravity Hub 可以通过内置插件使用模型库里的模型：保
 
 ## 插件与反馈
 
-发布版只加载随应用内置的五个插件（`claude-code-auth`、`codex-auth`、`grok-auth`、`antigravity-auth` 与 `orchestrator-plus`）；「插件与扩展」页分为「账号接入」（初始化运行环境、配置第三方账号与模型）和「功能扩展」（宿主提供的本机能力，如 Antigravity 接入）两个分区，不支持加载第三方插件。调试构建才允许扫描本地插件目录。
+发布版只加载随应用内置的四个账号插件（`claude-code-auth`、`codex-auth`、`grok-auth`、`antigravity-auth`），用于初始化插件运行时并接入第三方订阅账号与模型，不支持加载第三方插件；Antigravity 接入位于顶栏「接入 → Antigravity」。调试构建才允许扫描本地插件目录。
 
 提交 [Issue](https://github.com/haxsd/haxsd-byok/issues) 时提供应用、系统与客户端版本，重现步骤和脱敏错误信息，不要上传 Key、CA 私钥或完整数据库。[开发指南](./development.md)另列构建与验证步骤。

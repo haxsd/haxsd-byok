@@ -20,8 +20,8 @@ test("only the selected section's settings are treated as visible, search widens
 
   assert.deepEqual(
     [...visibleSettingsItems(settingsSections(false), "general", "")].sort(),
-    ["app", "appearance", "vision"],
-    "默认落在「常规」：只有这一分区的三项可见",
+    ["app", "appearance", "harness-clients", "vision"],
+    "默认落在「常规」：只有这一分区的四项可见",
   );
   assert.deepEqual([...visibleSettingsItems(settingsSections(false), "network", "")], ["proxy", "external-api"]);
   assert.deepEqual(

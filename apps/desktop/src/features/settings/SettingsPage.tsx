@@ -17,6 +17,7 @@ import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
 import { CompactionSettingsCard } from "./CompactionSettingsCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
+import { HarnessClientsSettingsCard } from "./HarnessClientsSettingsCard";
 import { HarnessHealthCard } from "./HarnessHealthCard";
 import { NetworkSettingsCard } from "./NetworkSettingsCard";
 import { PortSettingsCard } from "./PortSettingsCard";
@@ -68,6 +69,7 @@ export function SettingsPage() {
       </div>
     </TitledCard>,
     app: <AppLifecycleSettingsCard />,
+    "harness-clients": <HarnessClientsSettingsCard />,
     vision: <VisionSettingsCard visible={visibleItems.has("vision")} />,
     proxy: <NetworkSettingsCard visible={visibleItems.has("proxy")} />,
     "external-api": <ExternalApiSettingsCard visible={visibleItems.has("external-api")} />,

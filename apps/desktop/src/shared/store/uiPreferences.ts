@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { api, type DesktopSettings, type DesktopSettingsPatch, type PendingUpdateRecord } from "../api";
 import { isThemeId, type ThemeId } from "../theme/theme";
 import type { LocalePreference } from "../../i18n/runtime";
+import { normalizeVisibleHarnessClientIds, type HarnessClientId } from "../../features/harness/harnessClients";
 
 /**
  * 界面偏好的服务端持久化（17/P2-1 + 01/P2-3）。
@@ -46,13 +47,14 @@ export type UiPreferences = {
   devinHostPath?: string | null;
   devinInstallRoot?: string | null;
   disclosure?: Record<string, boolean>;
+  visibleHarnessClients?: HarnessClientId[] | null;
 };
 
 /** localStorage 的最小接口；`length`/`key` 缺失时无法枚举折叠状态的键（真实浏览器都有）。 */
 export type LegacyStorage = Pick<Storage, "getItem" | "removeItem"> & Partial<Pick<Storage, "key" | "length">>;
 
 /** 服务端回答里与界面偏好有关的字段。 */
-const PREFERENCE_FIELDS = ["theme", "locale", "tutorial_read", "pending_update", "devin_host_path", "devin_install_root", "disclosure"] as const;
+const PREFERENCE_FIELDS = ["theme", "locale", "tutorial_read", "pending_update", "devin_host_path", "devin_install_root", "disclosure", "visible_harness_clients"] as const;
 
 export function isLocalePreference(value: string | null | undefined): value is LocalePreference {
   return value === "system" || value === "zh-CN" || value === "en-US" || value === "ru-RU";
@@ -158,6 +160,8 @@ export function preferencesFromSettings(settings: DesktopSettings | null | undef
     }
     if (Object.keys(states).length > 0) preferences.disclosure = states;
   }
+  const visibleClients = normalizeVisibleHarnessClientIds(settings.visible_harness_clients);
+  if (visibleClients) preferences.visibleHarnessClients = visibleClients;
   return preferences;
 }
 
@@ -186,6 +190,7 @@ export function preferencePatch(preferences: UiPreferences): DesktopSettingsPatc
   if (preferences.devinHostPath !== undefined) patch.devin_host_path = preferences.devinHostPath;
   if (preferences.devinInstallRoot !== undefined) patch.devin_install_root = preferences.devinInstallRoot;
   if (preferences.disclosure !== undefined) patch.disclosure = preferences.disclosure;
+  if (preferences.visibleHarnessClients !== undefined) patch.visible_harness_clients = preferences.visibleHarnessClients;
   return patch;
 }
 
@@ -203,7 +208,12 @@ export function coversPreferences(echoed: UiPreferences, written: UiPreferences)
       if (!Object.entries(sent).every(([card, open]) => echo[card] === open)) return false;
       continue;
     }
-    if (JSON.stringify((echoed as Record<string, unknown>)[key]) !== JSON.stringify(value)) return false;
+    const echoedValue = (echoed as Record<string, unknown>)[key];
+    if (value === null) {
+      if (echoedValue !== undefined && echoedValue !== null) return false;
+      continue;
+    }
+    if (JSON.stringify(echoedValue) !== JSON.stringify(value)) return false;
   }
   return true;
 }
@@ -316,6 +326,9 @@ export async function saveUiPreferences(patch: UiPreferences): Promise<boolean> 
   const next: UiPreferences = { ...snapshot, ...patch };
   if (patch.disclosure) {
     next.disclosure = { ...(snapshot.disclosure ?? {}), ...patch.disclosure };
+  }
+  if (patch.visibleHarnessClients === null) {
+    delete next.visibleHarnessClients;
   }
   publish(next);
   try {

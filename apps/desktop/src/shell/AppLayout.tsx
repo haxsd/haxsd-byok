@@ -19,7 +19,7 @@ import { useAvailableUpdate } from "../features/settings/startupUpdateCheck";
 import styles from "./AppLayout.module.scss";
 import { CommandPalette } from "./CommandPalette";
 import { localServiceStatus } from "./connectionStatus";
-import { harnessClientAt, harnessClients, harnessEntryStatus } from "../features/harness/harnessClients";
+import { harnessClientAt, harnessClients, harnessEntryStatus, visibleHarnessClients } from "../features/harness/harnessClients";
 import { HarnessTabs } from "../features/harness/HarnessTabs";
 import { OfflineBanner } from "./OfflineBanner";
 import { DevinTakeoverBanner } from "./DevinTakeoverBanner";
@@ -42,6 +42,7 @@ export function AppLayout() {
   const claudeStatus = useAppStoreSelector((state) => state.claudeStatus);
   const claudeTakeover = useAppStoreSelector((state) => state.claudeTakeover);
   const antigravityStatus = useAppStoreSelector((state) => state.antigravityStatus);
+  const antigravityError = useAppStoreSelector((state) => state.antigravityError);
   const models = useAppStoreSelector((state) => state.models);
   const plugins = useAppStoreSelector((state) => state.plugins);
   const offline = useAppStoreSelector((state) => state.offline);
@@ -56,8 +57,10 @@ export function AppLayout() {
     [leftActionTarget, rightActionTarget],
   );
   const [actionRegion, setActionRegion] = useState<HTMLDivElement | null>(null);
-  // 「打开过教程」也存服务端（原来在 localStorage：端口一变，这个标记就没了，教程又变成未读）。
-  const tutorialRead = useUiPreferences().tutorialRead === true;
+  // 「打开过教程」与可见接入客户端都存在服务端（见 uiPreferences.ts）。
+  const uiPreferences = useUiPreferences();
+  const tutorialRead = uiPreferences.tutorialRead === true;
+  const visibleClients = visibleHarnessClients(uiPreferences.visibleHarnessClients);
 
   // 标题带里标题与动作区是同一行的两列，而动作区的宽度随页面动作变化（0~3 个按钮，
   // 每个页面还不一样）。把它的实测宽度写成 CSS 变量后，标题行才能据此让位；否则窄窗口
@@ -110,12 +113,17 @@ export function AppLayout() {
   // 客户端状态挂在各自的接入页上（见 HarnessTabs）：Cursor 的接管模式和 Devin、
   // Codex 的网关状态互不代表对方，也都不是「整个应用」的状态。顶栏那一个入口只
   // 汇总成「几个客户端在用本机网关」；只有全接或硬冲突才着色，部分接入保持中性。
-  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover, antigravityStatus };
-  const harnessEntry = harnessEntryStatus(harnessState);
+  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover, antigravityStatus, antigravityError };
+  const harnessEntry = harnessEntryStatus(harnessState, visibleClients);
   // 接入页多一条切换带，窗口顶部的两条带依次往下排（见 .harnessModule / .harnessBar）。
   const currentClient = harnessClientAt(location.pathname);
-  const lastHarnessPathRef = useRef(harnessClients[0].path);
-  if (currentClient) lastHarnessPathRef.current = currentClient.path;
+  const fallbackHarnessPath = (visibleClients[0] ?? harnessClients[0]).path;
+  const lastHarnessPathRef = useRef(fallbackHarnessPath);
+  if (currentClient && visibleClients.some((client) => client.id === currentClient.id)) {
+    lastHarnessPathRef.current = currentClient.path;
+  } else if (!visibleClients.some((client) => client.path === lastHarnessPathRef.current)) {
+    lastHarnessPathRef.current = fallbackHarnessPath;
+  }
   // 全局那一颗只说一件事：本地管理服务能不能连上。
   const service = localServiceStatus(offline);
 
@@ -206,7 +214,7 @@ export function AppLayout() {
     </div>
     {/* 接入页的客户端切换占导航条下面那条自己的带（.harnessBar）；标题带与页面内容
         由 --app-harness-band 一起下移，所以切换行不会压在页面标题与说明上。 */}
-    {currentClient && <div className={styles.harnessBar}><HarnessTabs state={harnessState} /></div>}
+    {currentClient && <div className={styles.harnessBar}><HarnessTabs state={harnessState} clients={visibleClients} /></div>}
     <div ref={setActionRegion} className={styles.actionRegion}>
       <div ref={setLeftActionTarget} className={styles.pageActions} />
       {location.pathname !== "/" && <TooltipTrigger label={t("刷新")}><button type="button" className={controls.iconButton} aria-label={t("刷新")} disabled={busy} onClick={() => void appStore.refresh()}>

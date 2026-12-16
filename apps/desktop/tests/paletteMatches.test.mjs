@@ -49,7 +49,7 @@ test("the empty-query list shows every non-call command including all models and
   assert.ok(groups.has("动作"));
   assert.equal(
     rows.filter((command) => command.id.startsWith("settings-")).length,
-    5,
+    6,
     "全部系统设置子项都要出现在默认列表里",
   );
   assert.equal(

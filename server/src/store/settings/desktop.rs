@@ -34,6 +34,8 @@ pub struct DesktopSettings {
     pub devin_install_root: Option<String>,
     /// 折叠状态：卡片键 → 是否展开。见 [`DesktopSettingsPatch::disclosure`] 的合并语义。
     pub disclosure: BTreeMap<String, bool>,
+    /// 顶栏「接入」与切换栏里显示哪些接入客户端标识；`None` = 未自定义，前端使用默认列表。
+    pub visible_harness_clients: Option<Vec<String>>,
 }
 
 /// 待核对的升级记录（前端的 `PendingUpdateRecord`）。
@@ -56,6 +58,7 @@ impl Default for DesktopSettings {
             devin_host_path: None,
             devin_install_root: None,
             disclosure: BTreeMap::new(),
+            visible_harness_clients: None,
         }
     }
 }
@@ -92,6 +95,8 @@ pub struct DesktopSettingsPatch {
     /// 折叠状态：**按卡片键合并**，不是整份替换——两个卡片先后折叠不会互相撤销。`null` 清空整份。
     #[serde(default, deserialize_with = "double_option")]
     pub disclosure: Option<Option<BTreeMap<String, bool>>>,
+    #[serde(default, deserialize_with = "double_option")]
+    pub visible_harness_clients: Option<Option<Vec<String>>>,
 }
 
 /// 区分"字段缺席"与"显式 `null`"：缺席 → `None`（不改），`null` → `Some(None)`（清空）。
@@ -131,6 +136,9 @@ impl DesktopSettingsPatch {
         }
         if let Some(devin_install_root) = self.devin_install_root {
             settings.devin_install_root = devin_install_root;
+        }
+        if let Some(visible_harness_clients) = self.visible_harness_clients {
+            settings.visible_harness_clients = visible_harness_clients;
         }
         if let Some(disclosure) = self.disclosure {
             match disclosure {

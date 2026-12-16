@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   type PluginRuntimePhase,
   type PluginRuntimeStatus,
@@ -18,7 +17,6 @@ import { alertCircleIcon, puzzleIcon } from "../../shared/ui/icons";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
 import { IntegrationCard } from "./integrations/IntegrationCard";
 import { ProviderPluginCard } from "./providers/ProviderPluginCard";
-import type { IntegrationHostState } from "./integrationPill";
 import {
   accountConfiguredCount,
   accountModelTotal,
@@ -30,8 +28,7 @@ import styles from "./PluginManagementPage.module.scss";
 import toolbar from "../../shared/ui/Toolbar.module.scss";
 
 export function PluginManagementPage() {
-  const { pluginRuntime, plugins, offline, antigravityStatus, antigravityError } = useAppStore();
-  const navigate = useNavigate();
+  const { pluginRuntime, plugins, offline } = useAppStore();
   const { locale } = useI18n();
   const [progressOpen, setProgressOpen] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -100,20 +97,6 @@ export function PluginManagementPage() {
     [sections.integrations, query, locale],
   );
   const ready = pluginRuntime?.state === "ready";
-  const integrationHost: IntegrationHostState | null = antigravityStatus
-    ? {
-        enabled: antigravityStatus.enabled,
-        listening: antigravityStatus.listening,
-        hubApplied: antigravityStatus.hubConnected === true,
-        port: antigravityStatus.port,
-        models: antigravityStatus.models.filter(
-          (model) => model.enabled && (model.orchestrator || model.executor) && model.hasContextWindow,
-        ).length,
-        error: antigravityStatus.error,
-      }
-    : antigravityError != null
-      ? null
-      : null;
 
   const runtimeTone: StatusTone = !pluginRuntime
     ? "idle"
@@ -159,7 +142,9 @@ export function PluginManagementPage() {
                 tone={configuredAccounts > 0 ? "ok" : "none"}
               />
               <Fact label={t("账号模型")} value={String(accountModelTotal(sections.accounts))} />
-              <Fact label={t("功能扩展")} value={String(sections.integrations.length)} />
+              {sections.integrations.length > 0 && (
+                <Fact label={t("功能扩展")} value={String(sections.integrations.length)} />
+              )}
             </div>
           </div>
           <div className={styles.pluginFilters}>
@@ -168,7 +153,7 @@ export function PluginManagementPage() {
               value={search}
               onValueChange={setSearch}
               ariaLabel={t("搜索插件或扩展")}
-              placeholder={t("搜插件名称、账号或扩展…")}
+              placeholder={sections.integrations.length > 0 ? t("搜插件名称、账号或扩展…") : t("搜插件名称或账号…")}
             />
             <span className={toolbar.spacer} />
             <span className={toolbar.count}>{t("共 {count} 个插件", { count: plugins.length })}</span>
@@ -211,17 +196,8 @@ export function PluginManagementPage() {
                 {visibleIntegrations.map((plugin) => <IntegrationCard
                   key={plugin.id}
                   plugin={plugin}
-                  hostState={(plugin.integrations ?? []).some((integration) => integration.id === "antigravity")
-                    ? integrationHost
-                    : null}
-                  onOpen={(pluginId) => {
-                    const plugin = visibleIntegrations.find((item) => item.id === pluginId);
-                    if ((plugin?.integrations ?? []).some((integration) => integration.id === "antigravity")) {
-                      void navigate("/harness/antigravity");
-                      return;
-                    }
-                    setSelected({ pluginId, mode: "integration" });
-                  }}
+                  hostState={null}
+                  onOpen={(pluginId) => setSelected({ pluginId, mode: "integration" })}
                 />)}
               </div>
             </section>}
@@ -239,9 +215,13 @@ export function PluginManagementPage() {
       title={<PageTitle
         title={t("插件与扩展")}
         status={<StatusPill tone={runtimeTone}>{runtimeLabel}</StatusPill>}
-        meta={t("插件运行时 {version} · 账号接入第三方账号，功能扩展由宿主提供本机能力", {
-          version: pluginRuntime?.version || "—",
-        })}
+        meta={sections.integrations.length > 0
+          ? t("插件运行时 {version} · 账号接入第三方账号，功能扩展由宿主提供本机能力", {
+              version: pluginRuntime?.version || "—",
+            })
+          : t("插件运行时 {version} · 接入第三方订阅账号与模型", {
+              version: pluginRuntime?.version || "—",
+            })}
       />}
       sections={[{
         key: "installed-plugins",

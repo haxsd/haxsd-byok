@@ -143,33 +143,9 @@ test("a busy port is reported with the server's listen sentence", async () => {
   assert.equal(after.listening, false);
 });
 
-test("the demo Orchestrator++ descriptor matches the real built-in plugin", async () => {
+test("the demo plugins omit the retired Orchestrator++ integration plugin", async () => {
   await freshDemo();
   const plugins = await get("/plugins");
   const plugin = plugins.find((entry) => entry.id === "dev.cursorbyok.plugins.orchestrator-plus");
-  assert.ok(plugin, "demo must include the integration plugin");
-
-  const pluginRoot = path.join(repoRoot, "server/plugins/build-in/orchestrator-plus");
-  const manifest = JSON.parse(readFileSync(path.join(pluginRoot, "plugin.json"), "utf8"));
-  const main = readFileSync(path.join(pluginRoot, "main.ts"), "utf8");
-
-  assert.equal(plugin.version, manifest.version, "版本必须跟真实 plugin.json 对齐");
-
-  const actionsStart = main.indexOf("actions: [");
-  const actionsBlock = main.slice(actionsStart, main.indexOf("}],", actionsStart));
-  const declaredActions = [...actionsBlock.matchAll(/id: "([a-z-]+)"/g)].map((match) => match[1]);
-  assert.ok(declaredActions.length > 0, "main.ts 里应能解析出 action 列表");
-  assert.deepEqual(plugin.integrations[0].actions.map((action) => action.id), declaredActions);
-  // 写操作在宿主控制面，插件只声明只读入口：demo 里也不能出现 destructive action。
-  assert.deepEqual(
-    plugin.integrations[0].actions.filter((action) => action.destructive).map((action) => action.id),
-    [],
-  );
-  assert.equal(plugin.integrations[0].id, "antigravity");
-  assert.match(main, /"zh-CN": "Antigravity 接入"/);
-  assert.equal(plugin.integrations[0].displayName["zh-CN"], "Antigravity 接入");
-  assert.equal(
-    plugin.integrations[0].description["zh-CN"],
-    /"zh-CN": "([^"]+)"/.exec(main.slice(main.indexOf("description:")))?.[1],
-  );
+  assert.equal(plugin, undefined, "Antigravity 已提升为一等接入页，不再提供冗余 Orchestrator++ 插件");
 });

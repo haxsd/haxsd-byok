@@ -7,6 +7,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--oa-space-4);
+  min-width: 0;
+  padding: var(--oa-card-padding);
 }
 
 .header {
@@ -227,43 +229,6 @@
   margin-top: 2px;
 }
 
-.clients {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oa-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.client {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.clientHead {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oa-space-2);
-}
-
-.clientName {
-  color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-2xs;
-}
-
-/* 接管 detail 是“这条客户端配置现在能不能安全写回”的说明：注释丢失、解析失败都算警告。 */
-.clientDetail {
-  color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-2xs;
-  line-height: type.$line-height-normal;
-
-  &[data-tone="warn"] {
-    color: var(--oa-warn);
-  }
-}
-
 .warning {
   margin: 0;
   color: var(--oa-warn);
@@ -275,18 +240,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--oa-space-3);
   padding-top: var(--oa-space-3);
   border-top: 1px solid var(--oa-border);
-}
-
-.note {
-  margin: 0;
-  max-width: 56ch;
-  color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-2xs;
-  line-height: type.$line-height-normal;
 }
 
 .actions {

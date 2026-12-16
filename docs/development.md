@@ -36,7 +36,7 @@ crates/semble-core/     # 代码索引与搜索
 | Devin | `devin` | 三个回环端口上的 Devin 网关、模型绑定、设置写入与按端点设置结构识别的扩展补丁 |
 | Codex | `codex` | 本机网关与 `config.toml` 模型路由；任务循环留在原版客户端 |
 | Claude | `anthropic` + `claude_client` | 入站 Anthropic Messages 网关；Claude Desktop profile 接管 |
-| Antigravity | `antigravity` + 内置 `orchestrator-plus` 插件 | 回环 Gemini 网关与目录/角色注入；Hub 由宿主通过进程环境变量以接入模式启动，不改写任何客户端配置文件 |
+| Antigravity | `antigravity`（`/harness/antigravity` 一等接入页） | 回环 Gemini 网关与目录/角色注入；Hub 由宿主通过进程环境变量以接入模式启动，不改写任何客户端配置文件 |
 
 ## 构建与验证
 

@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n/store";
 import { useAppStoreSelector } from "../shared/store/appStore";
 import { selectCalls, selectModels, selectTheme } from "../shared/store/selectors";
+import { useUiPreferences } from "../shared/store/uiPreferences";
+import { visibleHarnessClients } from "../features/harness/harnessClients";
 import { Icon } from "../shared/ui/Icon";
 import { hasModalLayer, isTopModalLayer, pushModalLayer, removeModalLayer } from "../shared/ui/modalLayer";
 import { desktopPlatform } from "../shared/native/platform";
@@ -33,6 +35,8 @@ export const CommandPalette = memo(function CommandPalette() {
   const models = useAppStoreSelector(selectModels);
   const calls = useAppStoreSelector(selectCalls);
   const theme = useAppStoreSelector(selectTheme);
+  const visibleHarnessClientIds = useUiPreferences().visibleHarnessClients;
+  const visibleClients = useMemo(() => visibleHarnessClients(visibleHarnessClientIds), [visibleHarnessClientIds]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -103,9 +107,10 @@ export const CommandPalette = memo(function CommandPalette() {
     models,
     locale,
     theme,
+    visibleClients,
     navigate: (path) => void navigate(path),
     close: () => setOpen(false),
-  }), [calls, locale, models, navigate, theme]);
+  }), [calls, locale, models, navigate, theme, visibleClients]);
 
   const matches = useMemo(() => paletteMatches(commands, query), [commands, query]);
   const { groups, ordered } = useMemo(() => groupPaletteMatches(matches), [matches]);

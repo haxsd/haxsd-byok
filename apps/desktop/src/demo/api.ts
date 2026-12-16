@@ -210,7 +210,7 @@ let pricingSettings: TokenPricingSettings = {
 };
 let detailed = true;
 let portSettings = { proxy_port: 0, service_port: 0 };
-let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, developer_mode: false, ...demoUrlPreferences() };
+let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, developer_mode: false, visible_harness_clients: null, ...demoUrlPreferences() };
 let proxySettings: ProxySettings = {
   mode: "default",
   address: "",
@@ -273,42 +273,7 @@ let antigravityLastError: string | null = null;
 const antigravityBusyPorts = [43_120];
 const antigravityHubExe = "C:\\Users\\demo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe";
 
-const orchestratorPlusIcon = `data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#2563eb'/><circle cx='20' cy='20' r='6' fill='white'/><circle cx='44' cy='20' r='6' fill='white' opacity='.8'/><circle cx='32' cy='44' r='6' fill='white' opacity='.9'/><path d='M20 20h24M20 20l9 18M44 20l-9 18' stroke='white' stroke-width='2.5' stroke-linecap='round' fill='none' opacity='.7'/></svg>",
-)}`;
-
-// 与 server/plugins/build-in/orchestrator-plus/{plugin.json,main.ts} 对齐：版本、集成 id、
-// 描述与只读 action 都来自真实插件定义（写操作在宿主控制面，插件不声明）。demo-contract
-// 测试会直接对照这两个文件，改插件时这里必须一起改。图标在真实宿主里由插件提供，演示里
-// 内联一份同形状的 SVG。
-const demoPlugins: PluginDescriptor[] = [{
-  id: "dev.cursorbyok.plugins.orchestrator-plus",
-  name: "Orchestrator++",
-  version: "0.2.3",
-  author: "haxsd",
-  icon: orchestratorPlusIcon,
-  providers: [],
-  resources: [],
-  integrations: [{
-    id: "antigravity",
-    displayName: {
-      "zh-CN": "Antigravity 接入",
-      "en-US": "Antigravity integration",
-      "ru-RU": "Интеграция с Antigravity",
-    },
-    description: {
-      "zh-CN": "从宿主读取 Antigravity 接入状态。",
-      "en-US": "Read the Antigravity integration status from the host.",
-      "ru-RU": "Читать состояние интеграции Antigravity из хоста.",
-    },
-    actions: [{
-      id: "status",
-      displayName: { "zh-CN": "读取状态", "en-US": "Read status", "ru-RU": "Прочитать состояние" },
-      description: null,
-      destructive: false,
-    }],
-  }],
-}];
+const demoPlugins: PluginDescriptor[] = [];
 
 /** 与真实服务端一致：绑定为空表示“暴露全部模型”，非空时只暴露被绑定的模型。 */
 function antigravityModelStatuses() {
