@@ -27,7 +27,7 @@ import { PageActionsTarget } from "./PageActions";
 import { PageCacheErrorBoundary, PageErrorBoundary } from "./PageErrorBoundary";
 
 type MenuItem =
-  | { kind: "page"; path: string; label: string; icon: IconifyIcon | string; status?: { tone: string; label: string } }
+  | { kind: "page"; id: string; path: string; label: string; icon: IconifyIcon | string; status?: { tone: string; label: string } }
   | { kind: "group"; label: string };
 
 const keptAlivePages = ["/", "/calls", "/models", "/settings", "/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/harness/antigravity", "/plugins", "/tutorial"];
@@ -124,23 +124,29 @@ export function AppLayout() {
   } else if (!visibleClients.some((client) => client.path === lastHarnessPathRef.current)) {
     lastHarnessPathRef.current = fallbackHarnessPath;
   }
+  // 当前停在隐藏客户端页（例如直达链接进入）时，顶栏入口仍指向当前页，切换带也临时
+  // 带上该客户端，避免入口与切换带各自跳到不同客户端的割裂状态。
+  const harnessNavPath = currentClient ? currentClient.path : lastHarnessPathRef.current;
+  const tabClients = currentClient && !visibleClients.some((client) => client.id === currentClient.id)
+    ? harnessClients.filter((client) => client.id === currentClient.id || visibleClients.some((visible) => visible.id === client.id))
+    : visibleClients;
   // 全局那一颗只说一件事：本地管理服务能不能连上。
   const service = localServiceStatus(offline);
 
   // Groups stay in the list as separators: a horizontal bar has no room for the
   // section headings a vertical list used to carry.
   const menuItems: MenuItem[] = [
-    { kind: "page", path: "/", label: t("概览"), icon: navOverviewIcon },
-    { kind: "page", path: "/calls", label: t("调用"), icon: navCallsIcon },
+    { kind: "page", id: "overview", path: "/", label: t("概览"), icon: navOverviewIcon },
+    { kind: "page", id: "calls", path: "/calls", label: t("调用"), icon: navCallsIcon },
     { kind: "group", label: t("接入模块") },
     // 客户端收成一个入口：接入页里切换，顶栏不随客户端数量变长。
-    { kind: "page", path: lastHarnessPathRef.current, label: t("接入"), icon: navHarnessIcon, status: harnessEntry },
+    { kind: "page", id: "harness", path: harnessNavPath, label: t("接入"), icon: navHarnessIcon, status: harnessEntry },
     { kind: "group", label: t("共享") },
-    { kind: "page", path: "/models", label: t("模型库"), icon: navModelsIcon },
+    { kind: "page", id: "models", path: "/models", label: t("模型库"), icon: navModelsIcon },
     { kind: "group", label: t("设置") },
-    { kind: "page", path: "/plugins", label: t("插件与扩展"), icon: navPluginsIcon },
-    { kind: "page", path: "/settings", label: t("系统设置"), icon: navSettingsIcon },
-    { kind: "page", path: "/tutorial", label: t("使用教程"), icon: navTutorialIcon },
+    { kind: "page", id: "plugins", path: "/plugins", label: t("插件与扩展"), icon: navPluginsIcon },
+    { kind: "page", id: "settings", path: "/settings", label: t("系统设置"), icon: navSettingsIcon },
+    { kind: "page", id: "tutorial", path: "/tutorial", label: t("使用教程"), icon: navTutorialIcon },
   ];
 
   // 教程就在应用里，所以「未读」的判定是「还没打开过这一页」。
@@ -164,7 +170,7 @@ export function AppLayout() {
       <nav className={styles.navigation} aria-label={t("主菜单")}>
         {menuItems.map((item) => item.kind === "group"
           ? <span key={`group-${item.label}`} className={styles.navDivider} aria-hidden="true" />
-          : <NavLink key={item.path} to={item.path} end={item.path === "/"} className={styles.navItem}>
+          : <NavLink key={item.id} to={item.path} end={item.path === "/"} className={styles.navItem}>
             {renderIcon(item.icon)}
             <span>{item.label}</span>
             {item.path === "/tutorial" && !tutorialRead && <span className={styles.navDot} aria-hidden="true" />}
@@ -214,7 +220,7 @@ export function AppLayout() {
     </div>
     {/* 接入页的客户端切换占导航条下面那条自己的带（.harnessBar）；标题带与页面内容
         由 --app-harness-band 一起下移，所以切换行不会压在页面标题与说明上。 */}
-    {currentClient && <div className={styles.harnessBar}><HarnessTabs state={harnessState} clients={visibleClients} /></div>}
+    {currentClient && <div className={styles.harnessBar}><HarnessTabs state={harnessState} clients={tabClients} /></div>}
     <div ref={setActionRegion} className={styles.actionRegion}>
       <div ref={setLeftActionTarget} className={styles.pageActions} />
       {location.pathname !== "/" && <TooltipTrigger label={t("刷新")}><button type="button" className={controls.iconButton} aria-label={t("刷新")} disabled={busy} onClick={() => void appStore.refresh()}>

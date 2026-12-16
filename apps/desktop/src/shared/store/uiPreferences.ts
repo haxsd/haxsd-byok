@@ -321,22 +321,33 @@ export function loadUiPreferences(): Promise<UiPreferences> {
   return loading;
 }
 
-/** 改一项偏好：立刻生效并广播，同时写回服务端。返回服务端是否确认收到。 */
-export async function saveUiPreferences(patch: UiPreferences): Promise<boolean> {
+/**
+ * 改一项偏好：立刻生效并广播，同时写回服务端。返回服务端是否确认收到。
+ *
+ * `rollbackOnFailure` 为 true 时，服务端未确认（请求失败或回显不一致）回滚到修改前的状态；
+ * 只有期间没有新的写入覆盖（`snapshot === next`）才回滚，避免吞掉后续修改。
+ */
+export async function saveUiPreferences(
+  patch: UiPreferences,
+  options?: { rollbackOnFailure?: boolean },
+): Promise<boolean> {
+  const previous = snapshot;
   const next: UiPreferences = { ...snapshot, ...patch };
   if (patch.disclosure) {
     next.disclosure = { ...(snapshot.disclosure ?? {}), ...patch.disclosure };
   }
-  if (patch.visibleHarnessClients === null) {
-    delete next.visibleHarnessClients;
-  }
   publish(next);
+  let confirmed = false;
   try {
     const echoed = preferencesFromSettings(await api.setDesktopSettings(preferencePatch(patch)));
-    return coversPreferences(echoed, patch);
+    confirmed = coversPreferences(echoed, patch);
   } catch {
-    return false;
+    confirmed = false;
   }
+  if (!confirmed && options?.rollbackOnFailure && snapshot === next) {
+    publish(previous);
+  }
+  return confirmed;
 }
 
 /** 测试与登出式的重置用：清掉模块里的记忆。 */

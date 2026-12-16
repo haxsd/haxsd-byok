@@ -20,7 +20,7 @@
 - **成本与诊断看得见**：每次调用的成败、耗时、Token、按参考单价估算的金额，以及开发者模式下的四端 Harness 健康诊断（续轮 KV 缓存命中、推理回放一致性、截断与断流告警），并支持一键复制本地化诊断报告。
 - **桌面管理**：中英俄三语、多主题、托盘、应用内教程与签名更新。
 - **速度、图片与外部接口**：Grok Build 里可为自配模型选择 Fast / Ultrafast 速度档；对话模型读不了图片时，可在「图片识别」用视觉模型先写成文字；「外部 API」可在本机提供 OpenAI / Anthropic 兼容接口（只监听本机、默认关闭、需密钥），让脚本或其他工具共用同一套模型库。
-- **Antigravity 接入（Orchestrator++）**：内置插件可把自配模型绑定为 Antigravity 的执行模型（保留官方 Orchestrator 规划、省官方额度），也可整段对话直接用自配模型；模型、思考档位与上下文继承模型库，插件页只有「应用 / 撤销」两个动作。
+- **Antigravity 接入**：可把自配模型绑定为 Antigravity 的执行模型（保留官方 Orchestrator 规划、省官方额度），也可整段对话直接用自配模型；模型、思考档位与上下文继承模型库，顶栏「接入 → Antigravity」页只有「应用 / 撤销」两个动作。
 
 ## 支持的客户端
 
@@ -30,7 +30,7 @@
 | Devin | 可选本机网关 + 模型库模型进入原生选择器 | 添加的模型以原名直接出现在 Devin 原生选择器；保留官方目录；按端点设置结构识别的补丁，带备份恢复与自定义安装目录 |
 | Codex（ChatGPT 客户端） | 本地 / 混合模式 + 本机网关 + “应用到 Codex” | 保留工具、终端、审批、沙箱与任务循环，只替换推理；混合模式需登录 ChatGPT，官方模型与自配模型同时可选；支持 Responses / Chat Completions / Anthropic；只改 `config.toml` 受管字段，撤销即恢复 |
 | Claude Desktop | 本机 Anthropic 网关 + `%LOCALAPPDATA%\Claude-3p\configLibrary` 下的 profile | 组织策略托管时只读，只给手工配置引导 |
-| Antigravity（插件接入） | 内置 Orchestrator++ 插件 + 本机网关 + Orchestrator / Executor 角色绑定 | 官方 Orchestrator 规划保留，执行模型可换成自配模型以节省官方额度；也可整段对话使用自配模型；模型、思考档位与上下文继承模型库，插件页只有「应用 / 撤销」两个动作，详见 [Antigravity 接入](./docs/antigravity-go-live.md) |
+| Antigravity | 顶栏「接入 → Antigravity」+ 本机网关 + Orchestrator / Executor 角色绑定 | 官方 Orchestrator 规划保留，执行模型可换成自配模型以节省官方额度；也可整段对话使用自配模型；模型、思考档位与上下文继承模型库，接入页只有「应用 / 撤销」两个动作，详见 [Antigravity 接入](./docs/antigravity-go-live.md) |
 
 各网关默认关闭，只监听 `127.0.0.1`。受管配置、端口修改等细节见 [用户指南](./docs/user-guide.md) 与 [Codex 接入](./docs/codex-go-live.md)。
 
@@ -56,7 +56,7 @@
 4. **用 Devin**：添加模型库里的模型（以原名直接出现在 Devin 原生选择器），再选默认模型、启用网关并保存；自定义安装目录在「高级」填写。重启应用后按 [Devin 接入](./docs/devin-go-live.md) 点「应用到 Devin」并验证。
 5. **用 Codex**：在「Codex」页选择模型、启用网关并保存，点「应用到 Codex」，然后重新打开客户端或新建会话；详见 [Codex 接入](./docs/codex-go-live.md)。
 6. **用 Claude**：在「Claude」页选择默认模型、启用网关并保存，再应用 Claude Desktop 接管；**Desktop 需先完全退出（含托盘），应用后再启动**。
-7. **用 Antigravity**：先在「插件」页初始化插件运行时，打开内置 **Orchestrator++**，勾选模型并分配 Orchestrator / Executor 角色；**先完全退出 Antigravity**，再点「应用」由本应用启动；详见 [Antigravity 接入](./docs/antigravity-go-live.md)。
+7. **用 Antigravity**：打开顶栏「接入 → Antigravity」，勾选模型并分配 Orchestrator / Executor 角色；**先完全退出 Antigravity**，再点「应用」由本应用启动；详见 [Antigravity 接入](./docs/antigravity-go-live.md)。
 
 地址填写、升级、备份与恢复的完整步骤见 [用户指南](./docs/user-guide.md)。
 

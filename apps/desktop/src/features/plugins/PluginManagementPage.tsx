@@ -197,7 +197,6 @@ export function PluginManagementPage() {
                   key={plugin.id}
                   plugin={plugin}
                   hostState={null}
-                  onOpen={(pluginId) => setSelected({ pluginId, mode: "integration" })}
                 />)}
               </div>
             </section>}
@@ -238,16 +237,11 @@ export function PluginManagementPage() {
     <Modal
       fullHeight
       open={selectedPlugin !== null}
-      title={selected?.mode === "integration"
-        ? t("{name} 集成", { name: selectedPlugin?.name ?? "" })
-        : selected?.mode === "settings"
-          ? t("{name} 账号管理", { name: selectedPlugin?.name ?? "" })
-          : t("添加 {name} 账号", { name: selectedPlugin?.name ?? "" })}
+      title={selected?.mode === "settings"
+        ? t("{name} 账号管理", { name: selectedPlugin?.name ?? "" })
+        : t("添加 {name} 账号", { name: selectedPlugin?.name ?? "" })}
       onClose={() => setSelected(null)}
-      // 集成面板是一次「看状态 / 应用」的对话，不是编辑表单：底部只留一个「关闭」，
-      // 不再放一个同样什么都没改就关掉的「取消」。
-      closeLabel={selected?.mode === "integration" ? t("关闭") : undefined}
-      onSubmit={selected?.mode === "integration" ? undefined : () => setSelected(null)}
+      onSubmit={() => setSelected(null)}
       submitLabel={t("确定")}
     >
       {selected?.mode === "add" && selectedPlugin && <PluginAddPanel plugin={selectedPlugin} onConfigured={() => setSelected(null)} />}

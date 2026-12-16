@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { API_ROOT, installBrowserDoubles, startModuleLoader } from "./harness.mjs";
+import { API_ROOT, deferred, installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 import { installAppBackend } from "./appBackend.mjs";
 
 installBrowserDoubles();
@@ -148,6 +148,46 @@ test("a preference the server cannot store is reported as unconfirmed", async ()
 
   assert.equal(confirmed, false, "服务端没回显就不算保存成功");
   assert.equal(getUiPreferences().theme, "default-dark", "这一次会话里仍然生效");
+});
+
+test("a rollback-enabled save restores previous harness clients when the server fails", async () => {
+  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "antigravity"] });
+  const { loadUiPreferences, saveUiPreferences, getUiPreferences } = await loadPreferences();
+  await loadUiPreferences();
+  settings.backend.route("PUT", DESKTOP, () => ({ status: 500, body: { message: "failed" } }));
+
+  const confirmed = await saveUiPreferences({ visibleHarnessClients: null }, { rollbackOnFailure: true });
+
+  assert.equal(confirmed, false);
+  assert.deepEqual(getUiPreferences().visibleHarnessClients, ["cursor", "antigravity"], "保存失败时回滚到之前的列表");
+});
+
+test("a rollback-enabled save restores when the server does not confirm the cleared list", async () => {
+  installDesktopSettings({ visible_harness_clients: ["cursor"] }, { echo: false });
+  const { loadUiPreferences, saveUiPreferences, getUiPreferences } = await loadPreferences();
+  await loadUiPreferences();
+
+  const confirmed = await saveUiPreferences({ visibleHarnessClients: null }, { rollbackOnFailure: true });
+
+  assert.equal(confirmed, false);
+  assert.deepEqual(getUiPreferences().visibleHarnessClients, ["cursor"]);
+});
+
+test("resetting harness clients during boot is not overwritten by the stale settings read", async () => {
+  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "codex", "antigravity"] });
+  const pendingGet = deferred();
+  settings.backend.route("GET", DESKTOP, () => pendingGet.promise);
+  const { loadUiPreferences, saveUiPreferences, getUiPreferences } = await loadPreferences();
+
+  const boot = loadUiPreferences();
+  assert.equal(await saveUiPreferences({ visibleHarnessClients: null }), true);
+  assert.equal(getUiPreferences().visibleHarnessClients, null, "重置后保留 null 标记，不删除字段");
+  assert.equal(settings.stored().visible_harness_clients, null);
+
+  pendingGet.resolve({ body: { silent_start: false, show_dock_icon: true, developer_mode: false, visible_harness_clients: ["cursor", "codex", "antigravity"] } });
+  await boot;
+
+  assert.equal(getUiPreferences().visibleHarnessClients, null, "启动时读到的旧列表不能覆盖启动期间的重置");
 });
 
 test("a failed boot read can be retried after the service recovers", async () => {

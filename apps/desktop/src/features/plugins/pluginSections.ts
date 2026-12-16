@@ -1,7 +1,7 @@
 import { pluginText, type PluginDescriptor } from "../../shared/api";
 
-/** 插件弹窗的三种用途；账号类和扩展类共用页面壳，但打开不同的面板。 */
-export type PluginDialogMode = "add" | "settings" | "integration";
+/** 插件弹窗的两种用途；账号类共用页面壳，打开不同的面板。 */
+export type PluginDialogMode = "add" | "settings";
 
 export interface PluginSections {
   accounts: PluginDescriptor[];

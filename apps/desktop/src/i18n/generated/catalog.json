@@ -667,7 +667,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 357,
+          "line": 351,
           "column": 21
         }
       ]
@@ -3447,12 +3447,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 308,
+          "line": 302,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 341,
+          "line": 335,
           "column": 122
         }
       ]
@@ -3682,7 +3682,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 299,
+          "line": 293,
           "column": 36
         }
       ]
@@ -4096,13 +4096,13 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 216,
+          "line": 215,
           "column": 16
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 141,
-          "column": 46
+          "line": 147,
+          "column": 61
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -4132,18 +4132,6 @@
           "file": "features/tutorial/onboarding.ts",
           "line": 149,
           "column": 13
-        }
-      ]
-    },
-    "2c217ca0e8c32c14": {
-      "source": "暂时读不到接入状态，打开集成查看。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/integrations/IntegrationCard.tsx",
-          "line": 48,
-          "column": 61
         }
       ]
     },
@@ -4291,7 +4279,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 325,
           "column": 70
         },
         {
@@ -6171,7 +6159,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 294,
+          "line": 288,
           "column": 25
         }
       ]
@@ -6563,12 +6551,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 249,
-          "column": 54
-        },
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 325,
           "column": 80
         },
         {
@@ -6624,7 +6607,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 311,
+          "line": 305,
           "column": 70
         }
       ]
@@ -6798,20 +6781,6 @@
           "file": "features/home/HomePage.tsx",
           "line": 432,
           "column": 21
-        }
-      ]
-    },
-    "41c3c76e0c828079": {
-      "source": "{name} 集成",
-      "kind": "template",
-      "placeholders": [
-        "name"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 242,
-          "column": 11
         }
       ]
     },
@@ -7823,7 +7792,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 330,
+          "line": 324,
           "column": 12
         }
       ]
@@ -7861,7 +7830,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 311,
+          "line": 305,
           "column": 48
         }
       ]
@@ -8047,12 +8016,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 191,
+          "line": 197,
           "column": 34
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 195,
+          "line": 201,
           "column": 27
         }
       ]
@@ -8210,7 +8179,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 138,
+          "line": 144,
           "column": 29
         }
       ]
@@ -9160,7 +9129,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 74,
+          "line": 80,
           "column": 33
         }
       ]
@@ -9465,7 +9434,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 323,
+          "line": 317,
           "column": 7
         }
       ]
@@ -10389,8 +10358,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 134,
-          "column": 44
+          "line": 140,
+          "column": 57
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -10789,8 +10758,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 142,
-          "column": 47
+          "line": 148,
+          "column": 63
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -11138,7 +11107,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 297,
+          "line": 291,
           "column": 11
         }
       ]
@@ -11705,7 +11674,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 135,
+          "line": 141,
           "column": 29
         },
         {
@@ -12310,7 +12279,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 185,
+          "line": 191,
           "column": 121
         }
       ]
@@ -12358,7 +12327,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 356,
+          "line": 350,
           "column": 31
         }
       ]
@@ -12878,6 +12847,18 @@
         }
       ]
     },
+    "80f0ed8b28a1615c": {
+      "source": "暂时读不到接入状态。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/IntegrationCard.tsx",
+          "line": 48,
+          "column": 61
+        }
+      ]
+    },
     "811a3b22a5a7f2d5": {
       "source": "无法连接本地管理服务",
       "kind": "text",
@@ -12914,7 +12895,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 296,
+          "line": 290,
           "column": 27
         }
       ]
@@ -13164,12 +13145,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 308,
+          "line": 302,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 341,
+          "line": 335,
           "column": 20
         }
       ]
@@ -13654,7 +13635,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 353,
+          "line": 347,
           "column": 32
         }
       ]
@@ -14570,7 +14551,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 355,
+          "line": 349,
           "column": 31
         }
       ]
@@ -15276,7 +15257,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 180,
+          "line": 186,
           "column": 32
         }
       ]
@@ -15535,8 +15516,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 139,
-          "column": 45
+          "line": 145,
+          "column": 59
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -15564,12 +15545,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 287,
+          "line": 281,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 319,
           "column": 9
         }
       ]
@@ -15705,8 +15686,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 244,
-          "column": 13
+          "line": 241,
+          "column": 11
         }
       ]
     },
@@ -15729,7 +15710,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 354,
+          "line": 348,
           "column": 30
         }
       ]
@@ -16368,7 +16349,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 300,
+          "line": 294,
           "column": 36
         }
       ]
@@ -16445,8 +16426,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 245,
-          "column": 13
+          "line": 242,
+          "column": 11
         }
       ]
     },
@@ -16550,7 +16531,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 219,
+          "line": 218,
           "column": 13
         }
       ]
@@ -17154,7 +17135,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 84,
+          "line": 91,
           "column": 18
         }
       ]
@@ -17429,12 +17410,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 220,
+          "line": 226,
           "column": 60
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 220,
+          "line": 226,
           "column": 135
         }
       ]
@@ -17942,7 +17923,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 344,
+          "line": 338,
           "column": 70
         }
       ]
@@ -18132,7 +18113,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 292,
+          "line": 286,
           "column": 15
         }
       ]
@@ -18669,7 +18650,7 @@
         },
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 86,
+          "line": 93,
           "column": 8
         }
       ]
@@ -18873,7 +18854,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 222,
+          "line": 221,
           "column": 13
         }
       ]
@@ -19062,7 +19043,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 311,
+          "line": 305,
           "column": 85
         }
       ]
@@ -19132,7 +19113,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 301,
+          "line": 295,
           "column": 38
         }
       ]
@@ -19381,7 +19362,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 325,
           "column": 45
         }
       ]
@@ -19871,7 +19852,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 289,
+          "line": 283,
           "column": 13
         }
       ]
@@ -19883,7 +19864,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 301,
+          "line": 295,
           "column": 16
         }
       ]
@@ -20589,7 +20570,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 299,
+          "line": 293,
           "column": 16
         }
       ]
@@ -21343,12 +21324,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 202,
+          "line": 208,
           "column": 32
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 206,
+          "line": 212,
           "column": 25
         }
       ]
@@ -21434,7 +21415,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 345,
+          "line": 339,
           "column": 44
         }
       ]
@@ -21547,7 +21528,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 164,
+          "line": 170,
           "column": 54
         }
       ]
@@ -21673,7 +21654,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 300,
+          "line": 294,
           "column": 16
         }
       ]
@@ -21771,7 +21752,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 197,
+          "line": 203,
           "column": 57
         }
       ]
@@ -22212,7 +22193,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 140,
+          "line": 146,
           "column": 29
         }
       ]
@@ -22778,7 +22759,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 179,
+          "line": 185,
           "column": 56
         }
       ]
@@ -24081,8 +24062,8 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 137,
-          "column": 62
+          "line": 143,
+          "column": 65
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -24283,7 +24264,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 62,
+          "line": 65,
           "column": 33
         }
       ]
@@ -24521,7 +24502,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 184,
+          "line": 190,
           "column": 32
         }
       ]
@@ -24711,7 +24692,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 251,
+          "line": 245,
           "column": 20
         },
         {
@@ -24728,12 +24709,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 299,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 337,
+          "line": 331,
           "column": 76
         }
       ]
@@ -24808,7 +24789,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 311,
+          "line": 305,
           "column": 21
         },
         {
@@ -24878,12 +24859,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 285,
+          "line": 279,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 352,
+          "line": 346,
           "column": 29
         }
       ]
@@ -25114,7 +25095,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 83,
+          "line": 90,
           "column": 12
         },
         {
@@ -25158,8 +25139,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 133,
-          "column": 39
+          "line": 139,
+          "column": 55
         },
         {
           "file": "shell/commandPaletteCommands.ts",
@@ -25197,8 +25178,8 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 143,
-          "column": 47
+          "line": 149,
+          "column": 63
         },
         {
           "file": "shell/commandPaletteCommands.ts",

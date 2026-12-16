@@ -273,8 +273,29 @@ const RETIRED_BUILTIN_DIRECTORIES: &[&str] = &["orchestrator-plus"];
 pub(super) fn install(installed: &Path) -> Result<()> {
     for name in RETIRED_BUILTIN_DIRECTORIES {
         let retired = installed.join(name);
-        if retired.exists() {
-            let _ = fs::remove_dir_all(&retired);
+        match fs::symlink_metadata(&retired) {
+            Ok(metadata) => {
+                let result = if metadata.is_dir() {
+                    fs::remove_dir_all(&retired)
+                } else {
+                    fs::remove_file(&retired)
+                };
+                if let Err(error) = result {
+                    tracing::warn!(
+                        path = %retired.display(),
+                        %error,
+                        "failed to remove retired built-in plugin path"
+                    );
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(
+                    path = %retired.display(),
+                    %error,
+                    "failed to inspect retired built-in plugin path"
+                );
+            }
         }
     }
     for (name, files) in PLUGINS {
@@ -475,6 +496,16 @@ mod tests {
         assert!(!retired.exists());
         assert!(root.path().join("codex-auth/plugin.json").is_file());
         assert!(root.path().join("antigravity-auth/plugin.json").is_file());
+    }
+
+    #[test]
+    fn install_removes_retired_orchestrator_plus_file_stub() {
+        let root = tempfile::tempdir().unwrap();
+        let retired = root.path().join("orchestrator-plus");
+        std::fs::write(&retired, "stale").unwrap();
+
+        install(root.path()).unwrap();
+        assert!(!retired.exists());
     }
 
     #[test]

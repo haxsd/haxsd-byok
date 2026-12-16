@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAppStore } from "../../shared/store/appStore";
 import { saveUiPreferences, useUiPreferences } from "../../shared/store/uiPreferences";
 import { Button } from "../../shared/ui/Button";
@@ -30,6 +30,7 @@ export function HarnessClientsSettingsCard() {
   } = useAppStore();
   const preferences = useUiPreferences();
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const normalized = normalizeVisibleHarnessClientIds(preferences.visibleHarnessClients);
   const visibleIds = normalized ?? [...DEFAULT_VISIBLE_HARNESS_CLIENTS];
@@ -50,31 +51,37 @@ export function HarnessClientsSettingsCard() {
   };
 
   const toggleClient = async (id: HarnessClientId, enabled: boolean) => {
+    if (savingRef.current) return;
     const nextSet = new Set<HarnessClientId>(visibleSet);
     if (enabled) nextSet.add(id);
     else nextSet.delete(id);
     const nextIds = harnessClients.filter((client) => nextSet.has(client.id)).map((client) => client.id);
     if (nextIds.length === 0) return;
 
+    savingRef.current = true;
     try {
       setSaving(true);
-      const saved = await saveUiPreferences({ visibleHarnessClients: nextIds });
+      const saved = await saveUiPreferences({ visibleHarnessClients: nextIds }, { rollbackOnFailure: true });
       if (!saved) message.error(t("保存接入客户端设置失败，请稍后重试"));
     } catch (cause) {
       message.error(cause);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const resetDefault = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     try {
       setSaving(true);
-      const saved = await saveUiPreferences({ visibleHarnessClients: null });
+      const saved = await saveUiPreferences({ visibleHarnessClients: null }, { rollbackOnFailure: true });
       if (!saved) message.error(t("恢复默认接入客户端失败，请稍后重试"));
     } catch (cause) {
       message.error(cause);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

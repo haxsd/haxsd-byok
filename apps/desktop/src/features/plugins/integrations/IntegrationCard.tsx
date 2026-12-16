@@ -19,7 +19,7 @@ import styles from "../PluginManagementPage.module.scss";
 export function IntegrationCard({ plugin, hostState, onOpen }: {
   plugin: PluginDescriptor;
   hostState: IntegrationHostState | null;
-  onOpen: (pluginId: string) => void;
+  onOpen?: (pluginId: string) => void;
 }) {
   const { locale } = useI18n();
   const integrations = plugin.integrations ?? [];
@@ -45,17 +45,17 @@ export function IntegrationCard({ plugin, hostState, onOpen }: {
               <span className={styles.integrationStatusLine}>{summary.clients}</span>
               {modelSummary && <span className={styles.integrationStatusLine}>{modelSummary}</span>}
             </>
-          : <span className={styles.integrationStatusLine}>{t("暂时读不到接入状态，打开集成查看。")}</span>}
+          : <span className={styles.integrationStatusLine}>{t("暂时读不到接入状态。")}</span>}
       </div>
       <div className={styles.integrationFoot}>
         {plugin.author && <span>{plugin.author}</span>}
         {plugin.version && <span className={styles.pluginVersion}>v{plugin.version}</span>}
       </div>
-      <div className={styles.cardActions}>
+      {onOpen && <div className={styles.cardActions}>
         <button type="button" className={styles.primaryAction} onClick={() => onOpen(plugin.id)}>
           <Icon icon={puzzleIcon} size="1em" />{t("打开集成")}
         </button>
-      </div>
+      </div>}
     </Card>
   );
 }
