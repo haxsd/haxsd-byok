@@ -9,7 +9,7 @@ import { hasModalLayer, isTopModalLayer, pushModalLayer, removeModalLayer } from
 import { desktopPlatform } from "../shared/native/platform";
 import { arrowRightIcon, searchIcon } from "../shared/ui/icons";
 import { commandPaletteCommands, type PaletteCommand as Command } from "./commandPaletteCommands";
-import { paletteMatches } from "./commandPaletteMatches";
+import { groupPaletteMatches, paletteMatches } from "./commandPaletteMatches";
 import styles from "./CommandPalette.module.scss";
 
 /**
@@ -79,6 +79,7 @@ export const CommandPalette = memo(function CommandPalette() {
   useEffect(() => {
     if (!open) return;
     pushModalLayer(layer.current);
+    document.getElementById("root")?.setAttribute("inert", "");
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopModalLayer(layer.current)) return;
       if (event.key === "Tab") {
@@ -93,17 +94,8 @@ export const CommandPalette = memo(function CommandPalette() {
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       removeModalLayer(layer.current);
+      if (!hasModalLayer()) document.getElementById("root")?.removeAttribute("inert");
     };
-  }, [open]);
-
-  // 命令面板是模态的：打开时把应用根节点设为 inert，Tab 与点击都留在面板里。
-  // 否则 Tab 会把焦点带到面板后面的页面上（焦点看不见，回车还会触发那个按钮）。
-  useEffect(() => {
-    if (!open) return;
-    const root = document.getElementById("root");
-    if (!root) return;
-    root.setAttribute("inert", "");
-    return () => root.removeAttribute("inert");
   }, [open]);
 
   const commands = useMemo<Command[]>(() => commandPaletteCommands({
@@ -116,11 +108,12 @@ export const CommandPalette = memo(function CommandPalette() {
   }), [calls, locale, models, navigate, theme]);
 
   const matches = useMemo(() => paletteMatches(commands, query), [commands, query]);
+  const { groups, ordered } = useMemo(() => groupPaletteMatches(matches), [matches]);
 
   useEffect(() => {
-    if (active < matches.length) return;
+    if (active < ordered.length) return;
     setActive(0);
-  }, [active, matches.length]);
+  }, [active, ordered.length]);
 
   useEffect(() => {
     // Scroll the whole group into view, not just the row: scrolling to the row left
@@ -130,14 +123,6 @@ export const CommandPalette = memo(function CommandPalette() {
   }, [active]);
 
   if (!open) return null;
-
-  const groupMap = new Map<string, Array<{ command: Command; index: number }>>();
-  matches.forEach((command, index) => {
-    const items = groupMap.get(command.group);
-    if (items) items.push({ command, index });
-    else groupMap.set(command.group, [{ command, index }]);
-  });
-  const groups = [...groupMap.entries()].map(([group, items]) => ({ group, items }));
 
   return createPortal(
     <div className={styles.mask} onPointerDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
@@ -150,21 +135,21 @@ export const CommandPalette = memo(function CommandPalette() {
             placeholder={t("搜索页面、动作、模型或调用 ID…")}
             aria-label={t("命令面板搜索")}
             role="combobox"
-            aria-expanded={matches.length > 0}
+            aria-expanded={ordered.length > 0}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={matches[active] ? `${listId}-option-${active}` : undefined}
+            aria-activedescendant={ordered[active] ? `${listId}-option-${active}` : undefined}
             onChange={(event) => { setQuery(event.target.value); setActive(0); }}
             onKeyDown={(event) => {
-              if (event.key === "ArrowDown") { event.preventDefault(); if (matches.length > 0) setActive((index) => (index + 1) % matches.length); }
-              if (event.key === "ArrowUp") { event.preventDefault(); if (matches.length > 0) setActive((index) => (index - 1 + matches.length) % matches.length); }
-              if (event.key === "Enter" && matches[active]) { event.preventDefault(); matches[active].run(); }
+              if (event.key === "ArrowDown") { event.preventDefault(); if (ordered.length > 0) setActive((index) => (index + 1) % ordered.length); }
+              if (event.key === "ArrowUp") { event.preventDefault(); if (ordered.length > 0) setActive((index) => (index - 1 + ordered.length) % ordered.length); }
+              if (event.key === "Enter" && ordered[active]) { event.preventDefault(); ordered[active].run(); }
             }}
           />
           <kbd className={styles.kbd}>Esc</kbd>
         </div>
         <div className={styles.list} ref={listRef} role="listbox" id={listId} aria-label={t("命令")}>
-          {matches.length === 0 && <div className={styles.empty}>{t("没有匹配的命令")}</div>}
+          {ordered.length === 0 && <div className={styles.empty}>{t("没有匹配的命令")}</div>}
           {groups.map((section) => <div key={section.group} className={styles.group} role="group" aria-label={section.group} data-command-group>
             <span className={styles.groupLabel}>{section.group}</span>
             {section.items.map(({ command, index }) => <button

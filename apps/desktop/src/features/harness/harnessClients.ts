@@ -7,6 +7,7 @@ import type { EntryStatus, StatusTone } from "../../shell/connectionStatus";
 import { cursorEntryStatus, devinEntryStatus } from "../../shell/connectionStatus";
 import { codexConnectionView } from "../codex/codexConnectionView";
 import { claudeConnectionView } from "../claude/claudeConnectionView";
+import { antigravityConnectionView, antigravityEntryStatus } from "../plugins/antigravityConnectionView";
 
 /**
  * 客户端接入模块的清单。
@@ -37,6 +38,7 @@ export interface HarnessState {
   claudeStatus: ClaudeStatus | null;
   claudeTakeover: ClaudeTakeover | null;
   antigravityStatus?: AntigravityStatus | null;
+  antigravityError?: unknown;
 }
 
 export const harnessClients: HarnessClient[] = [
@@ -86,18 +88,10 @@ export const harnessClients: HarnessClient[] = [
     path: "/harness/antigravity",
     label: "Antigravity",
     icon: navAntigravityIcon,
-    entry: ({ antigravityStatus }) => {
-      if (!antigravityStatus) return { active: false, status: null };
-      if (antigravityStatus.error) {
-        return { active: false, status: { state: "error", tone: "bad", label: t("需要处理") } };
-      }
-      if (antigravityStatus.listening) {
-        return { active: true, status: { state: "active", tone: "ok", label: t("已接入") } };
-      }
-      if (antigravityStatus.enabled) {
-        return { active: false, status: { state: "pending", tone: "warn", label: t("待启动") } };
-      }
-      return { active: false, status: { state: "idle", tone: "idle", label: t("未接入") } };
+    entry: ({ antigravityStatus, antigravityError }) => {
+      const status = antigravityEntryStatus(antigravityStatus ?? null, antigravityError);
+      const view = antigravityConnectionView(antigravityStatus ?? null, antigravityError);
+      return { active: view.active, status };
     },
   },
 ];

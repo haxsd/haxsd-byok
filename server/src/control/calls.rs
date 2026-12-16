@@ -54,6 +54,8 @@ pub struct CallPageParams {
     from_ms: Option<i64>,
     to_ms: Option<i64>,
     q: Option<String>,
+    #[serde(default)]
+    degraded_only: bool,
 }
 
 impl CallPageParams {
@@ -94,6 +96,7 @@ impl CallPageParams {
             from_ms: self.from_ms,
             to_ms: self.to_ms,
             q: non_empty(self.q),
+            degraded_only: self.degraded_only,
         })
     }
 }
@@ -146,6 +149,7 @@ mod tests {
             from_ms: None,
             to_ms: None,
             q: None,
+            degraded_only: false,
         }
     }
 

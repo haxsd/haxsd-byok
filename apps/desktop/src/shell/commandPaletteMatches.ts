@@ -59,3 +59,40 @@ export function paletteMatches(commands: PaletteCommand[], query: string): Palet
     .slice(0, QUERY_LIMIT)
     .map((entry) => entry.command);
 }
+
+export interface PaletteGroup {
+  group: string;
+  items: Array<{ command: PaletteCommand; index: number }>;
+}
+
+/**
+ * 把按分数排好的命中结果按组名汇聚成视觉分组，并把视觉顺序展平成 `ordered`。
+ *
+ * 渲染时同组命令必须连在一起，DOM 顺序因此不同于分数顺序；键盘上下与
+ * `aria-activedescendant` 必须以 `ordered` 的下标为准，才不会跨组乱跳。
+ */
+export function groupPaletteMatches(matches: PaletteCommand[]): {
+  groups: PaletteGroup[];
+  ordered: PaletteCommand[];
+} {
+  const buckets = new Map<string, PaletteCommand[]>();
+  for (const command of matches) {
+    let bucket = buckets.get(command.group);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(command.group, bucket);
+    }
+    bucket.push(command);
+  }
+  const groups: PaletteGroup[] = [];
+  const ordered: PaletteCommand[] = [];
+  for (const [group, list] of buckets) {
+    const items = list.map((command) => {
+      const index = ordered.length;
+      ordered.push(command);
+      return { command, index };
+    });
+    groups.push({ group, items });
+  }
+  return { groups, ordered };
+}

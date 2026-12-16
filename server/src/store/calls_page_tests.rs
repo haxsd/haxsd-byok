@@ -130,6 +130,7 @@ fn query() -> CallPageQuery {
         from_ms: None,
         to_ms: None,
         q: None,
+        degraded_only: false,
     }
 }
 
@@ -376,4 +377,97 @@ async fn an_unreachable_source_combination_returns_an_empty_page() {
         .expect("page");
     // byok + cursor 仍应正常返回本地 Cursor 调用，而不是空页。
     assert_eq!(page.total, 3);
+}
+
+#[tokio::test]
+async fn degraded_only_filters_items_total_and_summary_across_pages() {
+    let (_directory, store) = seeded().await;
+    // seeded() 共有 6 条：5 条本地调用 + 1 条官方追踪，均未降级。
+    let baseline = store
+        .query_calls_page(&CallPageQuery {
+            degraded_only: true,
+            ..query()
+        })
+        .await
+        .expect("baseline");
+    assert_eq!(baseline.total, 0);
+    assert_eq!(baseline.summary.calls, 0);
+    assert!(baseline.items.is_empty());
+
+    // 最新一条（排在第 1 页），通过三种降级信号之一命中。
+    seed(
+        &store,
+        "llm-degraded-retry",
+        CallClient::Codex,
+        "model-a",
+        BASE_MS + 100,
+        "completed",
+    )
+    .await;
+    store
+        .record_llm_fidelity("llm-degraded-retry", 0, 2, None, false)
+        .await
+        .unwrap();
+    // 较早一条（limit=1 时在第 2 页），通过 thinking_degraded 命中。
+    seed(
+        &store,
+        "llm-degraded-thinking",
+        CallClient::Claude,
+        "model-b",
+        BASE_MS + 90,
+        "failed",
+    )
+    .await;
+    store
+        .record_llm_fidelity(
+            "llm-degraded-thinking",
+            0,
+            0,
+            Some("deepseek_reasoning_omitted"),
+            false,
+        )
+        .await
+        .unwrap();
+    // max_tokens_fallback 命中。
+    seed(
+        &store,
+        "llm-degraded-max-tokens",
+        CallClient::Cursor,
+        "model-a",
+        BASE_MS + 80,
+        "completed",
+    )
+    .await;
+    store
+        .record_llm_fidelity("llm-degraded-max-tokens", 0, 0, Some("   "), true)
+        .await
+        .unwrap();
+
+    let first_page = store
+        .query_calls_page(&CallPageQuery {
+            limit: 1,
+            offset: 0,
+            degraded_only: true,
+            ..query()
+        })
+        .await
+        .expect("first page");
+    assert_eq!(first_page.total, 3);
+    assert_eq!(first_page.summary.calls, 3);
+    assert_eq!(first_page.summary.completed, 2);
+    assert_eq!(entry_id(&first_page.items[0]), "llm-degraded-retry");
+
+    let second_page = store
+        .query_calls_page(&CallPageQuery {
+            limit: 2,
+            offset: 1,
+            degraded_only: true,
+            ..query()
+        })
+        .await
+        .expect("second page");
+    assert_eq!(
+        second_page.items.iter().map(entry_id).collect::<Vec<_>>(),
+        vec!["llm-degraded-thinking", "llm-degraded-max-tokens"]
+    );
 }

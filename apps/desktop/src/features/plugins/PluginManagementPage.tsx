@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  api,
   type PluginRuntimePhase,
   type PluginRuntimeStatus,
 } from "../../shared/api";
@@ -17,7 +16,6 @@ import { ServiceOfflineState } from "../../shared/ui/ServiceOfflineState";
 import { StatusPill, type StatusTone } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, puzzleIcon } from "../../shared/ui/icons";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
-import { AntigravityPanel, selectedModelCount } from "./AntigravityPanel";
 import { IntegrationCard } from "./integrations/IntegrationCard";
 import { ProviderPluginCard } from "./providers/ProviderPluginCard";
 import type { IntegrationHostState } from "./integrationPill";
@@ -32,14 +30,13 @@ import styles from "./PluginManagementPage.module.scss";
 import toolbar from "../../shared/ui/Toolbar.module.scss";
 
 export function PluginManagementPage() {
-  const { pluginRuntime, plugins, offline } = useAppStore();
+  const { pluginRuntime, plugins, offline, antigravityStatus, antigravityError } = useAppStore();
   const navigate = useNavigate();
   const { locale } = useI18n();
   const [progressOpen, setProgressOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [selected, setSelected] = useState<{ pluginId: string; mode: PluginDialogMode } | null>(null);
   const [search, setSearch] = useState("");
-  const [integrationHost, setIntegrationHost] = useState<IntegrationHostState | null>(null);
   const cancelRequested = useRef(false);
   const selectedPlugin = selected ? plugins.find((plugin) => plugin.id === selected.pluginId) ?? null : null;
 
@@ -103,32 +100,20 @@ export function PluginManagementPage() {
     [sections.integrations, query, locale],
   );
   const ready = pluginRuntime?.state === "ready";
-  const hasAntigravity = sections.integrations.some((plugin) =>
-    (plugin.integrations ?? []).some((integration) => integration.id === "antigravity"));
-
-  useEffect(() => {
-    // 集成插件的卡片状态来自宿主，而不是“插件声明了集成”：网关开关/监听与模型数。
-    // 目前只有 Antigravity 提供宿主状态；其他扩展先显示“状态待确认”，等通用集成状态契约出现再接。
-    // 弹窗打开时跳过；关闭后重新读一次，把面板里刚做过的操作反映到卡片上。
-    if (!ready || !hasAntigravity || selected !== null) return;
-    let cancelled = false;
-    void api.antigravityStatus()
-      .then((status) => {
-        if (cancelled) return;
-        setIntegrationHost({
-          enabled: status.enabled,
-          listening: status.listening,
-          hubApplied: status.hubConnected ?? status.listening,
-          port: status.port,
-          models: selectedModelCount(status.models),
-          error: status.error,
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setIntegrationHost(null);
-      });
-    return () => { cancelled = true; };
-  }, [ready, hasAntigravity, selected]);
+  const integrationHost: IntegrationHostState | null = antigravityStatus
+    ? {
+        enabled: antigravityStatus.enabled,
+        listening: antigravityStatus.listening,
+        hubApplied: antigravityStatus.hubConnected === true,
+        port: antigravityStatus.port,
+        models: antigravityStatus.models.filter(
+          (model) => model.enabled && (model.orchestrator || model.executor) && model.hasContextWindow,
+        ).length,
+        error: antigravityStatus.error,
+      }
+    : antigravityError != null
+      ? null
+      : null;
 
   const runtimeTone: StatusTone = !pluginRuntime
     ? "idle"
@@ -287,7 +272,6 @@ export function PluginManagementPage() {
     >
       {selected?.mode === "add" && selectedPlugin && <PluginAddPanel plugin={selectedPlugin} onConfigured={() => setSelected(null)} />}
       {selected?.mode === "settings" && selectedPlugin && <PluginSettingsPanel plugin={selectedPlugin} />}
-      {selected?.mode === "integration" && selectedPlugin && <AntigravityPanel />}
     </Modal>
   </>;
 }

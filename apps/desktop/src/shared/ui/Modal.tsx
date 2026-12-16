@@ -86,7 +86,11 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
     const focusFrame = requestAnimationFrame(() => {
       const currentDialog = dialog.current;
       if (!currentDialog) return;
-      const target = initialFocus === "submit" ? submitButton.current : focusableElements(currentDialog)[0];
+      const focusable = focusableElements(currentDialog);
+      const firstNonClose = focusable.find((element) => element.dataset.modalClose !== "true");
+      const target = initialFocus === "submit"
+        ? submitButton.current
+        : (firstNonClose ?? focusable[0] ?? currentDialog);
       (target ?? currentDialog).focus();
     });
     return () => {
@@ -103,7 +107,7 @@ export function Modal({ id, open, title, children, banner, busy, wide, compact, 
     <div id={id} ref={dialog} className={[styles.dialog, wide && styles.wide, compact && styles.compact, fullHeight && styles.fullHeight].filter(Boolean).join(" ")} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={ariaDescribedBy} tabIndex={-1}>
       <header>
         <span id={titleId}>{title}</span>
-        <button type="button" className={styles.close} aria-label={t("关闭")} disabled={busy} onClick={onClose}>
+        <button type="button" className={styles.close} data-modal-close="true" aria-label={t("关闭")} disabled={busy} onClick={onClose}>
           <Icon icon={windowCloseIcon} size="1em" />
         </button>
       </header>

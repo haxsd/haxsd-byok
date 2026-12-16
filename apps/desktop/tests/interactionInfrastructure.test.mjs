@@ -80,3 +80,17 @@ test("the pending update check compares the installed version with the requested
   assert.equal(pendingUpdateOutcome("1.6.16", "1.6.17", "1.6.16").applied, false);
   assert.equal(pendingUpdateOutcome("1.6.16", "1.6.17", "1.6.18").applied, false, "another version is not silently claimed as the target");
 });
+
+test("modal initial focus skips close button, and floating menus stop pointerdown propagation", async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+  const [modal, select, actionMenu] = await Promise.all([
+    read("../src/shared/ui/Modal.tsx"),
+    read("../src/shared/ui/Select.tsx"),
+    read("../src/shared/ui/ActionMenu.tsx"),
+  ]);
+  assert.match(modal, /data-modal-close="true"/);
+  assert.match(modal, /dataset\.modalClose !== "true"/);
+  const selectOverlayMatches = select.match(/data-floating-overlay="true"[^>]*onPointerDown=\{\(event\) => event\.stopPropagation\(\)\}/g) ?? [];
+  assert.ok(selectOverlayMatches.length >= 2, "both Select and Combobox menus must stop pointerdown propagation");
+  assert.match(actionMenu, /onPointerDown=\{\(event\) => event\.stopPropagation\(\)\}/);
+});

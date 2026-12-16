@@ -59,9 +59,17 @@ export function ModelLibraryPage() {
   const [batchTesting, setBatchTesting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [grouping, setGrouping] = useState<CursorModelGrouping>("flat");
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const querySearch = searchParams.get("q") ?? "";
   const [search, setSearch] = useState(querySearch);
+  const updateSearch = useCallback((next: string) => {
+    setSearch(next);
+    if (searchParams.has("q")) {
+      const params = new URLSearchParams(searchParams);
+      params.delete("q");
+      setSearchParams(params, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [settingsGroup, setSettingsGroup] = useState<CursorModelGroup | null>(null);
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupBaseUrlDraft, setGroupBaseUrlDraft] = useState("");
@@ -514,7 +522,7 @@ export function ModelLibraryPage() {
         icon={providerIcon}
         title={t("没有匹配的模型")}
         description={t("换个关键词，或清除搜索框。")}
-        actions={<button type="button" className={controls.secondary} onClick={() => setSearch("")}>{t("清除筛选")}</button>}
+        actions={<button type="button" className={controls.secondary} onClick={() => updateSearch("")}>{t("清除筛选")}</button>}
       />
       : models.length === 0 && pluginModels.length === 0
         ? <EmptyState
@@ -571,7 +579,7 @@ export function ModelLibraryPage() {
         <SearchInput
           className={styles.modelSearch}
           value={search}
-          onValueChange={setSearch}
+          onValueChange={updateSearch}
           ariaLabel={t("搜索模型")}
           placeholder={t("搜模型名称、ID 或地址…")}
         />

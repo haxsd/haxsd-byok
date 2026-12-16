@@ -65,13 +65,13 @@
 .danger {
   @extend %control-base;
   color: #ffffff;
-  background: var(--oa-bad);
-  border-color: var(--oa-bad);
+  background: var(--oa-danger-bg, var(--oa-bad));
+  border-color: var(--oa-danger-bg, var(--oa-bad));
   font-weight: type.$font-weight-semibold;
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--oa-bad) 86%, black);
-    border-color: color-mix(in srgb, var(--oa-bad) 86%, black);
+    background: var(--oa-danger-bg-hover, color-mix(in srgb, var(--oa-bad) 86%, black));
+    border-color: var(--oa-danger-bg-hover, color-mix(in srgb, var(--oa-bad) 86%, black));
   }
 }
 

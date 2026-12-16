@@ -11,6 +11,7 @@ import { EmptyState } from "../../shared/ui/EmptyState";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, providerIcon } from "../../shared/ui/icons";
+import { antigravityConnectionView } from "./antigravityConnectionView";
 import { antigravityErrorText, type AntigravityErrorText } from "./antigravityErrorText";
 import styles from "./AntigravityPanel.module.scss";
 
@@ -39,40 +40,59 @@ export function selectedModelCount(models: AntigravityModelStatus[]): number {
  * 和撤销（停用网关）。端口由宿主决定，不暴露给用户；CLI/IDE 不属于当前接入范围。
  * 面板不新增独立页面，入口在插件卡片里。
  */
-export function AntigravityPanel({ embedded = false, onStatusChange, onOpenModels }: {
+export function AntigravityPanel({ embedded = false, externalStatus, externalLoadError = null, onExternalRefresh, onStatusChange, onOpenModels }: {
   embedded?: boolean;
+  externalStatus?: AntigravityStatus | null;
+  externalLoadError?: unknown;
+  onExternalRefresh?: () => void;
   onStatusChange?: (status: AntigravityStatus) => void;
   onOpenModels?: () => void;
 } = {}) {
-  const [status, setStatus] = useState<AntigravityStatus | null>(null);
+  const controlled = typeof onExternalRefresh === "function";
+  const [localStatus, setLocalStatus] = useState<AntigravityStatus | null>(null);
   const [models, setModels] = useState<AntigravityModelStatus[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadCause, setLoadCause] = useState<unknown>(null);
+  const [localLoading, setLocalLoading] = useState(true);
+  const [localLoadCause, setLocalLoadCause] = useState<unknown>(null);
   const [actionCause, setActionCause] = useState<unknown>(null);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [confirmForceRestart, setConfirmForceRestart] = useState(false);
   const [confirmRevert, setConfirmRevert] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
+  const modelsDirty = useRef(false);
   // 读状态是异步的：卸载后或旧请求后到时写状态会对已卸载组件 setState，
   // 旧响应还会覆盖新选择，所以用「挂载标记 + 请求序号」双保险。
   const mounted = useRef(true);
   const requestSeq = useRef(0);
   const inflight = useRef<AbortController | null>(null);
 
+  const status = controlled ? (externalStatus ?? null) : localStatus;
+  const loading = controlled ? !status && externalLoadError == null : localLoading;
+  const loadCause = controlled ? externalLoadError : localLoadCause;
+
   const applyStatus = useCallback((next: AntigravityStatus) => {
-    setStatus(next);
+    if (!controlled) setLocalStatus(next);
+    modelsDirty.current = false;
     setModels(next.models);
     setActionCause(next.error);
     onStatusChange?.(next);
-  }, [onStatusChange]);
+  }, [controlled, onStatusChange]);
+
+  useEffect(() => {
+    if (!controlled || !status || modelsDirty.current) return;
+    setModels(status.models);
+  }, [controlled, status]);
 
   const refresh = useCallback(async () => {
+    if (controlled) {
+      onExternalRefresh?.();
+      return;
+    }
     inflight.current?.abort();
     const controller = new AbortController();
     inflight.current = controller;
     const seq = (requestSeq.current += 1);
-    setLoading(true);
-    setLoadCause(null);
+    setLocalLoading(true);
+    setLocalLoadCause(null);
     setActionCause(null);
     try {
       const next = await api.antigravityStatus(controller.signal);
@@ -80,20 +100,20 @@ export function AntigravityPanel({ embedded = false, onStatusChange, onOpenModel
       applyStatus(next);
     } catch (cause) {
       if (!mounted.current || seq !== requestSeq.current || controller.signal.aborted) return;
-      setLoadCause(cause);
+      setLocalLoadCause(cause);
     } finally {
-      if (mounted.current && seq === requestSeq.current) setLoading(false);
+      if (mounted.current && seq === requestSeq.current) setLocalLoading(false);
     }
-  }, [applyStatus]);
+  }, [applyStatus, controlled, onExternalRefresh]);
 
   useEffect(() => {
     mounted.current = true;
-    void refresh();
+    if (!controlled) void refresh();
     return () => {
       mounted.current = false;
       inflight.current?.abort();
     };
-  }, [refresh]);
+  }, [controlled, refresh]);
 
   const bindings = useCallback(() => models.map((model) => ({
     modelHash: model.modelHash,
@@ -163,15 +183,18 @@ export function AntigravityPanel({ embedded = false, onStatusChange, onOpenModel
 
   const selectAvailable = () => {
     if (busy || loading) return;
+    modelsDirty.current = true;
     setModels((rows) => rows.map((row) => row.hasContextWindow ? { ...row, enabled: true, orchestrator: true, executor: true } : row));
   };
   const clearSelection = () => {
     if (busy || loading) return;
+    modelsDirty.current = true;
     setModels((rows) => rows.map((row) => ({ ...row, enabled: false, orchestrator: false, executor: false })));
   };
 
   const toggle = (hash: string, key: RoleKey) => {
     if (busy || loading) return;
+    modelsDirty.current = true;
     setModels((rows) => rows.map((row) => (
       row.modelHash === hash ? { ...row, [key]: !row[key] } : row
     )));
@@ -394,31 +417,16 @@ export function AntigravityPanelView({
             </div>
 
             <ul className={styles.clients}>
-              <li className={styles.client}>
-                <span className={styles.clientHead}>
-                  <span className={styles.clientName}>{t("Antigravity Hub（当前客户端）")}</span>
-                  <StatusPill
-                    tone={!applied ? "idle" : status?.hubConnected === false && status.hubRunning ? "warn" : "ok"}
-                  >
-                    {!applied
-                      ? t("未接入")
-                      : status?.hubConnected === true
-                        ? t("已连通")
-                        : status?.hubConnected === false && status.hubRunning
-                          ? t("待重启 Hub")
-                          : t("已接入")}
-                  </StatusPill>
-                </span>
-                <span className={styles.clientDetail}>
-                  {!applied
-                    ? t("应用会启用本机网关，并以接入模式启动 Hub。")
-                    : status?.hubConnected === true
-                      ? t("Hub 已连入本机网关；模型选择器出现即可使用。")
-                      : status?.hubConnected === false && status.hubRunning
-                        ? t("网关已监听，但检测到 Hub 旧实例尚未退出；请彻底退出 Hub 后重启。")
-                        : t("本机网关已监听；重启 Hub 后，模型选择器出现即生效。")}
-                </span>
-              </li>
+              {(() => {
+                const connection = antigravityConnectionView(status, loadCause);
+                return <li className={styles.client}>
+                  <span className={styles.clientHead}>
+                    <span className={styles.clientName}>{t("Antigravity Hub（当前客户端）")}</span>
+                    <StatusPill tone={connection.clientPillTone}>{connection.clientPillLabel}</StatusPill>
+                  </span>
+                  <span className={styles.clientDetail}>{connection.clientDetail}</span>
+                </li>;
+              })()}
             </ul>
 
             <footer className={styles.footer}>

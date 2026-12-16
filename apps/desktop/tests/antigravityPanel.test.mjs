@@ -35,7 +35,9 @@ const status = (overrides = {}) => ({
   port: 43_122,
   listening: true,
   error: null,
-  hubExe: null,
+  hubExe: "/hub",
+  hubConnected: false,
+  hubRunning: false,
   models: [],
   ...overrides,
 });
@@ -93,7 +95,7 @@ test("the Hub row is the primary client status", async () => {
   const html = await render({ models: [MODEL] });
 
   assert.match(html, /Antigravity Hub（当前客户端）/);
-  assert.match(html, /本机网关已监听；重启 Hub 后，模型选择器出现即生效/);
+  assert.match(html, /awaiting-hub|待接入 Hub|本机网关已监听端口 43122/);
   assert.doesNotMatch(html, /Antigravity CLI/);
   assert.doesNotMatch(html, /Antigravity IDE/);
 
@@ -110,6 +112,13 @@ test("the Hub row is the primary client status", async () => {
   });
   assert.match(staleHub, />待重启 Hub</);
   assert.match(staleHub, /请彻底退出 Hub 后重启/);
+
+  const awaitingHub = await render({
+    models: [MODEL],
+    status: status({ hubExe: "/hub", hubConnected: false, hubRunning: false }),
+  });
+  assert.match(awaitingHub, />待接入 Hub</);
+  assert.doesNotMatch(awaitingHub, />已接入</, "listening without hubConnected must not report connected");
 });
 
 test("selection counts only enabled models with a role and blocks apply otherwise", async () => {
@@ -334,4 +343,53 @@ test("confirmForceRestart renders the force-close and restart confirmation dialo
   assert.match(serialized, /强制关闭并应用/);
   assert.match(serialized, /"open":true/);
   assert.match(serialized, /"destructive":true/);
+});
+
+test("Antigravity connection view matrix stays consistent across all status branches", async () => {
+  const { antigravityConnectionView } = await loader.load("/src/features/plugins/antigravityConnectionView.ts");
+
+  const checking = antigravityConnectionView(null, null);
+  assert.equal(checking.state, "checking");
+  assert.equal(checking.active, false);
+
+  const readFailed = antigravityConnectionView(null, new Error("boom"));
+  assert.equal(readFailed.state, "error");
+  assert.equal(readFailed.tone, "bad");
+  assert.equal(readFailed.active, false);
+
+  const errored = antigravityConnectionView(status({ error: "bind failed" }), null);
+  assert.equal(errored.state, "error");
+  assert.equal(errored.tone, "bad");
+  assert.equal(errored.active, false);
+
+  const disabled = antigravityConnectionView(status({ enabled: false, listening: false, hubConnected: false, hubRunning: false }), null);
+  assert.equal(disabled.state, "disabled");
+  assert.equal(disabled.tone, "idle");
+  assert.equal(disabled.active, false);
+
+  const pending = antigravityConnectionView(status({ enabled: true, listening: false, hubConnected: false, hubRunning: false }), null);
+  assert.equal(pending.state, "pending-start");
+  assert.equal(pending.tone, "warn");
+  assert.equal(pending.active, false);
+
+  const missingHub = antigravityConnectionView(status({ enabled: true, listening: true, hubExe: null, hubConnected: false, hubRunning: false }), null);
+  assert.equal(missingHub.state, "hub-missing");
+  assert.equal(missingHub.tone, "warn");
+  assert.equal(missingHub.hubStageState, "down");
+  assert.equal(missingHub.active, false);
+
+  const connected = antigravityConnectionView(status({ enabled: true, listening: true, hubExe: "/hub", hubConnected: true, hubRunning: true }), null);
+  assert.equal(connected.state, "connected");
+  assert.equal(connected.tone, "ok");
+  assert.equal(connected.active, true);
+
+  const restart = antigravityConnectionView(status({ enabled: true, listening: true, hubExe: "/hub", hubConnected: false, hubRunning: true }), null);
+  assert.equal(restart.state, "restart-hub");
+  assert.equal(restart.tone, "warn");
+  assert.equal(restart.active, false);
+
+  const awaiting = antigravityConnectionView(status({ enabled: true, listening: true, hubExe: "/hub", hubConnected: false, hubRunning: false }), null);
+  assert.equal(awaiting.state, "awaiting-hub");
+  assert.equal(awaiting.tone, "warn");
+  assert.equal(awaiting.active, false);
 });

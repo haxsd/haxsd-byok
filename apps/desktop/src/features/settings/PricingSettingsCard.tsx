@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { pluginText, type CurrencyPricing, type ModelTokenPricing, type PricingMode, type TokenPrice } from "../../shared/api";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
+import { saveUiPreferences } from "../../shared/store/uiPreferences";
 import { useI18n } from "../../i18n/store";
 import { Button } from "../../shared/ui/Button";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -61,10 +62,17 @@ export function PricingSettingsCard() {
   const models = useAppStoreSelector(state => state.models);
   const plugins = useAppStoreSelector(state => state.plugins);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const shouldExpand = searchParams.get("expand") === "pricing";
-  const [expandedOverride, setExpandedOverride] = useState<boolean | undefined>(() => (shouldExpand ? true : undefined));
-  useEffect(() => { if (shouldExpand) setExpandedOverride(true); }, [shouldExpand]);
+  useEffect(() => {
+    if (!shouldExpand) return;
+    // 深链 `?expand=pricing` 只负责把一次打开意图写进服务端偏好并清掉参数；
+    // 之后卡片完全非受控，首次点击及后续折叠/展开均由 TitledCard 自己维护并持久化。
+    void saveUiPreferences({ disclosure: { "settings-pricing": true } });
+    const next = new URLSearchParams(searchParams);
+    next.delete("expand");
+    setSearchParams(next, { replace: true });
+  }, [shouldExpand, searchParams, setSearchParams]);
   const { locale } = useI18n();
   const currency = currencyOf(locale);
   const unit = currencySymbol(currency);
@@ -152,8 +160,6 @@ export function PricingSettingsCard() {
       action={actions}
       actionWhenCollapsed={false}
       collapsible
-      expanded={expandedOverride}
-      onToggle={() => setExpandedOverride((current) => !(current ?? true))}
       storageKey="settings-pricing"
     >
     <div className={styles.content}>

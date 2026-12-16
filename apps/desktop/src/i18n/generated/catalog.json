@@ -46,7 +46,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 203,
+          "line": 188,
           "column": 26
         }
       ]
@@ -108,7 +108,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 163,
+          "line": 164,
           "column": 6
         }
       ]
@@ -144,7 +144,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 285,
+          "line": 284,
           "column": 42
         }
       ]
@@ -168,7 +168,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 566,
+          "line": 574,
           "column": 45
         }
       ]
@@ -253,7 +253,7 @@
         },
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 81,
+          "line": 55,
           "column": 13
         }
       ]
@@ -311,7 +311,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 392,
+          "line": 415,
           "column": 78
         }
       ]
@@ -338,7 +338,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 233,
+          "line": 234,
           "column": 36
         }
       ]
@@ -350,7 +350,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 562,
+          "line": 570,
           "column": 41
         }
       ]
@@ -388,20 +388,6 @@
           "file": "shell/commandPaletteCommands.ts",
           "line": 66,
           "column": 14
-        }
-      ]
-    },
-    "04897a47bbc9b666": {
-      "source": "本机网关已监听端口 {port}；重启 Antigravity Hub 后就会连入。",
-      "kind": "template",
-      "placeholders": [
-        "port"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 69,
-          "column": 13
         }
       ]
     },
@@ -476,7 +462,7 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 134,
+          "line": 142,
           "column": 74
         },
         {
@@ -510,7 +496,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 293,
+          "line": 292,
           "column": 9
         }
       ]
@@ -522,7 +508,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 266,
+          "line": 265,
           "column": 40
         },
         {
@@ -566,7 +552,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 304,
+          "line": 312,
           "column": 27
         }
       ]
@@ -578,7 +564,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 100,
+          "line": 106,
           "column": 54
         }
       ]
@@ -681,7 +667,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 393,
+          "line": 377,
           "column": 21
         }
       ]
@@ -741,7 +727,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 273,
+          "line": 272,
           "column": 20
         }
       ]
@@ -770,7 +756,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 152,
+          "line": 137,
           "column": 15
         }
       ]
@@ -815,7 +801,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 705,
+          "line": 713,
           "column": 73
         }
       ]
@@ -828,9 +814,14 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "file": "features/plugins/antigravityConnectionView.ts",
           "line": 91,
-          "column": 13
+          "column": 11
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 114,
+          "column": 7
         }
       ]
     },
@@ -865,12 +856,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 162,
+          "line": 147,
           "column": 18
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 195,
+          "line": 180,
           "column": 47
         }
       ]
@@ -920,7 +911,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 276,
+          "line": 275,
           "column": 34
         }
       ]
@@ -932,7 +923,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 733,
+          "line": 741,
           "column": 89
         }
       ]
@@ -987,7 +978,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 77,
+          "line": 51,
           "column": 14
         }
       ]
@@ -999,7 +990,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 265,
+          "line": 264,
           "column": 34
         }
       ]
@@ -1011,7 +1002,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 83,
+          "line": 91,
           "column": 117
         }
       ]
@@ -1025,7 +1016,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 51,
+          "line": 52,
           "column": 38
         }
       ]
@@ -1111,6 +1102,11 @@
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 203,
           "column": 23
+        },
+        {
+          "file": "features/claude/ClaudeSettingsPage.tsx",
+          "line": 300,
+          "column": 173
         }
       ]
     },
@@ -1179,7 +1175,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 250,
+          "line": 251,
           "column": 24
         }
       ]
@@ -1288,7 +1284,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 523,
+          "line": 531,
           "column": 24
         }
       ]
@@ -1300,7 +1296,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 225,
+          "line": 228,
           "column": 22
         }
       ]
@@ -1471,7 +1467,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 253,
+          "line": 252,
           "column": 22
         }
       ]
@@ -1494,9 +1490,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 72,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 125,
+          "column": 20
         }
       ]
     },
@@ -1658,9 +1654,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 414,
-          "column": 23
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 129,
+          "column": 21
         }
       ]
     },
@@ -1726,6 +1722,20 @@
         }
       ]
     },
+    "1285867234caba37": {
+      "source": "网关已监听端口 {port}，但本机没有检测到 Antigravity Hub 安装。",
+      "kind": "template",
+      "placeholders": [
+        "port"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 165,
+          "column": 21
+        }
+      ]
+    },
     "12ae77e6202d063e": {
       "source": "自定义 Headers",
       "kind": "text",
@@ -1743,7 +1753,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 732,
+          "line": 740,
           "column": 36
         }
       ]
@@ -1755,7 +1765,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 138,
+          "line": 137,
           "column": 23
         }
       ]
@@ -1779,7 +1789,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 600,
+          "line": 608,
           "column": 15
         }
       ]
@@ -1839,7 +1849,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 164,
+          "line": 165,
           "column": 6
         }
       ]
@@ -1935,7 +1945,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 320,
+          "line": 322,
           "column": 14
         }
       ]
@@ -2132,17 +2142,17 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 530,
+          "line": 538,
           "column": 130
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 612,
+          "line": 620,
           "column": 49
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 76
         }
       ]
@@ -2206,7 +2216,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 380,
+          "line": 403,
           "column": 22
         }
       ]
@@ -2376,7 +2386,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 323,
+          "line": 346,
           "column": 64
         }
       ]
@@ -2400,7 +2410,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 155,
+          "line": 156,
           "column": 15
         }
       ]
@@ -2475,7 +2485,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 165,
+          "line": 166,
           "column": 20
         }
       ]
@@ -2571,7 +2581,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 645,
+          "line": 653,
           "column": 66
         }
       ]
@@ -2653,7 +2663,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 186,
+          "line": 171,
           "column": 28
         }
       ]
@@ -2708,7 +2718,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 299,
+          "line": 322,
           "column": 78
         },
         {
@@ -2989,7 +2999,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 334,
+          "line": 357,
           "column": 166
         }
       ]
@@ -3033,7 +3043,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 234,
+          "line": 235,
           "column": 34
         }
       ]
@@ -3163,7 +3173,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 709,
+          "line": 717,
           "column": 89
         }
       ]
@@ -3339,7 +3349,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 583,
+          "line": 591,
           "column": 90
         }
       ]
@@ -3351,7 +3361,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 77,
+          "line": 83,
           "column": 59
         }
       ]
@@ -3387,7 +3397,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 150,
+          "line": 135,
           "column": 26
         }
       ]
@@ -3437,12 +3447,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 344,
+          "line": 328,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 377,
+          "line": 361,
           "column": 122
         }
       ]
@@ -3589,14 +3599,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/harness/harnessClients.ts",
-          "line": 98,
-          "column": 82
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 141,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 49,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 146,
+          "column": 24
         }
       ]
     },
@@ -3672,7 +3682,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 319,
           "column": 36
         }
       ]
@@ -3696,7 +3706,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 355,
+          "line": 378,
           "column": 82
         }
       ]
@@ -3824,7 +3834,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 525,
+          "line": 533,
           "column": 22
         }
       ]
@@ -3848,7 +3858,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 267,
+          "line": 266,
           "column": 37
         },
         {
@@ -4086,7 +4096,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 255,
+          "line": 240,
           "column": 16
         },
         {
@@ -4177,7 +4187,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 708,
+          "line": 716,
           "column": 186
         }
       ]
@@ -4201,17 +4211,17 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 366,
+          "line": 365,
           "column": 20
         },
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 309,
+          "line": 311,
           "column": 20
         },
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 321,
+          "line": 323,
           "column": 20
         },
         {
@@ -4250,11 +4260,6 @@
           "column": 20
         },
         {
-          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 154,
-          "column": 105
-        },
-        {
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 517,
           "column": 20
@@ -4271,22 +4276,22 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 645,
+          "line": 653,
           "column": 90
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 210,
+          "line": 233,
           "column": 20
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 446,
+          "line": 454,
           "column": 20
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 367,
+          "line": 351,
           "column": 70
         },
         {
@@ -4311,12 +4316,12 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 130,
+          "line": 138,
           "column": 81
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 141,
+          "line": 149,
           "column": 20
         },
         {
@@ -4358,7 +4363,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 147,
+          "line": 155,
           "column": 11
         }
       ]
@@ -4442,7 +4447,7 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 128,
+          "line": 122,
           "column": 38
         }
       ]
@@ -4478,7 +4483,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 237,
+          "line": 238,
           "column": 20
         }
       ]
@@ -4508,7 +4513,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 739,
+          "line": 747,
           "column": 70
         }
       ]
@@ -4549,7 +4554,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 160,
+          "line": 166,
           "column": 39
         }
       ]
@@ -4578,7 +4583,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 645,
+          "line": 653,
           "column": 113
         },
         {
@@ -4696,7 +4701,7 @@
         },
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 310,
+          "line": 312,
           "column": 21
         },
         {
@@ -4760,7 +4765,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 127,
+          "line": 135,
           "column": 7
         }
       ]
@@ -4772,7 +4777,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 127,
+          "line": 128,
           "column": 15
         }
       ]
@@ -4808,7 +4813,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 352,
+          "line": 375,
           "column": 56
         }
       ]
@@ -4916,12 +4921,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 638,
+          "line": 646,
           "column": 37
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 641,
+          "line": 649,
           "column": 43
         }
       ]
@@ -4933,8 +4938,8 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 399,
-          "column": 56
+          "line": 424,
+          "column": 58
         }
       ]
     },
@@ -4957,12 +4962,12 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 176,
+          "line": 177,
           "column": 65
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 194,
+          "line": 195,
           "column": 80
         }
       ]
@@ -5012,17 +5017,17 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 164,
+          "line": 170,
           "column": 27
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 164,
+          "line": 170,
           "column": 181
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 170,
+          "line": 176,
           "column": 46
         }
       ]
@@ -5034,7 +5039,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 196,
+          "line": 181,
           "column": 57
         }
       ]
@@ -5046,7 +5051,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 606,
+          "line": 614,
           "column": 35
         }
       ]
@@ -5106,7 +5111,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 579,
+          "line": 587,
           "column": 22
         }
       ]
@@ -5165,9 +5170,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 60,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 142,
+          "column": 14
         }
       ]
     },
@@ -5328,23 +5333,43 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 609,
+          "line": 617,
           "column": 25
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 41,
-          "column": 7
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 55,
+          "column": 25
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 52,
-          "column": 7
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 57,
+          "column": 29
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 89,
-          "column": 11
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 63,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 64,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 68,
+          "column": 24
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 71,
+          "column": 23
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 73,
+          "column": 27
         },
         {
           "file": "features/settings/CompactionSettingsCard.tsx",
@@ -5492,6 +5517,20 @@
         }
       ]
     },
+    "35ea542027ed565c": {
+      "source": "本机网关已监听端口 {port}；启动或重启 Antigravity Hub 后就会连入。",
+      "kind": "template",
+      "placeholders": [
+        "port"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 211,
+          "column": 20
+        }
+      ]
+    },
     "35fc5e9a217cc51e": {
       "source": "网关在运行，还差应用接管",
       "kind": "text",
@@ -5564,7 +5603,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 150,
+          "line": 151,
           "column": 17
         }
       ]
@@ -5603,7 +5642,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 250,
+          "line": 251,
           "column": 47
         }
       ]
@@ -5720,7 +5759,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 189,
+          "line": 174,
           "column": 46
         }
       ]
@@ -5731,9 +5770,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 71,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 143,
+          "column": 20
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 147,
+          "column": 21
         }
       ]
     },
@@ -5771,7 +5815,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 311,
+          "line": 334,
           "column": 20
         }
       ]
@@ -5814,7 +5858,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 229,
+          "line": 230,
           "column": 16
         }
       ]
@@ -5874,7 +5918,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 49,
+          "line": 50,
           "column": 33
         }
       ]
@@ -5886,7 +5930,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 84,
+          "line": 90,
           "column": 32
         }
       ]
@@ -5898,7 +5942,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 267,
+          "line": 268,
           "column": 18
         }
       ]
@@ -5946,7 +5990,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 242,
+          "line": 241,
           "column": 22
         }
       ]
@@ -6021,7 +6065,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 121,
+          "line": 129,
           "column": 37
         }
       ]
@@ -6124,6 +6168,11 @@
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 187,
           "column": 46
+        },
+        {
+          "file": "features/claude/ClaudeSettingsPage.tsx",
+          "line": 300,
+          "column": 161
         }
       ]
     },
@@ -6134,7 +6183,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 330,
+          "line": 314,
           "column": 25
         }
       ]
@@ -6185,7 +6234,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 598,
+          "line": 606,
           "column": 17
         }
       ]
@@ -6262,7 +6311,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 127,
+          "line": 135,
           "column": 38
         }
       ]
@@ -6312,7 +6361,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 386,
+          "line": 385,
           "column": 42
         }
       ]
@@ -6324,7 +6373,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 340,
+          "line": 339,
           "column": 41
         }
       ]
@@ -6372,7 +6421,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 133,
+          "line": 141,
           "column": 108
         }
       ]
@@ -6420,7 +6469,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 576,
+          "line": 584,
           "column": 24
         }
       ]
@@ -6499,7 +6548,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 599,
+          "line": 607,
           "column": 17
         }
       ]
@@ -6509,6 +6558,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 154,
+          "column": 105
+        },
         {
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 550,
@@ -6521,12 +6575,12 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 284,
+          "line": 269,
           "column": 54
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 367,
+          "line": 351,
           "column": 80
         },
         {
@@ -6536,8 +6590,8 @@
         },
         {
           "file": "shared/ui/Modal.tsx",
-          "line": 106,
-          "column": 68
+          "line": 110,
+          "column": 92
         }
       ]
     },
@@ -6582,7 +6636,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 331,
           "column": 70
         }
       ]
@@ -6742,7 +6796,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 123,
+          "line": 131,
           "column": 16
         }
       ]
@@ -6768,7 +6822,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 277,
+          "line": 262,
           "column": 11
         }
       ]
@@ -6848,7 +6902,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 252,
+          "line": 251,
           "column": 20
         }
       ]
@@ -6884,12 +6938,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 87,
+          "line": 93,
           "column": 39
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 121,
+          "line": 129,
           "column": 66
         }
       ]
@@ -6983,7 +7037,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 135,
+          "line": 136,
           "column": 15
         }
       ]
@@ -7054,9 +7108,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "file": "features/plugins/antigravityConnectionView.ts",
           "line": 103,
           "column": 13
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 207,
+          "column": 23
         }
       ]
     },
@@ -7097,9 +7156,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 67,
-          "column": 11
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 180,
+          "column": 20
         }
       ]
     },
@@ -7247,7 +7306,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 241,
+          "line": 242,
           "column": 24
         }
       ]
@@ -7285,7 +7344,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 323,
+          "line": 331,
           "column": 27
         }
       ]
@@ -7386,7 +7445,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 232,
+          "line": 233,
           "column": 35
         }
       ]
@@ -7398,12 +7457,12 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 35,
+          "line": 36,
           "column": 125
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 56,
+          "line": 57,
           "column": 65
         }
       ]
@@ -7451,7 +7510,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 238,
+          "line": 237,
           "column": 18
         }
       ]
@@ -7463,7 +7522,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 234,
+          "line": 235,
           "column": 53
         }
       ]
@@ -7525,7 +7584,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 297,
+          "line": 296,
           "column": 36
         },
         {
@@ -7672,7 +7731,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 708,
+          "line": 716,
           "column": 34
         }
       ]
@@ -7699,7 +7758,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 1072
         }
       ]
@@ -7776,7 +7835,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 366,
+          "line": 350,
           "column": 12
         }
       ]
@@ -7814,7 +7873,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 331,
           "column": 48
         }
       ]
@@ -7843,7 +7902,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 130,
+          "line": 131,
           "column": 17
         }
       ]
@@ -7867,7 +7926,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 144,
+          "line": 129,
           "column": 81
         }
       ]
@@ -7884,12 +7943,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 515,
+          "line": 523,
           "column": 16
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 338,
+          "line": 361,
           "column": 60
         }
       ]
@@ -7913,7 +7972,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 385,
+          "line": 408,
           "column": 23
         }
       ]
@@ -7960,24 +8019,29 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 406,
-          "column": 27
-        },
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 45,
-          "column": 11
-        },
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 56,
-          "column": 11
-        },
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "file": "features/plugins/antigravityConnectionView.ts",
           "line": 101,
           "column": 11
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 178,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 179,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 183,
+          "column": 24
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 188,
+          "column": 23
         },
         {
           "file": "features/tutorial/onboarding.ts",
@@ -8012,17 +8076,17 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 340,
+          "line": 339,
           "column": 58
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 344,
+          "line": 343,
           "column": 23
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 367,
+          "line": 366,
           "column": 21
         }
       ]
@@ -8098,7 +8162,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 426,
+          "line": 434,
           "column": 18
         }
       ]
@@ -8110,7 +8174,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 201,
+          "line": 209,
           "column": 15
         }
       ]
@@ -8122,7 +8186,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 243,
+          "line": 242,
           "column": 22
         }
       ]
@@ -8182,7 +8246,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 173,
+          "line": 174,
           "column": 13
         }
       ]
@@ -8248,7 +8312,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 224,
+          "line": 227,
           "column": 17
         }
       ]
@@ -8260,7 +8324,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 195,
+          "line": 180,
           "column": 32
         }
       ]
@@ -8407,7 +8471,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 305,
+          "line": 304,
           "column": 13
         }
       ]
@@ -8492,7 +8556,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 384,
+          "line": 383,
           "column": 9
         }
       ]
@@ -8514,7 +8578,7 @@
         },
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 82,
+          "line": 56,
           "column": 11
         }
       ]
@@ -8645,7 +8709,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 431,
+          "line": 439,
           "column": 13
         }
       ]
@@ -8681,7 +8745,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 299,
+          "line": 322,
           "column": 65
         }
       ]
@@ -8827,7 +8891,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 259,
+          "line": 260,
           "column": 52
         }
       ]
@@ -8879,7 +8943,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 634,
+          "line": 642,
           "column": 46
         }
       ]
@@ -8925,7 +8989,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 224,
+          "line": 227,
           "column": 50
         }
       ]
@@ -8961,7 +9025,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 501,
+          "line": 509,
           "column": 47
         }
       ]
@@ -8987,7 +9051,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 167,
+          "line": 152,
           "column": 67
         }
       ]
@@ -9011,7 +9075,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 205,
+          "line": 206,
           "column": 46
         }
       ]
@@ -9023,7 +9087,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 112,
+          "line": 120,
           "column": 97
         }
       ]
@@ -9045,7 +9109,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 708,
+          "line": 716,
           "column": 83
         }
       ]
@@ -9244,7 +9308,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 717,
+          "line": 725,
           "column": 63
         }
       ]
@@ -9268,7 +9332,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 584,
+          "line": 592,
           "column": 82
         }
       ]
@@ -9338,7 +9402,7 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 174,
+          "line": 180,
           "column": 39
         }
       ]
@@ -9413,7 +9477,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 359,
+          "line": 343,
           "column": 7
         }
       ]
@@ -9509,7 +9573,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 142,
+          "line": 143,
           "column": 17
         }
       ]
@@ -9603,7 +9667,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 147,
+          "line": 148,
           "column": 15
         }
       ]
@@ -9770,7 +9834,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 161,
+          "line": 162,
           "column": 15
         }
       ]
@@ -9792,7 +9856,7 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 142,
+          "line": 150,
           "column": 21
         }
       ]
@@ -9804,7 +9868,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 149,
+          "line": 134,
           "column": 13
         }
       ]
@@ -9830,7 +9894,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 63,
+          "line": 69,
           "column": 29
         }
       ]
@@ -9877,6 +9941,23 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 68,
           "column": 6
+        }
+      ]
+    },
+    "623a2fa6b570fb95": {
+      "source": "无法读取 Antigravity 接入状态，请重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 49,
+          "column": 22
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 53,
+          "column": 23
         }
       ]
     },
@@ -9974,7 +10055,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 218,
+          "line": 241,
           "column": 11
         }
       ]
@@ -10051,32 +10132,32 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 113,
+          "line": 121,
           "column": 58
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 122,
+          "line": 130,
           "column": 58
         },
         {
           "file": "shared/api.ts",
-          "line": 1162,
+          "line": 1163,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1330,
+          "line": 1331,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1355,
+          "line": 1356,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1473,
+          "line": 1474,
           "column": 29
         }
       ]
@@ -10127,7 +10208,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 437,
+          "line": 445,
           "column": 50
         }
       ]
@@ -10305,12 +10386,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 236,
+          "line": 235,
           "column": 22
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 357,
+          "line": 356,
           "column": 32
         },
         {
@@ -10344,7 +10425,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 383,
+          "line": 382,
           "column": 9
         }
       ]
@@ -10368,7 +10449,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 294,
+          "line": 293,
           "column": 88
         },
         {
@@ -10378,8 +10459,8 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 517,
-          "column": 102
+          "line": 525,
+          "column": 105
         },
         {
           "file": "features/settings/SettingsPage.tsx",
@@ -10548,7 +10629,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 437,
+          "line": 445,
           "column": 38
         }
       ]
@@ -10626,7 +10707,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 172,
+          "line": 173,
           "column": 14
         }
       ]
@@ -10691,7 +10772,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 609,
+          "line": 617,
           "column": 37
         }
       ]
@@ -10790,7 +10871,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 275,
+          "line": 276,
           "column": 18
         }
       ]
@@ -10804,7 +10885,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 76,
+          "line": 82,
           "column": 12
         }
       ]
@@ -10919,6 +11000,21 @@
           "column": 35
         },
         {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 47,
+          "column": 16
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 48,
+          "column": 16
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 52,
+          "column": 26
+        },
+        {
           "file": "features/settings/DiagnosticsCard.tsx",
           "line": 60,
           "column": 18
@@ -10945,22 +11041,22 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1170,
+          "line": 1171,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1330,
+          "line": 1331,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1355,
+          "line": 1356,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1473,
+          "line": 1474,
           "column": 41
         }
       ]
@@ -10972,7 +11068,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 225,
+          "line": 228,
           "column": 44
         }
       ]
@@ -11049,7 +11145,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 333,
+          "line": 317,
           "column": 11
         }
       ]
@@ -11091,7 +11187,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 485,
+          "line": 493,
           "column": 23
         },
         {
@@ -11195,7 +11291,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 365,
+          "line": 364,
           "column": 14
         }
       ]
@@ -11265,7 +11361,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1830,
+          "line": 1831,
           "column": 23
         }
       ]
@@ -11377,9 +11473,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 418,
-          "column": 27
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 193,
+          "column": 20
         }
       ]
     },
@@ -11527,7 +11623,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 308,
+          "line": 310,
           "column": 14
         }
       ]
@@ -11551,7 +11647,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 289,
+          "line": 290,
           "column": 13
         }
       ]
@@ -11633,7 +11729,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 582,
+          "line": 590,
           "column": 37
         }
       ]
@@ -11709,12 +11805,12 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 436,
+          "line": 444,
           "column": 23
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 443,
+          "line": 451,
           "column": 25
         }
       ]
@@ -11774,7 +11870,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 209,
+          "line": 232,
           "column": 14
         }
       ]
@@ -11848,7 +11944,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 29
         }
       ]
@@ -11930,6 +12026,28 @@
         }
       ]
     },
+    "77c455d433a6386a": {
+      "source": "未检测到 Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 159,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 160,
+          "column": 14
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 164,
+          "column": 24
+        }
+      ]
+    },
     "77c9e582e85583af": {
       "source": "测试失败",
       "kind": "text",
@@ -11942,7 +12060,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 567,
+          "line": 575,
           "column": 45
         }
       ]
@@ -12004,7 +12122,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 292,
+          "line": 315,
           "column": 39
         }
       ]
@@ -12105,7 +12223,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1817,
+          "line": 1818,
           "column": 43
         }
       ]
@@ -12129,22 +12247,22 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 40,
+          "line": 41,
           "column": 95
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 41,
+          "line": 42,
           "column": 69
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 166,
+          "line": 172,
           "column": 50
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 171,
+          "line": 177,
           "column": 123
         }
       ]
@@ -12170,7 +12288,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 190,
+          "line": 191,
           "column": 20
         }
       ]
@@ -12247,7 +12365,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 392,
+          "line": 376,
           "column": 31
         }
       ]
@@ -12340,7 +12458,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 703,
+          "line": 711,
           "column": 67
         }
       ]
@@ -12411,9 +12529,24 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 47,
-          "column": 13
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 107,
+          "column": 17
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 215,
+          "column": 12
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 220,
+          "column": 22
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 225,
+          "column": 21
         }
       ]
     },
@@ -12424,7 +12557,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 224,
+          "line": 227,
           "column": 28
         }
       ]
@@ -12472,7 +12605,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 447,
+          "line": 455,
           "column": 21
         }
       ]
@@ -12624,7 +12757,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 182,
+          "line": 183,
           "column": 193
         },
         {
@@ -12641,7 +12774,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 527,
+          "line": 535,
           "column": 22
         }
       ]
@@ -12653,7 +12786,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 191,
+          "line": 192,
           "column": 118
         }
       ]
@@ -12759,7 +12892,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1083,
+          "line": 1084,
           "column": 11
         },
         {
@@ -12776,7 +12909,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 151,
+          "line": 136,
           "column": 25
         }
       ]
@@ -12788,7 +12921,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 332,
+          "line": 316,
           "column": 27
         }
       ]
@@ -12815,7 +12948,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 178,
+          "line": 179,
           "column": 52
         }
       ]
@@ -12875,7 +13008,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 226,
+          "line": 227,
           "column": 49
         }
       ]
@@ -12902,7 +13035,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 80,
+          "line": 54,
           "column": 13
         }
       ]
@@ -12923,9 +13056,14 @@
           "column": 117
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "file": "features/plugins/antigravityConnectionView.ts",
           "line": 93,
-          "column": 15
+          "column": 13
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 116,
+          "column": 9
         }
       ]
     },
@@ -13008,7 +13146,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 150,
+          "line": 158,
           "column": 14
         },
         {
@@ -13033,12 +13171,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 344,
+          "line": 328,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 377,
+          "line": 361,
           "column": 20
         }
       ]
@@ -13134,7 +13272,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 124,
+          "line": 132,
           "column": 51
         }
       ]
@@ -13259,12 +13397,12 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 35,
+          "line": 36,
           "column": 58
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 56,
+          "line": 57,
           "column": 17
         }
       ]
@@ -13375,7 +13513,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 139,
+          "line": 140,
           "column": 15
         }
       ]
@@ -13387,7 +13525,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 121,
+          "line": 129,
           "column": 91
         }
       ]
@@ -13523,7 +13661,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 389,
+          "line": 373,
           "column": 32
         }
       ]
@@ -13571,7 +13709,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 122,
+          "line": 84,
           "column": 24
         }
       ]
@@ -13756,7 +13894,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1768,
+          "line": 1769,
           "column": 23
         }
       ]
@@ -13924,20 +14062,8 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 172,
+          "line": 178,
           "column": 21
-        }
-      ]
-    },
-    "8f50b9e0255ac329": {
-      "source": "未记录响应内容，请在「系统设置 → 记录与用量 → 保存请求与响应」开启后重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 129,
-          "column": 14
         }
       ]
     },
@@ -13979,7 +14105,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 389,
+          "line": 412,
           "column": 18
         }
       ]
@@ -14031,7 +14157,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 740,
+          "line": 748,
           "column": 87
         }
       ]
@@ -14190,7 +14316,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 432,
+          "line": 440,
           "column": 51
         }
       ]
@@ -14226,7 +14352,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 166,
+          "line": 151,
           "column": 91
         }
       ]
@@ -14250,7 +14376,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 197,
+          "line": 182,
           "column": 208
         }
       ]
@@ -14398,12 +14524,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 575,
+          "line": 583,
           "column": 22
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 330,
+          "line": 353,
           "column": 34
         }
       ]
@@ -14439,7 +14565,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 391,
+          "line": 375,
           "column": 31
         }
       ]
@@ -14540,7 +14666,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 211,
+          "line": 234,
           "column": 21
         }
       ]
@@ -14607,7 +14733,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 257,
+          "line": 265,
           "column": 21
         }
       ]
@@ -14691,12 +14817,12 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 315,
+          "line": 338,
           "column": 27
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 461,
+          "line": 469,
           "column": 17
         }
       ]
@@ -14989,7 +15115,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 429,
+          "line": 437,
           "column": 11
         }
       ]
@@ -15001,7 +15127,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 162,
+          "line": 168,
           "column": 41
         }
       ]
@@ -15025,7 +15151,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1096,
+          "line": 1097,
           "column": 11
         }
       ]
@@ -15049,7 +15175,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 151,
+          "line": 152,
           "column": 15
         }
       ]
@@ -15357,7 +15483,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 305,
+          "line": 328,
           "column": 75
         }
       ]
@@ -15394,12 +15520,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 617,
+          "line": 625,
           "column": 18
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 224,
+          "line": 227,
           "column": 7
         },
         {
@@ -15433,12 +15559,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 323,
+          "line": 307,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 361,
+          "line": 345,
           "column": 9
         }
       ]
@@ -15450,7 +15576,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 173,
+          "line": 179,
           "column": 99
         }
       ]
@@ -15574,7 +15700,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 279,
+          "line": 264,
           "column": 13
         }
       ]
@@ -15598,7 +15724,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 390,
+          "line": 374,
           "column": 30
         }
       ]
@@ -15633,6 +15759,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 104,
           "column": 91
+        }
+      ]
+    },
+    "9f586628299bd7a1": {
+      "source": "网关运行中，等待重启 Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 198,
+          "column": 14
         }
       ]
     },
@@ -15753,7 +15891,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 442,
+          "line": 450,
           "column": 22
         }
       ]
@@ -15789,7 +15927,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 386,
+          "line": 385,
           "column": 27
         }
       ]
@@ -15813,7 +15951,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 18
         }
       ]
@@ -15905,8 +16043,8 @@
         },
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 299,
-          "column": 102
+          "line": 301,
+          "column": 106
         },
         {
           "file": "features/codex/CodexSettingsPage.tsx",
@@ -15955,12 +16093,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 644
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 632,
+          "line": 640,
           "column": 195
         },
         {
@@ -15980,7 +16118,7 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 131,
+          "line": 139,
           "column": 126
         },
         {
@@ -16007,7 +16145,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 226,
+          "line": 227,
           "column": 24
         }
       ]
@@ -16122,7 +16260,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 304,
+          "line": 303,
           "column": 13
         }
       ]
@@ -16153,7 +16291,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 284,
+          "line": 292,
           "column": 15
         }
       ]
@@ -16213,7 +16351,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 87
         }
       ]
@@ -16225,7 +16363,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 336,
+          "line": 320,
           "column": 36
         }
       ]
@@ -16258,9 +16396,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 63,
-          "column": 7
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 65,
+          "column": 20
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 69,
+          "column": 21
         }
       ]
     },
@@ -16276,6 +16419,18 @@
         }
       ]
     },
+    "a65df4bf2acd959d": {
+      "source": "请在主窗口的「系统设置 → 记录与用量 → 保存请求与响应」中开启后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 65,
+          "column": 7
+        }
+      ]
+    },
     "a66e11477dcc97c1": {
       "source": "添加 {name} 账号",
       "kind": "template",
@@ -16285,7 +16440,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 280,
+          "line": 265,
           "column": 13
         }
       ]
@@ -16335,7 +16490,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 1084
         }
       ]
@@ -16359,12 +16514,12 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 164,
+          "line": 170,
           "column": 100
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 170,
+          "line": 176,
           "column": 122
         }
       ]
@@ -16390,7 +16545,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 257,
+          "line": 242,
           "column": 15
         }
       ]
@@ -16482,7 +16637,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 432,
+          "line": 440,
           "column": 39
         }
       ]
@@ -16496,6 +16651,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 273,
           "column": 63
+        }
+      ]
+    },
+    "a7f837983d06b48d": {
+      "source": "未记录请求内容，",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 97,
+          "column": 16
         }
       ]
     },
@@ -16559,7 +16726,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 140,
+          "line": 148,
           "column": 14
         }
       ]
@@ -16571,7 +16738,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 138,
+          "line": 139,
           "column": 17
         }
       ]
@@ -16631,7 +16798,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 40,
+          "line": 41,
           "column": 63
         }
       ]
@@ -16643,7 +16810,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 564,
+          "line": 572,
           "column": 43
         }
       ]
@@ -16655,7 +16822,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 80,
+          "line": 86,
           "column": 12
         }
       ]
@@ -16703,17 +16870,17 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 42,
+          "line": 43,
           "column": 75
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 167,
+          "line": 173,
           "column": 50
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 171,
+          "line": 177,
           "column": 222
         }
       ]
@@ -16759,6 +16926,18 @@
         }
       ]
     },
+    "aaaa51950ac5e451": {
+      "source": "请在「系统设置 → 记录与用量 → 保存请求与响应」开启后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 66,
+          "column": 7
+        }
+      ]
+    },
     "aab0fe17fae0dfbb": {
       "source": "数据存在哪？怎么清理？",
       "kind": "text",
@@ -16766,7 +16945,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 154,
+          "line": 155,
           "column": 17
         }
       ]
@@ -16809,7 +16988,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 145,
+          "line": 130,
           "column": 9
         }
       ]
@@ -16886,7 +17065,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 122,
+          "line": 123,
           "column": 17
         }
       ]
@@ -16934,7 +17113,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 136,
+          "line": 101,
           "column": 13
         }
       ]
@@ -17023,7 +17202,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 123,
+          "line": 124,
           "column": 15
         }
       ]
@@ -17052,7 +17231,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 69
         }
       ]
@@ -17090,7 +17269,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 151,
+          "line": 136,
           "column": 15
         }
       ]
@@ -17189,7 +17368,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 128,
+          "line": 136,
           "column": 7
         }
       ]
@@ -17264,28 +17443,23 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 100,
-          "column": 77
-        },
-        {
-          "file": "features/harness/harnessClients.ts",
-          "line": 128,
+          "line": 122,
           "column": 27
         },
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 404,
-          "column": 25
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 123,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 50,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 124,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 61,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 128,
+          "column": 24
         }
       ]
     },
@@ -17406,7 +17580,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 336,
+          "line": 359,
           "column": 78
         }
       ]
@@ -17483,7 +17657,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 531,
+          "line": 539,
           "column": 110
         }
       ]
@@ -17683,12 +17857,12 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 181,
+          "line": 182,
           "column": 24
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 288,
+          "line": 289,
           "column": 101
         }
       ]
@@ -17700,7 +17874,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 526,
+          "line": 534,
           "column": 51
         }
       ]
@@ -17739,7 +17913,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 333,
+          "line": 356,
           "column": 236
         }
       ]
@@ -17751,7 +17925,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 380,
+          "line": 364,
           "column": 70
         }
       ]
@@ -17768,7 +17942,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 632,
+          "line": 640,
           "column": 51
         }
       ]
@@ -17941,7 +18115,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
+          "line": 312,
           "column": 15
         }
       ]
@@ -17952,9 +18126,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 58,
-          "column": 13
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 216,
+          "column": 12
         }
       ]
     },
@@ -18010,7 +18184,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 516,
+          "line": 524,
           "column": 22
         }
       ]
@@ -18085,7 +18259,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 241,
+          "line": 242,
           "column": 48
         }
       ]
@@ -18128,7 +18302,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 386,
+          "line": 409,
           "column": 23
         }
       ]
@@ -18139,19 +18313,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/harness/harnessClients.ts",
-          "line": 92,
-          "column": 79
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 82,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 43,
-          "column": 9
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 83,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 54,
-          "column": 9
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 87,
+          "column": 24
         },
         {
           "file": "features/plugins/integrationPill.ts",
@@ -18184,7 +18358,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 259,
+          "line": 260,
           "column": 24
         }
       ]
@@ -18237,7 +18411,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 310,
+          "line": 309,
           "column": 21
         },
         {
@@ -18282,7 +18456,7 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 319,
+          "line": 342,
           "column": 49
         },
         {
@@ -18391,7 +18565,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 318,
+          "line": 326,
           "column": 29
         }
       ]
@@ -18427,7 +18601,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 162,
+          "line": 163,
           "column": 6
         }
       ]
@@ -18485,7 +18659,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 525,
+          "line": 533,
           "column": 52
         }
       ]
@@ -18572,7 +18746,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 432,
+          "line": 440,
           "column": 13
         }
       ]
@@ -18608,7 +18782,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 526,
+          "line": 534,
           "column": 22
         }
       ]
@@ -18713,7 +18887,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1841,
+          "line": 1842,
           "column": 43
         }
       ]
@@ -18792,7 +18966,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 165,
+          "line": 166,
           "column": 6
         }
       ]
@@ -18852,7 +19026,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 331,
           "column": 85
         }
       ]
@@ -18878,7 +19052,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 67,
+          "line": 73,
           "column": 14
         },
         {
@@ -18922,7 +19096,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 337,
+          "line": 321,
           "column": 38
         }
       ]
@@ -18950,7 +19124,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 69,
+          "line": 75,
           "column": 12
         }
       ]
@@ -18962,12 +19136,12 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 637,
+          "line": 645,
           "column": 47
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 640,
+          "line": 648,
           "column": 44
         }
       ]
@@ -18978,9 +19152,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 65,
-          "column": 9
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 78,
+          "column": 20
         }
       ]
     },
@@ -19027,7 +19201,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 230,
+          "line": 231,
           "column": 22
         }
       ]
@@ -19073,7 +19247,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 527,
+          "line": 535,
           "column": 45
         }
       ]
@@ -19164,18 +19338,6 @@
         }
       ]
     },
-    "c093ed84e0696023": {
-      "source": "本机网关已监听；重启 Hub 后，模型选择器出现即生效。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 419,
-          "column": 27
-        }
-      ]
-    },
     "c0b3fbff51ccc40b": {
       "source": "完成",
       "kind": "text",
@@ -19183,7 +19345,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 367,
+          "line": 351,
           "column": 45
         }
       ]
@@ -19195,12 +19357,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 98,
+          "line": 104,
           "column": 62
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 103,
+          "line": 109,
           "column": 20
         }
       ]
@@ -19212,7 +19374,7 @@
       "refs": [
         {
           "file": "shell/CommandPalette.tsx",
-          "line": 195,
+          "line": 180,
           "column": 88
         }
       ]
@@ -19236,7 +19398,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 163,
+          "line": 148,
           "column": 24
         }
       ]
@@ -19248,7 +19410,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 196,
+          "line": 181,
           "column": 38
         }
       ]
@@ -19426,7 +19588,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 134,
+          "line": 135,
           "column": 17
         }
       ]
@@ -19488,12 +19650,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 89,
+          "line": 95,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 89,
+          "line": 95,
           "column": 55
         }
       ]
@@ -19517,7 +19679,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 160,
+          "line": 161,
           "column": 6
         }
       ]
@@ -19620,12 +19782,12 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 164,
+          "line": 170,
           "column": 149
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 170,
+          "line": 176,
           "column": 137
         }
       ]
@@ -19673,7 +19835,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 309,
           "column": 13
         }
       ]
@@ -19685,7 +19847,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 337,
+          "line": 321,
           "column": 16
         }
       ]
@@ -19833,7 +19995,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 64
         }
       ]
@@ -19862,7 +20024,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 189,
+          "line": 190,
           "column": 14
         }
       ]
@@ -19951,7 +20113,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 271,
+          "line": 272,
           "column": 18
         }
       ]
@@ -20019,7 +20181,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 560,
+          "line": 568,
           "column": 39
         },
         {
@@ -20072,7 +20234,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 162,
+          "line": 163,
           "column": 18
         }
       ]
@@ -20096,7 +20258,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 185,
+          "line": 170,
           "column": 26
         }
       ]
@@ -20210,7 +20372,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 163,
+          "line": 169,
           "column": 39
         }
       ]
@@ -20342,12 +20504,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 177,
+          "line": 162,
           "column": 28
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 221,
+          "line": 206,
           "column": 57
         }
       ]
@@ -20391,7 +20553,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 319,
           "column": 16
         }
       ]
@@ -20439,12 +20601,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 88,
+          "line": 94,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 88,
+          "line": 94,
           "column": 55
         }
       ]
@@ -20540,7 +20702,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 160,
+          "line": 161,
           "column": 23
         }
       ]
@@ -20588,7 +20750,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 146,
+          "line": 147,
           "column": 17
         }
       ]
@@ -20677,7 +20839,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 451,
+          "line": 459,
           "column": 11
         }
       ]
@@ -20715,7 +20877,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 131,
+          "line": 132,
           "column": 15
         }
       ]
@@ -20727,7 +20889,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 322,
+          "line": 324,
           "column": 21
         },
         {
@@ -20761,7 +20923,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 268,
+          "line": 267,
           "column": 36
         }
       ]
@@ -20773,7 +20935,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 126,
+          "line": 127,
           "column": 17
         }
       ]
@@ -20860,7 +21022,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 637,
+          "line": 645,
           "column": 29
         }
       ]
@@ -20884,7 +21046,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 333,
+          "line": 335,
           "column": 15
         }
       ]
@@ -20913,12 +21075,12 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 622,
+          "line": 630,
           "column": 1004
         },
         {
           "file": "shared/ui/Modal.tsx",
-          "line": 117,
+          "line": 121,
           "column": 200
         }
       ]
@@ -20971,7 +21133,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 222,
+          "line": 207,
           "column": 26
         }
       ]
@@ -21236,7 +21398,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 381,
+          "line": 365,
           "column": 44
         }
       ]
@@ -21248,13 +21410,13 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 92,
-          "column": 59
+          "line": 98,
+          "column": 75
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 130,
-          "column": 54
+          "line": 138,
+          "column": 77
         }
       ]
     },
@@ -21265,7 +21427,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 315,
+          "line": 317,
           "column": 11
         }
       ]
@@ -21282,7 +21444,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 634,
+          "line": 642,
           "column": 29
         }
       ]
@@ -21475,7 +21637,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 336,
+          "line": 320,
           "column": 16
         }
       ]
@@ -21614,7 +21776,7 @@
         },
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 318,
+          "line": 326,
           "column": 76
         }
       ]
@@ -21691,7 +21853,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 164,
+          "line": 165,
           "column": 18
         }
       ]
@@ -21785,7 +21947,7 @@
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 256,
+          "line": 255,
           "column": 28
         },
         {
@@ -21802,12 +21964,12 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 35,
+          "line": 36,
           "column": 193
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 56,
+          "line": 57,
           "column": 107
         }
       ]
@@ -22026,12 +22188,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 95,
+          "line": 101,
           "column": 33
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 126,
+          "line": 134,
           "column": 30
         }
       ]
@@ -22043,7 +22205,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 262,
+          "line": 261,
           "column": 20
         }
       ]
@@ -22084,15 +22246,27 @@
         }
       ]
     },
+    "dfd7a3abe70a2004": {
+      "source": "未记录响应内容，",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 137,
+          "column": 14
+        }
+      ]
+    },
     "dffcaf7eb8a928ae": {
       "source": "Hub 已连入本机网关；模型选择器出现即可使用。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 416,
-          "column": 25
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 174,
+          "column": 20
         }
       ]
     },
@@ -22103,12 +22277,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 172,
+          "line": 157,
           "column": 24
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 202,
+          "line": 187,
           "column": 53
         }
       ]
@@ -22213,7 +22387,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 257,
+          "line": 256,
           "column": 34
         },
         {
@@ -22266,7 +22440,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 449,
+          "line": 457,
           "column": 79
         }
       ]
@@ -22455,7 +22629,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 240,
+          "line": 248,
           "column": 23
         }
       ]
@@ -22551,7 +22725,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 163,
+          "line": 164,
           "column": 23
         }
       ]
@@ -22592,7 +22766,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 7
         }
       ]
@@ -22631,7 +22805,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 279,
+          "line": 280,
           "column": 18
         }
       ]
@@ -22696,7 +22870,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 233,
+          "line": 234,
           "column": 55
         }
       ]
@@ -22708,7 +22882,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 143,
+          "line": 144,
           "column": 15
         }
       ]
@@ -22758,7 +22932,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 50,
+          "line": 51,
           "column": 34
         }
       ]
@@ -22834,9 +23008,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 106,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 108,
+          "column": 17
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 133,
+          "column": 23
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 151,
+          "column": 23
         }
       ]
     },
@@ -22858,14 +23042,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 408,
-          "column": 29
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 197,
+          "column": 14
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 105,
-          "column": 15
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 202,
+          "column": 24
         }
       ]
     },
@@ -22876,7 +23060,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 278,
+          "line": 277,
           "column": 39
         },
         {
@@ -22935,7 +23119,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 170,
+          "line": 155,
           "column": 28
         }
       ]
@@ -22947,7 +23131,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 161,
+          "line": 167,
           "column": 39
         }
       ]
@@ -23015,7 +23199,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 226,
+          "line": 229,
           "column": 46
         }
       ]
@@ -23056,7 +23240,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 171,
+          "line": 172,
           "column": 47
         }
       ]
@@ -23084,7 +23268,7 @@
       "refs": [
         {
           "file": "features/claude/ClaudeSettingsPage.tsx",
-          "line": 327,
+          "line": 329,
           "column": 11
         }
       ]
@@ -23156,7 +23340,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 224,
+          "line": 227,
           "column": 39
         }
       ]
@@ -23192,7 +23376,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 161,
+          "line": 162,
           "column": 6
         }
       ]
@@ -23204,7 +23388,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 209,
+          "line": 194,
           "column": 47
         }
       ]
@@ -23216,7 +23400,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 263,
+          "line": 264,
           "column": 18
         }
       ]
@@ -23395,7 +23579,7 @@
       "refs": [
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 32,
+          "line": 33,
           "column": 80
         }
       ]
@@ -23577,7 +23761,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 707,
+          "line": 715,
           "column": 78
         }
       ]
@@ -23746,8 +23930,22 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 331,
+          "line": 354,
           "column": 36
+        }
+      ]
+    },
+    "f27ce2ac36c3510e": {
+      "source": "网关已监听端口 {port}，但本机没有检测到 Antigravity Hub 安装；请安装 Hub 后重试。",
+      "kind": "template",
+      "placeholders": [
+        "port"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 161,
+          "column": 20
         }
       ]
     },
@@ -23758,7 +23956,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 182,
+          "line": 183,
           "column": 74
         }
       ]
@@ -23823,7 +24021,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 255,
+          "line": 263,
           "column": 15
         }
       ]
@@ -23893,18 +24091,6 @@
         }
       ]
     },
-    "f44568ce79eacc62": {
-      "source": "未记录请求内容，请在「系统设置 → 记录与用量 → 保存请求与响应」开启后重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 91,
-          "column": 16
-        }
-      ]
-    },
     "f46bda45e2967e54": {
       "source": "读取 Claude 设置失败：{error}",
       "kind": "template",
@@ -23926,7 +24112,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 283,
+          "line": 282,
           "column": 20
         }
       ]
@@ -23991,7 +24177,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 225,
+          "line": 228,
           "column": 61
         }
       ]
@@ -24155,6 +24341,23 @@
         }
       ]
     },
+    "f7d95fc35332f93f": {
+      "source": "未检测到安装",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 105,
+          "column": 15
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 169,
+          "column": 23
+        }
+      ]
+    },
     "f7eef491caa11e79": {
       "source": "模型来自本机模型库；启用后在 Antigravity 的模型选择器和 Orchestrator/Executor 角色里出现。",
       "kind": "text",
@@ -24162,7 +24365,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 294,
+          "line": 317,
           "column": 12
         }
       ]
@@ -24234,7 +24437,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 383,
+          "line": 406,
           "column": 21
         }
       ]
@@ -24301,9 +24504,14 @@
           "column": 13
         },
         {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
+          "file": "features/plugins/antigravityConnectionView.ts",
           "line": 94,
-          "column": 15
+          "column": 13
+        },
+        {
+          "file": "features/plugins/antigravityConnectionView.ts",
+          "line": 117,
+          "column": 9
         },
         {
           "file": "features/plugins/integrationPill.ts",
@@ -24407,7 +24615,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 657,
+          "line": 665,
           "column": 14
         }
       ]
@@ -24421,16 +24629,6 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 557,
           "column": 34
-        },
-        {
-          "file": "features/harness/harnessClients.ts",
-          "line": 95,
-          "column": 78
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 409,
-          "column": 29
         }
       ]
     },
@@ -24453,7 +24651,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 372,
+          "line": 371,
           "column": 17
         }
       ]
@@ -24465,7 +24663,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 286,
+          "line": 271,
           "column": 20
         },
         {
@@ -24482,12 +24680,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 341,
+          "line": 325,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 373,
+          "line": 357,
           "column": 76
         }
       ]
@@ -24499,7 +24697,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 522,
+          "line": 530,
           "column": 18
         }
       ]
@@ -24552,17 +24750,17 @@
         },
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 298,
+          "line": 321,
           "column": 36
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 143,
+          "line": 128,
           "column": 7
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 331,
           "column": 21
         },
         {
@@ -24584,7 +24782,7 @@
       "refs": [
         {
           "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 445,
+          "line": 453,
           "column": 14
         }
       ]
@@ -24632,12 +24830,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 321,
+          "line": 305,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 388,
+          "line": 372,
           "column": 29
         }
       ]
@@ -24779,7 +24977,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 176,
+          "line": 161,
           "column": 28
         }
       ]
@@ -24844,7 +25042,7 @@
       "refs": [
         {
           "file": "features/models/ModelLibraryPage.tsx",
-          "line": 618,
+          "line": 626,
           "column": 17
         }
       ]
@@ -24856,7 +25054,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 225,
+          "line": 228,
           "column": 7
         }
       ]
@@ -24924,7 +25122,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 287,
+          "line": 288,
           "column": 14
         },
         {
@@ -25005,7 +25203,7 @@
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
-          "line": 131,
+          "line": 139,
           "column": 114
         },
         {

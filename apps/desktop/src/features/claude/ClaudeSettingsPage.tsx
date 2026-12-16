@@ -222,7 +222,7 @@ export function ClaudeSettingsPage() {
     <Card as="section">
       <StatusHero
         connected={view.state === "taken-over"}
-        tone={view.tone === "bad" ? "bad" : view.state === "taken-over" ? "ok" : "idle"}
+        tone={view.tone === "bad" ? "bad" : view.tone === "warn" ? "warn" : view.state === "taken-over" ? "ok" : "idle"}
         title={view.label}
         description={!claudeStatus
           ? t("正在读取网关状态…")
@@ -244,7 +244,7 @@ export function ClaudeSettingsPage() {
             key: "gateway",
             label: t("本机网关"),
             detail: claudeStatus?.listening ? t("运行中") : claudeStatus?.enabled ? t("未监听") : t("未启用"),
-            state: claudeStatus?.listening ? "up" : "down",
+            state: claudeStatus?.listening ? "up" : claudeStatus?.enabled ? "down" : "unknown",
           },
           {
             key: "models",
@@ -292,11 +292,13 @@ export function ClaudeSettingsPage() {
       </div>
     </ClaudeGatewayCard>
     <HarnessCapabilities client="claude" collapsible />
-    {dirty && <Card className={styles.saveBar}>
+    {(dirty || desktopModelsDirty) && <Card className={styles.saveBar}>
       <span>{t("有未保存的改动")}</span>
       <div className={styles.saveBarActions}>
         <Button size="small" disabled={busy !== null} onClick={() => { if (saved) setDraft(saved); setDesktopModels(appliedDesktopModels); }}>{t("放弃改动")}</Button>
-        <Button size="small" variant="primary" disabled={busy !== null} onClick={() => void save()}>{t("保存")}</Button>
+        {desktopModelsDirty
+          ? <Button size="small" variant="primary" disabled={busy !== null || desktopModels.length === 0} onClick={applyDesktop}>{view.state === "taken-over" ? t("重新应用") : t("应用到 Claude")}</Button>
+          : <Button size="small" variant="primary" disabled={busy !== null} onClick={() => void save()}>{t("保存")}</Button>}
       </div>
     </Card>}
   </div>;

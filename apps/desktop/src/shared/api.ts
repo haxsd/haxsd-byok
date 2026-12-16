@@ -1039,6 +1039,7 @@ export interface CallPageQuery {
   from_ms?: number;
   to_ms?: number;
   q?: string;
+  degraded_only?: boolean;
 }
 
 /** 全匹配集的统计：翻到第几页，这几个数字都是同一份口径。 */
@@ -1850,7 +1851,7 @@ export const api = {
   callsPage: (query: CallPageQuery, signal?: AbortSignal) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
-      if (typeof value === "undefined" || value === "") continue;
+      if (typeof value === "undefined" || value === "" || value === false) continue;
       params.set(key, String(value));
     }
     const search = params.toString();

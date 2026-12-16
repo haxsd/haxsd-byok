@@ -954,17 +954,25 @@ function createCallPage(params: URLSearchParams) {
   const from = params.get("from_ms");
   const to = params.get("to_ms");
   const term = params.get("q")?.trim().toLowerCase() || "";
+  const degradedOnly = params.get("degraded_only") === "true";
 
   const matchesStatus = (call: LlmCall) => status === "completed" ? call.status === "completed"
     : status === "failed" ? call.status === "failed" || call.status === "error"
     : status === "other" ? call.status !== "completed" && call.status !== "failed" && call.status !== "error"
     : true;
 
+  const isDegraded = (call: LlmCall) => call.route === "local_byok" && (
+    Boolean(call.thinking_degraded?.trim())
+    || (call.effort_fallback_retries ?? 0) > 0
+    || Boolean(call.max_tokens_fallback)
+  );
+
   const base = calls.filter((call) => {
     if (client && call.client_source !== client) return false;
     if (!matchesStatus(call)) return false;
     if (route === "byok" && call.route !== "local_byok") return false;
     if (route === "official" && call.route !== "cursor_official") return false;
+    if (degradedOnly && !isDegraded(call)) return false;
     if (from && call.created_at_ms < Number(from)) return false;
     if (to && call.created_at_ms > Number(to)) return false;
     if (term && ![call.display_name, call.model_id, call.call_id, call.conversation_id, call.status]

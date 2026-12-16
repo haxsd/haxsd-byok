@@ -88,6 +88,15 @@ async fn a_different_query_does_not_reuse_the_cached_page() {
         .await
         .unwrap();
     assert_eq!(filtered.total, 0, "缓存不能被另一个筛选条件复用");
+
+    let degraded = store
+        .query_calls_page(&CallPageQuery {
+            degraded_only: true,
+            ..query()
+        })
+        .await
+        .unwrap();
+    assert_eq!(degraded.total, 0, "degraded_only 切换必须区分缓存");
 }
 
 /// 写一次调用就让缓存失效：下一轮轮询必须看到新行。

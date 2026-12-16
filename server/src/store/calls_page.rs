@@ -51,6 +51,8 @@ pub struct CallPageQuery {
     pub to_ms: Option<i64>,
     /// 自由搜索：模型、调用 ID、会话 ID、状态。
     pub q: Option<String>,
+    /// 仅返回发生静默降级的本地调用（官方追踪无降级字段）。
+    pub degraded_only: bool,
 }
 
 impl CallPageQuery {
@@ -69,6 +71,9 @@ impl CallPageQuery {
     }
 
     fn includes_official(&self) -> bool {
+        if self.degraded_only {
+            return false;
+        }
         // 官方追踪只属于 Cursor：`route=official&client=devin` 必须是空页，不能回退成全部官方记录。
         if self.route.as_deref() == Some("byok") {
             return false;
@@ -209,10 +214,21 @@ fn push_sources(builder: &mut QueryBuilder<'_, Sqlite>, query: &CallPageQuery) {
     let mut first = true;
     if query.includes_byok() {
         builder.push(llm_projection());
-        if let Some(client) = query.client.as_deref().filter(|value| !value.is_empty()) {
-            builder
-                .push(" WHERE client_source = ")
-                .push_bind(client.to_owned());
+        let client = query.client.as_deref().filter(|value| !value.is_empty());
+        if client.is_some() || query.degraded_only {
+            let mut has_clause = false;
+            if let Some(client) = client {
+                builder
+                    .push(" WHERE client_source = ")
+                    .push_bind(client.to_owned());
+                has_clause = true;
+            }
+            if query.degraded_only {
+                builder.push(if has_clause { " AND (" } else { " WHERE (" });
+                builder.push(
+                    "TRIM(COALESCE(thinking_degraded, '')) <> '' OR effort_fallback_retries > 0 OR max_tokens_fallback <> 0)",
+                );
+            }
         }
         first = false;
     }
@@ -250,6 +266,7 @@ pub(crate) struct CallPageFilterKey {
     to_ms: Option<i64>,
     /// 归一化后的搜索词（已 trim 并转小写），按实际 SQL 语义比较。
     search_term: Option<String>,
+    degraded_only: bool,
 }
 
 impl CallPageFilterKey {
@@ -262,6 +279,7 @@ impl CallPageFilterKey {
             from_ms: query.from_ms,
             to_ms: query.to_ms,
             search_term: query.search_term(),
+            degraded_only: query.degraded_only,
         }
     }
 }

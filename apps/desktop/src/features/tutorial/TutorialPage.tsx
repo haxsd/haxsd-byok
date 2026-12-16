@@ -15,6 +15,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { arrowRightIcon, checkCircleIcon, refreshIcon } from "../../shared/ui/icons";
 import { navCallsIcon, navDevinIcon, navModelsIcon, navSettingsIcon } from "../../shared/ui/navIcons";
 import { buildOnboarding, type OnboardingClient } from "./onboarding";
+import { antigravityConnectionView } from "../plugins/antigravityConnectionView";
 import styles from "./TutorialPage.module.scss";
 
 /**
@@ -55,7 +56,7 @@ export function TutorialPage() {
     if (devinStatus?.enabled && devinStatus.ready && hostReady) return "devin";
     if (codexStatus?.enabled && codexStatus.listening && codexStatus.configured) return "codex";
     if (claudeStatus?.enabled && claudeStatus.listening && claudeTakeover?.desktop.state === "applied") return "claude";
-    if (antigravityStatus?.enabled && antigravityStatus.listening) return "antigravity";
+    if (antigravityConnectionView(antigravityStatus).active) return "antigravity";
     return "cursor";
   };
   const [client, setClient] = useState<OnboardingClient>(() => pickDefaultClient());

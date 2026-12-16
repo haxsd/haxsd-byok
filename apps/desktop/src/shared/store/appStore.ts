@@ -28,6 +28,8 @@ export type AppSnapshot = {
   devinHostStatus: DevinHostStatus | null;
   codexStatus: CodexStatus | null;
   antigravityStatus: AntigravityStatus | null;
+  /** Antigravity 状态读取失败的原始错误；null 表示最近一次读取正常。 */
+  antigravityError: unknown;
   /** Claude 网关的运行状态；与 Claude 接管结果一起刷新。 */
   claudeStatus: ClaudeStatus | null;
   claudeTakeover: ClaudeTakeover | null;
@@ -77,6 +79,7 @@ let snapshot: AppSnapshot = {
   devinHostStatus: null,
   codexStatus: null,
   antigravityStatus: null,
+  antigravityError: null,
   claudeStatus: null,
   claudeTakeover: null,
   cursorBusy: false,
@@ -240,7 +243,12 @@ export const appStore = {
     if (devinStatus.status === "fulfilled") Object.assign(patch, devinStatus.value);
     else patch.devinHostStatus = null;
     if (codexStatus.status === "fulfilled") patch.codexStatus = codexStatus.value;
-    if (antigravityStatus.status === "fulfilled") patch.antigravityStatus = antigravityStatus.value;
+    if (antigravityStatus.status === "fulfilled") {
+      patch.antigravityStatus = antigravityStatus.value;
+      patch.antigravityError = null;
+    } else if (!(antigravityStatus.reason instanceof ServiceUnreachableError)) {
+      patch.antigravityError = antigravityStatus.reason;
+    }
     if (claudeStatus.status === "fulfilled") patch.claudeStatus = claudeStatus.value;
     if (claudeTakeover.status === "fulfilled") patch.claudeTakeover = claudeTakeover.value;
     if (pluginRuntime.status === "fulfilled") patch.pluginRuntime = pluginRuntime.value;
@@ -507,16 +515,16 @@ export const appStore = {
   async refreshAntigravityStatus() {
     try {
       const antigravityStatus = await api.antigravityStatus();
-      update({ antigravityStatus, offline: false });
+      update({ antigravityStatus, antigravityError: null, offline: false });
       return antigravityStatus;
     } catch (cause) {
       if (cause instanceof ServiceUnreachableError) update({ offline: true });
-      else update({ error: cause instanceof Error ? cause.message : String(cause) });
+      else update({ antigravityError: cause, error: cause instanceof Error ? cause.message : String(cause) });
       return null;
     }
   },
   setAntigravityStatus(antigravityStatus: AntigravityStatus | null) {
-    update({ antigravityStatus });
+    update({ antigravityStatus, antigravityError: null });
   },
 
   /**

@@ -3,7 +3,6 @@ import { useKeepAliveContext } from "keepalive-for-react";
 import { useLocation } from "react-router-dom";
 import { api, ServiceUnreachableError, type CallPage } from "../../shared/api";
 import { CallTable } from "./CallTable";
-import { callDegradationReasons } from "./CallFacts";
 import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
@@ -87,7 +86,7 @@ export function CallsPage() {
   // 筛选条件或每页条数变了就回到第一页：停在第 7 页却只剩 1 页结果，会是一片空白。
   useEffect(() => {
     setPage(1);
-  }, [client, status, route, model, debouncedSearch, pageSize]);
+  }, [client, status, route, model, debouncedSearch, degradedOnly, pageSize]);
 
   const clearFilters = () => {
     setSearch("");
@@ -174,6 +173,7 @@ export function CallsPage() {
         route: route === "all" ? undefined : route,
         model: model === "all" ? undefined : model,
         q: debouncedSearch || undefined,
+        degraded_only: degradedOnly || undefined,
       }, controller.signal).then((data) => {
         if (disposed || controller.signal.aborted) return;
         setPageData(data);
@@ -217,7 +217,7 @@ export function CallsPage() {
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [client, status, route, model, debouncedSearch, page, pageSize, refreshSeq, retrySeq, pageActive]);
+  }, [client, status, route, model, debouncedSearch, degradedOnly, page, pageSize, refreshSeq, retrySeq, pageActive]);
 
   const hasActiveFilter = client !== "all"
     || status !== "all"
@@ -226,7 +226,6 @@ export function CallsPage() {
     || debouncedSearch.length > 0
     || degradedOnly;
   const items = pageData?.items ?? [];
-  const visibleItems = degradedOnly ? items.filter((call) => callDegradationReasons(call).length > 0) : items;
   const summary = pageData?.summary ?? null;
   const successRate = summary === null || summary.calls === 0 ? null : summary.completed / summary.calls;
 
@@ -317,8 +316,8 @@ export function CallsPage() {
       {offline && items.length === 0
         ? <div className={styles.offline}><ServiceOfflineState /></div>
         : <CallTable
-          calls={visibleItems}
-          noCallsYet={!hasActiveFilter && !degradedOnly && pageData !== null && pageData.total === 0}
+          calls={items}
+          noCallsYet={!hasActiveFilter && pageData !== null && pageData.total === 0}
           onDetails={(call) => void appStore.openCallDetails(call.call_id)}
           onClearFilters={clearFilters}
           pagination={{

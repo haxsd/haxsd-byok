@@ -151,7 +151,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       </label></div>
       <div className={styles.filterRow}><ModelSelect mode="multiple" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
       <div className={styles.popoverActions}>
-        <button type="button" className={controls.secondary} onClick={() => onCustomOpenChange(false)}>{t("取消")}</button>
+        <button type="button" className={controls.secondary} onClick={() => onCustomOpenChange(false)}>{t("关闭")}</button>
         <button type="button" className={controls.primary} disabled={!customValid} onClick={onCustomApply}>{t("应用")}</button>
       </div>
     </div>, document.body)}
