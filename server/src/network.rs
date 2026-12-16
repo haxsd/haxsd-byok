@@ -806,6 +806,11 @@ pub(crate) const GITHUB_RELEASE_HOSTS: &[&str] = &[
     "objects.githubusercontent.com",
 ];
 
+/// HuggingFace 模型资产的下载域名：`huggingface.co` 收到 `GET` 后常 302 到
+/// `*.hf.co`（如 `us.aws.cdn.hf.co`）或 CDN 子域。首跳 URL 由 `semble-core` 固定
+/// 且下载后必须通过 SHA-256 校验，与 GitHub Release 下载同一套白名单边界。
+pub(crate) const HUGGINGFACE_MODEL_HOSTS: &[&str] = &[".huggingface.co", ".hf.co"];
+
 /// 插件运行时下载专用的客户端：沿用同一份代理设置，但允许在 GitHub 的下载域名之间
 /// 跟随重定向。
 ///
@@ -840,7 +845,7 @@ pub(crate) fn allow_listed_redirect(hosts: &'static [&'static str]) -> reqwest::
             tracing::warn!(
                 from,
                 to = %url,
-                "refusing a redirect outside the release allowlist"
+                "refusing a redirect outside the download allowlist"
             );
             return attempt.stop();
         }
@@ -848,12 +853,29 @@ pub(crate) fn allow_listed_redirect(hosts: &'static [&'static str]) -> reqwest::
     })
 }
 
-/// 白名单判定的全部规则：只走 HTTPS，且目标主机必须在名单里。
+/// 白名单判定的全部规则：只走 HTTPS 默认端口，且目标主机必须在名单里；以 `.` 开头
+/// 的条目匹配根域及任意级子域（如 `.hf.co` 匹配 `hf.co` 与 `us.aws.cdn.hf.co`，
+/// 不匹配 `evilhf.co`）。
 ///
 /// 单独抽出来是为了能直接测：策略闭包本身没法在测试里调用，而"哪一跳允许"
 /// 正是这条下载路径唯一放宽的安全边界。
 fn redirect_allowed(url: &reqwest::Url, hosts: &[&str]) -> bool {
-    url.scheme() == "https" && url.host_str().is_some_and(|host| hosts.contains(&host))
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url
+            .host_str()
+            .is_some_and(|host| hosts.iter().any(|pattern| host_matches(host, pattern)))
+}
+
+fn host_matches(host: &str, pattern: &str) -> bool {
+    if let Some(suffix) = pattern.strip_prefix('.') {
+        host == suffix
+            || (host.len() > suffix.len()
+                && host.ends_with(suffix)
+                && host.as_bytes()[host.len() - suffix.len() - 1] == b'.')
+    } else {
+        host == pattern
+    }
 }
 
 /// 由一份代理设置构建请求客户端。缓存构建与 `client_builder` 共用这条路径，
@@ -877,7 +899,7 @@ pub async fn client(store: &Store) -> Result<reqwest::Client> {
     Ok(client_builder(store).await?.build()?)
 }
 
-pub async fn blocking_client_builder(store: &Store) -> Result<reqwest::blocking::ClientBuilder> {
+async fn blocking_client_builder(store: &Store) -> Result<reqwest::blocking::ClientBuilder> {
     let settings = store.proxy_settings_secret().await?;
     let builder = reqwest::blocking::Client::builder()
         .use_native_tls()
@@ -888,6 +910,16 @@ pub async fn blocking_client_builder(store: &Store) -> Result<reqwest::blocking:
         OutboundProxy::Custom(proxy) => builder.proxy(*proxy),
         OutboundProxy::Direct => builder.no_proxy(),
     })
+}
+
+/// Semble 模型下载专用的阻塞客户端：沿用同一份代理设置，但允许在 HuggingFace 白名单
+/// 域名之间跟随重定向。
+pub async fn semble_model_client_builder(
+    store: &Store,
+) -> Result<reqwest::blocking::ClientBuilder> {
+    Ok(blocking_client_builder(store)
+        .await?
+        .redirect(allow_listed_redirect(HUGGINGFACE_MODEL_HOSTS)))
 }
 
 /// 出网请求的重定向策略：同源放行，跨源停止。
@@ -1843,5 +1875,22 @@ mod release_redirect_tests {
         assert!(redirect_allowed(&url("https://github.com/x.zip"), hosts));
         assert!(!redirect_allowed(&url("http://github.com/x.zip"), hosts));
         assert!(!redirect_allowed(&url("https://evil.example/x.zip"), hosts));
+    }
+
+    #[test]
+    fn huggingface_model_hosts_allowlist_only_allows_https_relays() {
+        let hosts = HUGGINGFACE_MODEL_HOSTS;
+        assert!(redirect_allowed(&url("https://huggingface.co/x"), hosts));
+        assert!(redirect_allowed(
+            &url("https://cdn.huggingface.co/x"),
+            hosts
+        ));
+        assert!(redirect_allowed(&url("https://hf.co/x"), hosts));
+        assert!(redirect_allowed(&url("https://us.aws.cdn.hf.co/x"), hosts));
+        assert!(!redirect_allowed(&url("http://hf.co/x"), hosts));
+        assert!(!redirect_allowed(&url("https://cdn.hf.co:8443/x"), hosts));
+        assert!(!redirect_allowed(&url("https://evilhf.co/x"), hosts));
+        assert!(!redirect_allowed(&url("https://hf.co.evil.com/x"), hosts));
+        assert!(!redirect_allowed(&url("https://hf.co./x"), hosts));
     }
 }

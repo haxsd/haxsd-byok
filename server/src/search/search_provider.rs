@@ -377,12 +377,16 @@ async fn engine(store: Option<Store>) -> Result<Arc<SearchEngine>> {
             let fingerprint = format!("{settings:?}");
             (
                 fingerprint,
-                crate::network::blocking_client_builder(store).await?,
+                crate::network::semble_model_client_builder(store).await?,
             )
         }
         None => (
             "direct".to_string(),
-            reqwest::blocking::Client::builder().use_native_tls(),
+            reqwest::blocking::Client::builder()
+                .use_native_tls()
+                .redirect(crate::network::allow_listed_redirect(
+                    crate::network::HUGGINGFACE_MODEL_HOSTS,
+                )),
         ),
     };
     if let Some(engine) = cached_engine(&fingerprint) {
@@ -394,8 +398,10 @@ async fn engine(store: Option<Store>) -> Result<Arc<SearchEngine>> {
     }
     // 阻塞客户端也要有硬上限:异步侧虽然有整体预算,但 `spawn_blocking` 里的线程不可中断,
     // 网络黑洞会让它一直挂在读上、把阻塞池占满 —— 下一次工具轮连 worker 都起不来。
-    let client = blocking_client(builder, SEMBLE_TIMEOUT)?;
+    // `reqwest::blocking::Client` 内部自带运行时，必须在阻塞线程里创建与销毁，否则会触发
+    // "Cannot drop a runtime in a context where blocking is not allowed" panic。
     let engine = tokio::task::spawn_blocking(move || {
+        let client = blocking_client(builder, SEMBLE_TIMEOUT)?;
         SearchEngine::load_default_with_client(SembleConfig::default(), &client)
             .map(Arc::new)
             .map_err(|error| Error::Config(format!("load Semble search engine: {error}")))
@@ -479,6 +485,21 @@ mod tests {
 
         *ENGINE.lock() = None;
         assert!(cached_engine("route-a").is_none(), "空缓存不该命中");
+    }
+
+    #[tokio::test]
+    async fn blocking_client_builds_and_drops_safely_inside_spawn_blocking() {
+        tokio::task::spawn_blocking(|| -> Result<()> {
+            let client = blocking_client(
+                reqwest::blocking::Client::builder().use_native_tls(),
+                SEMBLE_TIMEOUT,
+            )?;
+            drop(client);
+            Ok(())
+        })
+        .await
+        .unwrap()
+        .unwrap();
     }
 
     /// `repo` 没有审批这道门,所以本地路径必须自己限在 workspace 根内。
