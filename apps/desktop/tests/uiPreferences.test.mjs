@@ -151,7 +151,7 @@ test("a preference the server cannot store is reported as unconfirmed", async ()
 });
 
 test("a rollback-enabled save restores previous harness clients when the server fails", async () => {
-  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "antigravity"] });
+  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "devin"] });
   const { loadUiPreferences, saveUiPreferences, getUiPreferences } = await loadPreferences();
   await loadUiPreferences();
   settings.backend.route("PUT", DESKTOP, () => ({ status: 500, body: { message: "failed" } }));
@@ -159,7 +159,7 @@ test("a rollback-enabled save restores previous harness clients when the server 
   const confirmed = await saveUiPreferences({ visibleHarnessClients: null }, { rollbackOnFailure: true });
 
   assert.equal(confirmed, false);
-  assert.deepEqual(getUiPreferences().visibleHarnessClients, ["cursor", "antigravity"], "保存失败时回滚到之前的列表");
+  assert.deepEqual(getUiPreferences().visibleHarnessClients, ["cursor", "devin"], "保存失败时回滚到之前的列表");
 });
 
 test("a rollback-enabled save restores when the server does not confirm the cleared list", async () => {
@@ -174,7 +174,7 @@ test("a rollback-enabled save restores when the server does not confirm the clea
 });
 
 test("resetting harness clients during boot is not overwritten by the stale settings read", async () => {
-  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "codex", "antigravity"] });
+  const settings = installDesktopSettings({ visible_harness_clients: ["cursor", "codex", "devin"] });
   const pendingGet = deferred();
   settings.backend.route("GET", DESKTOP, () => pendingGet.promise);
   const { loadUiPreferences, saveUiPreferences, getUiPreferences } = await loadPreferences();
@@ -184,7 +184,7 @@ test("resetting harness clients during boot is not overwritten by the stale sett
   assert.equal(getUiPreferences().visibleHarnessClients, null, "重置后保留 null 标记，不删除字段");
   assert.equal(settings.stored().visible_harness_clients, null);
 
-  pendingGet.resolve({ body: { silent_start: false, show_dock_icon: true, developer_mode: false, visible_harness_clients: ["cursor", "codex", "antigravity"] } });
+  pendingGet.resolve({ body: { silent_start: false, show_dock_icon: true, developer_mode: false, visible_harness_clients: ["cursor", "codex", "devin"] } });
   await boot;
 
   assert.equal(getUiPreferences().visibleHarnessClients, null, "启动时读到的旧列表不能覆盖启动期间的重置");
@@ -237,7 +237,7 @@ test("unknown or malformed server values are treated as unset, not guessed", asy
 
   assert.deepEqual(preferencesFromSettings({
     silent_start: false, show_dock_icon: true, developer_mode: false,
-    visible_harness_clients: ["claude", "cursor", "invalid", "claude"],
+    visible_harness_clients: ["claude", "cursor", "invalid", "antigravity", "claude"],
   }), { visibleHarnessClients: ["cursor", "claude"] });
 
   assert.equal(coversPreferences({ theme: "midnight" }, { theme: "midnight" }), true);

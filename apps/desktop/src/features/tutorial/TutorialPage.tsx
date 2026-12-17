@@ -15,7 +15,6 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { arrowRightIcon, checkCircleIcon, refreshIcon } from "../../shared/ui/icons";
 import { navCallsIcon, navDevinIcon, navModelsIcon, navSettingsIcon } from "../../shared/ui/navIcons";
 import { buildOnboarding, type OnboardingClient } from "./onboarding";
-import { antigravityConnectionView } from "../plugins/antigravityConnectionView";
 import styles from "./TutorialPage.module.scss";
 
 /**
@@ -27,7 +26,6 @@ const onboardingClients: Array<{ id: OnboardingClient; label: string }> = [
   { id: "devin", label: "Devin" },
   { id: "codex", label: "Codex" },
   { id: "claude", label: "Claude" },
-  { id: "antigravity", label: "Antigravity" },
 ];
 
 /**
@@ -41,7 +39,7 @@ const onboardingClients: Array<{ id: OnboardingClient; label: string }> = [
  * 那一条进入清单与进度，其余三条不会被当成欠下的待办。选择只存在于页面状态里。
  */
 export function TutorialPage() {
-  const { models, cursorHarness, devinStatus, codexStatus, claudeStatus, claudeTakeover, antigravityStatus, calls } = useAppStore();
+  const { models, cursorHarness, devinStatus, codexStatus, claudeStatus, claudeTakeover, calls } = useAppStore();
   const { devinHostPath, devinInstallRoot } = useUiPreferences();
   const navigate = useNavigate();
   const [hostStatus, setHostStatus] = useState<DevinHostStatus | null>(null);
@@ -56,7 +54,6 @@ export function TutorialPage() {
     if (devinStatus?.enabled && devinStatus.ready && hostReady) return "devin";
     if (codexStatus?.enabled && codexStatus.listening && codexStatus.configured) return "codex";
     if (claudeStatus?.enabled && claudeStatus.listening && claudeTakeover?.desktop.state === "applied") return "claude";
-    if (antigravityConnectionView(antigravityStatus).active) return "antigravity";
     return "cursor";
   };
   const [client, setClient] = useState<OnboardingClient>(() => pickDefaultClient());
@@ -64,7 +61,7 @@ export function TutorialPage() {
   useEffect(() => {
     if (!userPickedRef.current) setClient(pickDefaultClient());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursorHarness, devinStatus, hostReady, codexStatus, claudeStatus, claudeTakeover, antigravityStatus]);
+  }, [cursorHarness, devinStatus, hostReady, codexStatus, claudeStatus, claudeTakeover]);
 
   // 计数由「刷新状态」按钮推进，让 Devin 设置状态跟着重读；卸载守卫保持原样。
   useEffect(() => {
@@ -84,9 +81,9 @@ export function TutorialPage() {
     return () => { cancelled = true; };
   }, [devinHostPath, devinInstallRoot, hostAttempt]);
 
-  const callCounts: Record<OnboardingClient, number> = { cursor: 0, devin: 0, codex: 0, claude: 0, antigravity: 0 };
+  const callCounts: Record<OnboardingClient, number> = { cursor: 0, devin: 0, codex: 0, claude: 0 };
   for (const call of calls) {
-    if (call.client_source === "cursor" || call.client_source === "devin" || call.client_source === "codex" || call.client_source === "claude" || call.client_source === "antigravity") {
+    if (call.client_source === "cursor" || call.client_source === "devin" || call.client_source === "codex" || call.client_source === "claude") {
       callCounts[call.client_source] += 1;
     }
   }
@@ -105,13 +102,6 @@ export function TutorialPage() {
       listening: claudeStatus.listening,
       desktop: claudeTakeover.desktop.state,
       running: claudeTakeover.desktop.running,
-    } : null,
-    antigravity: antigravityStatus ? {
-      enabled: antigravityStatus.enabled,
-      listening: antigravityStatus.listening,
-      hubConnected: antigravityStatus.hubConnected,
-      hubRunning: antigravityStatus.hubRunning,
-      error: antigravityStatus.error,
     } : null,
     hostConfigured: Boolean(hostStatus?.configured && hostStatus.extension.compatible && hostStatus.extension.patched),
     hostConfigRead: hostStatusRead,
@@ -140,8 +130,8 @@ export function TutorialPage() {
       answer: t("用你在设置里为每个模型填的单价乘实际用量；没填单价的模型不计入金额。计价方式（全时段固定，或高峰与低谷分别计价）由你为每个模型选择，币种跟随界面语言。它是估算，不是账单。"),
     },
     {
-      question: t("退出软件后 Grok Build、Devin、Codex、Claude 和 Antigravity 还能用吗？"),
-      answer: t("退出时会撤掉 Grok Build 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留，Antigravity 的本机网关也会停止监听；不再使用时建议先在对应接入页撤销接管。"),
+      question: t("退出软件后 Grok Build、Devin、Codex 和 Claude 还能用吗？"),
+      answer: t("退出时会撤掉 Grok Build 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留；不再使用时建议先在对应接入页撤销接管。"),
     },
     {
       question: t("点关闭按钮会退出应用吗？"),
@@ -159,7 +149,7 @@ export function TutorialPage() {
 
   const glossary: Array<[string, string]> = [
     [t("自带密钥（BYOK）"), t("Bring Your Own Key：用你自己的模型服务，而不是厂商内置的模型。")],
-    [t("接管"), t("把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置，Antigravity 通过 Orchestrator++ 接入。")],
+    [t("接管"), t("把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置。")],
     [t("本地 CA"), t("本机生成的一份证书，用于读取 Grok Build 的 HTTPS 请求。它需要安装到系统信任库（Windows 受信任的根证书颁发机构、macOS 钥匙串或 Linux 系统证书目录）才能让 Grok Build 信任它；安装会请你确认。")],
     [t("Devin 接入配置"), t("写入 Devin 用户设置里的 API 与推理地址，并对已支持的 Devin 客户端扩展放开读取这两个设置；不改模型协议、不写入模型地址。写入前会备份设置文件和 extension.js，并保留其他设置；请先完全退出 Devin。")],
     [t("缓存命中率"), t("缓存读取 /（缓存读取 + 非缓存输入）。它衡量的是「有多少输入是从提供方的缓存里读回来的」。")],
@@ -170,8 +160,8 @@ export function TutorialPage() {
     <Card className={styles.hero}>
       <div className={styles.heroText}>
         <span className={styles.heroEyebrow}>{t("这是什么")}</span>
-        <h2>{t("把 Grok Build（原 Cursor）、Devin、Codex、Claude 与 Antigravity 接到你自己的模型上")}</h2>
-        <p>{t("这些客户端默认只使用厂商模型。本应用在本机接住模型请求，用你配置的模型回答；登录、账号、遥测这些请求原样转发，厂商登录照常可用。五个接入模块各自独立，共用同一份模型库与统计数据。")}</p>
+        <h2>{t("把 Grok Build（原 Cursor）、Devin、Codex 与 Claude 接到你自己的模型上")}</h2>
+        <p>{t("这些客户端默认只使用厂商模型。本应用在本机接住模型请求，用你配置的模型回答；登录、账号、遥测这些请求原样转发，厂商登录照常可用。四个接入模块各自独立，共用同一份模型库与统计数据。")}</p>
       </div>
       <div className={styles.heroProgress}>
         {client === null ? <span className={styles.heroPrompt}>{t("先选择接入模块")}</span> : <>
@@ -230,7 +220,7 @@ export function TutorialPage() {
         title={t("一次请求的三段路")}
         description={t("客户端把请求发给本机网关，网关按你的配置调用模型服务，再把结果原样流回客户端。")}
         stages={[
-          { key: "client", label: t("客户端"), detail: "Grok Build / Devin / Codex / Claude / Antigravity", state: "up" },
+          { key: "client", label: t("客户端"), detail: "Grok Build / Devin / Codex / Claude", state: "up" },
           { key: "gateway", label: t("本机网关"), detail: t("改写模型与鉴权，其余透传"), state: "up" },
           { key: "model", label: t("你的模型"), detail: t("模型库里配置的服务"), state: "up" },
         ]}

@@ -33,10 +33,10 @@ test("CallsPage resets every active filter back to page 1 after clearing call hi
   }
 });
 
-test("CursorModelEditor documents that Orchestrator++ also requires context_window_tokens", async () => {
+test("CursorModelEditor documents that Codex gateway requires context_window_tokens", async () => {
   const source = await readFile(new URL("../src/features/models/CursorModelEditor.tsx", import.meta.url), "utf8");
 
-  assert.match(source, /Codex 网关与 Orchestrator\+\+（Antigravity）必须填写/);
+  assert.match(source, /Codex 网关必须填写模型文档中的真实上限/);
 });
 
 test("CallTable adapts column widths up to 1060px to eliminate the mid-width horizontal scrollbar", async () => {

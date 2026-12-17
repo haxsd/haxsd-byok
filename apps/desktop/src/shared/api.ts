@@ -1621,76 +1621,6 @@ function devinHostBody(path?: string, installRoot?: string, force = false): stri
   return JSON.stringify(body);
 }
 
-export interface AntigravityModelStatus {
-  modelHash: string;
-  displayName: string;
-  enabled: boolean;
-  orchestrator: boolean;
-  executor: boolean;
-  hasContextWindow: boolean;
-}
-
-export interface AntigravityStatus {
-  enabled: boolean;
-  port: number;
-  listening: boolean;
-  hubRunning?: boolean;
-  hubConnected?: boolean;
-  lastHubSeenAtMs?: number | null;
-  error: string | null;
-  hubExe: string | null;
-  models: AntigravityModelStatus[];
-}
-
-export interface AntigravityBinding {
-  modelHash: string;
-  enabled: boolean;
-  orchestrator: boolean;
-  executor: boolean;
-}
-
-export interface AntigravitySettingsInput {
-  enabled: boolean;
-  port: number;
-  bindings: AntigravityBinding[];
-}
-
-/**
- * Antigravity 状态的结构守卫。
- *
- * 面板按 `models` 逐行渲染、把 `port` 拼进端口输入框：任一字段类型不对都会在渲染里抛错，
- * React 卸掉整棵树只剩白屏。这里把坏结构统一变成一次可读的读取失败。
- */
-function usableAntigravityStatus(payload: unknown): AntigravityStatus {
-  const status = payload as Partial<AntigravityStatus> | null;
-  const invalidModel = (row: unknown) => {
-    const model = row as Partial<AntigravityModelStatus> | null;
-    return typeof model !== "object" || model === null
-      || typeof model.modelHash !== "string" || model.modelHash === ""
-      || typeof model.displayName !== "string"
-      || typeof model.enabled !== "boolean"
-      || typeof model.orchestrator !== "boolean"
-      || typeof model.executor !== "boolean"
-      || typeof model.hasContextWindow !== "boolean";
-  };
-  if (
-    typeof status !== "object" || status === null
-    || typeof status.enabled !== "boolean"
-    || typeof status.listening !== "boolean"
-    || typeof status.port !== "number" || !Number.isInteger(status.port) || status.port < 0
-    || (status.error !== null && typeof status.error !== "string")
-    || (status.hubExe !== null && typeof status.hubExe !== "string")
-    || (status.hubRunning !== undefined && typeof status.hubRunning !== "boolean")
-    || (status.hubConnected !== undefined && typeof status.hubConnected !== "boolean")
-    || (status.lastHubSeenAtMs !== undefined && status.lastHubSeenAtMs !== null && typeof status.lastHubSeenAtMs !== "number")
-    || !Array.isArray(status.models)
-    || status.models.some(invalidModel)
-  ) {
-    throw unusableRead("Antigravity 状态");
-  }
-  return status as AntigravityStatus;
-}
-
 /** 调用记录一页的请求：结构不对时按空页处理，不把渲染带崩。 */
 function usableCallPage(payload: unknown): CallPage {
   if (typeof payload !== "object" || payload === null) throw unusableRead("调用记录分页");
@@ -1715,9 +1645,6 @@ function usableCallPage(payload: unknown): CallPage {
 
 export const api = {
   appInfo: () => request<AppInfo>("/app-info"),
-  antigravityStatus: (signal?: AbortSignal) => request<unknown>("/antigravity", { signal }).then(usableAntigravityStatus),
-  setAntigravity: (settings: AntigravitySettingsInput) => request<unknown>("/antigravity", { method: "PUT", body: JSON.stringify(settings) }).then(usableAntigravityStatus),
-  launchAntigravity: (options?: { forceRestart?: boolean }) => request<unknown>("/antigravity/launch", { method: "POST", body: options ? JSON.stringify(options) : undefined }).then(usableAntigravityStatus),
   models: (signal?: AbortSignal) => request<unknown>("/models", { signal }).then(rows => usableRows<Model>(rows, "model_hash", "模型列表")),
   createModels: (models: ModelInput[]) => request<unknown>("/models", { method: "POST", body: JSON.stringify({ models }) }).then(rows => usableRows<Model>(rows, "model_hash", "模型库")),
   duplicateModel: (hash: string, displayName: string) => request<unknown>(`/models/${encodeURIComponent(hash)}/duplicate`, { method: "POST", body: JSON.stringify({ display_name: displayName }) }).then(row => requireRow<Model>(row, "model_hash", "复制模型")),

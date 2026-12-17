@@ -1,13 +1,12 @@
 import type { IconifyIcon } from "@iconify/react";
 import cursorIconUrl from "../../shared/assets/icons/cursor.svg";
-import { navAntigravityIcon, navCodexIcon, navDevinIcon } from "../../shared/ui/navIcons";
+import { navCodexIcon, navDevinIcon } from "../../shared/ui/navIcons";
 import { terminalIcon } from "../../shared/ui/icons";
-import type { AntigravityStatus, ClaudeStatus, ClaudeTakeover, CodexStatus, CursorHarnessStatus, DevinHostStatus, DevinStatus } from "../../shared/api";
+import type { ClaudeStatus, ClaudeTakeover, CodexStatus, CursorHarnessStatus, DevinHostStatus, DevinStatus } from "../../shared/api";
 import type { EntryStatus, StatusTone } from "../../shell/connectionStatus";
 import { cursorEntryStatus, devinEntryStatus } from "../../shell/connectionStatus";
 import { codexConnectionView } from "../codex/codexConnectionView";
 import { claudeConnectionView } from "../claude/claudeConnectionView";
-import { antigravityConnectionView, antigravityEntryStatus } from "../plugins/antigravityConnectionView";
 
 /**
  * 客户端接入模块的清单。
@@ -22,9 +21,9 @@ export interface HarnessClientEntry {
   status: EntryStatus<string> | null;
 }
 
-export type HarnessClientId = "cursor" | "devin" | "codex" | "claude" | "antigravity";
+export type HarnessClientId = "cursor" | "devin" | "codex" | "claude";
 
-export const DEFAULT_VISIBLE_HARNESS_CLIENTS: readonly HarnessClientId[] = ["cursor", "codex", "antigravity"];
+export const DEFAULT_VISIBLE_HARNESS_CLIENTS: readonly HarnessClientId[] = ["cursor", "codex"];
 
 export interface HarnessClient {
   id: HarnessClientId;
@@ -41,8 +40,6 @@ export interface HarnessState {
   codexStatus: CodexStatus | null;
   claudeStatus: ClaudeStatus | null;
   claudeTakeover: ClaudeTakeover | null;
-  antigravityStatus?: AntigravityStatus | null;
-  antigravityError?: unknown;
 }
 
 export const harnessClients: HarnessClient[] = [
@@ -85,17 +82,6 @@ export const harnessClients: HarnessClient[] = [
     entry: ({ claudeStatus, claudeTakeover }) => {
       const status = claudeConnectionView(claudeStatus, claudeTakeover);
       return { active: status.state === "taken-over", status };
-    },
-  },
-  {
-    id: "antigravity",
-    path: "/harness/antigravity",
-    label: "Antigravity",
-    icon: navAntigravityIcon,
-    entry: ({ antigravityStatus, antigravityError }) => {
-      const status = antigravityEntryStatus(antigravityStatus ?? null, antigravityError);
-      const view = antigravityConnectionView(antigravityStatus ?? null, antigravityError);
-      return { active: view.active, status };
     },
   },
 ];

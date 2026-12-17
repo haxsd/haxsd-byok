@@ -1,7 +1,0 @@
-@use "../../styles/typography" as type;
-
-.page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oa-section-gap);
-}

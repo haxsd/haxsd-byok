@@ -108,8 +108,6 @@ struct ClientCache {
     cursor: Option<reqwest::Client>,
     provider: HashMap<Duration, reqwest::Client>,
     devin: Option<reqwest::Client>,
-    /// Antigravity 的透传是流式的：不能用 `default` 的总超时客户端。
-    antigravity: Option<reqwest::Client>,
     /// 图片下载里没有 DNS 钉住的那些请求（字面公网 IP、测试放行）。
     ///
     /// 它们与钉住的客户端只差一个 `resolve_to_addrs`，每次下载重新建一个客户端等于
@@ -189,26 +187,6 @@ impl NetworkClients {
             .read_timeout(CURSOR_IDLE_TIMEOUT)
             .build()?;
         cache.cursor = Some(client.clone());
-        cache.route = Some(RouteSnapshot::of(&settings));
-        Ok(client)
-    }
-
-    /// Antigravity 的官方透传是流式的（原生模型生成可能持续数分钟），不能套用
-    /// `default_client` 的 30 秒总超时；连接与每次读的空闲上界沿用官方转发那套。
-    pub async fn antigravity_client(&self) -> Result<reqwest::Client> {
-        if let Some(client) = self.cache.read().await.antigravity.clone() {
-            return Ok(client);
-        }
-        let mut cache = self.cache.write().await;
-        if let Some(client) = cache.antigravity.clone() {
-            return Ok(client);
-        }
-        let settings = self.store.proxy_settings_secret().await?;
-        let client = settings_builder(&settings)?
-            .connect_timeout(CURSOR_CONNECT_TIMEOUT)
-            .read_timeout(CURSOR_IDLE_TIMEOUT)
-            .build()?;
-        cache.antigravity = Some(client.clone());
         cache.route = Some(RouteSnapshot::of(&settings));
         Ok(client)
     }
@@ -355,7 +333,6 @@ impl NetworkClients {
             CachedClient::Cursor => self.cursor_client().await,
             CachedClient::Devin => self.devin_client().await,
             CachedClient::Default => self.default_client().await,
-            CachedClient::Antigravity => self.antigravity_client().await,
         };
         match rebuilt {
             Ok(client) => Some(client),
@@ -470,8 +447,6 @@ enum CachedClient {
     Devin,
     /// 控制面请求（元数据、模型发现）用的短超时客户端。
     Default,
-    /// Antigravity 透传用的无总超时客户端。
-    Antigravity,
 }
 
 /// 一次出网请求用的客户端，外加"失败后按当前配置重建"的能力。
@@ -529,7 +504,7 @@ impl OutboundClient {
         })
     }
 
-    /// 控制面请求用的客户端：元数据转发（Antigravity 目录、角色与配置）走这条。
+    /// 控制面请求用的客户端：元数据发现、目录与配置走这条。
     ///
     /// 与 `default_client` 是同一份缓存项，但带上重建能力：系统代理那一跳断掉时，
     /// 客户端登录/初始化会一直卡在这些请求上，而注册表与环境变量都没变，看门狗不会
@@ -539,15 +514,6 @@ impl OutboundClient {
         Ok(Self {
             client,
             recovery: Some((clients, CachedClient::Default)),
-        })
-    }
-
-    /// Antigravity 透传用的客户端（无总超时），恢复语义与另外几条路径一致。
-    pub async fn antigravity(clients: NetworkClients) -> Result<Self> {
-        let client = clients.antigravity_client().await?;
-        Ok(Self {
-            client,
-            recovery: Some((clients, CachedClient::Antigravity)),
         })
     }
 
@@ -1016,7 +982,6 @@ mod tests {
             cache.cursor.is_some(),
             !cache.provider.is_empty(),
             cache.devin.is_some(),
-            cache.antigravity.is_some(),
             cache.image_unpinned.is_some(),
         ]
         .iter()
@@ -1185,43 +1150,6 @@ mod tests {
             "上界由客户端自己给,不该真的等满: {:?}",
             started.elapsed()
         );
-    }
-
-    /// Antigravity 的透传是长驻流：拿到响应头后 31 秒还没有读完，不能像控制面
-    /// 客户端那样在 30 秒处被总超时掐断；这里用暂停时钟直接盯住这个边界。
-    #[tokio::test]
-    async fn the_antigravity_client_does_not_cap_a_slow_stream() {
-        let (_directory, store) = test_store().await;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = [0_u8; 1024];
-            let _ = socket.read(&mut request).await;
-            socket
-                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n")
-                .await
-                .unwrap();
-            // 响应头已发，正文永远不结束：模拟正常但缓慢的 SSE。
-            std::future::pending::<()>().await;
-        });
-        let clients = NetworkClients::new(store);
-        let client = clients.antigravity_client().await.unwrap();
-        tokio::time::pause();
-
-        let response = client
-            .get(format!("http://{address}/v1/models"))
-            .send()
-            .await
-            .unwrap();
-        let body = response.text();
-        tokio::pin!(body);
-        tokio::select! {
-            result = &mut body => panic!(
-                "Antigravity 客户端在 30 秒处截断了长流: {result:?}"
-            ),
-            _ = tokio::time::sleep(Duration::from_secs(31)) => {}
-        }
     }
 
     /// Devin 转发同样是长驻出网：系统代理那一跳死了要能重建（gateway 侧），而
@@ -1505,59 +1433,6 @@ mod tests {
 
         let response = rebuilt
             .get("http://devin.invalid/v1/chat/completions")
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), reqwest::StatusCode::OK);
-        assert_eq!(
-            connections.load(std::sync::atomic::Ordering::SeqCst),
-            1,
-            "重建后的客户端必须发到新代理"
-        );
-        assert!(
-            !clients.outbound_route_changed().await,
-            "缓存必须已经对应新配置"
-        );
-    }
-
-    /// Antigravity 透传用的客户端同样要能自愈，且重建必须回到无总超时那一项。
-    ///
-    /// 客户端登录后的透传是长驻的，系统代理那一跳死掉时看门狗不会重建（注册表与
-    /// 环境变量都没变）；`OutboundClient::antigravity` 走同一套"连接失败就按当前配置
-    /// 重建"的语义，但重建后的客户端必须仍是那份不设总超时的连接池。
-    #[tokio::test]
-    async fn the_antigravity_client_is_rebuilt_after_a_connection_failure() {
-        let (_directory, store) = test_store().await;
-        store
-            .set_proxy_settings(proxy_settings_input(
-                ProxyMode::Custom,
-                format!("http://{}", dead_address().await),
-            ))
-            .await
-            .unwrap();
-        let clients = NetworkClients::new(store.clone());
-        let outbound = OutboundClient::antigravity(clients.clone()).await.unwrap();
-
-        let error = outbound
-            .client()
-            .get("http://antigravity.invalid/v1internal:fetchAvailableModels")
-            .send()
-            .await
-            .expect_err("指向没人监听的代理端口必须连接失败");
-        assert!(error.is_connect(), "失败必须来自连接: {error:?}");
-
-        let (proxy, connections) = proxy_stub().await;
-        store
-            .set_proxy_settings(proxy_settings_input(ProxyMode::Custom, proxy))
-            .await
-            .unwrap();
-        let rebuilt = outbound
-            .rebuild_after(&error)
-            .await
-            .expect("路由变了必须给出重建后的客户端");
-
-        let response = rebuilt
-            .get("http://antigravity.invalid/v1internal:fetchAvailableModels")
             .send()
             .await
             .unwrap();

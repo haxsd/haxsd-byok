@@ -49,7 +49,7 @@ export function commandPaletteCommands(input: {
   ];
   const settingsCommands: PaletteCommand[] = [
     { id: "settings-appearance", group: t("系统设置"), label: t("外观与语言"), keywords: "theme language appearance 主题 语言 外观", icon: navSettingsIcon, run: go("/settings?section=general") },
-    { id: "settings-harness-clients", group: t("系统设置"), label: t("接入客户端"), keywords: "harness clients cursor devin codex claude antigravity 接入 客户端 显示 开关", icon: navSettingsIcon, run: go("/settings?section=general") },
+    { id: "settings-harness-clients", group: t("系统设置"), label: t("接入客户端"), keywords: "harness clients cursor devin codex claude 接入 客户端 显示 开关", icon: navSettingsIcon, run: go("/settings?section=general") },
     { id: "settings-usage", group: t("系统设置"), label: t("记录与用量"), keywords: "recording calls usage detailed 记录 详细 请求 响应", icon: navSettingsIcon, run: go("/settings?section=usage") },
     { id: "settings-pricing", group: t("系统设置"), label: t("模型定价"), keywords: "pricing cost price 单价 价格 费用", icon: navSettingsIcon, run: go("/settings?section=usage&expand=pricing") },
     { id: "settings-storage", group: t("系统设置"), label: t("存储管理"), keywords: "storage cleanup vacuum disk 存储 清理 空间", icon: navSettingsIcon, run: go("/settings?section=usage") },

@@ -12,7 +12,7 @@ export function settingsSections(developerMode: boolean): SettingsSection[] {
     { id: "general", label: t("常规"), items: [
       { id: "appearance", label: t("外观与语言"), keywords: "语言 主题 外观 language theme appearance язык тема оформление" },
       { id: "app", label: t("启动与窗口"), keywords: "开机 静默 启动 窗口 托盘 dock autostart startup window автозапуск окно трей" },
-      { id: "harness-clients", label: t("接入客户端"), keywords: "接入 客户端 开关 显示 harness clients cursor devin codex claude antigravity клиенты" },
+      { id: "harness-clients", label: t("接入客户端"), keywords: "接入 客户端 开关 显示 harness clients cursor devin codex claude клиенты" },
       { id: "vision", label: t("图片识别"), keywords: "图片 视觉 识别 截图 image vision screenshot изображение зрение скриншот" },
     ] },
     { id: "network", label: t("网络"), items: [

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    antigravity::{AntigravityService, AntigravitySettings, AntigravityStatus},
     devin::gateway::{DevinBoundPorts, DevinListening},
     local_app::CursorHarness,
     model::{CursorRunTraceSummary, LlmCallRequest, LlmCallResponseChunk, LlmCallSummary},
@@ -40,7 +39,6 @@ pub struct ControlService {
     /// 正在运行的 Devin 网关持有的端口。保存 Devin 设置时要靠它区分"占用者是
     /// 本应用自己"与"占用者是别的程序"；没在监听时三个端口都归别人判。
     devin_bound_ports: DevinListening,
-    antigravity: AntigravityService,
     model_tests: ModelTests,
 }
 
@@ -123,7 +121,6 @@ impl ControlService {
         plugins: PluginRegistry,
         clients: crate::network::NetworkClients,
         devin_bound_ports: DevinListening,
-        antigravity: AntigravityService,
     ) -> Result<Self> {
         Ok(Self {
             cursor_harness: CursorHarness::new(store.clone())?,
@@ -133,34 +130,11 @@ impl ControlService {
             plugins,
             clients,
             devin_bound_ports,
-            antigravity,
             model_tests: ModelTests::default(),
         })
     }
 
     pub fn cursor_harness(&self) -> &CursorHarness {
         &self.cursor_harness
-    }
-
-    pub async fn antigravity_status(&self) -> Result<AntigravityStatus> {
-        self.antigravity.status().await
-    }
-
-    pub async fn update_antigravity(
-        &self,
-        settings: AntigravitySettings,
-    ) -> Result<AntigravityStatus> {
-        self.antigravity.update(settings).await
-    }
-
-    pub async fn launch_antigravity(&self, force_restart: bool) -> Result<()> {
-        self.antigravity.launch_hub(force_restart).await
-    }
-
-    /// 模型库变化后让运行中的 Antigravity 网关重读目录；失败只记日志。
-    pub async fn refresh_antigravity_catalog(&self) {
-        if let Err(error) = self.antigravity.refresh_catalog().await {
-            tracing::warn!(%error, "Antigravity catalog refresh failed");
-        }
     }
 }

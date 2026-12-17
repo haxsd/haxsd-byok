@@ -170,16 +170,6 @@ export function installAppBackend(overrides = {}) {
       },
     },
     pluginRuntime: pluginRuntimeStatus(),
-    antigravityStatus: {
-      enabled: false,
-      listening: false,
-      port: 43122,
-      hubExe: null,
-      hubRunning: false,
-      hubConnected: false,
-      error: null,
-      models: [],
-    },
     plugins: [],
     desktop: { silent_start: false, show_dock_icon: true, developer_mode: false },
     ...overrides,
@@ -221,7 +211,6 @@ export function installAppBackend(overrides = {}) {
   }
   backend.route("GET", `${API_ROOT}/harness/cursor/status`, () => ({ body: state.cursorHarness }));
   backend.route("GET", `${API_ROOT}/devin/status`, () => ({ body: state.devinStatus }));
-  backend.route("GET", `${API_ROOT}/antigravity`, () => ({ body: state.antigravityStatus }));
   backend.route("GET", `${API_ROOT}/plugins/runtime`, () => ({ body: state.pluginRuntime }));
   backend.route("GET", `${API_ROOT}/plugins`, () => ({ body: state.plugins }));
   backend.route("GET", `${API_ROOT}/settings/desktop`, () => ({ body: { ...state.desktop } }));

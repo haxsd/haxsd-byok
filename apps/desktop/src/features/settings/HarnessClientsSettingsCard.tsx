@@ -25,8 +25,6 @@ export function HarnessClientsSettingsCard() {
     codexStatus,
     claudeStatus,
     claudeTakeover,
-    antigravityStatus,
-    antigravityError,
   } = useAppStore();
   const preferences = useUiPreferences();
   const [saving, setSaving] = useState(false);
@@ -46,8 +44,6 @@ export function HarnessClientsSettingsCard() {
     codexStatus,
     claudeStatus,
     claudeTakeover,
-    antigravityStatus,
-    antigravityError,
   };
 
   const toggleClient = async (id: HarnessClientId, enabled: boolean) => {

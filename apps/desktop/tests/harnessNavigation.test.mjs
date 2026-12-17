@@ -15,7 +15,7 @@ await loader.load("/src/shared/ui/Controls.module.scss");
 installBrowserDoubles();
 test.after(() => loader.close());
 
-const idle = { cursorHarness: null, devinStatus: null, devinHostStatus: null, codexStatus: null, claudeStatus: null, claudeTakeover: null, antigravityStatus: null };
+const idle = { cursorHarness: null, devinStatus: null, devinHostStatus: null, codexStatus: null, claudeStatus: null, claudeTakeover: null };
 const state = (overrides) => ({ ...idle, ...overrides });
 const connectedDevin = {
   devinStatus: {
@@ -44,14 +44,14 @@ test("Devin settings without the extension patch do not count as connected", asy
     codexStatus: { enabled: true, listening: true, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
   });
   assert.equal(harnessClients.find((client) => client.id === "devin").entry(snapshot).active, false);
-  assert.equal(harnessEntryStatus(snapshot).label, "1/5 已接入");
+  assert.equal(harnessEntryStatus(snapshot).label, "1/4 已接入");
 });
 
 test("every client module is declared once, with its own path and status", async () => {
   const { harnessClients, harnessClientAt } = await loader.load("/src/features/harness/harnessClients.ts");
 
-  assert.deepEqual(harnessClients.map((client) => client.id), ["cursor", "devin", "codex", "claude", "antigravity"]);
-  assert.deepEqual(harnessClients.map((client) => client.path), ["/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/harness/antigravity"]);
+  assert.deepEqual(harnessClients.map((client) => client.id), ["cursor", "devin", "codex", "claude"]);
+  assert.deepEqual(harnessClients.map((client) => client.path), ["/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude"]);
   for (const client of harnessClients) {
     assert.ok(client.label.length > 0, `${client.id} needs a label`);
     assert.ok(client.icon, `${client.id} needs an icon`);
@@ -62,17 +62,6 @@ test("every client module is declared once, with its own path and status", async
   assert.equal(harnessClients[1].entry(idle).status, null, "Devin reports nothing before the first read");
   assert.equal(harnessClients[2].entry(idle).status.state, "checking", "Codex reports that it is still reading");
   assert.equal(harnessClients[3].entry(idle).status.state, "checking", "Claude reports that it is still reading");
-  assert.equal(harnessClients[4].entry(idle).status, null, "Antigravity reports nothing before the first read");
-  // Antigravity 状态推导统一走 antigravityConnectionView：
-  // error 优先红；仅当无 error、已启用、已监听且 hubConnected === true 才计为 active。
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: false, listening: false, hubConnected: false, hubRunning: false, error: "boom", port: 43122, models: [] } })).status.tone, "bad");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).active, false, "listening but hub not connected must not count as active");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubConnected: false, hubRunning: true, error: null, port: 43122, models: [] } })).active, false, "stale hub must not count as active");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubExe: false, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).active, false, "missing hub exe must not count as active");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubExe: "/hub", hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] } })).active, true);
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: true, hubExe: "/hub", hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] } })).status.state, "connected");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: true, listening: false, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).status.tone, "warn");
-  assert.equal(harnessClients[4].entry(state({ antigravityStatus: { enabled: false, listening: false, hubConnected: false, hubRunning: false, error: null, port: 43122, models: [] } })).status.state, "disabled");
 
   assert.equal(harnessClientAt("/harness/devin")?.id, "devin", "an exact client path resolves");
   assert.equal(harnessClientAt("/harness/codex/sessions")?.id, "codex", "a child path resolves to its client");
@@ -91,7 +80,7 @@ test("the top entry keeps a neutral tone while only some clients are in use", as
   }));
   assert.equal(cursorOnly.state, "1-active");
   assert.equal(cursorOnly.tone, "idle");
-  assert.match(cursorOnly.label, /1\/5/);
+  assert.match(cursorOnly.label, /1\/4/);
 
   // Devin 保存了但端口还没起来：客户端自己可以提醒，但"没全接"不该把总入口染黄。
   const pending = harnessEntryStatus(state({
@@ -100,24 +89,23 @@ test("the top entry keeps a neutral tone while only some clients are in use", as
   }));
   assert.equal(pending.tone, "idle");
 
-  // 截图里的真实状态：3/4 在用，第 4 个只是没启用/待重启，整体保持中性。
+  // 3/4 在用，第 4 个只是没启用/待重启，整体保持中性。
   const partial = harnessEntryStatus(state({
     cursorHarness: { mode: "local", settings_applied: true },
     ...connectedDevin,
     codexStatus: { enabled: true, listening: true, port: 43120, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
   }));
-  assert.equal(partial.label, "3/5 已接入");
+  assert.equal(partial.label, "3/4 已接入");
   assert.equal(partial.tone, "idle");
-  // 5 端全接通时显示 5/5 且 ok。
+  // 4 端全接通时显示 4/4 且 ok。
   const allActive = harnessEntryStatus(state({
     cursorHarness: { mode: "local", settings_applied: true },
     ...connectedDevin,
     codexStatus: { enabled: true, listening: true, port: 43120, configured: true, config_conflict: false, restorable: true, conflicts: [], conflict_kind: "none", route_owned: true, managed_conflicts: [], managed_error: null, managed_scope: "local_system_only", chatgpt_signed_in: true, home: "x", calls: 0, last_error: null },
     claudeStatus: { enabled: true, listening: true, port: 43121, base_url: "http://127.0.0.1:43121", token: "x", models: 1, default_model_hash: "m", calls: 0, last_error: null },
     claudeTakeover: { desktop: { state: "applied", config_source: "local", profile_path: "/x", backup_path: "/b", restorable: true, running: false, conflicts: [], guided: false } },
-    antigravityStatus: { enabled: true, listening: true, hubExe: "/hub", hubConnected: true, hubRunning: true, error: null, port: 43122, models: [] },
   }));
-  assert.equal(allActive.label, "5/5 已接入");
+  assert.equal(allActive.label, "4/4 已接入");
   assert.equal(allActive.tone, "ok");
 
   // 真正的配置冲突仍然要红：这不是"还没全接"，而是需要处理的问题。
@@ -148,7 +136,7 @@ test("the page-level switch renders one entry per declared client with its own s
     ),
   ));
 
-  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"], ["/harness/antigravity", "Antigravity"]]) {
+  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"]]) {
     assert.match(markup, new RegExp(`href="${path}"`), `${path} is reachable from the switch`);
     assert.match(markup, new RegExp(`>${label}<`), `${label} keeps its own label`);
   }
@@ -210,20 +198,20 @@ test("visible harness client selection filters entry status, tabs and falls back
   const { HarnessTabs } = await loader.load("/src/features/harness/HarnessTabs.tsx");
   const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
 
-  assert.deepEqual(DEFAULT_VISIBLE_HARNESS_CLIENTS, ["cursor", "codex", "antigravity"]);
-  assert.deepEqual(normalizeVisibleHarnessClientIds(["claude", "unknown", "cursor", "claude"]), ["cursor", "claude"]);
+  assert.deepEqual(DEFAULT_VISIBLE_HARNESS_CLIENTS, ["cursor", "codex"]);
+  assert.deepEqual(normalizeVisibleHarnessClientIds(["claude", "unknown", "antigravity", "cursor", "claude"]), ["cursor", "claude"]);
   assert.equal(normalizeVisibleHarnessClientIds([]), null);
   assert.equal(normalizeVisibleHarnessClientIds("cursor"), null);
 
   const defaultClients = visibleHarnessClients(null);
-  assert.deepEqual(defaultClients.map((client) => client.id), ["cursor", "codex", "antigravity"]);
+  assert.deepEqual(defaultClients.map((client) => client.id), ["cursor", "codex"]);
 
-  // 即使隐藏的 Devin 已接管，按默认可见子集聚合时也不计入分母/分子；而 Cursor 接管时显示 1/3。
+  // 即使隐藏的 Devin 已接管，按默认可见子集聚合时也不计入分母/分子；而 Cursor 接管时显示 1/2。
   const subsetStatus = harnessEntryStatus(
     state({ cursorHarness: { mode: "local", settings_applied: true }, ...connectedDevin }),
     defaultClients,
   );
-  assert.equal(subsetStatus.label, "1/3 已接入");
+  assert.equal(subsetStatus.label, "1/2 已接入");
   assert.equal(subsetStatus.tone, "idle");
 
   // 传自定义子集给 HarnessTabs 时仅渲染这些切换项。
@@ -244,5 +232,4 @@ test("visible harness client selection filters entry status, tabs and falls back
   assert.match(markup, /href="\/harness\/claude"/);
   assert.doesNotMatch(markup, /href="\/harness\/devin"/);
   assert.doesNotMatch(markup, /href="\/harness\/codex"/);
-  assert.doesNotMatch(markup, /href="\/harness\/antigravity"/);
 });

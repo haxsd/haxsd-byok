@@ -152,7 +152,7 @@ test("visibleClients limits harness commands and the top-level harness entry rou
   const { commandPaletteCommands } = await loadModules();
   const { harnessClients } = await loader.load("/src/features/harness/harnessClients.ts");
   const visited = [];
-  const customClients = harnessClients.filter((client) => client.id === "codex" || client.id === "antigravity");
+  const customClients = harnessClients.filter((client) => client.id === "codex" || client.id === "claude");
   const commands = commandPaletteCommands({
     calls: [],
     models: [],
@@ -164,7 +164,7 @@ test("visibleClients limits harness commands and the top-level harness entry rou
   });
 
   const clientIds = commands.filter((entry) => entry.id.startsWith("page-harness-")).map((entry) => entry.id);
-  assert.deepEqual(clientIds, ["page-harness-codex", "page-harness-antigravity"]);
+  assert.deepEqual(clientIds, ["page-harness-codex", "page-harness-claude"]);
 
   const harnessEntry = commands.find((entry) => entry.id === "page-harness");
   assert.ok(harnessEntry);

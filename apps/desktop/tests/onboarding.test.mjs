@@ -214,7 +214,7 @@ test("the Claude step surfaces Desktop conflicts and stale takeovers", async () 
 test("every displayed step carries the fields the checklist renders", async () => {
   const buildOnboarding = await loadOnboarding();
 
-  for (const client of ["cursor", "devin", "codex", "claude", "antigravity"]) {
+  for (const client of ["cursor", "devin", "codex", "claude"]) {
     const view = buildOnboarding(input({ client }));
     const keys = view.steps.map((step) => step.key);
     assert.equal(new Set(keys).size, keys.length, "step keys are unique");
@@ -240,44 +240,4 @@ test("a call from another client never completes the selected client's verificat
   const verify = view.steps.find((step) => step.key === "verify");
   assert.equal(verify.done, false);
   assert.equal(verify.status, "还没有调用记录");
-});
-
-test("picking Antigravity adds the Antigravity step and never counts other clients", async () => {
-  const buildOnboarding = await loadOnboarding();
-
-  const view = buildOnboarding(input({
-    client: "antigravity",
-    modelCount: 1,
-    cursor: cursorHarness({ mode: "official" }),
-    devin: devinStatus({ enabled: false, listening: false, ready: false }),
-    codex: codexStatus({ enabled: false, listening: false, configured: false }),
-    claude: claudeStatus({ enabled: false, listening: false, desktop: "ready" }),
-    antigravity: { enabled: true, listening: true, hubConnected: true, hubRunning: true, error: null },
-    callCounts: { antigravity: 1 },
-  }));
-
-  assert.deepEqual(view.steps.map((step) => step.key), ["model", "antigravity", "verify"]);
-  assert.equal(view.total, 3);
-  assert.equal(view.completed, 3);
-});
-
-test("the Antigravity step reflects errors, startup wait, hub restart, and connection", async () => {
-  const buildOnboarding = await loadOnboarding();
-
-  const rows = [
-    { value: null, done: false, status: "读取中…" },
-    { value: { enabled: false, listening: false, error: "port busy" }, done: false, status: "需要处理" },
-    { value: { enabled: false, listening: false }, done: false, status: "网关未启用" },
-    { value: { enabled: true, listening: false }, done: false, status: "网关已启用，等待端口就绪" },
-    { value: { enabled: true, listening: true, hubConnected: false, hubRunning: true }, done: false, status: "网关已监听，待重启 Antigravity Hub" },
-    { value: { enabled: true, listening: true, hubConnected: false, hubRunning: false }, done: false, status: "网关已监听，等待 Hub 接入" },
-    { value: { enabled: true, listening: true, hubConnected: true, error: null }, done: true, status: "已连通" },
-  ];
-
-  for (const row of rows) {
-    const view = buildOnboarding(input({ client: "antigravity", modelCount: 1, antigravity: row.value }));
-    const step = view.steps.find((item) => item.key === "antigravity");
-    assert.equal(step.done, row.done, row.status);
-    assert.equal(step.status, row.status);
-  }
 });

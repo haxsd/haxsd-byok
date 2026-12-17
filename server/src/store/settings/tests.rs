@@ -409,7 +409,7 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
                     "devin_host_path":"/usr/local/bin/devin",
                     "devin_install_root":"/opt/Devin",
                     "disclosure":{"models":true,"storage":false},
-                    "visible_harness_clients":["cursor","codex","antigravity","claude"]}"#,
+                    "visible_harness_clients":["cursor","codex","devin","claude"]}"#,
         ))
         .await
         .unwrap();
@@ -434,7 +434,7 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
         Some(vec![
             "cursor".into(),
             "codex".into(),
-            "antigravity".into(),
+            "devin".into(),
             "claude".into()
         ])
     );
@@ -460,7 +460,7 @@ async fn desktop_settings_round_trip_and_partial_updates_keep_the_other_fields()
         Some(vec![
             "cursor".into(),
             "codex".into(),
-            "antigravity".into(),
+            "devin".into(),
             "claude".into()
         ])
     );
@@ -526,13 +526,13 @@ async fn visible_harness_clients_keep_order_and_can_be_cleared_with_null() {
 
     let saved = store
         .update_desktop_settings(patch(
-            r#"{"visible_harness_clients":["cursor","codex","antigravity"]}"#,
+            r#"{"visible_harness_clients":["cursor","codex","devin"]}"#,
         ))
         .await
         .unwrap();
     assert_eq!(
         saved.visible_harness_clients,
-        Some(vec!["cursor".into(), "codex".into(), "antigravity".into()])
+        Some(vec!["cursor".into(), "codex".into(), "devin".into()])
     );
 
     let cleared = store

@@ -40,11 +40,6 @@ fn views(models: Vec<ModelConfig>) -> Vec<ModelView> {
     models.into_iter().map(ModelView::from).collect()
 }
 
-/// 模型库变化会影响 Antigravity 目录里的注入模型；刷新失败只记日志。
-async fn refresh_antigravity(service: &ControlService) {
-    service.refresh_antigravity_catalog().await;
-}
-
 #[derive(Deserialize)]
 pub struct SaveModels {
     pub models: Vec<ModelSave>,
@@ -89,7 +84,6 @@ pub async fn create(
         service.set_model_supports_images(model, flag).await?;
     }
     super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
-    refresh_antigravity(&service).await;
     Ok((StatusCode::CREATED, Json(views(models))))
 }
 
@@ -102,7 +96,6 @@ pub async fn duplicate(
         .duplicate_model(&model_hash, &input.display_name)
         .await?;
     super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
-    refresh_antigravity(&service).await;
     Ok((StatusCode::CREATED, Json(ModelView::from(duplicated))))
 }
 
@@ -111,7 +104,6 @@ pub async fn reorder(
     Json(input): Json<ModelOrder>,
 ) -> Result<Json<Vec<ModelView>>> {
     let models = service.reorder_models(&input.model_hashes).await?;
-    refresh_antigravity(&service).await;
     Ok(Json(views(models)))
 }
 
@@ -121,7 +113,6 @@ pub async fn remove(
 ) -> Result<StatusCode> {
     service.delete_model(&model_hash).await?;
     super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
-    refresh_antigravity(&service).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -135,7 +126,6 @@ pub async fn update(
         .set_model_supports_images(&mut model, input.supports_images)
         .await?;
     super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
-    refresh_antigravity(&service).await;
     Ok(Json(ModelView::from(model)))
 }
 
@@ -173,7 +163,6 @@ pub async fn import_v0049(
 ) -> Result<Json<LegacyModelImportResult>> {
     let result = service.import_v0049_models().await?;
     super::devin_config::invalidate_runtime_caches(&service, cfg!(not(test))).await;
-    refresh_antigravity(&service).await;
     Ok(Json(result))
 }
 

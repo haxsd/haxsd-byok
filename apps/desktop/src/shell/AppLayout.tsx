@@ -30,7 +30,7 @@ type MenuItem =
   | { kind: "page"; id: string; path: string; label: string; icon: IconifyIcon | string; status?: { tone: string; label: string } }
   | { kind: "group"; label: string };
 
-const keptAlivePages = ["/", "/calls", "/models", "/settings", "/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/harness/antigravity", "/plugins", "/tutorial"];
+const keptAlivePages = ["/", "/calls", "/models", "/settings", "/harness/cursor", "/harness/devin", "/harness/codex", "/harness/claude", "/plugins", "/tutorial"];
 /** 教程从「外部文档」变成产品内页面后，这个标记表示「打开过」。存在服务端，见 uiPreferences.ts。 */
 
 export function AppLayout() {
@@ -41,8 +41,6 @@ export function AppLayout() {
   const codexStatus = useAppStoreSelector((state) => state.codexStatus);
   const claudeStatus = useAppStoreSelector((state) => state.claudeStatus);
   const claudeTakeover = useAppStoreSelector((state) => state.claudeTakeover);
-  const antigravityStatus = useAppStoreSelector((state) => state.antigravityStatus);
-  const antigravityError = useAppStoreSelector((state) => state.antigravityError);
   const models = useAppStoreSelector((state) => state.models);
   const plugins = useAppStoreSelector((state) => state.plugins);
   const offline = useAppStoreSelector((state) => state.offline);
@@ -113,7 +111,7 @@ export function AppLayout() {
   // 客户端状态挂在各自的接入页上（见 HarnessTabs）：Cursor 的接管模式和 Devin、
   // Codex 的网关状态互不代表对方，也都不是「整个应用」的状态。顶栏那一个入口只
   // 汇总成「几个客户端在用本机网关」；只有全接或硬冲突才着色，部分接入保持中性。
-  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover, antigravityStatus, antigravityError };
+  const harnessState = { cursorHarness, devinStatus, devinHostStatus, codexStatus, claudeStatus, claudeTakeover };
   const harnessEntry = harnessEntryStatus(harnessState, visibleClients);
   // 接入页多一条切换带，窗口顶部的两条带依次往下排（见 .harnessModule / .harnessBar）。
   const currentClient = harnessClientAt(location.pathname);

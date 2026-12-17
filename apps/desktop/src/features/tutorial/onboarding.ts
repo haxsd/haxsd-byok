@@ -11,7 +11,7 @@ import type {
  * 路径，不是一个欠下的待办。选择只存放在页面状态里，不落盘。
  */
 
-export type OnboardingClient = "cursor" | "devin" | "codex" | "claude" | "antigravity";
+export type OnboardingClient = "cursor" | "devin" | "codex" | "claude";
 
 export interface CursorOnboardingInput {
   caReady: boolean;
@@ -37,14 +37,6 @@ export interface ClaudeOnboardingInput {
   running: boolean;
 }
 
-export interface AntigravityOnboardingInput {
-  enabled: boolean;
-  listening: boolean;
-  hubConnected?: boolean;
-  hubRunning?: boolean;
-  error?: string | null;
-}
-
 export interface OnboardingInput {
   client: OnboardingClient | null;
   modelCount: number;
@@ -52,7 +44,6 @@ export interface OnboardingInput {
   devin: DevinOnboardingInput | null;
   codex: CodexOnboardingInput | null;
   claude: ClaudeOnboardingInput | null;
-  antigravity?: AntigravityOnboardingInput | null;
   hostConfigured: boolean;
   /**
    * Devin 设置状态的读取过程。
@@ -65,7 +56,7 @@ export interface OnboardingInput {
 }
 
 export interface OnboardingStep {
-  key: "model" | "cursor" | "devin" | "codex" | "claude" | "antigravity" | "verify";
+  key: "model" | "cursor" | "devin" | "codex" | "claude" | "verify";
   title: string;
   detail: string;
   status: string;
@@ -86,7 +77,6 @@ const clientNames: Record<OnboardingClient, string> = {
   devin: "Devin",
   codex: "Codex",
   claude: "Claude",
-  antigravity: "Antigravity",
 };
 
 function modelStep(modelCount: number): OnboardingStep {
@@ -217,35 +207,6 @@ function claudeStep(claude: ClaudeOnboardingInput | null): OnboardingStep {
   };
 }
 
-/**
- * Antigravity 接入完成：网关已启用并监听，且 Hub 已连入。
- * 错误优先：配置错误/端口占用时不能显示为已完成。
- */
-function antigravityStep(antigravity: AntigravityOnboardingInput | null | undefined): OnboardingStep {
-  const status = !antigravity
-    ? t("读取中…")
-    : antigravity.error
-      ? t("需要处理")
-      : !antigravity.enabled
-        ? t("网关未启用")
-        : !antigravity.listening
-          ? t("网关已启用，等待端口就绪")
-          : antigravity.hubConnected
-            ? t("已连通")
-            : antigravity.hubRunning
-              ? t("网关已监听，待重启 Antigravity Hub")
-              : t("网关已监听，等待 Hub 接入");
-  return {
-    key: "antigravity",
-    title: t("让 Antigravity 用上它"),
-    detail: t("在「接入」里切到 Antigravity：勾选要暴露的模型并分配 Orchestrator / Executor 角色，点「应用」启动本机网关并接入 Antigravity Hub。"),
-    done: Boolean(antigravity && !antigravity.error && antigravity.enabled && antigravity.listening && antigravity.hubConnected),
-    status,
-    path: "/harness/antigravity",
-    action: t("去 Antigravity 页"),
-  };
-}
-
 function verifyStep(client: OnboardingClient, callCount: number): OnboardingStep {
   return {
     key: "verify",
@@ -264,7 +225,6 @@ export function buildOnboarding(input: OnboardingInput): OnboardingView {
   else if (input.client === "devin") steps.push(devinStep(input.devin, input.hostConfigured, input.hostConfigRead), verifyStep("devin", input.callCounts.devin ?? 0));
   else if (input.client === "codex") steps.push(codexStep(input.codex), verifyStep("codex", input.callCounts.codex ?? 0));
   else if (input.client === "claude") steps.push(claudeStep(input.claude), verifyStep("claude", input.callCounts.claude ?? 0));
-  else if (input.client === "antigravity") steps.push(antigravityStep(input.antigravity), verifyStep("antigravity", input.callCounts.antigravity ?? 0));
   return {
     steps,
     completed: steps.filter((step) => step.done).length,

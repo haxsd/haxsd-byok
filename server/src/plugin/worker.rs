@@ -23,10 +23,7 @@ use super::{
     protocol::{HostMessage, WorkerMessage},
     state::{PluginStateStore, ResourcePatch},
 };
-use crate::{
-    antigravity::AntigravityService, network::RouteSnapshot, provider::CallRecorder, store::Store,
-    Error, Result,
-};
+use crate::{network::RouteSnapshot, provider::CallRecorder, store::Store, Error, Result};
 
 const INVOCATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// 连续多少次一元调用超时就把 worker 换掉。
@@ -150,7 +147,6 @@ struct HostContext {
     /// 连续超时计数：worker 回结果时清零，`invoke` 超时时累加。
     timeouts: Arc<TimeoutTracker>,
     http: Arc<PluginHttpClient>,
-    antigravity: Option<AntigravityService>,
     integration_ids: Arc<HashSet<String>>,
     integration_actions: Arc<HashMap<String, HashSet<String>>>,
     /// 插件私有状态的仓。资源补丁要走这里才会落盘，插件自己没有写权限。
@@ -236,7 +232,6 @@ impl PluginWorker {
         executable: PathBuf,
         loader: PluginDefinitionLoader,
         store: Store,
-        antigravity: Option<AntigravityService>,
         plugin_state: Option<PluginStateStore>,
     ) -> Self {
         let plugin_id = plugin.manifest.id.clone();
@@ -258,7 +253,6 @@ impl PluginWorker {
                     streams: Arc::new(Mutex::new(HashMap::new())),
                     timeouts: Arc::new(TimeoutTracker::default()),
                     http: Arc::new(PluginHttpClient::new(store)),
-                    antigravity,
                     integration_ids: Arc::new(
                         plugin
                             .manifest
@@ -1039,20 +1033,9 @@ impl HostContext {
                 self.plugin_id
             )));
         }
-        if integration_id != "antigravity" {
-            return Err(Error::Config(format!(
-                "unsupported host integration: {integration_id}"
-            )));
-        }
-        let service = self.antigravity.as_ref().ok_or_else(|| {
-            Error::Config("Antigravity integration is not available in this host".into())
-        })?;
-        match action_id {
-            "status" => Ok(serde_json::to_value(service.status().await?)?),
-            _ => Err(Error::Config(format!(
-                "unsupported Antigravity integration action: {action_id}"
-            ))),
-        }
+        Err(Error::Config(format!(
+            "unsupported host integration: {integration_id}"
+        )))
     }
 
     /// 插件实时上报资源补丁（典型场景：刷新 token 成功，先把新凭据交给宿主落盘）。
@@ -1551,7 +1534,6 @@ mod tests {
             streams: Arc::new(Mutex::new(HashMap::new())),
             timeouts: Arc::new(TimeoutTracker::default()),
             http,
-            antigravity: None,
             integration_ids: Arc::new(HashSet::new()),
             integration_actions: Arc::new(HashMap::new()),
             state: None,
@@ -1765,8 +1747,7 @@ mod tests {
         (invocations, cancellation)
     }
 
-    /// 给只关心取消语义的用例用：共享同一个 `invocations` 表，但没有 Antigravity、
-    /// 没有调用记录。
+    /// 给只关心取消语义的用例用：共享同一个 `invocations` 表，没有调用记录。
     async fn test_host(invocations: Invocations) -> HostContext {
         HostContext {
             plugin_id: "test".into(),
@@ -1778,7 +1759,6 @@ mod tests {
             http: Arc::new(PluginHttpClient::new(
                 Store::connect("sqlite::memory:").await.unwrap(),
             )),
-            antigravity: None,
             integration_ids: Arc::new(HashSet::new()),
             integration_actions: Arc::new(HashMap::new()),
             state: None,
@@ -1889,7 +1869,7 @@ mod tests {
         let (directory, store, _recorder) = recorder(false, "scripted-worker").await;
         let plugin = scripted_plugin(directory.path());
         let loader = PluginDefinitionLoader::for_test(directory.path()).unwrap();
-        let worker = PluginWorker::new(&plugin, executable, loader, store, None, None);
+        let worker = PluginWorker::new(&plugin, executable, loader, store, None);
 
         let result = worker
             .invoke(
@@ -1993,101 +1973,25 @@ mod tests {
         }
     }
 
-    /// 成功路径用的 Antigravity 替身：`status` / `configure` 的
-    /// 拒绝分支都不需要模型真的作答。
-    struct IdleProvider;
-
-    impl crate::provider::Provider for IdleProvider {
-        fn stream(
-            &self,
-            _invocation: crate::model::ModelInvocation,
-            _cancellation: CancellationToken,
-        ) -> crate::provider::ProviderStream {
-            Box::pin(futures_util::stream::empty())
-        }
-    }
-
-    async fn host_with_antigravity(
-        store: Store,
-        recorder: CallRecorder,
-        actions: &[&str],
-    ) -> (HostContext, AntigravityService) {
-        let mut host = host_with_recorder(store.clone(), recorder).await;
+    #[tokio::test]
+    async fn integration_call_rejects_unsupported_host_integration() {
+        let (_directory, store, recorder) = recorder(false, "integration-unsupported").await;
+        let mut host = host_with_recorder(store, recorder).await;
         host.integration_ids = Arc::new(HashSet::from(["antigravity".into()]));
         host.integration_actions = Arc::new(HashMap::from([(
             "antigravity".into(),
-            actions.iter().map(|action| (*action).into()).collect(),
+            HashSet::from(["status".into()]),
         )]));
-        let clients = crate::network::NetworkClients::new(store.clone());
-        let service = AntigravityService::new(store, Arc::new(IdleProvider), clients);
-        host.antigravity = Some(service.clone());
-        (host, service)
-    }
 
-    /// `granted + declared` 的 action 必须真正走到 AntigravityService，而不是在权限层被拒。
-    /// 断言返回的就是服务自己的状态（序列化一致），并且默认设置下没有启用副作用。
-    #[tokio::test]
-    async fn integration_status_reaches_the_real_service() {
-        let (_directory, store, recorder) = recorder(false, "integration-success").await;
-        let (host, service) = host_with_antigravity(store, recorder, &["status"]).await;
-
-        let expected = service.status().await.unwrap();
-        assert!(
-            !expected.enabled,
-            "默认设置必须保持关闭，成功路径不能偷偷启用网关"
-        );
-        let status = host
+        let error = host
             .call(
                 "invocation",
                 "integration.call",
                 serde_json::json!({ "integrationId": "antigravity", "actionId": "status" }),
             )
             .await
-            .expect("已授权且已声明的 status 必须成功");
-        assert_eq!(
-            status,
-            serde_json::to_value(&expected).unwrap(),
-            "host 返回的必须是 AntigravityService::status 的状态"
-        );
-        assert_eq!(status["enabled"], false);
-        assert!(status["models"].is_array());
-    }
-
-    /// 插件侧写入设置/启动 Hub 的入口已经没了：`configure` 与 `launch` 必须被宿主拒绕，
-    /// 已保存设置保持不变。宿主只对外提供只读的 `status`。
-    #[tokio::test]
-    async fn integration_actions_only_expose_the_read_only_status() {
-        let (_directory, store, recorder) = recorder(false, "integration-read-only").await;
-        let before = store.antigravity_settings().await.unwrap();
-        let (host, _service) =
-            host_with_antigravity(store.clone(), recorder, &["status", "configure", "launch"])
-                .await;
-
-        for action in ["configure", "launch"] {
-            let error = host
-                .call(
-                    "invocation",
-                    "integration.call",
-                    serde_json::json!({
-                        "integrationId": "antigravity",
-                        "actionId": action,
-                        "input": serde_json::json!({ "port": 43120 }),
-                    }),
-                )
-                .await
-                .expect_err("插件侧不能写设置或启动 Hub");
-            assert!(
-                error
-                    .to_string()
-                    .contains("unsupported Antigravity integration action"),
-                "拒绝原因要指明动作不受支持（{action}）：{error}"
-            );
-            assert_eq!(
-                store.antigravity_settings().await.unwrap(),
-                before,
-                "被拒绝的 {action} 不能改动已保存设置"
-            );
-        }
+            .expect_err("未实现的宿主集成必须拒绝");
+        assert!(error.to_string().contains("unsupported host integration"));
     }
 
     /// 只在插件 definition 里声明了 action、但 manifest 权限没有授权该集成时，
@@ -2095,9 +1999,11 @@ mod tests {
     #[tokio::test]
     async fn integration_actions_do_not_replace_a_missing_manifest_grant() {
         let (_directory, store, recorder) = recorder(false, "integration-ungranted").await;
-        let (mut host, service) = host_with_antigravity(store, recorder, &["status"]).await;
-        host.integration_ids = Arc::new(HashSet::new());
-        host.antigravity = Some(service);
+        let mut host = host_with_recorder(store, recorder).await;
+        host.integration_actions = Arc::new(HashMap::from([(
+            "antigravity".into(),
+            HashSet::from(["status".into()]),
+        )]));
 
         let error = host
             .call(

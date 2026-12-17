@@ -12,18 +12,6 @@
         }
       ]
     },
-    "0009cd5ed5cf8072": {
-      "source": "官方模型目录与云端模型",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 67,
-          "column": 7
-        }
-      ]
-    },
     "000f03156ea9642b": {
       "source": "可用模型",
       "kind": "text",
@@ -108,20 +96,8 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 164,
+          "line": 154,
           "column": 6
-        }
-      ]
-    },
-    "00eee9a3f74d39dd": {
-      "source": "模型绑定缺少模型标识。刷新后重新选择。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 40,
-          "column": 79
         }
       ]
     },
@@ -250,11 +226,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 447,
           "column": 51
-        },
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 55,
-          "column": 13
         }
       ]
     },
@@ -304,18 +275,6 @@
         }
       ]
     },
-    "030947a68ff3e11b": {
-      "source": "去模型库补全",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 413,
-          "column": 78
-        }
-      ]
-    },
     "030d4446c3bfda99": {
       "source": "本机网关",
       "kind": "text",
@@ -338,7 +297,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 234,
+          "line": 224,
           "column": 36
         }
       ]
@@ -412,6 +371,18 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 56,
           "column": 36
+        }
+      ]
+    },
+    "0507e6ee79e2dcfd": {
+      "source": "把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 152,
+          "column": 15
         }
       ]
     },
@@ -617,7 +588,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 257,
+          "line": 218,
           "column": 13
         }
       ]
@@ -655,7 +626,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 253,
+          "line": 214,
           "column": 13
         }
       ]
@@ -806,25 +777,6 @@
         }
       ]
     },
-    "07d9fde2d2426b8f": {
-      "source": "监听 {port}",
-      "kind": "template",
-      "placeholders": [
-        "port"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 91,
-          "column": 11
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 114,
-          "column": 7
-        }
-      ]
-    },
     "0831f5452361099e": {
       "source": "先在模型库中添加一个可用模型，然后在客户端里发起对话。",
       "kind": "text",
@@ -971,18 +923,6 @@
         }
       ]
     },
-    "09f57172430c3fd8": {
-      "source": "本机模型库",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 51,
-          "column": 14
-        }
-      ]
-    },
     "0a379c1e7398fba1": {
       "source": "全部状态",
       "kind": "text",
@@ -1076,18 +1016,6 @@
         }
       ]
     },
-    "0b2b0ff44ef34443": {
-      "source": "清掉筛选条件再试，或先在 Grok Build / Devin / Codex / Claude / Antigravity 里发起一次对话。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/calls/CallTable.tsx",
-          "line": 38,
-          "column": 20
-        }
-      ]
-    },
     "0b3881868295dac0": {
       "source": "应用到 Claude",
       "kind": "text",
@@ -1175,7 +1103,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 251,
+          "line": 241,
           "column": 24
         }
       ]
@@ -1228,7 +1156,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 89,
+          "line": 76,
           "column": 14
         }
       ]
@@ -1277,18 +1205,6 @@
         }
       ]
     },
-    "0cda3089dc85c956": {
-      "source": "添加一个模型后，Grok Build、Devin、Codex、Claude 和 Antigravity 都能用它；也可以从本机旧版配置里导入。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/ModelLibraryPage.tsx",
-          "line": 531,
-          "column": 24
-        }
-      ]
-    },
     "0d896f6dddbeac80": {
       "source": "Grok Build 接管状态",
       "kind": "text",
@@ -1296,7 +1212,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 228,
+          "line": 222,
           "column": 22
         }
       ]
@@ -1484,18 +1400,6 @@
         }
       ]
     },
-    "0fd8054957c91b08": {
-      "source": "启用后，模型库里的模型会出现在 Antigravity 的模型选择器中。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 125,
-          "column": 20
-        }
-      ]
-    },
     "100fad4a0b3ab781": {
       "source": "近24小时",
       "kind": "text",
@@ -1513,18 +1417,6 @@
         }
       ]
     },
-    "101305939060e37d": {
-      "source": "没有找到 Antigravity Hub。先安装 Antigravity，或手动启动一次再重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 27,
-          "column": 57
-        }
-      ]
-    },
     "1035a973f460033e": {
       "source": "去 Claude 页",
       "kind": "text",
@@ -1532,7 +1424,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 216,
+          "line": 206,
           "column": 13
         }
       ]
@@ -1611,11 +1503,6 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 98,
           "column": 56
-        },
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 41,
-          "column": 69
         }
       ]
     },
@@ -1645,18 +1532,6 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 85,
           "column": 32
-        }
-      ]
-    },
-    "11bd7a446981da16": {
-      "source": "应用会启用本机网关，并以接入模式启动 Hub。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 129,
-          "column": 21
         }
       ]
     },
@@ -1719,20 +1594,6 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 195,
           "column": 14
-        }
-      ]
-    },
-    "1285867234caba37": {
-      "source": "网关已监听端口 {port}，但本机没有检测到 Antigravity Hub 安装。",
-      "kind": "template",
-      "placeholders": [
-        "port"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 165,
-          "column": 21
         }
       ]
     },
@@ -1849,7 +1710,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 165,
+          "line": 155,
           "column": 6
         }
       ]
@@ -2281,7 +2142,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 171,
+          "line": 161,
           "column": 12
         }
       ]
@@ -2365,18 +2226,6 @@
         }
       ]
     },
-    "1a14b744edf691e6": {
-      "source": "模型库为空，请先在模型页添加模型。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 345,
-          "column": 64
-        }
-      ]
-    },
     "1a23c9fdb4db288f": {
       "source": "Devin 的接管配置与当前版本不匹配；请查看详情，必要时更新 haxsd byok。",
       "kind": "text",
@@ -2396,7 +2245,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 156,
+          "line": 146,
           "column": 15
         }
       ]
@@ -2471,7 +2320,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 166,
+          "line": 156,
           "column": 20
         }
       ]
@@ -2703,34 +2552,24 @@
           "column": 15
         },
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 321,
-          "column": 78
-        },
-        {
           "file": "features/plugins/integrationPill.ts",
           "line": 57,
           "column": 11
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 134,
+          "line": 124,
           "column": 7
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 163,
+          "line": 153,
           "column": 7
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 199,
+          "line": 189,
           "column": 13
-        },
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 230,
-          "column": 11
         }
       ]
     },
@@ -2805,18 +2644,6 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 129,
           "column": 47
-        }
-      ]
-    },
-    "1d19b9858cf0a28b": {
-      "source": "去 Antigravity 页",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 245,
-          "column": 13
         }
       ]
     },
@@ -2982,11 +2809,6 @@
           "file": "features/models/ModelDiscoveryPicker.tsx",
           "line": 58,
           "column": 9
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 356,
-          "column": 166
         }
       ]
     },
@@ -3029,7 +2851,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 235,
+          "line": 225,
           "column": 34
         }
       ]
@@ -3191,18 +3013,6 @@
         }
       ]
     },
-    "214ff1772b20cade": {
-      "source": "云端任务、Remote 与厂商托管工具",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 68,
-          "column": 7
-        }
-      ]
-    },
     "21785a34cd658ee6": {
       "source": "官方 ChatGPT 模型 + 自有模型",
       "kind": "text",
@@ -3316,20 +3126,6 @@
         }
       ]
     },
-    "22cf40009a261acb": {
-      "source": "已选 {count} 个模型",
-      "kind": "template",
-      "placeholders": [
-        "count"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 86,
-          "column": 39
-        }
-      ]
-    },
     "22d2b154fe14451d": {
       "source": "按时间范围筛选",
       "kind": "text",
@@ -3421,7 +3217,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 114,
+          "line": 104,
           "column": 11
         }
       ]
@@ -3593,35 +3389,6 @@
         }
       ]
     },
-    "25c1d603bdc42f4a": {
-      "source": "待启动",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 141,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 146,
-          "column": 24
-        }
-      ]
-    },
-    "25c27fe849752585": {
-      "source": "本地会话与模型选择器",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 63,
-          "column": 7
-        }
-      ]
-    },
     "25cf9103fdbfec24": {
       "source": "未能写入升级记录（服务可能正忙），请稍后重试安装。",
       "kind": "text",
@@ -3670,7 +3437,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 99,
+          "line": 86,
           "column": 50
         }
       ]
@@ -3696,18 +3463,6 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 375,
           "column": 27
-        }
-      ]
-    },
-    "274201752ea675cd": {
-      "source": "模型角色",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 377,
-          "column": 82
         }
       ]
     },
@@ -3880,7 +3635,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 123,
+          "line": 113,
           "column": 13
         }
       ]
@@ -3990,7 +3745,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 73,
+          "line": 60,
           "column": 7
         }
       ]
@@ -4101,7 +3856,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 147,
+          "line": 145,
           "column": 61
         },
         {
@@ -4130,7 +3885,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 149,
+          "line": 139,
           "column": 13
         }
       ]
@@ -4266,16 +4021,6 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 653,
           "column": 90
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 232,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 436,
-          "column": 20
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
@@ -4435,20 +4180,8 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 146,
+          "line": 132,
           "column": 38
-        }
-      ]
-    },
-    "2f071884f4eb1578": {
-      "source": "自动启用网关并以接入模式启动 Antigravity Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 62,
-          "column": 7
         }
       ]
     },
@@ -4471,7 +4204,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 238,
+          "line": 228,
           "column": 20
         }
       ]
@@ -4765,7 +4498,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 128,
+          "line": 118,
           "column": 15
         }
       ]
@@ -4789,20 +4522,8 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 176,
+          "line": 166,
           "column": 13
-        }
-      ]
-    },
-    "3181bc4fcb891e32": {
-      "source": "未填上下文窗口",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 374,
-          "column": 56
         }
       ]
     },
@@ -4844,20 +4565,8 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 255,
+          "line": 216,
           "column": 75
-        }
-      ]
-    },
-    "320ad4bd01393d75": {
-      "source": "先应用并启用 Antigravity 网关，再启动 Antigravity。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 33,
-          "column": 79
         }
       ]
     },
@@ -4938,12 +4647,12 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 177,
+          "line": 167,
           "column": 65
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 195,
+          "line": 185,
           "column": 80
         }
       ]
@@ -4981,7 +4690,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 82,
+          "line": 69,
           "column": 7
         }
       ]
@@ -5027,7 +4736,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 614,
+          "line": 586,
           "column": 35
         }
       ]
@@ -5137,18 +4846,6 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 49,
           "column": 66
-        }
-      ]
-    },
-    "33f45424122889db": {
-      "source": "已启用，等待启动",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 142,
-          "column": 14
         }
       ]
     },
@@ -5313,41 +5010,6 @@
           "column": 25
         },
         {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 55,
-          "column": 25
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 57,
-          "column": 29
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 63,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 64,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 68,
-          "column": 24
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 71,
-          "column": 23
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 73,
-          "column": 27
-        },
-        {
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 248,
           "column": 21
@@ -5364,17 +5026,12 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 142,
+          "line": 132,
           "column": 13
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 193,
-          "column": 7
-        },
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 226,
+          "line": 183,
           "column": 7
         }
       ]
@@ -5493,20 +5150,6 @@
         }
       ]
     },
-    "35ea542027ed565c": {
-      "source": "本机网关已监听端口 {port}；启动或重启 Antigravity Hub 后就会连入。",
-      "kind": "template",
-      "placeholders": [
-        "port"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 211,
-          "column": 20
-        }
-      ]
-    },
     "35fc5e9a217cc51e": {
       "source": "网关在运行，还差应用接管",
       "kind": "text",
@@ -5514,7 +5157,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 208,
+          "line": 198,
           "column": 21
         }
       ]
@@ -5579,7 +5222,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 151,
+          "line": 141,
           "column": 17
         }
       ]
@@ -5618,7 +5261,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 251,
+          "line": 241,
           "column": 47
         }
       ]
@@ -5740,23 +5383,6 @@
         }
       ]
     },
-    "379b9c060eda23c6": {
-      "source": "配置已保存，但网关尚未监听；请在下方重新应用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 143,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 147,
-          "column": 21
-        }
-      ]
-    },
     "37cb98ff4d5dcfcc": {
       "source": "成功 {successful} / 异常 {failed}",
       "kind": "template",
@@ -5781,18 +5407,6 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 236,
           "column": 16
-        }
-      ]
-    },
-    "38192885d4a05aa8": {
-      "source": "无法读取 Antigravity 接入状态",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 333,
-          "column": 20
         }
       ]
     },
@@ -5834,7 +5448,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 230,
+          "line": 220,
           "column": 16
         }
       ]
@@ -5918,7 +5532,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 268,
+          "line": 258,
           "column": 18
         }
       ]
@@ -5930,7 +5544,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 119,
+          "line": 109,
           "column": 13
         }
       ]
@@ -6311,7 +5925,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 252,
+          "line": 213,
           "column": 12
         }
       ]
@@ -6423,18 +6037,6 @@
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 154,
           "column": 25
-        }
-      ]
-    },
-    "3e69490f34821efa": {
-      "source": "在 Grok Build、Devin、Codex、Claude 或 Antigravity 中选择本机网关。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/HomePage.tsx",
-          "line": 466,
-          "column": 20
         }
       ]
     },
@@ -6772,30 +6374,6 @@
         }
       ]
     },
-    "4195c04ce158b15a": {
-      "source": "换一个时间范围，或先在 Grok Build / Devin / Codex / Claude / Antigravity 里发起一次对话。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/HomePage.tsx",
-          "line": 432,
-          "column": 21
-        }
-      ]
-    },
-    "41f1df1446d04824": {
-      "source": "Antigravity 操作失败，请重试；如果仍然失败，展开详情可以看到服务端原话。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 73,
-          "column": 14
-        }
-      ]
-    },
     "41f9e2c6862c9aab": {
       "source": "返回调用列表",
       "kind": "text",
@@ -6994,7 +6572,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 136,
+          "line": 126,
           "column": 15
         }
       ]
@@ -7059,23 +6637,6 @@
         }
       ]
     },
-    "44181a60cd11e6f6": {
-      "source": "运行中，未接入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 103,
-          "column": 13
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 207,
-          "column": 23
-        }
-      ]
-    },
     "443d87fadf1b19e2": {
       "source": "撤销接管会还原这些字段；要继续使用本机网关，再应用一次。",
       "kind": "text",
@@ -7104,30 +6665,6 @@
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 120,
           "column": 74
-        }
-      ]
-    },
-    "44c4bcb6c0e493f1": {
-      "source": "本机网关正在为 Antigravity Hub 提供模型库里的模型。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 180,
-          "column": 20
-        }
-      ]
-    },
-    "44f82870c30d20d0": {
-      "source": "由本机网关把模型库里的模型暴露给 Antigravity",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 61,
-          "column": 7
         }
       ]
     },
@@ -7173,7 +6710,7 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 195,
+          "line": 185,
           "column": 9
         }
       ]
@@ -7232,18 +6769,6 @@
         }
       ]
     },
-    "457e88fbeab45f78": {
-      "source": "让 Antigravity 用上它",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 240,
-          "column": 12
-        }
-      ]
-    },
     "459fea6c360064be": {
       "source": "写入本地代理配置后，需要手动重启 Grok Build。",
       "kind": "text",
@@ -7263,7 +6788,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 242,
+          "line": 232,
           "column": 24
         }
       ]
@@ -7402,7 +6927,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 233,
+          "line": 223,
           "column": 35
         }
       ]
@@ -7479,7 +7004,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 235,
+          "line": 225,
           "column": 53
         }
       ]
@@ -7859,7 +7384,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 131,
+          "line": 121,
           "column": 17
         }
       ]
@@ -7902,11 +7427,6 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 523,
           "column": 16
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 360,
-          "column": 60
         }
       ]
     },
@@ -7919,18 +7439,6 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 40,
           "column": 50
-        }
-      ]
-    },
-    "4be1a077bc4b90b4": {
-      "source": "勾选的模型都没有分配角色：请至少给一个模型打开 Orchestrator 或 Executor，否则应用会没有可用模型。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 406,
-          "column": 23
         }
       ]
     },
@@ -7970,43 +7478,6 @@
         }
       ]
     },
-    "4c1d47458ef1eb08": {
-      "source": "已连通",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 101,
-          "column": 11
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 178,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 179,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 183,
-          "column": 24
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 188,
-          "column": 23
-        },
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 234,
-          "column": 15
-        }
-      ]
-    },
     "4c26a96f8bc2efbf": {
       "source": "有新版本 {version} 可以安装",
       "kind": "template",
@@ -8016,12 +7487,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 197,
+          "line": 195,
           "column": 34
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 201,
+          "line": 199,
           "column": 27
         }
       ]
@@ -8179,20 +7650,8 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 144,
+          "line": 142,
           "column": 29
-        }
-      ]
-    },
-    "4d823c94d6dc2b90": {
-      "source": "这些客户端默认只使用厂商模型。本应用在本机接住模型请求，用你配置的模型回答；登录、账号、遥测这些请求原样转发，厂商登录照常可用。五个接入模块各自独立，共用同一份模型库与统计数据。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 174,
-          "column": 13
         }
       ]
     },
@@ -8257,7 +7716,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 227,
+          "line": 221,
           "column": 17
         }
       ]
@@ -8407,6 +7866,18 @@
         }
       ]
     },
+    "4f1977fca3a7129f": {
+      "source": "在 Grok Build、Devin、Codex 或 Claude 中选择本机网关。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/HomePage.tsx",
+          "line": 466,
+          "column": 20
+        }
+      ]
+    },
     "4f26dae9c8ffdb8d": {
       "source": "刷新失败，当前显示的是旧数据：{reason}",
       "kind": "template",
@@ -8520,11 +7991,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 264,
           "column": 74
-        },
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 56,
-          "column": 11
         }
       ]
     },
@@ -8640,7 +8106,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 95,
+          "line": 82,
           "column": 50
         }
       ]
@@ -8683,18 +8149,6 @@
         }
       ]
     },
-    "5290f0adb2f26db3": {
-      "source": "网关已启用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 321,
-          "column": 65
-        }
-      ]
-    },
     "52b6e39a90138c62": {
       "source": "让 Claude 用上它",
       "kind": "text",
@@ -8702,7 +8156,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 211,
+          "line": 201,
           "column": 12
         }
       ]
@@ -8765,17 +8219,17 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 115,
+          "line": 105,
           "column": 11
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 167,
+          "line": 157,
           "column": 11
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 203,
+          "line": 193,
           "column": 17
         },
         {
@@ -8836,7 +8290,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 260,
+          "line": 250,
           "column": 52
         }
       ]
@@ -8934,7 +8388,7 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 227,
+          "line": 221,
           "column": 50
         }
       ]
@@ -9020,7 +8474,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 206,
+          "line": 196,
           "column": 46
         }
       ]
@@ -9129,7 +8583,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 80,
+          "line": 76,
           "column": 33
         }
       ]
@@ -9191,18 +8645,6 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 50,
           "column": 7
-        }
-      ]
-    },
-    "59f521875bf9a844": {
-      "source": "没有可用的模型：模型库为空，或勾选的模型都没有可用角色。先在模型页添加模型，再回到这里选择。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 36,
-          "column": 72
         }
       ]
     },
@@ -9422,7 +8864,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 112,
+          "line": 102,
           "column": 9
         }
       ]
@@ -9523,18 +8965,6 @@
         }
       ]
     },
-    "5ed9dd23df4d3de3": {
-      "source": "退出软件后 Grok Build、Devin、Codex、Claude 和 Antigravity 还能用吗？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 143,
-          "column": 17
-        }
-      ]
-    },
     "5f1bf296018c201a": {
       "source": "选择本地或混合模式",
       "kind": "text",
@@ -9624,7 +9054,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 148,
+          "line": 138,
           "column": 15
         }
       ]
@@ -9772,30 +9202,6 @@
         }
       ]
     },
-    "60c2623da0dd29d7": {
-      "source": "在「接入」里切到 Antigravity：勾选要暴露的模型并分配 Orchestrator / Executor 角色，点「应用」启动本机网关并接入 Antigravity Hub。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 241,
-          "column": 13
-        }
-      ]
-    },
-    "6104422e39be7d74": {
-      "source": "把客户端的模型请求指向本机网关。Grok Build 改写代理配置，Codex 改写 config.toml 里的模型路由，Devin 写入服务地址与扩展读取开关，Claude 写入 Desktop 的本地网关配置，Antigravity 通过 Orchestrator++ 接入。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 162,
-          "column": 15
-        }
-      ]
-    },
     "6135d4159e892541": {
       "source": "移除",
       "kind": "text",
@@ -9901,23 +9307,6 @@
         }
       ]
     },
-    "623a2fa6b570fb95": {
-      "source": "无法读取 Antigravity 接入状态，请重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 49,
-          "column": 22
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 53,
-          "column": 23
-        }
-      ]
-    },
     "6265f9d3f3cdaac3": {
       "source": "有未保存的更改",
       "kind": "text",
@@ -9927,18 +9316,6 @@
           "file": "features/codex/CodexSettingsPage.tsx",
           "line": 211,
           "column": 14
-        }
-      ]
-    },
-    "629c4feeaad252b9": {
-      "source": "Orchestrator / Executor 模型角色分配",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 60,
-          "column": 7
         }
       ]
     },
@@ -9964,7 +9341,7 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 137,
+          "line": 127,
           "column": 11
         }
       ]
@@ -10002,30 +9379,6 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 87,
           "column": 35
-        }
-      ]
-    },
-    "62d5912caf7176fc": {
-      "source": "撤销会停用本机网关并停止模型暴露；之后可在 Antigravity 中恢复使用官方模型。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 240,
-          "column": 11
-        }
-      ]
-    },
-    "62d9dad1cd153939": {
-      "source": "网关已监听，等待 Hub 接入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 237,
-          "column": 17
         }
       ]
     },
@@ -10162,11 +9515,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 522,
           "column": 46
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 427,
-          "column": 50
         }
       ]
     },
@@ -10358,7 +9706,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 140,
+          "line": 138,
           "column": 57
         },
         {
@@ -10567,30 +9915,6 @@
         }
       ]
     },
-    "66d6b8d998476726": {
-      "source": "Antigravity Hub 已在运行，请先彻底退出所有 Antigravity 进程（包括系统托盘），再回来点击「应用」。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 30,
-          "column": 62
-        }
-      ]
-    },
-    "6703817002c92361": {
-      "source": "应用中…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 427,
-          "column": 38
-        }
-      ]
-    },
     "670ec25af8419f48": {
       "source": "保留",
       "kind": "text",
@@ -10657,18 +9981,6 @@
         }
       ]
     },
-    "67c728ab35839709": {
-      "source": "把 Grok Build（原 Cursor）、Devin、Codex、Claude 与 Antigravity 接到你自己的模型上",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 173,
-          "column": 14
-        }
-      ]
-    },
     "680680288a6d2ad2": {
       "source": "在 Dock 栏显示",
       "kind": "text",
@@ -10710,18 +10022,6 @@
         }
       ]
     },
-    "6889675cf6ebfdf6": {
-      "source": "同一个模型被重复绑定。刷新后重新选择。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 39,
-          "column": 63
-        }
-      ]
-    },
     "68ad603fafe4e0d6": {
       "source": "导入旧版配置",
       "kind": "text",
@@ -10758,7 +10058,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 148,
+          "line": 146,
           "column": 63
         },
         {
@@ -10833,7 +10133,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 276,
+          "line": 266,
           "column": 18
         }
       ]
@@ -10962,21 +10262,6 @@
           "column": 35
         },
         {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 47,
-          "column": 16
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 48,
-          "column": 16
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 52,
-          "column": 26
-        },
-        {
           "file": "features/settings/DiagnosticsCard.tsx",
           "line": 60,
           "column": 18
@@ -10998,7 +10283,7 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 140,
+          "line": 130,
           "column": 11
         },
         {
@@ -11030,7 +10315,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 228,
+          "line": 222,
           "column": 44
         }
       ]
@@ -11226,23 +10511,18 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 138,
+          "line": 128,
           "column": 11
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 165,
+          "line": 155,
           "column": 9
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 201,
+          "line": 191,
           "column": 15
-        },
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 232,
-          "column": 13
         }
       ]
     },
@@ -11323,7 +10603,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1833,
+          "line": 1760,
           "column": 23
         }
       ]
@@ -11352,18 +10632,6 @@
         }
       ]
     },
-    "6e2777e0c6ffb4da": {
-      "source": "Antigravity 网关无法监听本机端口：端口可能被其它程序占用，或系统不允许绑定。关掉占用端口的程序后重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 29,
-          "column": 64
-        }
-      ]
-    },
     "6e2d3bfd6e1f9bf1": {
       "source": "让 Devin 用上它",
       "kind": "text",
@@ -11371,7 +10639,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 148,
+          "line": 138,
           "column": 12
         }
       ]
@@ -11426,18 +10694,6 @@
           "file": "features/models/CursorGates.tsx",
           "line": 46,
           "column": 16
-        }
-      ]
-    },
-    "6ed185bc272786bf": {
-      "source": "网关已监听，但检测到 Hub 旧实例尚未退出；请彻底退出 Hub 后重启。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 193,
-          "column": 20
         }
       ]
     },
@@ -11609,7 +10865,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 290,
+          "line": 280,
           "column": 13
         }
       ]
@@ -11674,7 +10930,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 141,
+          "line": 139,
           "column": 29
         },
         {
@@ -11767,12 +11023,12 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 444,
+          "line": 432,
           "column": 23
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 451,
+          "line": 439,
           "column": 25
         }
       ]
@@ -11813,6 +11069,18 @@
         }
       ]
     },
+    "74bfcc219385b602": {
+      "source": "添加一个模型后，Grok Build、Devin、Codex 和 Claude 都能用它；也可以从本机旧版配置里导入。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/ModelLibraryPage.tsx",
+          "line": 531,
+          "column": 24
+        }
+      ]
+    },
     "74f568cdcaa9bab9": {
       "source": "撤销会恢复 Devin 原有的接入配置并移除本应用写入的接管补丁；重新接入时可再次应用。",
       "kind": "text",
@@ -11822,18 +11090,6 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 633,
           "column": 11
-        }
-      ]
-    },
-    "754f699820752c77": {
-      "source": "撤销 Antigravity 接入？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 231,
-          "column": 14
         }
       ]
     },
@@ -11906,7 +11162,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 229,
+          "line": 223,
           "column": 29
         }
       ]
@@ -11988,28 +11244,6 @@
         }
       ]
     },
-    "77c455d433a6386a": {
-      "source": "未检测到 Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 159,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 160,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 164,
-          "column": 24
-        }
-      ]
-    },
     "77c9e582e85583af": {
       "source": "测试失败",
       "kind": "text",
@@ -12074,18 +11308,6 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 580,
           "column": 29
-        }
-      ]
-    },
-    "78713726903b9c6d": {
-      "source": "Orchestrator++（Antigravity 接入）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 314,
-          "column": 39
         }
       ]
     },
@@ -12185,7 +11407,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1820,
+          "line": 1747,
           "column": 43
         }
       ]
@@ -12250,7 +11472,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 191,
+          "line": 181,
           "column": 20
         }
       ]
@@ -12279,7 +11501,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 191,
+          "line": 189,
           "column": 121
         }
       ]
@@ -12365,7 +11587,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 100,
+          "line": 90,
           "column": 13
         }
       ]
@@ -12432,7 +11654,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 81,
+          "line": 68,
           "column": 7
         }
       ]
@@ -12485,33 +11707,6 @@
         }
       ]
     },
-    "7de01f1b1277710b": {
-      "source": "待接入 Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 107,
-          "column": 17
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 215,
-          "column": 12
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 220,
-          "column": 22
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 225,
-          "column": 21
-        }
-      ]
-    },
     "7df04d4687f0c68b": {
       "source": "概览统计",
       "kind": "text",
@@ -12519,7 +11714,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 227,
+          "line": 221,
           "column": 28
         }
       ]
@@ -12545,30 +11740,6 @@
           "file": "features/cursor/CursorToolsSettings.tsx",
           "line": 9,
           "column": 73
-        }
-      ]
-    },
-    "7e0ac7ec4a929e86": {
-      "source": "Antigravity 账号、订阅与额度",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 66,
-          "column": 7
-        }
-      ]
-    },
-    "7e1c32dd2df0d8b2": {
-      "source": "强制关闭并应用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 437,
-          "column": 21
         }
       ]
     },
@@ -12719,7 +11890,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 183,
+          "line": 173,
           "column": 193
         },
         {
@@ -12748,7 +11919,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 192,
+          "line": 182,
           "column": 118
         }
       ]
@@ -12922,7 +12093,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 179,
+          "line": 169,
           "column": 52
         }
       ]
@@ -12951,27 +12122,15 @@
         }
       ]
     },
-    "825cfa17d9cdb472": {
-      "source": "操作失败，请重试。",
+    "8280f4a3c182a666": {
+      "source": "把 Grok Build（原 Cursor）、Devin、Codex 与 Claude 接到你自己的模型上",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 63,
-          "column": 31
-        }
-      ]
-    },
-    "826d022ce3fb3e64": {
-      "source": "Antigravity Hub 启动后立即退出。请先手动启动一次确认安装正常，再重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 31,
-          "column": 75
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 163,
+          "column": 14
         }
       ]
     },
@@ -12982,7 +12141,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 227,
+          "line": 217,
           "column": 49
         }
       ]
@@ -12996,21 +12155,6 @@
           "file": "features/codex/CodexConflictCard.tsx",
           "line": 62,
           "column": 38
-        }
-      ]
-    },
-    "82aab37194ffe365": {
-      "source": "{count} 个模型 · 已选 {assigned}",
-      "kind": "template",
-      "placeholders": [
-        "count",
-        "assigned"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 54,
-          "column": 13
         }
       ]
     },
@@ -13028,16 +12172,6 @@
           "file": "features/codex/CodexSettingsPage.tsx",
           "line": 180,
           "column": 117
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 93,
-          "column": 13
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 116,
-          "column": 9
         }
       ]
     },
@@ -13048,7 +12182,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 153,
+          "line": 143,
           "column": 13
         }
       ]
@@ -13084,7 +12218,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 95,
+          "line": 85,
           "column": 12
         }
       ]
@@ -13487,7 +12621,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 140,
+          "line": 130,
           "column": 15
         }
       ]
@@ -13587,7 +12721,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 118,
+          "line": 108,
           "column": 12
         }
       ]
@@ -13676,18 +12810,6 @@
         }
       ]
     },
-    "898a4afdad099557": {
-      "source": "模型分配与网关控制",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 85,
-          "column": 14
-        }
-      ]
-    },
     "899f46a688862517": {
       "source": "模型库里的一项配置就是一个可用的模型：服务器地址、API Key、模型 ID。接入模块共用这一份。",
       "kind": "text",
@@ -13695,7 +12817,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 96,
+          "line": 86,
           "column": 13
         }
       ]
@@ -13868,7 +12990,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1771,
+          "line": 1698,
           "column": 23
         }
       ]
@@ -14005,6 +13127,18 @@
         }
       ]
     },
+    "8e0580141886f975": {
+      "source": "清掉筛选条件再试，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallTable.tsx",
+          "line": 38,
+          "column": 20
+        }
+      ]
+    },
     "8e1c8322a6cee00c": {
       "source": "diagnostics-<时间戳>.log",
       "kind": "text",
@@ -14079,20 +13213,6 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 144,
           "column": 19
-        }
-      ]
-    },
-    "8f7e3b2e260c2afa": {
-      "source": "另有 {count} 个已勾选模型未配置上下文窗口，应用时会自动跳过。",
-      "kind": "template",
-      "placeholders": [
-        "count"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 410,
-          "column": 18
         }
       ]
     },
@@ -14232,18 +13352,6 @@
         }
       ]
     },
-    "912631d7960bbba1": {
-      "source": "Grok Build 可留空；Codex 网关与 Orchestrator++（Antigravity）必须填写模型文档中的真实上限。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorModelEditor.tsx",
-          "line": 194,
-          "column": 53
-        }
-      ]
-    },
     "919cb0ce0c8db4e7": {
       "source": "留空表示保留当前密码",
       "kind": "text",
@@ -14292,18 +13400,6 @@
           "file": "shell/commandPaletteCommands.ts",
           "line": 70,
           "column": 13
-        }
-      ]
-    },
-    "926a50b98ece2667": {
-      "source": "撤销",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 422,
-          "column": 51
         }
       ]
     },
@@ -14374,7 +13470,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 79,
+          "line": 66,
           "column": 7
         }
       ]
@@ -14415,7 +13511,7 @@
         },
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 76,
+          "line": 63,
           "column": 7
         }
       ]
@@ -14447,7 +13543,7 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 197,
+          "line": 187,
           "column": 11
         }
       ]
@@ -14464,7 +13560,7 @@
         },
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 207,
+          "line": 197,
           "column": 21
         }
       ]
@@ -14512,11 +13608,6 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 583,
           "column": 22
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 352,
-          "column": 34
         }
       ]
     },
@@ -14645,18 +13736,6 @@
         }
       ]
     },
-    "954d3cb59303768a": {
-      "source": "撤销并停止网关",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 233,
-          "column": 21
-        }
-      ]
-    },
     "954ec984cd4f49d1": {
       "source": "正在同步…",
       "kind": "text",
@@ -14719,7 +13798,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 265,
+          "line": 253,
           "column": 21
         }
       ]
@@ -14793,23 +13872,6 @@
           "file": "features/models/ModelCapabilityProbeModal.tsx",
           "line": 114,
           "column": 50
-        }
-      ]
-    },
-    "979a332955c855bf": {
-      "source": "详情",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 337,
-          "column": 27
-        },
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 451,
-          "column": 17
         }
       ]
     },
@@ -15149,7 +14211,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 212,
+          "line": 202,
           "column": 13
         }
       ]
@@ -15161,7 +14223,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 152,
+          "line": 142,
           "column": 15
         }
       ]
@@ -15257,7 +14319,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 186,
+          "line": 184,
           "column": 32
         }
       ]
@@ -15462,18 +14524,6 @@
         }
       ]
     },
-    "9d2f041f823e6128": {
-      "source": "正在加载模型与接管状态…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 327,
-          "column": 75
-        }
-      ]
-    },
     "9d47d5a6d66cbe2c": {
       "source": "模型库",
       "kind": "text",
@@ -15511,12 +14561,12 @@
         },
         {
           "file": "shared/store/appStore.ts",
-          "line": 227,
+          "line": 221,
           "column": 7
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 145,
+          "line": 143,
           "column": 59
         },
         {
@@ -15748,18 +14798,6 @@
         }
       ]
     },
-    "9f586628299bd7a1": {
-      "source": "网关运行中，等待重启 Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 198,
-          "column": 14
-        }
-      ]
-    },
     "9f8151645496ebd1": {
       "source": "预留 / 保留",
       "kind": "text",
@@ -15803,7 +14841,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 98,
+          "line": 88,
           "column": 75
         }
       ]
@@ -15937,7 +14975,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 229,
+          "line": 223,
           "column": 18
         }
       ]
@@ -16131,7 +15169,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 227,
+          "line": 217,
           "column": 24
         }
       ]
@@ -16306,6 +15344,18 @@
         }
       ]
     },
+    "a521d97ac005156d": {
+      "source": "退出时会撤掉 Grok Build 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留；不再使用时建议先在对应接入页撤销接管。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 134,
+          "column": 15
+        }
+      ]
+    },
     "a54a0add54472cb1": {
       "source": "不再提示",
       "kind": "text",
@@ -16337,8 +15387,8 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 229,
-          "column": 87
+          "line": 223,
+          "column": 64
         }
       ]
     },
@@ -16373,23 +15423,6 @@
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 107,
           "column": 50
-        }
-      ]
-    },
-    "a6449a2945592170": {
-      "source": "正在读取 Antigravity 接入状态…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 65,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 69,
-          "column": 21
         }
       ]
     },
@@ -16616,18 +15649,6 @@
         }
       ]
     },
-    "a7b2ccfd291355f4": {
-      "source": "撤销中…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 422,
-          "column": 39
-        }
-      ]
-    },
     "a7cf2de6c0747428": {
       "source": "没有证书就无法解析 Grok Build 的 HTTPS 请求。",
       "kind": "text",
@@ -16724,7 +15745,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 139,
+          "line": 129,
           "column": 17
         }
       ]
@@ -16931,7 +15952,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 155,
+          "line": 145,
           "column": 17
         }
       ]
@@ -17051,7 +16072,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 123,
+          "line": 113,
           "column": 17
         }
       ]
@@ -17092,18 +16113,6 @@
         }
       ]
     },
-    "ac3af289c9a1a450": {
-      "source": "通过 Orchestrator++ 网关把模型库里的模型接入 Antigravity Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravitySettingsPage.tsx",
-          "line": 104,
-          "column": 13
-        }
-      ]
-    },
     "ac5b1e5416af3d63": {
       "source": "第一次使用时完成一次；之后打开 Devin 就能直接对话。",
       "kind": "text",
@@ -17135,7 +16144,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 91,
+          "line": 87,
           "column": 18
         }
       ]
@@ -17200,7 +16209,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 124,
+          "line": 114,
           "column": 15
         }
       ]
@@ -17229,8 +16238,8 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 229,
-          "column": 69
+          "line": 223,
+          "column": 46
         }
       ]
     },
@@ -17410,12 +16419,12 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 226,
+          "line": 224,
           "column": 60
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 226,
+          "line": 224,
           "column": 135
         }
       ]
@@ -17441,23 +16450,8 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 146,
+          "line": 132,
           "column": 27
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 123,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 124,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 128,
-          "column": 24
         }
       ]
     },
@@ -17516,7 +16510,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 75,
+          "line": 62,
           "column": 7
         }
       ]
@@ -17568,18 +16562,6 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 506,
           "column": 84
-        }
-      ]
-    },
-    "b021adad4dddd377": {
-      "source": "Antigravity 模型与角色",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 358,
-          "column": 78
         }
       ]
     },
@@ -17855,12 +16837,12 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 182,
+          "line": 172,
           "column": 24
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 289,
+          "line": 279,
           "column": 101
         }
       ]
@@ -17904,18 +16886,6 @@
         }
       ]
     },
-    "b22757aff7ac81fb": {
-      "source": "全选可用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 355,
-          "column": 236
-        }
-      ]
-    },
     "b254ff315d861346": {
       "source": "请重试初始化",
       "kind": "text",
@@ -17942,18 +16912,6 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 640,
           "column": 51
-        }
-      ]
-    },
-    "b27f36ddcc75e010": {
-      "source": "已保存的绑定全部指向已删除的模型。请重新勾选要暴露的模型后再次应用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 37,
-          "column": 77
         }
       ]
     },
@@ -18029,7 +16987,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 110,
+          "line": 100,
           "column": 7
         }
       ]
@@ -18115,18 +17073,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 286,
           "column": 15
-        }
-      ]
-    },
-    "b4e65fb30dbf4da8": {
-      "source": "网关运行中，等待 Hub 接入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 216,
-          "column": 12
         }
       ]
     },
@@ -18257,7 +17203,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 242,
+          "line": 232,
           "column": 48
         }
       ]
@@ -18293,47 +17239,15 @@
         }
       ]
     },
-    "b7c959d76bda47b8": {
-      "source": "还没有勾选模型：勾选并分配角色后才能应用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 407,
-          "column": 23
-        }
-      ]
-    },
     "b7e3e715f18b9bac": {
       "source": "需要处理",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 82,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 83,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 87,
-          "column": 24
-        },
-        {
           "file": "features/plugins/integrationPill.ts",
           "line": 34,
           "column": 66
-        },
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 228,
-          "column": 9
         }
       ]
     },
@@ -18356,7 +17270,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 260,
+          "line": 250,
           "column": 24
         }
       ]
@@ -18453,11 +17367,6 @@
           "column": 36
         },
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 341,
-          "column": 49
-        },
-        {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 157,
           "column": 76
@@ -18530,18 +17439,6 @@
         }
       ]
     },
-    "b8b67b9410501ed9": {
-      "source": "启动 Antigravity Hub 失败。请确认 Antigravity 安装完整，并允许本应用启动它。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 28,
-          "column": 57
-        }
-      ]
-    },
     "b928d067d7d75750": {
       "source": "这个路径不是 Devin 的 extension.js。请填写安装目录，或其中的 extension.js。",
       "kind": "text",
@@ -18599,7 +17496,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 163,
+          "line": 153,
           "column": 6
         }
       ]
@@ -18650,7 +17547,7 @@
         },
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 93,
+          "line": 89,
           "column": 8
         }
       ]
@@ -18724,18 +17621,6 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 78,
           "column": 23
-        }
-      ]
-    },
-    "ba94f7bb70e5ba5e": {
-      "source": "勾选的模型未配置上下文窗口：请先在模型页编辑这些模型，展开「高级」并填写有效的上下文窗口 Token（4096–10000000），再回到这里应用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 35,
-          "column": 82
         }
       ]
     },
@@ -18904,7 +17789,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1844,
+          "line": 1771,
           "column": 43
         }
       ]
@@ -18983,7 +17868,7 @@
         },
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 166,
+          "line": 156,
           "column": 6
         }
       ]
@@ -19163,18 +18048,6 @@
         }
       ]
     },
-    "bf38fbc2529810d6": {
-      "source": "网关启动或连接失败，请查看下方详情。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 78,
-          "column": 20
-        }
-      ]
-    },
     "bf4ad761840fcd0a": {
       "source": "本地",
       "kind": "text",
@@ -19218,7 +18091,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 231,
+          "line": 221,
           "column": 22
         }
       ]
@@ -19523,18 +18396,6 @@
         }
       ]
     },
-    "c20d9cef9d8880c2": {
-      "source": "网关已监听，待重启 Antigravity Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/onboarding.ts",
-          "line": 236,
-          "column": 17
-        }
-      ]
-    },
     "c22f802081b5b9a6": {
       "source": "撤销会移除本应用写入的内容",
       "kind": "text",
@@ -19544,18 +18405,6 @@
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 155,
           "column": 22
-        }
-      ]
-    },
-    "c2578c2a9b242ed1": {
-      "source": "强制关闭后 Antigravity Hub 仍未退出，请手动完全退出所有 Antigravity 进程（包括系统托盘）后重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 32,
-          "column": 74
         }
       ]
     },
@@ -19605,7 +18454,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 135,
+          "line": 125,
           "column": 17
         }
       ]
@@ -19696,7 +18545,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 161,
+          "line": 151,
           "column": 6
         }
       ]
@@ -20041,7 +18890,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 190,
+          "line": 180,
           "column": 14
         }
       ]
@@ -20106,7 +18955,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 74,
+          "line": 61,
           "column": 7
         }
       ]
@@ -20130,7 +18979,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 272,
+          "line": 262,
           "column": 18
         }
       ]
@@ -20144,18 +18993,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 212,
           "column": 13
-        }
-      ]
-    },
-    "c985f5ac58c894f8": {
-      "source": "Antigravity CLI / IDE 独立配置",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 69,
-          "column": 7
         }
       ]
     },
@@ -20251,7 +19088,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 163,
+          "line": 153,
           "column": 18
         }
       ]
@@ -20719,7 +19556,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 161,
+          "line": 151,
           "column": 23
         }
       ]
@@ -20767,7 +19604,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 147,
+          "line": 137,
           "column": 17
         }
       ]
@@ -20803,7 +19640,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 172,
+          "line": 162,
           "column": 13
         }
       ]
@@ -20849,18 +19686,6 @@
         }
       ]
     },
-    "d1527dfc313a3c1f": {
-      "source": "检测到 Antigravity Hub 正在运行但尚未接入本机网关。强制关闭会立即结束所有 Antigravity 进程（未保存的更改可能丢失），随后自动应用配置并以接入模式重启 Hub。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 441,
-          "column": 11
-        }
-      ]
-    },
     "d1859f30fd478dab": {
       "source": "网关最近的错误：{error}",
       "kind": "template",
@@ -20894,7 +19719,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 132,
+          "line": 122,
           "column": 15
         }
       ]
@@ -20952,7 +19777,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 127,
+          "line": 117,
           "column": 17
         }
       ]
@@ -21136,7 +19961,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 144,
+          "line": 134,
           "column": 15
         }
       ]
@@ -21186,7 +20011,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 83,
+          "line": 70,
           "column": 7
         }
       ]
@@ -21281,7 +20106,7 @@
         {
           "file": "features/models/CursorModelEditor.tsx",
           "line": 194,
-          "column": 183
+          "column": 154
         },
         {
           "file": "features/models/CursorModelEditor.tsx",
@@ -21324,12 +20149,12 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 208,
+          "line": 206,
           "column": 32
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 212,
+          "line": 210,
           "column": 25
         }
       ]
@@ -21502,7 +20327,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 98,
+          "line": 88,
           "column": 30
         }
       ]
@@ -21528,7 +20353,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 170,
+          "line": 168,
           "column": 54
         }
       ]
@@ -21752,7 +20577,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 203,
+          "line": 201,
           "column": 57
         }
       ]
@@ -21870,7 +20695,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 165,
+          "line": 155,
           "column": 18
         }
       ]
@@ -21908,18 +20733,6 @@
           "file": "shared/utils/callStatus.ts",
           "line": 29,
           "column": 28
-        }
-      ]
-    },
-    "dce0140153efe676": {
-      "source": "保存的绑定里有一个模型已经不在模型库中。刷新后重新勾选要暴露的模型。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityErrorText.ts",
-          "line": 38,
-          "column": 81
         }
       ]
     },
@@ -22193,7 +21006,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 146,
+          "line": 144,
           "column": 29
         }
       ]
@@ -22272,18 +21085,6 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 137,
           "column": 14
-        }
-      ]
-    },
-    "dffcaf7eb8a928ae": {
-      "source": "Hub 已连入本机网关；模型选择器出现即可使用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 174,
-          "column": 20
         }
       ]
     },
@@ -22742,7 +21543,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 164,
+          "line": 154,
           "column": 23
         }
       ]
@@ -22759,7 +21560,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 185,
+          "line": 183,
           "column": 56
         }
       ]
@@ -22783,7 +21584,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 229,
+          "line": 223,
           "column": 7
         }
       ]
@@ -22822,7 +21623,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 280,
+          "line": 270,
           "column": 18
         }
       ]
@@ -22863,6 +21664,18 @@
         }
       ]
     },
+    "e586ff081ea39596": {
+      "source": "这些客户端默认只使用厂商模型。本应用在本机接住模型请求，用你配置的模型回答；登录、账号、遥测这些请求原样转发，厂商登录照常可用。四个接入模块各自独立，共用同一份模型库与统计数据。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 164,
+          "column": 13
+        }
+      ]
+    },
     "e59ae97924d62f01": {
       "source": "第一页",
       "kind": "text",
@@ -22887,20 +21700,8 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 234,
+          "line": 224,
           "column": 55
-        }
-      ]
-    },
-    "e5bc85d56b3525ad": {
-      "source": "退出时会撤掉 Grok Build 与 Codex 的接管配置；Claude Desktop 会在未运行时尝试还原。Devin 的用户设置会保留，Antigravity 的本机网关也会停止监听；不再使用时建议先在对应接入页撤销接管。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/tutorial/TutorialPage.tsx",
-          "line": 144,
-          "column": 15
         }
       ]
     },
@@ -22985,7 +21786,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 168,
+          "line": 158,
           "column": 11
         }
       ]
@@ -23019,28 +21820,6 @@
         }
       ]
     },
-    "e6fc5eb8c3b83c01": {
-      "source": "未启动",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 108,
-          "column": 17
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 133,
-          "column": 23
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 151,
-          "column": 23
-        }
-      ]
-    },
     "e71df8858df92213": {
       "source": "Claude Desktop 需要按引导手工填写，本应用不写入配置。",
       "kind": "text",
@@ -23050,23 +21829,6 @@
           "file": "features/claude/claudeConnectionView.ts",
           "line": 138,
           "column": 20
-        }
-      ]
-    },
-    "e731b30d1e48a6ce": {
-      "source": "待重启 Hub",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 197,
-          "column": 14
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 202,
-          "column": 24
         }
       ]
     },
@@ -23209,18 +21971,6 @@
         }
       ]
     },
-    "e89c77c580d54d7e": {
-      "source": "Antigravity 接入状态",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "shared/store/appStore.ts",
-          "line": 229,
-          "column": 46
-        }
-      ]
-    },
     "e8b1268c1e3610f2": {
       "source": "已存在",
       "kind": "text",
@@ -23257,7 +22007,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 172,
+          "line": 162,
           "column": 47
         }
       ]
@@ -23275,6 +22025,18 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 322,
           "column": 22
+        }
+      ]
+    },
+    "e994bef633481a05": {
+      "source": "Grok Build 可留空；Codex 网关必须填写模型文档中的真实上限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/models/CursorModelEditor.tsx",
+          "line": 194,
+          "column": 53
         }
       ]
     },
@@ -23333,7 +22095,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 205,
+          "line": 195,
           "column": 19
         }
       ]
@@ -23345,7 +22107,7 @@
       "refs": [
         {
           "file": "features/harness/HarnessCapabilities.tsx",
-          "line": 80,
+          "line": 67,
           "column": 7
         }
       ]
@@ -23357,7 +22119,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 227,
+          "line": 221,
           "column": 39
         }
       ]
@@ -23393,7 +22155,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 162,
+          "line": 152,
           "column": 6
         }
       ]
@@ -23417,7 +22179,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 264,
+          "line": 254,
           "column": 18
         }
       ]
@@ -23689,7 +22451,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 255,
+          "line": 216,
           "column": 29
         }
       ]
@@ -23847,6 +22609,18 @@
         }
       ]
     },
+    "f037eb94a92aea1e": {
+      "source": "换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/HomePage.tsx",
+          "line": 432,
+          "column": 21
+        }
+      ]
+    },
     "f0522aa2b7b7798a": {
       "source": "Codex 配置已恢复，但待提交收据无法清理；删掉残留后重试撤销。",
       "kind": "text",
@@ -23918,7 +22692,7 @@
       "refs": [
         {
           "file": "features/tutorial/onboarding.ts",
-          "line": 145,
+          "line": 135,
           "column": 15
         }
       ]
@@ -23940,32 +22714,6 @@
         }
       ]
     },
-    "f253679dbafe9731": {
-      "source": "搜索模型名称或 ID…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 353,
-          "column": 36
-        }
-      ]
-    },
-    "f27ce2ac36c3510e": {
-      "source": "网关已监听端口 {port}，但本机没有检测到 Antigravity Hub 安装；请安装 Hub 后重试。",
-      "kind": "template",
-      "placeholders": [
-        "port"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 161,
-          "column": 20
-        }
-      ]
-    },
     "f28461bb49c85647": {
       "source": "已完成",
       "kind": "text",
@@ -23973,7 +22721,7 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 183,
+          "line": 173,
           "column": 74
         }
       ]
@@ -24062,7 +22810,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 143,
+          "line": 141,
           "column": 65
         },
         {
@@ -24194,7 +22942,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 228,
+          "line": 222,
           "column": 61
         }
       ]
@@ -24264,7 +23012,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 65,
+          "line": 61,
           "column": 33
         }
       ]
@@ -24370,35 +23118,6 @@
         }
       ]
     },
-    "f7d95fc35332f93f": {
-      "source": "未检测到安装",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 105,
-          "column": 15
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 169,
-          "column": 23
-        }
-      ]
-    },
-    "f7eef491caa11e79": {
-      "source": "模型来自本机模型库；启用后在 Antigravity 的模型选择器和 Orchestrator/Executor 角色里出现。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 316,
-          "column": 12
-        }
-      ]
-    },
     "f7f1a811b25da8f8": {
       "source": "先启用 Codex 网关，再应用配置。",
       "kind": "text",
@@ -24459,18 +23178,6 @@
         }
       ]
     },
-    "f88d3e976da046fa": {
-      "source": "勾选的模型未配置上下文窗口，无法暴露给 Antigravity：请先在模型页编辑模型，展开「高级」并填写上下文窗口 Token（4096–10000000）。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 404,
-          "column": 21
-        }
-      ]
-    },
     "f8e68f1c3680fe15": {
       "source": "撤销会把 Codex 配置还原为接管前的基线；若之后还要使用本机网关，可再次应用。",
       "kind": "text",
@@ -24502,7 +23209,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 190,
+          "line": 188,
           "column": 32
         }
       ]
@@ -24531,16 +23238,6 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 248,
           "column": 13
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 94,
-          "column": 13
-        },
-        {
-          "file": "features/plugins/antigravityConnectionView.ts",
-          "line": 117,
-          "column": 9
         },
         {
           "file": "features/plugins/integrationPill.ts",
@@ -24778,11 +23475,6 @@
           "column": 36
         },
         {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 320,
-          "column": 36
-        },
-        {
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 111,
           "column": 7
@@ -24801,18 +23493,6 @@
           "file": "shell/connectionStatus.ts",
           "line": 47,
           "column": 65
-        }
-      ]
-    },
-    "fb3c6670930e5622": {
-      "source": "强制关闭并重启 Antigravity Hub？",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/AntigravityPanel.tsx",
-          "line": 435,
-          "column": 14
         }
       ]
     },
@@ -24958,6 +23638,18 @@
         }
       ]
     },
+    "fcf5d30855d4d1f3": {
+      "source": "退出软件后 Grok Build、Devin、Codex 和 Claude 还能用吗？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/tutorial/TutorialPage.tsx",
+          "line": 133,
+          "column": 17
+        }
+      ]
+    },
     "fd415f8e0097c832": {
       "source": "缓存读写已计入提示词侧统计。",
       "kind": "text",
@@ -25083,7 +23775,7 @@
       "refs": [
         {
           "file": "shared/store/appStore.ts",
-          "line": 228,
+          "line": 222,
           "column": 7
         }
       ]
@@ -25095,7 +23787,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 90,
+          "line": 86,
           "column": 12
         },
         {
@@ -25139,7 +23831,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 139,
+          "line": 137,
           "column": 55
         },
         {
@@ -25173,12 +23865,12 @@
       "refs": [
         {
           "file": "features/tutorial/TutorialPage.tsx",
-          "line": 288,
+          "line": 278,
           "column": 14
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 149,
+          "line": 147,
           "column": 63
         },
         {

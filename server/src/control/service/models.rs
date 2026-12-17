@@ -2316,11 +2316,6 @@ mod tests {
             Duration::from_secs(30),
             Duration::from_secs(30),
         ));
-        let antigravity = crate::antigravity::AntigravityService::new(
-            store.clone(),
-            router.clone(),
-            clients.clone(),
-        );
         let service = ControlService::new(
             store,
             router.clone(),
@@ -2328,7 +2323,6 @@ mod tests {
             plugins,
             clients.clone(),
             crate::devin::gateway::DevinListening::default(),
-            antigravity,
         )
         .unwrap();
         (service, router, clients)

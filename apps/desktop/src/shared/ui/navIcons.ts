@@ -42,6 +42,3 @@ export const navSettingsIcon = stroke('<path d="M4.2 8h5.6M14.2 8h5.6M4.2 16h9.6
 
 /** Tutorial: an information mark. */
 export const navTutorialIcon = stroke('<circle cx="12" cy="12" r="8.8"/><path d="M12 11.2v5.1"/><circle cx="12" cy="7.9" r="1.05" fill="currentColor" stroke="none"/>');
-
-/** Antigravity：带轨道的节点，表示经由 Orchestrator++ 把模型送入客户端。 */
-export const navAntigravityIcon = stroke('<circle cx="12" cy="12" r="3.2"/><path d="M4.4 15.6c1.4 2.6 5.1 4.1 9.5 2.9 3.2-.9 5.5-3 6-5.2"/><path d="M7.6 5.7C5.5 7.2 4.2 9.7 4.3 12.4"/><circle cx="5.2" cy="7" r="1.2" fill="currentColor" stroke="none"/>');

@@ -6,7 +6,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     anthropic::ClaudeGateway,
-    antigravity::AntigravityService,
     api,
     codex::{CodexGateway, RequirementsSource},
     config::{Config, ConsoleSource},
@@ -63,7 +62,6 @@ pub struct App {
     devin_gateway: DevinGateway,
     codex_gateway: CodexGateway,
     claude_gateway: ClaudeGateway,
-    antigravity: AntigravityService,
     /// 这份数据目录的进程互斥锁，随 `App` 活到进程结束。
     _instance: crate::instance::InstanceLock,
 }
@@ -123,8 +121,6 @@ impl App {
             crate::config::managed_data_dir()?.join("rules"),
         );
         let external_api = api::byok::router(store.clone(), plugins.clone(), provider.clone());
-        let antigravity = AntigravityService::new(store.clone(), provider.clone(), clients.clone());
-        plugins.set_antigravity(antigravity.clone()).await;
         let control = control::ControlService::new(
             store.clone(),
             provider,
@@ -132,7 +128,6 @@ impl App {
             plugins,
             clients.clone(),
             devin_gateway.listening(),
-            antigravity.clone(),
         )?;
         let harness = control.cursor_harness().clone();
         let mut router = api::router(registry.clone(), clients.clone(), harness.clone())?;
@@ -166,7 +161,6 @@ impl App {
             devin_gateway,
             codex_gateway,
             claude_gateway,
-            antigravity,
             config,
             _instance: instance,
         })
@@ -224,10 +218,6 @@ impl App {
         let codex_gateway = self.codex_gateway;
         let claude_gateway = self.claude_gateway;
         let store = self.store.clone();
-        let antigravity = self.antigravity.clone();
-        if let Err(error) = antigravity.start_from_store().await {
-            tracing::error!(%error, "Antigravity gateway could not start; other integrations remain active");
-        }
         if let Err(error) = codex_gateway.start().await {
             tracing::error!(%error, "Codex gateway could not start; other integrations remain active");
         }
@@ -328,7 +318,6 @@ impl App {
         }
         gateway_task.abort();
         let _ = gateway_task.await;
-        antigravity.stop().await;
         proxy_watch.abort();
         let _ = proxy_watch.await;
         result

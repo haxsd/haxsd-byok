@@ -1,7 +1,5 @@
 import { version as appVersion } from "../../package.json";
 import type {
-  AntigravitySettingsInput,
-  AntigravityStatus,
   CallDetail,
   ClaudeSettings,
   ClaudeStatus,
@@ -262,57 +260,7 @@ let storage: StatisticsStorage = {
   compaction_failed: false,
 };
 
-let antigravitySettings: AntigravitySettingsInput = {
-  enabled: false,
-  port: 43_122,
-  bindings: [],
-};
-let antigravityLastError: string | null = null;
-
-// 演示端口占用失败态：43_120 是演示里 Codex 网关的端口，和真实服务端一样报绑定失败。
-const antigravityBusyPorts = [43_120];
-const antigravityHubExe = "C:\\Users\\demo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe";
-
 const demoPlugins: PluginDescriptor[] = [];
-
-/** 与真实服务端一致：绑定为空表示“暴露全部模型”，非空时只暴露被绑定的模型。 */
-function antigravityModelStatuses() {
-  // 显式绑定列表就是“用户选中的模型”；后加进模型库的模型默认不参与，
-  // 与服务端 build_status 的 default_allowed 保持同一口径。
-  const defaultAllowed = antigravitySettings.bindings.length === 0;
-  return models.map((model) => {
-    const binding = antigravitySettings.bindings.length
-      ? antigravitySettings.bindings.find((item) => item.modelHash === model.model_hash)
-      : undefined;
-    return {
-      modelHash: model.model_hash,
-      displayName: model.display_name,
-      enabled: binding?.enabled ?? defaultAllowed,
-      orchestrator: binding?.orchestrator ?? defaultAllowed,
-      executor: binding?.executor ?? defaultAllowed,
-      hasContextWindow: isValidAntigravityWindow(model.context_window_tokens),
-    };
-  });
-}
-
-function isValidAntigravityWindow(tokens: number | null | undefined): boolean {
-  return typeof tokens === "number" && tokens >= 4096 && tokens <= 10_000_000;
-}
-
-function antigravityStatus(): AntigravityStatus {
-  const listening = antigravitySettings.enabled && antigravityLastError === null;
-  return {
-    enabled: antigravitySettings.enabled,
-    port: antigravitySettings.port,
-    listening,
-    hubRunning: listening,
-    hubConnected: listening,
-    lastHubSeenAtMs: listening ? Date.now() : null,
-    error: antigravityLastError,
-    hubExe: listening ? antigravityHubExe : null,
-    models: antigravityModelStatuses(),
-  };
-}
 
 export function installDemoApi() {
   desktopSettings = { ...desktopSettings, ...demoUrlPreferences() };
@@ -328,56 +276,6 @@ export function installDemoApi() {
     const body = await readBody(input, init);
 
     if (path === "/app-info") return json({ version: appVersion, executable_path: "D:\\haxsd-byok\\haxsd-byok-desktop.exe", data_dir: "C:\\Users\\demo\\.haxsd-byok", portable: false });
-    if (path === "/antigravity" && method === "GET") return json(antigravityStatus());
-    if (path === "/antigravity" && method === "PUT") {
-      const input = body as Partial<AntigravitySettingsInput> | null;
-      const next: AntigravitySettingsInput = {
-        enabled: Boolean(input?.enabled),
-        port: input?.port ?? antigravitySettings.port,
-        bindings: input?.bindings ?? antigravitySettings.bindings,
-      };
-      // 原句、前缀与状态码照抄服务端（server/src/antigravity/settings.rs / service.rs 的
-      // Error::Config → 400 invalid_argument），失败提示才能命中前端错误映射。
-      const fail = (message: string) => {
-        antigravityLastError = `configuration error: ${message}`;
-        return json(errorBody(400, antigravityLastError), 400);
-      };
-      if (next.port === 0) return fail("Antigravity gateway port must be non-zero");
-      if (next.enabled) {
-        // 与 service.rs::catalog 同一顺序：先丢掉指向已删模型的绑定，再看剩下有没有用例。
-        const existingBindings = next.bindings.filter((binding) =>
-          models.some((model) => model.model_hash === binding.modelHash),
-        );
-        if (next.bindings.length > 0 && existingBindings.length === 0) {
-          return fail("all Antigravity bindings reference deleted models; re-apply the plugin");
-        }
-        const selected = existingBindings.length
-          ? models.filter((model) => existingBindings.some((binding) => (
-            binding.modelHash === model.model_hash
-            && binding.enabled
-            && (binding.orchestrator || binding.executor)
-          )))
-          : models;
-        if (!selected.length) return fail("Antigravity gateway needs at least one model; add a model or select a binding");
-        const validModels = selected.filter((model) => isValidAntigravityWindow(model.context_window_tokens));
-        if (!validModels.length) {
-          const names = selected.map((model) => model.display_name.trim() || model.model_id).join(", ");
-          return fail(`Antigravity models require a configured context window (4096..=10000000 tokens): ${names}`);
-        }
-        if (antigravityBusyPorts.includes(next.port)) {
-          return fail(`Antigravity gateway cannot listen on 127.0.0.1:${next.port}: (os error 10048)`);
-        }
-      }
-      antigravitySettings = next;
-      antigravityLastError = null;
-      return json(antigravityStatus());
-    }
-    if (path === "/antigravity/launch" && method === "POST") {
-      if (!antigravityStatus().listening) {
-        return json(errorBody(400, "configuration error: enable the Antigravity gateway before launching Hub"), 400);
-      }
-      return json(antigravityStatus());
-    }
     if (path === "/models" && method === "GET") return json(models);
     if (path === "/models" && method === "POST") return json(models);
     if (path === "/models/order") return json(models);
