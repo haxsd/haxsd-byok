@@ -76,9 +76,24 @@ pub async fn bootstrap_statsig(
 fn patch_upstream(response: proxy::BufferedResponse) -> Result<Response<Body>> {
     let (framed, payload) = unary_payload(&response.body)?;
     let mut message = BootstrapStatsigResponse::decode(payload)?;
+    // 上游 `previous_response_hash` 命中未变更时会返回 `has_updates: false` 或不携带
+    // `feature_gates`/`dynamic_configs`/`layer_configs` 的空 bootstrap。必须原样透传，
+    // 不能强行注入 5 个受管门禁或改写 `has_updates: true`，否则会让客户端用只有 5 个
+    // 门禁的配置整体替换已应用的 5000+ 门禁（丢掉 `molten_agents_window` 等）。
+    if message.config.trim().is_empty() {
+        return Ok(response.into_response());
+    }
     let mut config = serde_json::from_str::<Value>(&message.config)?;
+    if !config.is_object() {
+        return Err(Error::Protocol(
+            "Statsig bootstrap config must be an object".into(),
+        ));
+    }
+    if is_no_update_or_empty_bootstrap(&config) {
+        return Ok(response.into_response());
+    }
     apply_gate_overrides(&mut config)?;
-    // Cursor 用 `has_updates` 决定是否覆盖本地缓存；保留上游的 false 会让旧的
+    // Cursor 用 `has_updates` 决定是否覆盖本地缓存；完整响应里保留上游的 false 会让旧的
     // Agent Host 门禁在启动后继续生效。时间也一起前移，避免客户端把它当过期配置。
     let now = chrono::Utc::now().timestamp_millis() as u64;
     let object = config
@@ -89,6 +104,20 @@ fn patch_upstream(response: proxy::BufferedResponse) -> Result<Response<Body>> {
     message.config = serde_json::to_string(&config)?;
     message.generated_at_ms = now;
     Ok(response.with_body(encode_unary(&message, framed)))
+}
+
+/// 对齐官方 Cursor `workbench` (`QPa`) 与 Molten `engine.cjs` (`fTs`) 的有值判定：
+/// `feature_gates` / `dynamic_configs` / `layer_configs` 至少有一个是 JSON 对象。
+fn carries_values(config: &Value) -> bool {
+    ["feature_gates", "dynamic_configs", "layer_configs"]
+        .iter()
+        .any(|key| config.get(*key).is_some_and(Value::is_object))
+}
+
+/// 上游明确返回 `has_updates: false`（例如 `previous_response_hash` 命中未变更）或
+/// 未携带任何门禁/配置对象时，属于无更新/空 bootstrap 响应。
+fn is_no_update_or_empty_bootstrap(config: &Value) -> bool {
+    config.get("has_updates").and_then(Value::as_bool) == Some(false) || !carries_values(config)
 }
 
 fn local_response() -> Result<Response<Body>> {
@@ -616,6 +645,82 @@ mod tests {
                     .unwrap()
                     .is_none(),
                 "second pass on {hash} must stay read-only"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn patch_upstream_passes_through_no_updates_response_verbatim() {
+        for config in [
+            json!({"has_updates": false, "hash_used": ""}),
+            json!({
+                "has_updates": false,
+                "hash_used": "djb2",
+                "feature_gates": {},
+                "dynamic_configs": {},
+                "layer_configs": {}
+            }),
+        ] {
+            let upstream_body = encode_unary(
+                &BootstrapStatsigResponse {
+                    config: config.to_string(),
+                    generated_at_ms: 123,
+                },
+                true,
+            );
+            let upstream = proxy::BufferedResponse {
+                status: StatusCode::OK,
+                headers: axum::http::HeaderMap::new(),
+                body: upstream_body.clone(),
+            };
+
+            let response = patch_upstream(upstream).unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(
+                body, upstream_body,
+                "has_updates=false response must be passed through verbatim"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn patch_upstream_passes_through_empty_bootstrap_without_values() {
+        let configs = [
+            json!({
+                "hash_used": "",
+                "feature_gates": null,
+                "dynamic_configs": null,
+                "layer_configs": null
+            })
+            .to_string(),
+            json!({"hash_used": ""}).to_string(),
+            String::new(),
+        ];
+        for config in configs {
+            let upstream_body = encode_unary(
+                &BootstrapStatsigResponse {
+                    config,
+                    generated_at_ms: 456,
+                },
+                true,
+            );
+            let upstream = proxy::BufferedResponse {
+                status: StatusCode::OK,
+                headers: axum::http::HeaderMap::new(),
+                body: upstream_body.clone(),
+            };
+
+            let response = patch_upstream(upstream).unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(
+                body, upstream_body,
+                "empty bootstrap without values must be passed through verbatim"
             );
         }
     }
