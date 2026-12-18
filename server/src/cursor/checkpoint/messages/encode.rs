@@ -166,7 +166,7 @@ fn wire_message_fields(
     }
     Ok(WireMessage {
         role: role_name(&message.role),
-        content: wire_content(&message.content, model)?,
+        content: wire_content(&message.role, &message.content, model)?,
         id: wire_message_id(message),
         provider_options,
     })
@@ -233,7 +233,25 @@ fn wire_message_id(message: &ProjectedMessage) -> String {
     }
 }
 
-fn wire_content(content: &ProjectedContent, model: &str) -> Result<Value> {
+fn wire_content(role: &Role, content: &ProjectedContent, model: &str) -> Result<Value> {
+    // 官方 Cursor `toRedactedSystemMessage` 强制 `role: "system"` 的 `content` 必须是
+    // 字符串（不能是数组），否则混合模式切回官方模型会被 InvalidCoreMessageError 拒。
+    if *role == Role::System {
+        let ProjectedContent::Parts(parts) = content else {
+            return Err(Error::Protocol(
+                "Cursor system message content must be text parts".into(),
+            ));
+        };
+        let text = parts
+            .iter()
+            .filter_map(|part| match part {
+                ContentPart::Text { text } => Some(text.as_str()),
+                ContentPart::Document { .. } | ContentPart::Image { .. } => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        return Ok(Value::String(text));
+    }
     Ok(match content {
         ProjectedContent::Parts(parts) => Value::Array(
             parts

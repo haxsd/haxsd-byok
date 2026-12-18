@@ -33,6 +33,14 @@ const AGENT_HOST_LOCAL_LOOP_GATE: &str = "agent_host_local_loop";
 /// 2026-11-07 夜里 WS 错误日志刷屏的来源。网关只实现 HTTP 回退，所以一并关掉。
 const RUN_INFERENCE_WEBSOCKET_GATE: &str = "run_inference_websocket_client";
 const LOCAL_RULE: &str = "local_enabled";
+const LOCAL_USER_ID: &str = "local_ultra";
+const MANAGED_GATES: [(&str, bool); 5] = [
+    (AGENT_RETRIES_GATE, true),
+    (AGENT_WEBSOCKET_GATE, false),
+    (RUN_INFERENCE_WEBSOCKET_GATE, false),
+    (CURSOR_AGENT_HOST_GATE, false),
+    (AGENT_HOST_LOCAL_LOOP_GATE, false),
+];
 
 #[derive(Clone, PartialEq, Message)]
 struct BootstrapStatsigResponse {
@@ -85,23 +93,7 @@ fn patch_upstream(response: proxy::BufferedResponse) -> Result<Response<Body>> {
 
 fn local_response() -> Result<Response<Body>> {
     let generated_at_ms = chrono::Utc::now().timestamp_millis() as u64;
-    let mut config = json!({
-        "feature_gates": {},
-        "dynamic_configs": {},
-        "layer_configs": {},
-        "user": {
-            "userID": "local_ultra",
-            "customIDs": { "localUserID": "local_ultra" }
-        },
-        "has_updates": true,
-        "hash_used": "none",
-        "sdkParams": {
-            "stableID": "local_ultra",
-            "disableDiagnosticsLogging": true
-        },
-        "time": generated_at_ms
-    });
-    apply_gate_overrides(&mut config)?;
+    let config = local_bootstrap_config(generated_at_ms)?;
     let message = BootstrapStatsigResponse {
         config: serde_json::to_string(&config)?,
         generated_at_ms,
@@ -123,47 +115,168 @@ fn local_response() -> Result<Response<Body>> {
     Ok(response)
 }
 
-/// 本地网关需要的门禁取值：打开 agent 重试，关掉 Agent Run 的 WebSocket 传输，
-/// 关掉 Agent Host（总开关与本地循环）让客户端留在网关实现了的 legacy `RunSSE` 链路。
-fn apply_gate_overrides(config: &mut Value) -> Result<()> {
-    match config.get("hash_used").and_then(Value::as_str) {
-        None | Some("none" | "djb2" | "sha256") => {}
-        Some(other) => {
-            return Err(Error::Protocol(format!(
-                "unsupported Statsig hash_used value: {other}"
-            )))
-        }
-    }
-    set_gate(config, AGENT_RETRIES_GATE, true)?;
-    set_gate(config, AGENT_WEBSOCKET_GATE, false)?;
-    set_gate(config, RUN_INFERENCE_WEBSOCKET_GATE, false)?;
-    set_gate(config, CURSOR_AGENT_HOST_GATE, false)?;
-    set_gate(config, AGENT_HOST_LOCAL_LOOP_GATE, false)
+pub(crate) fn local_bootstrap_config(generated_at_ms: u64) -> Result<Value> {
+    let mut config = json!({
+        "feature_gates": {},
+        "dynamic_configs": {},
+        "layer_configs": {},
+        "user": {
+            "userID": LOCAL_USER_ID,
+            "customIDs": { "localUserID": LOCAL_USER_ID }
+        },
+        "has_updates": true,
+        "hash_used": "none",
+        "sdkParams": {
+            "stableID": LOCAL_USER_ID,
+            "disableDiagnosticsLogging": true
+        },
+        "time": generated_at_ms
+    });
+    apply_gate_overrides(&mut config)?;
+    Ok(config)
 }
 
-fn set_gate(config: &mut Value, name: &str, value: bool) -> Result<()> {
-    let gate_key = statsig_key(config, name);
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| Error::Protocol("Statsig bootstrap config must be an object".into()))?;
-    let gates = root
-        .entry("feature_gates")
-        .or_insert_with(|| Value::Object(Map::new()))
-        .as_object_mut()
-        .ok_or_else(|| Error::Protocol("Statsig feature_gates must be an object".into()))?;
-    gates.insert(gate_key.clone(), local_gate(&gate_key, value));
+#[derive(Clone, Copy)]
+enum GateKeyMode {
+    Plain,
+    Djb2,
+    Sha256,
+    PlainAndDjb2,
+}
+
+fn gate_key_mode_inner(config: &Value, log_unknown: bool) -> GateKeyMode {
+    match config.get("hash_used").and_then(Value::as_str) {
+        Some("none") => GateKeyMode::Plain,
+        Some("djb2") => GateKeyMode::Djb2,
+        Some("sha256") => GateKeyMode::Sha256,
+        None | Some("") => GateKeyMode::PlainAndDjb2,
+        Some(other) => {
+            if log_unknown {
+                tracing::warn!(
+                    hash_used = other,
+                    "unknown Cursor Statsig hash_used; writing both plain and djb2 gate overrides"
+                );
+            }
+            GateKeyMode::PlainAndDjb2
+        }
+    }
+}
+
+fn gate_key_mode(config: &Value) -> GateKeyMode {
+    gate_key_mode_inner(config, true)
+}
+
+/// 本地网关需要的门禁取值：打开 agent 重试，关掉 Agent Run 的 WebSocket 传输，
+/// 关掉 Agent Host（总开关与本地循环）让客户端留在网关实现了的 legacy `RunSSE` 链路。
+///
+/// 保留上游原始 `hash_used` 不改动；当 `hash_used` 缺失、为空串或未知值时同时写入明文与
+/// `djb2` 键——官方 workbench 先查明文再查 `djb2`，而 Molten `engine.cjs` 在 `hash_used !== "none"`
+/// 时只查 `djb2`，双写才能保证两端均被覆盖。
+pub(crate) fn apply_gate_overrides(config: &mut Value) -> Result<()> {
+    let mode = gate_key_mode(config);
+    for (name, value) in MANAGED_GATES {
+        set_gate(config, mode, name, value)?;
+    }
     Ok(())
 }
 
-fn statsig_key(config: &Value, name: &str) -> String {
-    match config.get("hash_used").and_then(Value::as_str) {
-        Some("djb2") => djb2(name),
-        Some("sha256") => STANDARD.encode(Sha256::digest(name.as_bytes())),
-        _ => name.to_owned(),
+pub(crate) fn has_required_gate_overrides(config: &Value) -> bool {
+    if config.get("has_updates").and_then(Value::as_bool) != Some(true) {
+        return false;
     }
+    let Some(gates) = config.get("feature_gates").and_then(Value::as_object) else {
+        return false;
+    };
+    let mode = gate_key_mode_inner(config, false);
+    MANAGED_GATES.iter().all(|&(name, expected)| match mode {
+        GateKeyMode::Plain => gate_value_matches(gates, name, expected),
+        GateKeyMode::Djb2 => gate_value_matches(gates, &djb2(name), expected),
+        GateKeyMode::Sha256 => gate_value_matches(gates, &sha256_key(name), expected),
+        GateKeyMode::PlainAndDjb2 => {
+            gate_value_matches(gates, name, expected)
+                && gate_value_matches(gates, &djb2(name), expected)
+        }
+    })
 }
 
-fn djb2(value: &str) -> String {
+fn gate_value_matches(gates: &Map<String, Value>, key: &str, expected: bool) -> bool {
+    gates
+        .get(key)
+        .and_then(|entry| entry.get("value"))
+        .and_then(Value::as_bool)
+        == Some(expected)
+}
+
+/// 修补客户端缓存的 `workbench.experiments.statsigBootstrap` JSON 字符串。
+///
+/// 已有配置且受管门禁已全部到位时返回 `Ok(None)`，避免只读状态刷新触发无意义写盘；
+/// 已有有效 JSON 对象但缺少覆盖时原位覆盖受管门禁并置 `has_updates = true`，完整保留
+/// `molten_agents_window` 等上游无关门禁与用户身份；缺失或损坏时写入最小本地骨架。
+pub(crate) fn patch_cached_bootstrap(raw: Option<&str>) -> Result<Option<String>> {
+    if let Some(text) = raw {
+        if let Ok(mut config) = serde_json::from_str::<Value>(text) {
+            if config.is_object() {
+                if has_required_gate_overrides(&config) {
+                    return Ok(None);
+                }
+                apply_gate_overrides(&mut config)?;
+                if let Some(object) = config.as_object_mut() {
+                    object.insert("has_updates".into(), Value::Bool(true));
+                }
+                return Ok(Some(serde_json::to_string(&config)?));
+            }
+        }
+    }
+    let now = chrono::Utc::now().timestamp_millis() as u64;
+    let config = local_bootstrap_config(now)?;
+    Ok(Some(serde_json::to_string(&config)?))
+}
+
+pub(crate) fn is_local_bootstrap_config(raw: &str) -> bool {
+    serde_json::from_str::<Value>(raw)
+        .ok()
+        .is_some_and(|config| {
+            config
+                .get("user")
+                .and_then(|user| user.get("userID"))
+                .and_then(Value::as_str)
+                == Some(LOCAL_USER_ID)
+        })
+}
+
+fn set_gate(config: &mut Value, mode: GateKeyMode, name: &str, value: bool) -> Result<()> {
+    let root = config
+        .as_object_mut()
+        .ok_or_else(|| Error::Protocol("Statsig bootstrap config must be an object".into()))?;
+    let gates_entry = root
+        .entry("feature_gates")
+        .or_insert_with(|| Value::Object(Map::new()));
+    if gates_entry.is_null() {
+        *gates_entry = Value::Object(Map::new());
+    }
+    let gates = gates_entry
+        .as_object_mut()
+        .ok_or_else(|| Error::Protocol("Statsig feature_gates must be an object".into()))?;
+    let mut insert_key = |gate_key: String| {
+        gates.insert(gate_key.clone(), local_gate(&gate_key, value));
+    };
+    match mode {
+        GateKeyMode::Plain => insert_key(name.to_owned()),
+        GateKeyMode::Djb2 => insert_key(djb2(name)),
+        GateKeyMode::Sha256 => insert_key(sha256_key(name)),
+        GateKeyMode::PlainAndDjb2 => {
+            insert_key(name.to_owned());
+            insert_key(djb2(name));
+        }
+    }
+    Ok(())
+}
+
+fn sha256_key(name: &str) -> String {
+    STANDARD.encode(Sha256::digest(name.as_bytes()))
+}
+
+pub(crate) fn djb2(value: &str) -> String {
     value
         .encode_utf16()
         .fold(0_u32, |hash, character| {
@@ -224,8 +337,38 @@ fn encode_unary(message: &impl Message, framed: bool) -> Bytes {
 mod tests {
     use super::*;
 
+    fn statsig_key(config: &Value, name: &str) -> String {
+        match config.get("hash_used").and_then(Value::as_str) {
+            Some("djb2") => djb2(name),
+            Some("sha256") => sha256_key(name),
+            _ => name.to_owned(),
+        }
+    }
+
     fn gate<'a>(config: &'a Value, name: &str) -> &'a Value {
         &config["feature_gates"][statsig_key(config, name)]["value"]
+    }
+
+    fn assert_managed_gates_both_plain_and_djb2(config: &Value) {
+        let expected = [
+            (AGENT_RETRIES_GATE, true),
+            (AGENT_WEBSOCKET_GATE, false),
+            (RUN_INFERENCE_WEBSOCKET_GATE, false),
+            (CURSOR_AGENT_HOST_GATE, false),
+            (AGENT_HOST_LOCAL_LOOP_GATE, false),
+        ];
+        for (name, value) in expected {
+            assert_eq!(
+                config["feature_gates"][name]["value"],
+                json!(value),
+                "plain key {name}"
+            );
+            assert_eq!(
+                config["feature_gates"][djb2(name)]["value"],
+                json!(value),
+                "djb2 key {name}"
+            );
+        }
     }
 
     /// 官方账号的上游 bootstrap 打开了 `nal_websocket_client`：补丁后必须是关，
@@ -321,5 +464,159 @@ mod tests {
         assert_eq!(gate(&config, CURSOR_AGENT_HOST_GATE), &json!(false));
         assert_eq!(gate(&config, AGENT_HOST_LOCAL_LOOP_GATE), &json!(false));
         assert_eq!(gate(&config, RUN_INFERENCE_WEBSOCKET_GATE), &json!(false));
+    }
+
+    /// Issue #16：上游 `hash_used` 为空字符串时不再退回本地 bootstrap，保留
+    /// `molten_agents_window` 等无关门禁，且同时写入明文与 `djb2` 受管门禁以兼容
+    /// workbench 与 Molten `engine.cjs` 双端查表。
+    #[tokio::test]
+    async fn patch_upstream_accepts_empty_hash_used_and_preserves_molten_gate() {
+        let molten_key = djb2("molten_agents_window");
+        let config = json!({
+            "hash_used": "",
+            "feature_gates": {
+                &molten_key: {"name": &molten_key, "value": true},
+                djb2(AGENT_WEBSOCKET_GATE): {"value": true},
+                djb2(AGENT_HOST_LOCAL_LOOP_GATE): {"value": true}
+            }
+        });
+        let upstream = proxy::BufferedResponse {
+            status: StatusCode::OK,
+            headers: axum::http::HeaderMap::new(),
+            body: encode_unary(
+                &BootstrapStatsigResponse {
+                    config: config.to_string(),
+                    generated_at_ms: 7,
+                },
+                true,
+            ),
+        };
+
+        let response = patch_upstream(upstream).unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let (framed, payload) = unary_payload(&body).unwrap();
+        assert!(framed);
+        let message = BootstrapStatsigResponse::decode(payload).unwrap();
+        let patched: Value = serde_json::from_str(&message.config).unwrap();
+
+        assert_eq!(patched["hash_used"], json!(""));
+        assert_eq!(patched["feature_gates"][&molten_key]["value"], json!(true));
+        assert_managed_gates_both_plain_and_djb2(&patched);
+    }
+
+    #[test]
+    fn apply_gate_overrides_handles_missing_unknown_hash_and_null_feature_gates() {
+        // 1. 缺少 hash_used 字段，保留无关门禁并双写明文与 djb2
+        let mut missing_hash = json!({
+            "feature_gates": {
+                "molten_agents_window": {"value": true}
+            }
+        });
+        apply_gate_overrides(&mut missing_hash).unwrap();
+        assert!(missing_hash.get("hash_used").is_none());
+        assert_eq!(
+            missing_hash["feature_gates"]["molten_agents_window"]["value"],
+            json!(true)
+        );
+        assert_managed_gates_both_plain_and_djb2(&missing_hash);
+
+        // 2. 未知非空 hash_used，原值不被改写，保留无关门禁并双写明文与 djb2
+        let mut unknown_hash = json!({
+            "hash_used": "future_hash",
+            "feature_gates": {
+                "custom_gate": {"value": true}
+            }
+        });
+        apply_gate_overrides(&mut unknown_hash).unwrap();
+        assert_eq!(unknown_hash["hash_used"], json!("future_hash"));
+        assert_eq!(
+            unknown_hash["feature_gates"]["custom_gate"]["value"],
+            json!(true)
+        );
+        assert_managed_gates_both_plain_and_djb2(&unknown_hash);
+
+        // 3. hash_used 为空且 feature_gates 为 null 时保留其余配置字段
+        let mut null_gates = json!({
+            "hash_used": "",
+            "feature_gates": null,
+            "dynamic_configs": {"keep_me": {"value": {"enabled": true}}}
+        });
+        apply_gate_overrides(&mut null_gates).unwrap();
+        assert_eq!(
+            null_gates["dynamic_configs"]["keep_me"]["value"]["enabled"],
+            json!(true)
+        );
+        assert_managed_gates_both_plain_and_djb2(&null_gates);
+    }
+
+    #[test]
+    fn patch_cached_bootstrap_creates_local_config_when_missing_or_invalid() {
+        for raw in [None, Some(""), Some("{not-json"), Some("[]")] {
+            let created = patch_cached_bootstrap(raw)
+                .unwrap()
+                .expect("missing or invalid cache should produce local bootstrap");
+            assert!(is_local_bootstrap_config(&created));
+            let parsed: Value = serde_json::from_str(&created).unwrap();
+            assert!(has_required_gate_overrides(&parsed));
+            assert_eq!(gate(&parsed, AGENT_WEBSOCKET_GATE), &json!(false));
+            assert_eq!(gate(&parsed, AGENT_RETRIES_GATE), &json!(true));
+            assert_eq!(gate(&parsed, CURSOR_AGENT_HOST_GATE), &json!(false));
+            assert_eq!(gate(&parsed, AGENT_HOST_LOCAL_LOOP_GATE), &json!(false));
+            assert_eq!(gate(&parsed, RUN_INFERENCE_WEBSOCKET_GATE), &json!(false));
+            assert!(
+                patch_cached_bootstrap(Some(&created)).unwrap().is_none(),
+                "already-patched local cache should be idempotent"
+            );
+        }
+    }
+
+    #[test]
+    fn patch_cached_bootstrap_is_idempotent_and_preserves_unrelated_gates() {
+        for hash in ["djb2", "none", ""] {
+            let molten_key = if hash == "none" {
+                "molten_agents_window".to_owned()
+            } else {
+                djb2("molten_agents_window")
+            };
+            let initial = json!({
+                "hash_used": hash,
+                "has_updates": false,
+                "user": { "userID": "official_user_1" },
+                "feature_gates": {
+                    &molten_key: { "name": &molten_key, "value": true },
+                    djb2(CURSOR_AGENT_HOST_GATE): { "value": true }
+                }
+            });
+            let initial_text = initial.to_string();
+            let patched_text = patch_cached_bootstrap(Some(&initial_text))
+                .unwrap()
+                .expect("unpatched upstream cache must be updated");
+            assert!(
+                !is_local_bootstrap_config(&patched_text),
+                "upstream userID must stay intact for {hash}"
+            );
+
+            let parsed: Value = serde_json::from_str(&patched_text).unwrap();
+            assert_eq!(parsed["hash_used"], json!(hash));
+            assert_eq!(parsed["has_updates"], json!(true));
+            assert_eq!(parsed["user"]["userID"], json!("official_user_1"));
+            assert_eq!(parsed["feature_gates"][&molten_key]["value"], json!(true));
+            assert!(has_required_gate_overrides(&parsed));
+            if hash.is_empty() {
+                assert_managed_gates_both_plain_and_djb2(&parsed);
+            } else {
+                assert_eq!(gate(&parsed, CURSOR_AGENT_HOST_GATE), &json!(false));
+                assert_eq!(gate(&parsed, AGENT_HOST_LOCAL_LOOP_GATE), &json!(false));
+            }
+            assert!(
+                patch_cached_bootstrap(Some(&patched_text))
+                    .unwrap()
+                    .is_none(),
+                "second pass on {hash} must stay read-only"
+            );
+        }
     }
 }

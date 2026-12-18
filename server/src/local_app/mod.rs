@@ -395,6 +395,9 @@ impl CursorHarness {
             if restart {
                 process::terminate_cursor().await?;
             }
+            if mode.takes_over() && manages_settings() {
+                patch_statsig_bootstrap_best_effort().await;
+            }
             process::launch_executable(&executable, target_proxy.as_deref()).await?;
             tracing::info!(
                 mode = ?mode,
@@ -721,7 +724,18 @@ async fn apply_cursor_configuration(
     request: TakeoverRequest,
 ) -> Result<()> {
     reconcile_account(mode, request.account_failure_is_fatal).await?;
-    settings::write_proxy_settings(proxy_url)
+    settings::write_proxy_settings(proxy_url)?;
+    patch_statsig_bootstrap_best_effort().await;
+    Ok(())
+}
+
+async fn patch_statsig_bootstrap_best_effort() {
+    if let Err(error) = account::patch_statsig_bootstrap().await {
+        tracing::warn!(
+            error = %crate::diagnostics::error_chain(&error),
+            "cannot pre-patch cached Cursor Statsig bootstrap; falling back to runtime proxy patching"
+        );
+    }
 }
 
 #[cfg(test)]

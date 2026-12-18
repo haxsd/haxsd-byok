@@ -627,3 +627,88 @@ fn serialized_wire_messages_place_role_first_for_all_roles() {
         );
     }
 }
+
+#[test]
+fn system_wire_message_encodes_content_as_string_and_round_trips() {
+    let messages = vec![
+        CanonicalMessage::text("u1", Role::User, Origin::User, "hello"),
+        CanonicalMessage {
+            message_id: "a1".into(),
+            role: Role::Assistant,
+            origin: Origin::Assistant,
+            content: MessageContent::Assistant {
+                text: "calling read".into(),
+                thinking: String::new(),
+                tool_round_id: Some(crate::model::ToolRoundId::new("round")),
+                replay_state: None,
+                tool_calls: vec![ToolCallContent {
+                    index: 0,
+                    call_id: "call-1".into(),
+                    name: "Read".into(),
+                    arguments: json!({"path": "src/main.rs"}),
+                }],
+            },
+            runtime_event_id: None,
+        },
+        CanonicalMessage {
+            message_id: "t1".into(),
+            role: Role::Tool,
+            origin: Origin::Tool,
+            content: MessageContent::ToolResult(ToolResultContent {
+                call_id: "call-1".into(),
+                name: "Read".into(),
+                content: "file body".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+            runtime_event_id: None,
+        },
+    ];
+    let wire = stable_messages("system prompt", &messages, "model").unwrap();
+    assert_eq!(wire.len(), 4);
+    assert!(
+        wire[0].starts_with(br#"{"role":"system""#),
+        "system message must lead with role: {}",
+        String::from_utf8_lossy(&wire[0])
+    );
+    let system: Value = serde_json::from_slice(&wire[0]).unwrap();
+    assert_eq!(system["role"], json!("system"));
+    assert_eq!(system["content"], json!("system prompt"));
+    assert!(system["content"].is_string());
+
+    let decoded = decode(&wire[0], "internal-system".into()).unwrap();
+    assert_eq!(decoded.role, Role::System);
+    assert_eq!(decoded.origin, Origin::Prompt);
+    assert!(matches!(
+        &decoded.content,
+        MessageContent::Parts { parts }
+            if parts == &vec![ContentPart::Text { text: "system prompt".into() }]
+    ));
+
+    let user: Value = serde_json::from_slice(&wire[1]).unwrap();
+    assert_eq!(user["role"], json!("user"));
+    assert!(user["content"].is_array());
+    assert_eq!(user["content"][0]["type"], json!("text"));
+    assert_eq!(user["content"][0]["text"], json!("hello"));
+
+    let assistant: Value = serde_json::from_slice(&wire[2]).unwrap();
+    assert_eq!(assistant["role"], json!("assistant"));
+    assert!(assistant["content"].is_array());
+    assert!(assistant["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(Value::is_object));
+    assert_eq!(assistant["content"][1]["type"], json!("tool-call"));
+
+    let tool: Value = serde_json::from_slice(&wire[3]).unwrap();
+    assert_eq!(tool["role"], json!("tool"));
+    assert!(tool["content"].is_array());
+    assert_eq!(tool["content"][0]["type"], json!("tool-result"));
+    assert!(tool["content"][0]["experimental_content"].is_array());
+    assert_eq!(
+        tool["content"][0]["experimental_content"][0]["type"],
+        json!("text")
+    );
+}
