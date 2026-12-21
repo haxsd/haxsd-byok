@@ -2,7 +2,10 @@
 use std::fs;
 use std::path::Path;
 
+use serde_json::json;
+
 use super::definition::write_if_changed;
+use super::descriptor::{IntegrationActionDefinition, IntegrationDefinition};
 use crate::Result;
 
 /// 随二进制打包的内置插件文件;发布构建没有源码目录,靠这里预装。
@@ -235,11 +238,36 @@ const CLAUDE_CODE_AUTH: &[(&str, &str)] = &[
     ),
 ];
 
+const ORCHESTRATOR_PLUS: &[(&str, &str)] = &[
+    (
+        "plugin.json",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/plugin.json"
+        )),
+    ),
+    (
+        "main.ts",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/main.ts"
+        )),
+    ),
+    (
+        "assets/orchestrator-plus.svg",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/plugins/build-in/orchestrator-plus/assets/orchestrator-plus.svg"
+        )),
+    ),
+];
+
 const PLUGINS: &[(&str, &[(&str, &str)])] = &[
     ("codex-auth", CODEX_AUTH),
     ("grok-auth", GROK_AUTH),
     ("antigravity-auth", ANTIGRAVITY_AUTH),
     ("claude-code-auth", CLAUDE_CODE_AUTH),
+    ("orchestrator-plus", ORCHESTRATOR_PLUS),
 ];
 
 /// 发布构建只加载随应用签名的内置插件。第三方插件没有独立安装入口，
@@ -248,6 +276,39 @@ const PLUGINS: &[(&str, &[(&str, &str)])] = &[
 ///
 /// 目录名和 manifest ID 必须同时匹配：只看 ID 时，用户可写目录里的同名 ID
 /// 会顶替真正的内置插件，拿到该账号资源的 `privateData`。
+pub(super) const ORCHESTRATOR_PLUS_PLUGIN_ID: &str = "dev.cursorbyok.plugins.orchestrator-plus";
+
+/// 宿主内建功能扩展的静态能力声明：不依赖 Deno 运行时初始化，列表页即可见。
+pub(super) fn builtin_integrations(plugin_id: &str) -> Vec<IntegrationDefinition> {
+    if plugin_id != ORCHESTRATOR_PLUS_PLUGIN_ID {
+        return Vec::new();
+    }
+    vec![IntegrationDefinition {
+        id: "antigravity".to_owned(),
+        display_name: json!({
+            "en-US": "Antigravity Executor Model",
+            "zh-CN": "Antigravity 自定义执行模型",
+            "ru-RU": "Пользовательская модель исполнителя Antigravity",
+        }),
+        description: json!({
+            "en-US": "Replace only the Executor Model in Antigravity Orchestrator mode with one model from your haxsd byok library, without changing the main model list or orchestrators.",
+            "zh-CN": "在 Antigravity Orchestrator 模式下仅替换执行模型（Executor Model），复用 haxsd byok 已配置模型，不改动主模型列表与 Orchestrator 规划模型。",
+            "ru-RU": "Заменяет только модель исполнителя в режиме Orchestrator Antigravity одной моделью из библиотеки haxsd byok без изменения основного списка моделей и оркестраторов.",
+        }),
+        actions: vec![IntegrationActionDefinition {
+            id: "status".to_owned(),
+            display_name: json!({
+                "en-US": "Read status",
+                "zh-CN": "读取状态",
+                "ru-RU": "Прочитать состояние",
+            }),
+            description: serde_json::Value::Null,
+            destructive: false,
+        }],
+    }]
+}
+
+/// 发布构建只加载随应用签名的内置插件。第三方插件没有独立安装入口，
 pub(super) const BUILTIN_PLUGIN_DIRECTORIES: &[(&str, &str)] = &[
     ("codex-auth", "dev.cursorbyok.examples.codex-auth"),
     ("grok-auth", "dev.cursorbyok.examples.grok-auth"),
@@ -259,11 +320,15 @@ pub(super) const BUILTIN_PLUGIN_DIRECTORIES: &[(&str, &str)] = &[
         "claude-code-auth",
         "dev.cursorbyok.plugins.claude-code-auth",
     ),
+    (
+        "orchestrator-plus",
+        "dev.cursorbyok.plugins.orchestrator-plus",
+    ),
 ];
 
 /// 已退役且不再随宿主分发的内置插件目录：升级启动时清理磁盘残留，
 /// 避免旧空壳插件在调试扫描或历史目录检查中重新露头。
-const RETIRED_BUILTIN_DIRECTORIES: &[&str] = &["orchestrator-plus"];
+const RETIRED_BUILTIN_DIRECTORIES: &[&str] = &[];
 
 /// 把内置插件预装到 installed 目录。manifest 的 version 是缓存键:
 /// 版本一致且受管文件逐字节匹配时零写盘;内容变化或版本变化时整目录同步并清理旧版本残留文件。
@@ -486,26 +551,57 @@ mod tests {
     }
 
     #[test]
-    fn install_removes_retired_orchestrator_plus_directory() {
+    fn builtin_integrations_exposes_orchestrator_plus_without_deno_runtime() {
+        let integrations = builtin_integrations(ORCHESTRATOR_PLUS_PLUGIN_ID);
+        assert_eq!(integrations.len(), 1);
+        assert_eq!(integrations[0].id, "antigravity");
+        assert_eq!(
+            integrations[0].display_name["zh-CN"],
+            "Antigravity 自定义执行模型"
+        );
+        assert_eq!(integrations[0].actions.len(), 1);
+        assert_eq!(integrations[0].actions[0].id, "status");
+        assert!(builtin_integrations("dev.cursorbyok.plugins.antigravity-auth").is_empty());
+    }
+
+    #[test]
+    fn install_installs_orchestrator_plus_builtin_plugin() {
         let root = tempfile::tempdir().unwrap();
-        let retired = root.path().join("orchestrator-plus");
-        std::fs::create_dir_all(&retired).unwrap();
-        std::fs::write(retired.join("plugin.json"), "{}").unwrap();
+        let plugin_dir = root.path().join("orchestrator-plus");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(plugin_dir.join("plugin.json"), "{}").unwrap();
+        std::fs::write(plugin_dir.join("stale.ts"), "stale").unwrap();
 
         install(root.path()).unwrap();
-        assert!(!retired.exists());
+        assert!(plugin_dir.join("plugin.json").is_file());
+        assert!(plugin_dir.join("main.ts").is_file());
+        assert!(plugin_dir.join("assets/orchestrator-plus.svg").is_file());
+        assert!(!plugin_dir.join("stale.ts").exists());
+        let manifest: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(plugin_dir.join("plugin.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["id"], "dev.cursorbyok.plugins.orchestrator-plus");
         assert!(root.path().join("codex-auth/plugin.json").is_file());
         assert!(root.path().join("antigravity-auth/plugin.json").is_file());
     }
 
     #[test]
-    fn install_removes_retired_orchestrator_plus_file_stub() {
+    fn install_restores_modified_orchestrator_plus_main_file() {
         let root = tempfile::tempdir().unwrap();
-        let retired = root.path().join("orchestrator-plus");
-        std::fs::write(&retired, "stale").unwrap();
+        let plugin_dir = root.path().join("orchestrator-plus");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(plugin_dir.join("main.ts"), "tampered").unwrap();
 
         install(root.path()).unwrap();
-        assert!(!retired.exists());
+        let embedded = ORCHESTRATOR_PLUS
+            .iter()
+            .find(|(name, _)| *name == "main.ts")
+            .unwrap()
+            .1;
+        assert_eq!(
+            std::fs::read_to_string(plugin_dir.join("main.ts")).unwrap(),
+            embedded
+        );
     }
 
     #[test]

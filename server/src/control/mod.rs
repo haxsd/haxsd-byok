@@ -1,4 +1,5 @@
 //! Exposes the local control API.
+pub mod antigravity_executor;
 mod app_info;
 mod calls;
 pub mod claude;

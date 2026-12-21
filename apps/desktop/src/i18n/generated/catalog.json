@@ -34,7 +34,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 173,
+          "line": 253,
           "column": 26
         }
       ]
@@ -581,6 +581,18 @@
         }
       ]
     },
+    "05a6823bc0d354ab": {
+      "source": "启用前请先选择一个执行模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 97,
+          "column": 16
+        }
+      ]
+    },
     "05bb34c03605a64a": {
       "source": "去调用页",
       "kind": "text",
@@ -638,7 +650,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 351,
+          "line": 442,
           "column": 21
         }
       ]
@@ -727,7 +739,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 120,
+          "line": 178,
           "column": 15
         }
       ]
@@ -808,12 +820,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 130,
+          "line": 210,
           "column": 18
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 165,
+          "line": 245,
           "column": 47
         }
       ]
@@ -839,7 +851,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 65,
+          "line": 115,
           "column": 10
         }
       ]
@@ -1640,6 +1652,18 @@
           "file": "features/settings/settingsNavigation.ts",
           "line": 36,
           "column": 27
+        }
+      ]
+    },
+    "1328897ab38d39c3": {
+      "source": "Hub 运行中",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 94,
+          "column": 7
         }
       ]
     },
@@ -2498,7 +2522,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 156,
+          "line": 236,
           "column": 63
         }
       ]
@@ -2553,7 +2577,7 @@
         },
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 57,
+          "line": 92,
           "column": 11
         },
         {
@@ -2834,8 +2858,13 @@
         },
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 35,
-          "column": 69
+          "line": 65,
+          "column": 64
+        },
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 68,
+          "column": 30
         },
         {
           "file": "features/settings/DiagnosticsCard.tsx",
@@ -3243,12 +3272,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 302,
+          "line": 393,
           "column": 127
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 426,
           "column": 122
         }
       ]
@@ -3449,7 +3478,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 293,
+          "line": 384,
           "column": 36
         }
       ]
@@ -3726,6 +3755,18 @@
         }
       ]
     },
+    "29971d41195085b3": {
+      "source": "原生模式重启 Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 281,
+          "column": 14
+        }
+      ]
+    },
     "299fa4549fff36f8": {
       "source": "Token 用量趋势",
       "kind": "text",
@@ -3851,7 +3892,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 215,
+          "line": 294,
           "column": 16
         },
         {
@@ -4024,7 +4065,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 416,
           "column": 70
         },
         {
@@ -4182,6 +4223,18 @@
           "file": "features/harness/harnessClients.ts",
           "line": 132,
           "column": 38
+        }
+      ]
+    },
+    "2ef9eddcd7cbea4a": {
+      "source": "已重启 Antigravity Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 126,
+          "column": 56
         }
       ]
     },
@@ -4390,6 +4443,25 @@
           "file": "features/models/ModelCapabilityProbeModal.tsx",
           "line": 108,
           "column": 45
+        }
+      ]
+    },
+    "303021e6a3baee37": {
+      "source": "执行模型：{model}",
+      "kind": "template",
+      "placeholders": [
+        "model"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 112,
+          "column": 12
+        },
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 178,
+          "column": 22
         }
       ]
     },
@@ -5060,7 +5132,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 39,
+          "line": 74,
           "column": 52
         }
       ]
@@ -5378,7 +5450,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 159,
+          "line": 239,
           "column": 46
         }
       ]
@@ -5773,7 +5845,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 288,
+          "line": 379,
           "column": 25
         }
       ]
@@ -5809,7 +5881,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 38,
+          "line": 73,
           "column": 55
         }
       ]
@@ -6153,7 +6225,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 416,
           "column": 80
         },
         {
@@ -6202,6 +6274,18 @@
         }
       ]
     },
+    "400cf97422589249": {
+      "source": "在 Antigravity Hub 中使用 Orchestrator 模式；主模型与 Orchestrator 规划模型仍保持官方原生配置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 291,
+          "column": 18
+        }
+      ]
+    },
     "402495402ce333b1": {
       "source": "重新初始化插件",
       "kind": "text",
@@ -6209,7 +6293,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 396,
           "column": 70
         }
       ]
@@ -6886,6 +6970,18 @@
         }
       ]
     },
+    "473125f80e076706": {
+      "source": "端口范围须在 1024–65535 之间。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 93,
+          "column": 16
+        }
+      ]
+    },
     "4736be3eef59c56d": {
       "source": "安装程序已启动，应用将退出；重启后会自动核对是否装上了",
       "kind": "text",
@@ -7245,6 +7341,18 @@
         }
       ]
     },
+    "49e0bd98be1ac345": {
+      "source": "在模型下拉中选择「Executor Only」分组中的执行模型，请求将经本地网关转发到你配置的已就绪模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 292,
+          "column": 18
+        }
+      ]
+    },
     "49f1a5668eb954dd": {
       "source": "没有检测到 Claude Desktop",
       "kind": "text",
@@ -7317,7 +7425,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 324,
+          "line": 415,
           "column": 12
         }
       ]
@@ -7355,7 +7463,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 396,
           "column": 48
         }
       ]
@@ -7728,7 +7836,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 165,
+          "line": 245,
           "column": 32
         }
       ]
@@ -8087,6 +8195,18 @@
         }
       ]
     },
+    "51acb2fdac2f6454": {
+      "source": "关闭后同时以原生模式重启 Antigravity Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 242,
+          "column": 22
+        }
+      ]
+    },
     "51d04bc3d286f018": {
       "source": "近1自然日",
       "kind": "text",
@@ -8146,6 +8266,22 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 134,
           "column": 70
+        }
+      ]
+    },
+    "525f3d0b2555d513": {
+      "source": "模型目录 {catalog} · 角色实验 {experiments} · 执行请求 {requests}",
+      "kind": "template",
+      "placeholders": [
+        "catalog",
+        "experiments",
+        "requests"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 183,
+          "column": 22
         }
       ]
     },
@@ -8648,6 +8784,18 @@
         }
       ]
     },
+    "5aa0a38eb4439135": {
+      "source": "启动 / 重启 Antigravity Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 278,
+          "column": 14
+        }
+      ]
+    },
     "5ac6a299ba7ce623": {
       "source": "网关 127.0.0.1:{port} 运行中",
       "kind": "template",
@@ -8657,7 +8805,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 53,
+          "line": 88,
           "column": 11
         }
       ]
@@ -8876,7 +9024,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 317,
+          "line": 408,
           "column": 7
         }
       ]
@@ -9231,7 +9379,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 117,
+          "line": 175,
           "column": 13
         }
       ]
@@ -9413,7 +9561,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 54,
+          "line": 89,
           "column": 11
         }
       ]
@@ -9452,22 +9600,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1165,
+          "line": 1195,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1333,
+          "line": 1363,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1358,
+          "line": 1388,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1476,
+          "line": 1424,
+          "column": 29
+        },
+        {
+          "file": "shared/api.ts",
+          "line": 1567,
           "column": 29
         }
       ]
@@ -10138,6 +10291,18 @@
         }
       ]
     },
+    "69c36fc5a8f35a49": {
+      "source": "选择执行模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 249,
+          "column": 22
+        }
+      ]
+    },
     "69c65a9d28bee43b": {
       "source": "触发方式：{trigger}",
       "kind": "template",
@@ -10288,22 +10453,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1173,
+          "line": 1203,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1333,
+          "line": 1363,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1358,
+          "line": 1388,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1476,
+          "line": 1424,
+          "column": 41
+        },
+        {
+          "file": "shared/api.ts",
+          "line": 1567,
           "column": 41
         }
       ]
@@ -10385,6 +10555,18 @@
         }
       ]
     },
+    "6aeec6f3f9582296": {
+      "source": "请选择执行模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 250,
+          "column": 29
+        }
+      ]
+    },
     "6b320003b7e45683": {
       "source": "初始化会下载并安装插件运行时；完成之后，才能添加插件账号并把它们的模型接入共享模型库。",
       "kind": "text",
@@ -10392,7 +10574,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 291,
+          "line": 382,
           "column": 11
         }
       ]
@@ -10603,7 +10785,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1760,
+          "line": 1856,
           "column": 23
         }
       ]
@@ -11407,7 +11589,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1747,
+          "line": 1843,
           "column": 43
         }
       ]
@@ -11421,6 +11603,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 167,
           "column": 55
+        }
+      ]
+    },
+    "7a3d559df63a8516": {
+      "source": "已安装 · Hub 待启动",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 96,
+          "column": 9
         }
       ]
     },
@@ -11513,7 +11707,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 50,
+          "line": 85,
           "column": 7
         }
       ]
@@ -11542,6 +11736,18 @@
         }
       ]
     },
+    "7bfb9731d23b3a25": {
+      "source": "启用 Orchestrator++",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 228,
+          "column": 22
+        }
+      ]
+    },
     "7c10d97162c96dbd": {
       "source": "正在验证插件运行时",
       "kind": "text",
@@ -11549,7 +11755,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 350,
+          "line": 441,
           "column": 31
         }
       ]
@@ -11750,7 +11956,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 56,
+          "line": 91,
           "column": 11
         }
       ]
@@ -12027,6 +12233,11 @@
           "file": "features/plugins/integrations/IntegrationCard.tsx",
           "line": 48,
           "column": 61
+        },
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 193,
+          "column": 50
         }
       ]
     },
@@ -12037,7 +12248,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1086,
+          "line": 1116,
           "column": 11
         },
         {
@@ -12066,7 +12277,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 290,
+          "line": 381,
           "column": 27
         }
       ]
@@ -12279,12 +12490,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 302,
+          "line": 393,
           "column": 25
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 335,
+          "line": 426,
           "column": 20
         }
       ]
@@ -12542,6 +12753,20 @@
         }
       ]
     },
+    "85c7ef1e3a5e8246": {
+      "source": "最近一次错误：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 197,
+          "column": 16
+        }
+      ]
+    },
     "864597982c308d72": {
       "source": "已开启静默启动",
       "kind": "text",
@@ -12769,7 +12994,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 347,
+          "line": 438,
           "column": 32
         }
       ]
@@ -12990,7 +13215,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1698,
+          "line": 1789,
           "column": 23
         }
       ]
@@ -13040,7 +13265,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 156,
+          "line": 236,
           "column": 83
         }
       ]
@@ -13237,6 +13462,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 574,
           "column": 29
+        }
+      ]
+    },
+    "8fd7896c390eef6a": {
+      "source": "检测到 ~/.gemini/config/config.json 中仍存在自定义执行模型残留，建议清理以退回官方原生执行模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 212,
+          "column": 22
         }
       ]
     },
@@ -13589,6 +13826,18 @@
         }
       ]
     },
+    "93a84f2319d759f6": {
+      "source": "仅替换 Antigravity Orchestrator 模式的执行模型（Executor Model），不改动主模型列表与 Orchestrator 规划模型；关闭插件或退出应用时自动清理残留配置，使 Antigravity 无损退回官方原生执行模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 165,
+          "column": 14
+        }
+      ]
+    },
     "93a8734cce300531": {
       "source": "搜索模型",
       "kind": "text",
@@ -13642,7 +13891,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 349,
+          "line": 440,
           "column": 31
         }
       ]
@@ -13656,6 +13905,23 @@
           "file": "features/home/charts/ContributionCalendarChart.tsx",
           "line": 218,
           "column": 82
+        }
+      ]
+    },
+    "94b6609110c8ed6e": {
+      "source": "清理残留配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 214,
+          "column": 18
+        },
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 284,
+          "column": 14
         }
       ]
     },
@@ -13704,6 +13970,18 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 260,
           "column": 33
+        }
+      ]
+    },
+    "94f73e457eb53223": {
+      "source": "仅监听本机回环地址 127.0.0.1，范围 1024–65535",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 261,
+          "column": 48
         }
       ]
     },
@@ -14078,6 +14356,18 @@
         }
       ]
     },
+    "99431cdc8a4519a0": {
+      "source": "需初始化插件运行时后使用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 280,
+          "column": 24
+        }
+      ]
+    },
     "995df83caefc80dc": {
       "source": "移除映射：{model}",
       "kind": "template",
@@ -14199,7 +14489,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1099,
+          "line": 1129,
           "column": 11
         }
       ]
@@ -14237,6 +14527,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 579,
           "column": 29
+        }
+      ]
+    },
+    "9b3b580595c851f0": {
+      "source": "已清理自定义执行模型残留配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 142,
+          "column": 15
         }
       ]
     },
@@ -14466,6 +14768,18 @@
         }
       ]
     },
+    "9cb5697ad1baa554": {
+      "source": "已以原生模式重启 Antigravity Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 126,
+          "column": 24
+        }
+      ]
+    },
     "9cb6c68c5f930610": {
       "source": "没有匹配的设置",
       "kind": "text",
@@ -14485,8 +14799,8 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 58,
-          "column": 38
+          "line": 100,
+          "column": 13
         }
       ]
     },
@@ -14595,12 +14909,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 281,
+          "line": 372,
           "column": 11
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 319,
+          "line": 410,
           "column": 9
         }
       ]
@@ -14736,7 +15050,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 241,
+          "line": 320,
           "column": 11
         }
       ]
@@ -14760,7 +15074,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 348,
+          "line": 439,
           "column": 30
         }
       ]
@@ -15399,7 +15713,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 294,
+          "line": 385,
           "column": 36
         }
       ]
@@ -15459,7 +15773,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 242,
+          "line": 321,
           "column": 11
         }
       ]
@@ -15564,7 +15878,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 218,
+          "line": 297,
           "column": 13
         }
       ]
@@ -15658,6 +15972,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 273,
           "column": 63
+        }
+      ]
+    },
+    "a7ec01a65f094bc6": {
+      "source": "保存并应用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 159,
+          "column": 20
         }
       ]
     },
@@ -15995,7 +16321,7 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 113,
+          "line": 171,
           "column": 9
         }
       ]
@@ -16009,6 +16335,18 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 151,
           "column": 39
+        }
+      ]
+    },
+    "ab5e67a986cbcddf": {
+      "source": "关闭本扩展或退出应用时，网关自动停止并清理 ~/.gemini/config/config.json 中的自定义残留；重启 Antigravity Hub 即可回到原生执行模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 293,
+          "column": 18
         }
       ]
     },
@@ -16113,6 +16451,18 @@
         }
       ]
     },
+    "ac460cc52c2387d5": {
+      "source": "Orchestrator++ 设置已保存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 110,
+          "column": 15
+        }
+      ]
+    },
     "ac5b1e5416af3d63": {
       "source": "第一次使用时完成一次；之后打开 Devin 就能直接对话。",
       "kind": "text",
@@ -16175,6 +16525,11 @@
           "file": "features/codex/codexModelOptions.ts",
           "line": 68,
           "column": 53
+        },
+        {
+          "file": "features/plugins/integrations/orchestratorModelOptions.ts",
+          "line": 55,
+          "column": 14
         }
       ]
     },
@@ -16276,7 +16631,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 119,
+          "line": 177,
           "column": 15
         }
       ]
@@ -16377,6 +16732,18 @@
           "file": "features/settings/PricingSettingsCard.tsx",
           "line": 136,
           "column": 7
+        }
+      ]
+    },
+    "aeb35e0c0d7b5b19": {
+      "source": "待启动 Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 66,
+          "column": 67
         }
       ]
     },
@@ -16893,7 +17260,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 338,
+          "line": 429,
           "column": 70
         }
       ]
@@ -17071,7 +17438,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 286,
+          "line": 377,
           "column": 15
         }
       ]
@@ -17130,6 +17497,18 @@
           "file": "features/models/ModelLibraryPage.tsx",
           "line": 524,
           "column": 22
+        }
+      ]
+    },
+    "b5b9edcf5986c7f1": {
+      "source": "检测到 ~/.gemini/config/config.json 残留自定义配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 109,
+          "column": 12
         }
       ]
     },
@@ -17246,7 +17625,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 34,
+          "line": 63,
           "column": 66
         }
       ]
@@ -17365,6 +17744,11 @@
           "file": "features/models/ModelCapabilityProbeModal.tsx",
           "line": 181,
           "column": 36
+        },
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 205,
+          "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
@@ -17739,7 +18123,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 221,
+          "line": 300,
           "column": 13
         }
       ]
@@ -17789,7 +18173,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1771,
+          "line": 1867,
           "column": 43
         }
       ]
@@ -17928,7 +18312,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 396,
           "column": 85
         }
       ]
@@ -17998,7 +18382,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 295,
+          "line": 386,
           "column": 38
         }
       ]
@@ -18012,6 +18396,23 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 533,
           "column": 48
+        }
+      ]
+    },
+    "be6b22bc44dec374": {
+      "source": "本地网关端口",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 261,
+          "column": 29
+        },
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 263,
+          "column": 27
         }
       ]
     },
@@ -18235,7 +18636,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 325,
+          "line": 416,
           "column": 45
         }
       ]
@@ -18288,7 +18689,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 131,
+          "line": 211,
           "column": 24
         }
       ]
@@ -18300,7 +18701,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 166,
+          "line": 246,
           "column": 38
         }
       ]
@@ -18404,6 +18805,20 @@
         {
           "file": "features/claude/ClaudeDesktopTab.tsx",
           "line": 155,
+          "column": 22
+        }
+      ]
+    },
+    "c25dc51ead219a9f": {
+      "source": "读取配置失败：{error}",
+      "kind": "template",
+      "placeholders": [
+        "error"
+      ],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 202,
           "column": 22
         }
       ]
@@ -18689,8 +19104,8 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 58,
-          "column": 55
+          "line": 101,
+          "column": 13
         }
       ]
     },
@@ -18701,7 +19116,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 283,
+          "line": 374,
           "column": 13
         }
       ]
@@ -18713,7 +19128,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 295,
+          "line": 386,
           "column": 16
         }
       ]
@@ -19081,6 +19496,18 @@
         }
       ]
     },
+    "ca7937514d6b01b4": {
+      "source": "未检测到 Antigravity Hub",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 98,
+          "column": 11
+        }
+      ]
+    },
     "ca9c18ca31a96a20": {
       "source": "本机生成的一份证书，用于读取 Grok Build 的 HTTPS 请求。它需要安装到系统信任库（Windows 受信任的根证书颁发机构、macOS 钥匙串或 Linux 系统证书目录）才能让 Grok Build 信任它；安装会请你确认。",
       "kind": "text",
@@ -19112,7 +19539,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 155,
+          "line": 235,
           "column": 26
         }
       ]
@@ -19182,6 +19609,18 @@
           "file": "features/home/HomePage.tsx",
           "line": 365,
           "column": 11
+        }
+      ]
+    },
+    "cb4ba40bf823511d": {
+      "source": "使用说明",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 289,
+          "column": 20
         }
       ]
     },
@@ -19358,13 +19797,13 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 146,
-          "column": 30
+          "line": 187,
+          "column": 49
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 191,
-          "column": 57
+          "line": 226,
+          "column": 30
         }
       ]
     },
@@ -19375,7 +19814,7 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 32,
+          "line": 61,
           "column": 45
         }
       ]
@@ -19407,7 +19846,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 293,
+          "line": 384,
           "column": 16
         }
       ]
@@ -19421,6 +19860,18 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 222,
           "column": 28
+        }
+      ]
+    },
+    "ce51e86788fab60c": {
+      "source": "执行模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 246,
+          "column": 29
         }
       ]
     },
@@ -19630,6 +20081,18 @@
           "file": "features/home/HomePage.tsx",
           "line": 484,
           "column": 16
+        }
+      ]
+    },
+    "d00323fddd085304": {
+      "source": "开启后仅向 Antigravity 暴露一个自定义执行模型槽位，其余官方模型与 Orchestrator 规划不受影响。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 224,
+          "column": 22
         }
       ]
     },
@@ -19975,8 +20438,8 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 192,
-          "column": 26
+          "line": 188,
+          "column": 18
         }
       ]
     },
@@ -20240,7 +20703,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 339,
+          "line": 430,
           "column": 44
         }
       ]
@@ -20421,6 +20884,18 @@
         }
       ]
     },
+    "d930111a3c2019f6": {
+      "source": "存在残留配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrationPill.ts",
+          "line": 71,
+          "column": 62
+        }
+      ]
+    },
     "d950f0dcc355294b": {
       "source": "还没有 Devin 调用记录",
       "kind": "text",
@@ -20479,7 +20954,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 294,
+          "line": 385,
           "column": 16
         }
       ]
@@ -21095,13 +21570,18 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 140,
+          "line": 220,
           "column": 24
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 172,
+          "line": 252,
           "column": 53
+        },
+        {
+          "file": "features/plugins/PluginManagementPage.tsx",
+          "line": 279,
+          "column": 56
         }
       ]
     },
@@ -21898,7 +22378,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 138,
+          "line": 218,
           "column": 28
         }
       ]
@@ -22167,7 +22647,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 179,
+          "line": 259,
           "column": 47
         }
       ]
@@ -22275,6 +22755,18 @@
         }
       ]
     },
+    "eb9ba8654f36db46": {
+      "source": "启用 Orchestrator++ 自定义执行模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 223,
+          "column": 24
+        }
+      ]
+    },
     "eba54690937bc532": {
       "source": "账号管理",
       "kind": "text",
@@ -22306,8 +22798,8 @@
       "refs": [
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 36,
-          "column": 51
+          "line": 69,
+          "column": 32
         }
       ]
     },
@@ -22971,6 +23463,18 @@
         }
       ]
     },
+    "f550dd8658a2fad4": {
+      "source": "仅选择模型库中已配置的单个模型，复用现有路由与凭据",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 246,
+          "column": 46
+        }
+      ]
+    },
     "f56c6c82203b33f6": {
       "source": "提示",
       "kind": "text",
@@ -23091,6 +23595,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 47,
           "column": 35
+        }
+      ]
+    },
+    "f7c3921d85fca8f6": {
+      "source": "模型库为空，请先在模型管理中添加并配置模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
+          "line": 257,
+          "column": 52
         }
       ]
     },
@@ -23241,7 +23757,7 @@
         },
         {
           "file": "features/plugins/integrationPill.ts",
-          "line": 40,
+          "line": 75,
           "column": 33
         },
         {
@@ -23389,7 +23905,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 245,
+          "line": 324,
           "column": 20
         },
         {
@@ -23406,12 +23922,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 299,
+          "line": 390,
           "column": 77
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 331,
+          "line": 422,
           "column": 76
         }
       ]
@@ -23476,12 +23992,12 @@
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 111,
+          "line": 169,
           "column": 7
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 305,
+          "line": 396,
           "column": 21
         },
         {
@@ -23539,12 +24055,12 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 279,
+          "line": 370,
           "column": 9
         },
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 346,
+          "line": 437,
           "column": 29
         }
       ]
@@ -23698,7 +24214,7 @@
       "refs": [
         {
           "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 144,
+          "line": 224,
           "column": 28
         }
       ]

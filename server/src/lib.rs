@@ -1,5 +1,6 @@
 //! Server library root; exposes the application, API, runtime, persistence, and integration layers.
 pub mod anthropic;
+pub mod antigravity_executor;
 pub mod api;
 pub mod app;
 pub mod claude_client;

@@ -1,5 +1,8 @@
 import { version as appVersion } from "../../package.json";
 import type {
+  AntigravityExecutorSettings,
+  AntigravityExecutorSettingsUpdate,
+  AntigravityExecutorStatus,
   CallDetail,
   ClaudeSettings,
   ClaudeStatus,
@@ -141,6 +144,39 @@ function codexUiCacheStatus(): CodexUiCacheStatus {
   return { state: "ready", cache_present: true, backup_present: true, codex_running: false };
 }
 
+let antigravityExecutorSettings: AntigravityExecutorSettings = {
+  enabled: false,
+  port: 43_122,
+  model_id: "",
+};
+let antigravityExecutorHubRunning = false;
+let antigravityExecutorResidual = false;
+let antigravityExecutorRequests = 0;
+
+function antigravityExecutorStatus(): AntigravityExecutorStatus {
+  const listening = antigravityExecutorSettings.enabled
+    && antigravityExecutorSettings.port >= 1024
+    && Boolean(antigravityExecutorSettings.model_id);
+  const model = models.find((item) => item.model_hash === antigravityExecutorSettings.model_id);
+  return {
+    enabled: antigravityExecutorSettings.enabled,
+    listening,
+    port: antigravityExecutorSettings.port,
+    endpoint: listening ? `http://127.0.0.1:${antigravityExecutorSettings.port}` : null,
+    model_id: antigravityExecutorSettings.model_id,
+    model_display_name: model ? (model.display_name || model.model_id) : null,
+    catalog_model_key: antigravityExecutorSettings.model_id ? "haxsd-exec/demo-executor" : null,
+    hub_installed: true,
+    hub_path: "Antigravity Hub (demo)",
+    hub_running: antigravityExecutorHubRunning,
+    has_residual_config: !antigravityExecutorSettings.enabled && antigravityExecutorResidual,
+    catalog_fetches: listening ? 1 : 0,
+    experiments_fetches: listening ? 1 : 0,
+    executor_requests: antigravityExecutorRequests,
+    last_error: null,
+  };
+}
+
 let claudeSettings: ClaudeSettings = {
   enabled: true,
   port: 43_121,
@@ -260,7 +296,38 @@ let storage: StatisticsStorage = {
   compaction_failed: false,
 };
 
-const demoPlugins: PluginDescriptor[] = [];
+const demoPlugins: PluginDescriptor[] = [{
+  id: "dev.cursorbyok.plugins.orchestrator-plus",
+  name: "Orchestrator++",
+  version: "0.3.0",
+  author: "haxsd-byok",
+  icon: `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#171717"/><path d="M16 6l8 4.6v9.2L16 24.4l-8-4.6v-9.2L16 6z" fill="none" stroke="#60a5fa" stroke-width="2"/><path d="M16 11v10M12.5 13l7 6M19.5 13l-7 6" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round"/></svg>')}`,
+  providers: [],
+  resources: [],
+  integrations: [{
+    id: "antigravity",
+    displayName: {
+      "en-US": "Antigravity Executor Model",
+      "zh-CN": "Antigravity 自定义执行模型",
+      "ru-RU": "Пользовательская модель исполнителя Antigravity",
+    },
+    description: {
+      "en-US": "Replace only the Executor Model in Antigravity Orchestrator mode with one model from your haxsd byok library, without changing the main model list or orchestrators.",
+      "zh-CN": "在 Antigravity Orchestrator 模式下仅替换执行模型（Executor Model），复用 haxsd byok 已配置模型，不改动主模型列表与 Orchestrator 规划模型。",
+      "ru-RU": "Заменяет только модель исполнителя в режиме Orchestrator Antigravity одной моделью из библиотеки haxsd byok без изменения основного списка моделей и оркестраторов.",
+    },
+    actions: [{
+      id: "status",
+      displayName: {
+        "en-US": "Read status",
+        "zh-CN": "读取状态",
+        "ru-RU": "Прочитать состояние",
+      },
+      description: null,
+      destructive: false,
+    }],
+  }],
+}];
 
 export function installDemoApi() {
   desktopSettings = { ...desktopSettings, ...demoUrlPreferences() };
@@ -450,6 +517,38 @@ export function installDemoApi() {
           { name: "GPT-5.1", uid: "gpt-5-1" },
         ],
       });
+    }
+    if (path === "/antigravity-executor/settings" && method === "GET") return json(antigravityExecutorSettings);
+    if (path === "/antigravity-executor/settings" && method === "PUT") {
+      const next = body as Partial<AntigravityExecutorSettingsUpdate> | null;
+      const enabled = Boolean(next?.enabled);
+      const port = typeof next?.port === "number" ? next.port : antigravityExecutorSettings.port;
+      const modelId = typeof next?.model_id === "string" ? next.model_id.trim() : "";
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+        return json(errorBody(400, "configuration error: local gateway port must be between 1024 and 65535"), 400);
+      }
+      if (enabled && !modelId) {
+        return json(errorBody(400, "configuration error: select an executor model before enabling Orchestrator++"), 400);
+      }
+      antigravityExecutorSettings = { enabled, port, model_id: modelId };
+      if (enabled) {
+        if (next?.restart_hub) antigravityExecutorHubRunning = true;
+        antigravityExecutorResidual = true;
+        antigravityExecutorRequests = 0;
+      } else {
+        antigravityExecutorResidual = false;
+        if (next?.restart_hub) antigravityExecutorHubRunning = true;
+      }
+      return json(antigravityExecutorStatus());
+    }
+    if (path === "/antigravity-executor/status" && method === "GET") return json(antigravityExecutorStatus());
+    if (path === "/antigravity-executor/launch" && method === "POST") {
+      antigravityExecutorHubRunning = true;
+      return json(antigravityExecutorStatus());
+    }
+    if (path === "/antigravity-executor/cleanup" && method === "POST") {
+      antigravityExecutorResidual = false;
+      return json(antigravityExecutorStatus());
     }
     if (path === "/plugins/runtime") {
       return json({ state: "ready", version: "0.1.0-demo", target: null, phase: null, downloaded_bytes: 0, total_bytes: null, error: null });

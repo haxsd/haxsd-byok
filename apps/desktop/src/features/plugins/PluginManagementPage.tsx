@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  api,
+  type AntigravityExecutorSettings,
+  type AntigravityExecutorStatus,
   type PluginRuntimePhase,
   type PluginRuntimeStatus,
 } from "../../shared/api";
@@ -14,8 +17,11 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { ServiceOfflineState } from "../../shared/ui/ServiceOfflineState";
 import { StatusPill, type StatusTone } from "../../shared/ui/StatusPill";
 import { alertCircleIcon, puzzleIcon } from "../../shared/ui/icons";
+import { useMessage } from "../../shared/ui/message";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
 import { IntegrationCard } from "./integrations/IntegrationCard";
+import { OrchestratorPlusModal } from "./integrations/OrchestratorPlusModal";
+import { antigravityExecutorHostState } from "./integrationPill";
 import { ProviderPluginCard } from "./providers/ProviderPluginCard";
 import {
   accountConfiguredCount,
@@ -27,15 +33,67 @@ import {
 import styles from "./PluginManagementPage.module.scss";
 import toolbar from "../../shared/ui/Toolbar.module.scss";
 
+const ORCHESTRATOR_PLUS_PLUGIN_ID = "dev.cursorbyok.plugins.orchestrator-plus";
+
 export function PluginManagementPage() {
-  const { pluginRuntime, plugins, offline } = useAppStore();
+  const { pluginRuntime, plugins, offline, models, refreshSeq } = useAppStore();
   const { locale } = useI18n();
+  const message = useMessage();
   const [progressOpen, setProgressOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [selected, setSelected] = useState<{ pluginId: string; mode: PluginDialogMode } | null>(null);
   const [search, setSearch] = useState("");
+  const [executorSettings, setExecutorSettings] = useState<AntigravityExecutorSettings | null>(null);
+  const [executorStatus, setExecutorStatus] = useState<AntigravityExecutorStatus | null>(null);
+  const [executorLoading, setExecutorLoading] = useState(false);
+  const [executorLoadError, setExecutorLoadError] = useState<string | null>(null);
+  const [executorOpen, setExecutorOpen] = useState(false);
   const cancelRequested = useRef(false);
   const selectedPlugin = selected ? plugins.find((plugin) => plugin.id === selected.pluginId) ?? null : null;
+  const hasOrchestratorPlus = useMemo(
+    () => plugins.some((plugin) => plugin.id === ORCHESTRATOR_PLUS_PLUGIN_ID),
+    [plugins],
+  );
+
+  useEffect(() => {
+    if (!hasOrchestratorPlus || offline) return;
+    let active = true;
+    void api.antigravityExecutorStatus().then((next) => {
+      if (active) setExecutorStatus(next);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [hasOrchestratorPlus, offline, refreshSeq]);
+
+  const openOrchestratorPlus = useCallback(async () => {
+    setExecutorOpen(true);
+    setExecutorLoading(true);
+    setExecutorLoadError(null);
+    try {
+      const [settings, status] = await Promise.all([
+        api.antigravityExecutorSettings(),
+        api.antigravityExecutorStatus(),
+      ]);
+      setExecutorSettings(settings);
+      setExecutorStatus(status);
+    } catch (cause) {
+      setExecutorSettings(null);
+      setExecutorLoadError(cause instanceof Error ? cause.message : String(cause));
+      message.error(cause);
+    } finally {
+      setExecutorLoading(false);
+    }
+  }, [message]);
+
+  const handleExecutorSaved = useCallback((next: AntigravityExecutorStatus) => {
+    setExecutorStatus(next);
+    setExecutorSettings({
+      enabled: next.enabled,
+      port: next.port,
+      model_id: next.model_id,
+    });
+  }, []);
 
   useEffect(() => {
     if (!pluginRuntime) void appStore.refreshPluginRuntime();
@@ -122,6 +180,28 @@ export function PluginManagementPage() {
   const searching = Boolean(query);
   const nothingVisible = visibleAccounts.length === 0 && visibleIntegrations.length === 0;
 
+  const renderIntegrationSection = (items: typeof sections.integrations) => items.length > 0 ? (
+    <section className={styles.pluginSection} aria-labelledby="plugin-integrations-heading">
+      <div className={styles.sectionHeader}>
+        <div className={styles.sectionHeading}>
+          <h2 id="plugin-integrations-heading">{t("功能扩展")}</h2>
+          <span>{t("{count} 个扩展 · 由宿主提供本机能力", { count: items.length })}</span>
+        </div>
+      </div>
+      <div className={styles.integrationGrid}>
+        {items.map((plugin) => (
+          <IntegrationCard
+            key={plugin.id}
+            plugin={plugin}
+            hostState={plugin.id === ORCHESTRATOR_PLUS_PLUGIN_ID ? antigravityExecutorHostState(executorStatus) : null}
+            onOpen={plugin.id === ORCHESTRATOR_PLUS_PLUGIN_ID ? () => void openOrchestratorPlus() : undefined}
+          />
+        ))}
+      </div>
+    </section>
+  ) : null;
+  const integrationSection = renderIntegrationSection(visibleIntegrations);
+
   const content = ready
     ? plugins.length === 0
       ? <div className={styles.page}>
@@ -185,26 +265,25 @@ export function PluginManagementPage() {
                 />)}
               </div>
             </section>}
-            {visibleIntegrations.length > 0 && <section className={styles.pluginSection} aria-labelledby="plugin-integrations-heading">
-              <div className={styles.sectionHeader}>
-                <div className={styles.sectionHeading}>
-                  <h2 id="plugin-integrations-heading">{t("功能扩展")}</h2>
-                  <span>{t("{count} 个扩展 · 由宿主提供本机能力", { count: visibleIntegrations.length })}</span>
-                </div>
-              </div>
-              <div className={styles.integrationGrid}>
-                {visibleIntegrations.map((plugin) => <IntegrationCard
-                  key={plugin.id}
-                  plugin={plugin}
-                  hostState={null}
-                />)}
-              </div>
-            </section>}
+            {integrationSection}
           </>}
       </div>
     : offline
       ? <ServiceOfflineState />
-      : <RuntimeGate status={pluginRuntime} starting={starting} onInitialize={() => void initialize()} />;
+      : sections.integrations.length > 0
+        ? <div className={styles.page}>
+          {renderIntegrationSection(sections.integrations)}
+          <section className={styles.pluginSection} aria-labelledby="plugin-accounts-gate-heading">
+            <div className={styles.sectionHeader}>
+              <div className={styles.sectionHeading}>
+                <h2 id="plugin-accounts-gate-heading">{t("账号接入")}</h2>
+                <span>{t("需初始化插件运行时后使用")}</span>
+              </div>
+            </div>
+            <RuntimeGate status={pluginRuntime} starting={starting} onInitialize={() => void initialize()} />
+          </section>
+        </div>
+        : <RuntimeGate status={pluginRuntime} starting={starting} onInitialize={() => void initialize()} />;
   const estimatedHeight = plugins.length > 0
     ? Math.max(360, Math.ceil(plugins.length / 3) * 220 + 180)
     : 220;
@@ -247,6 +326,18 @@ export function PluginManagementPage() {
       {selected?.mode === "add" && selectedPlugin && <PluginAddPanel plugin={selectedPlugin} onConfigured={() => setSelected(null)} />}
       {selected?.mode === "settings" && selectedPlugin && <PluginSettingsPanel plugin={selectedPlugin} />}
     </Modal>
+    <OrchestratorPlusModal
+      open={executorOpen}
+      settings={executorSettings}
+      status={executorStatus}
+      models={models}
+      plugins={plugins}
+      loading={executorLoading}
+      loadError={executorLoadError}
+      onRetry={() => void openOrchestratorPlus()}
+      onClose={() => setExecutorOpen(false)}
+      onSaved={handleExecutorSaved}
+    />
   </>;
 }
 

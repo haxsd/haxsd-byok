@@ -207,6 +207,14 @@ impl PluginRegistry {
         })
     }
 
+    /// 后台预热插件目录缓存：Deno 运行时就绪时提前完成求值，避免首屏 `/api/plugins` 阻塞。
+    pub async fn warm(&self) {
+        let Some(executable) = self.inner.runtime.executable() else {
+            return;
+        };
+        let _ = self.entries(&executable).await;
+    }
+
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
             return self
@@ -214,15 +222,18 @@ impl PluginRegistry {
                 .catalog
                 .manifests()
                 .into_iter()
-                .map(|(manifest, icon)| PluginDescriptor {
-                    id: manifest.id,
-                    name: manifest.name,
-                    version: manifest.version,
-                    author: manifest.author,
-                    icon,
-                    providers: Vec::new(),
-                    resources: Vec::new(),
-                    integrations: Vec::new(),
+                .map(|(manifest, icon)| {
+                    let integrations = super::builtin::builtin_integrations(&manifest.id);
+                    PluginDescriptor {
+                        id: manifest.id,
+                        name: manifest.name,
+                        version: manifest.version,
+                        author: manifest.author,
+                        icon,
+                        providers: Vec::new(),
+                        resources: Vec::new(),
+                        integrations,
+                    }
                 })
                 .collect();
         };

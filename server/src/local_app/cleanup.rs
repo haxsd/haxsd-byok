@@ -163,6 +163,13 @@ async fn clean_leftovers(directory: &Path, owner: &Owner) -> Result<bool> {
         ),
     }
     changed |= restore_devin_settings();
+    match crate::antigravity_executor::cleanup::cleanup_custom_executor_settings_if_managed() {
+        Ok(cleaned) => changed |= cleaned,
+        Err(error) => tracing::warn!(
+            error = %crate::diagnostics::error_chain(&error),
+            "exit cleanup could not clear residual Antigravity executor config"
+        ),
+    }
     // Claude 放最后，而且它可以等：客户端常常比网关晚关，那时立即撤销会把一个还活着
     // 的客户端指向死端口。前面几步不跟着等——它们和 Claude 在不在跑无关。
     changed |= wait_and_restore_claude(directory, owner).await;

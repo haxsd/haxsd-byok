@@ -138,7 +138,7 @@ impl PluginCatalog {
     }
 
     pub(crate) async fn entries(&self, executable: &Path) -> Vec<PluginEntry> {
-        let mut plugins = BTreeMap::new();
+        let mut allowed_directories = Vec::new();
         for root in &self.roots {
             let mut directories = match child_directories(root) {
                 Ok(value) => value,
@@ -156,24 +156,30 @@ impl PluginCatalog {
                     );
                     continue;
                 }
-                match load_plugin(
-                    &directory,
-                    &self.definition_loader,
-                    executable,
-                    &self.app_version,
-                )
-                .await
-                {
-                    Ok(entry) => {
-                        if plugins.contains_key(&entry.manifest.id) {
-                            tracing::warn!(plugin = %entry.manifest.id, path = %directory.display(), "ignoring duplicate plugin");
-                        } else {
-                            plugins.insert(entry.manifest.id.clone(), entry);
-                        }
+                allowed_directories.push(directory);
+            }
+        }
+        let results = futures_util::future::join_all(allowed_directories.iter().map(|directory| {
+            load_plugin(
+                directory,
+                &self.definition_loader,
+                executable,
+                &self.app_version,
+            )
+        }))
+        .await;
+        let mut plugins = BTreeMap::new();
+        for (directory, result) in allowed_directories.into_iter().zip(results) {
+            match result {
+                Ok(entry) => {
+                    if plugins.contains_key(&entry.manifest.id) {
+                        tracing::warn!(plugin = %entry.manifest.id, path = %directory.display(), "ignoring duplicate plugin");
+                    } else {
+                        plugins.insert(entry.manifest.id.clone(), entry);
                     }
-                    Err(error) => {
-                        tracing::warn!(path = %directory.display(), %error, "ignoring invalid plugin")
-                    }
+                }
+                Err(error) => {
+                    tracing::warn!(path = %directory.display(), %error, "ignoring invalid plugin")
                 }
             }
         }
@@ -284,7 +290,16 @@ async fn load_plugin(
     require_app_version(&manifest, app_version)?;
     let icon = icon_data_url(directory, &manifest.icon)?;
     let entry = directory.join(&manifest.entry).canonicalize()?;
-    let definition = loader.load(executable, directory, &entry).await?;
+    let static_integrations = super::builtin::builtin_integrations(&manifest.id);
+    let definition = if !static_integrations.is_empty() {
+        PluginModuleDefinition {
+            providers: Vec::new(),
+            resources: Vec::new(),
+            integrations: static_integrations,
+        }
+    } else {
+        loader.load(executable, directory, &entry).await?
+    };
     validate_definition(&manifest.id, &definition)?;
     validate_integration_permissions(&manifest, &definition)?;
     Ok(PluginEntry {

@@ -6,6 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     anthropic::ClaudeGateway,
+    antigravity_executor::AntigravityExecutorService,
     api,
     codex::{CodexGateway, RequirementsSource},
     config::{Config, ConsoleSource},
@@ -58,10 +59,12 @@ pub struct App {
     registry: TransportRegistry,
     harness: CursorHarness,
     store: Store,
+    plugins: PluginRegistry,
     clients: crate::network::NetworkClients,
     devin_gateway: DevinGateway,
     codex_gateway: CodexGateway,
     claude_gateway: ClaudeGateway,
+    antigravity_executor: AntigravityExecutorService,
     /// 这份数据目录的进程互斥锁，随 `App` 活到进程结束。
     _instance: crate::instance::InstanceLock,
 }
@@ -98,6 +101,12 @@ impl App {
             config.provider_request_timeout,
             config.provider_stream_idle_timeout,
         ));
+        let antigravity_executor = AntigravityExecutorService::new(
+            store.clone(),
+            plugins.clone(),
+            provider.clone(),
+            clients.clone(),
+        );
         let codex_gateway = CodexGateway::with_timeouts(
             store.clone(),
             clients.clone(),
@@ -125,7 +134,7 @@ impl App {
             store.clone(),
             provider,
             plugin_runtime,
-            plugins,
+            plugins.clone(),
             clients.clone(),
             devin_gateway.listening(),
         )?;
@@ -138,6 +147,9 @@ impl App {
         router = router.merge(control::claude::router(
             claude_gateway.clone(),
             store.clone(),
+        ));
+        router = router.merge(control::antigravity_executor::router(
+            antigravity_executor.clone(),
         ));
         router = router.merge(control::devin_status_router(
             control.clone(),
@@ -157,10 +169,12 @@ impl App {
             registry,
             harness,
             store,
+            plugins,
             clients,
             devin_gateway,
             codex_gateway,
             claude_gateway,
+            antigravity_executor,
             config,
             _instance: instance,
         })
@@ -217,12 +231,16 @@ impl App {
         let devin_gateway = self.devin_gateway;
         let codex_gateway = self.codex_gateway;
         let claude_gateway = self.claude_gateway;
+        let antigravity_executor = self.antigravity_executor;
         let store = self.store.clone();
         if let Err(error) = codex_gateway.start().await {
             tracing::error!(%error, "Codex gateway could not start; other integrations remain active");
         }
         if let Err(error) = claude_gateway.start().await {
             tracing::error!(%error, "Claude gateway could not start; other integrations remain active");
+        }
+        if let Err(error) = antigravity_executor.start().await {
+            tracing::error!(%error, "Antigravity executor gateway could not start; other integrations remain active");
         }
         let graceful = shutdown.clone();
         let server = axum::serve(
@@ -251,6 +269,12 @@ impl App {
             clients,
             shutdown.clone(),
         ));
+        let plugins_warmup = {
+            let plugins = self.plugins;
+            tokio::spawn(async move {
+                plugins.warm().await;
+            })
+        };
 
         let storage_wake = registry.store().storage_wake();
         let maintenance = async {
@@ -283,14 +307,27 @@ impl App {
             tokio::select! {
                 () = &mut maintenance => Ok(()),
                 result = &mut server => {
-                    clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &store).await;
+                    clean_up_user_files(
+                        &codex_gateway,
+                        &harness,
+                        &claude_gateway,
+                        &store,
+                        &antigravity_executor,
+                    )
+                    .await;
                     codex_cleaned = true;
                     result?;
                     Ok(())
                 },
                 () = shutdown.cancelled() => {
-                    let clean =
-                        clean_up_user_files(&codex_gateway, &harness, &claude_gateway, &store).await;
+                    let clean = clean_up_user_files(
+                        &codex_gateway,
+                        &harness,
+                        &claude_gateway,
+                        &store,
+                        &antigravity_executor,
+                    )
+                    .await;
                     // 只有收尾全部成功才写优雅标记：写早了收尾助手会拒绝兜底，失败留下的
                     // 代理配置/账号就没人撤了。
                     if clean {
@@ -316,10 +353,15 @@ impl App {
         if let Err(error) = claude_gateway.shutdown().await {
             tracing::warn!(%error, "Claude gateway cleanup failed");
         }
+        if let Err(error) = antigravity_executor.shutdown().await {
+            tracing::warn!(%error, "Antigravity executor cleanup failed");
+        }
         gateway_task.abort();
         let _ = gateway_task.await;
         proxy_watch.abort();
         let _ = proxy_watch.await;
+        plugins_warmup.abort();
+        let _ = plugins_warmup.await;
         result
     }
 }
@@ -342,6 +384,7 @@ async fn clean_up_user_files(
     harness: &CursorHarness,
     claude_gateway: &ClaudeGateway,
     store: &Store,
+    antigravity_executor: &AntigravityExecutorService,
 ) -> bool {
     let mut clean = true;
     if let Err(error) = codex_gateway.shutdown().await {
@@ -357,6 +400,10 @@ async fn clean_up_user_files(
     if let Err(error) = harness.disable().await {
         clean = false;
         tracing::warn!(%error, "failed to disable Cursor harness during shutdown");
+    }
+    if let Err(error) = antigravity_executor.shutdown().await {
+        clean = false;
+        tracing::warn!(%error, "Antigravity executor cleanup failed");
     }
     clean
 }

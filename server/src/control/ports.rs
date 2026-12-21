@@ -14,6 +14,7 @@ use tokio::net::TcpListener;
 
 use crate::{
     anthropic::ClaudeSettings,
+    antigravity_executor::AntigravityExecutorSettings,
     codex::CodexSettings,
     devin::{gateway::DevinBoundPorts, DevinSettings},
     store::Store,
@@ -161,6 +162,97 @@ pub(super) async fn ensure_claude_port_usable(
     Ok(())
 }
 
+/// Antigravity executor gateway has the same save-time port admission rule.
+pub(super) async fn ensure_antigravity_executor_port_usable(
+    store: &Store,
+    settings: &AntigravityExecutorSettings,
+    own_listener: Option<u16>,
+) -> Result<()> {
+    let port = settings.port;
+    if port == 0 {
+        return Err(Error::Config(
+            "Antigravity executor port must be non-zero".into(),
+        ));
+    }
+    for (owned, description) in app_ports_for_antigravity_executor(store).await? {
+        if owned == port {
+            return Err(Error::Config(format!(
+                "Antigravity executor gateway port {port} is already used by haxsd byok as the {description}; choose a different port for the gateway"
+            )));
+        }
+    }
+    if own_listener == Some(port) {
+        return Ok(());
+    }
+    if !settings.enabled {
+        return Ok(());
+    }
+    if let Some(error) = bind_conflict(port).await {
+        return Err(Error::Config(match error.kind() {
+            std::io::ErrorKind::AddrInUse => format!(
+                "Antigravity executor gateway port {port} is already in use by another program on this machine; \
+                 close it or choose a different port for the gateway"
+            ),
+            _ => format!(
+                "Antigravity executor gateway port {port} cannot be listened on by this app: {error}; \
+                 choose a different port for the gateway"
+            ),
+        }));
+    }
+    Ok(())
+}
+
+async fn app_ports_for_antigravity_executor(store: &Store) -> Result<Vec<(u16, &'static str)>> {
+    let ports = store.port_settings().await?;
+    let mut own = Vec::new();
+    for (port, description) in [
+        (ports.service_port, "management service port"),
+        (ports.proxy_port, "Cursor proxy port"),
+    ] {
+        if port != 0 {
+            own.push((port, description));
+        }
+    }
+    match store.devin_settings().await {
+        Ok(devin) => {
+            for (port, description) in [
+                (devin.api_port, "Devin API port"),
+                (devin.inference_port, "Devin inference port"),
+                (devin.local_api_port, "Devin local API port"),
+            ] {
+                if port != 0 {
+                    own.push((port, description));
+                }
+            }
+        }
+        Err(error) => tracing::warn!(
+            %error,
+            "Devin settings could not be read; the Antigravity executor port check skips its ports"
+        ),
+    }
+    match store.codex_settings().await {
+        Ok(codex) if codex.port != 0 => {
+            own.push((codex.port, "Codex gateway port"));
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "Codex settings could not be read; the Antigravity executor port check skips its port"
+        ),
+    }
+    match store.claude_settings().await {
+        Ok(claude) if claude.port != 0 => {
+            own.push((claude.port, "Claude gateway port"));
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "Claude settings could not be read; the Antigravity executor port check skips its port"
+        ),
+    }
+    Ok(own)
+}
+
 /// Listeners owned by the other integrations. A settings read that fails only
 /// costs this check one comparison; its own page reports the real problem.
 async fn app_ports_for_claude(store: &Store) -> Result<Vec<(u16, &'static str)>> {
@@ -199,6 +291,16 @@ async fn app_ports_for_claude(store: &Store) -> Result<Vec<(u16, &'static str)>>
         Err(error) => tracing::warn!(
             %error,
             "Codex settings could not be read; the Claude port check skips its port"
+        ),
+    }
+    match store.antigravity_executor_settings().await {
+        Ok(executor) if executor.port != 0 => {
+            own.push((executor.port, "Antigravity executor gateway port"));
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "Antigravity executor settings could not be read; the Claude port check skips its port"
         ),
     }
     Ok(own)
@@ -244,6 +346,16 @@ async fn app_ports_for_codex(store: &Store) -> Result<Vec<(u16, &'static str)>> 
             "Claude settings could not be read; the Codex port check skips its port"
         ),
     }
+    match store.antigravity_executor_settings().await {
+        Ok(executor) if executor.port != 0 => {
+            own.push((executor.port, "Antigravity executor gateway port"));
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "Antigravity executor settings could not be read; the Codex port check skips its port"
+        ),
+    }
     Ok(own)
 }
 
@@ -285,6 +397,17 @@ async fn app_ports(store: &Store) -> Result<Vec<AppPort>> {
         Err(error) => tracing::warn!(
             %error,
             "Claude settings could not be read; the Devin port check skips its port"
+        ),
+    }
+    match store.antigravity_executor_settings().await {
+        Ok(executor) if executor.port != 0 => own.push(AppPort {
+            port: executor.port,
+            description: "Antigravity executor gateway port",
+        }),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(
+            %error,
+            "Antigravity executor settings could not be read; the Devin port check skips its port"
         ),
     }
     Ok(own)
@@ -698,5 +821,75 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(error.contains("Claude port must be non-zero"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn antigravity_executor_port_is_checked_against_own_listeners_and_gateway_itself() {
+        let (_directory, store) = temp_store().await;
+        store.set_service_port(44_001).await.unwrap();
+        let error = ensure_antigravity_executor_port_usable(
+            &store,
+            &AntigravityExecutorSettings {
+                enabled: true,
+                port: 44_001,
+                model_id: "m".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("management service port") && error.contains("44001"),
+            "{error}"
+        );
+
+        let port = free_port();
+        ensure_antigravity_executor_port_usable(
+            &store,
+            &AntigravityExecutorSettings {
+                enabled: true,
+                port,
+                model_id: "m".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+
+        let occupied = OccupiedPort::new();
+        ensure_antigravity_executor_port_usable(
+            &store,
+            &AntigravityExecutorSettings {
+                enabled: true,
+                port: occupied.port(),
+                model_id: "m".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap_err();
+        ensure_antigravity_executor_port_usable(
+            &store,
+            &AntigravityExecutorSettings {
+                enabled: false,
+                port: occupied.port(),
+                model_id: "m".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        ensure_antigravity_executor_port_usable(
+            &store,
+            &AntigravityExecutorSettings {
+                enabled: true,
+                port: occupied.port(),
+                model_id: "m".into(),
+            },
+            Some(occupied.port()),
+        )
+        .await
+        .unwrap();
     }
 }

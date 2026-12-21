@@ -757,24 +757,9 @@ pub fn undo(
 pub async fn process_running() -> bool {
     #[cfg(windows)]
     {
-        use tokio::process::Command;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let mut command = Command::new("tasklist");
-        command.creation_flags(CREATE_NO_WINDOW);
-        match command.args(["/NH", "/FO", "CSV"]).output().await {
-            Ok(output) if output.status.success() => {
-                let text = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
-                text.lines().any(is_claude_desktop_process_line)
-            }
-            Ok(output) => {
-                tracing::warn!(status = %output.status, "cannot inspect the Claude Desktop process");
-                true
-            }
-            Err(error) => {
-                tracing::warn!(%error, "cannot inspect the Claude Desktop process");
-                true
-            }
-        }
+        tokio::task::spawn_blocking(windows_claude_desktop_running)
+            .await
+            .unwrap_or(true)
     }
     #[cfg(target_os = "macos")]
     {
@@ -802,11 +787,49 @@ pub async fn process_running() -> bool {
 }
 
 #[cfg(windows)]
-fn is_claude_desktop_process_line(line: &str) -> bool {
-    line.split(',')
-        .next()
-        .map(|name| name.trim().trim_matches('"'))
-        .is_some_and(|name| name.eq_ignore_ascii_case("claude.exe"))
+fn windows_claude_desktop_running() -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+        System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        },
+    };
+
+    // SAFETY: 标准 Toolhelp 只读进程快照枚举；快照句柄在函数返回前关闭。
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE || snapshot.is_null() {
+        tracing::warn!("cannot inspect the Claude Desktop process");
+        return true;
+    }
+
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+    let mut found = false;
+    let mut has_next = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    while has_next {
+        let len = entry
+            .szExeFile
+            .iter()
+            .position(|&ch| ch == 0)
+            .unwrap_or(entry.szExeFile.len());
+        let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+        if is_claude_desktop_process_name(&name) {
+            found = true;
+            break;
+        }
+        has_next = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
+    }
+
+    unsafe {
+        CloseHandle(snapshot);
+    }
+    found
+}
+
+#[cfg(windows)]
+fn is_claude_desktop_process_name(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case("claude.exe")
 }
 
 fn local_app_data_root() -> Result<PathBuf> {
@@ -1108,12 +1131,9 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn cowork_service_does_not_count_as_the_desktop_process() {
-        assert!(is_claude_desktop_process_line(
-            "\"claude.exe\",\"1234\",\"Console\",\"1\",\"1,000 K\""
-        ));
-        assert!(!is_claude_desktop_process_line(
-            "\"cowork-svc.exe\",\"9492\",\"Services\",\"0\",\"14,724 K\""
-        ));
+        assert!(is_claude_desktop_process_name("claude.exe"));
+        assert!(is_claude_desktop_process_name("Claude.exe"));
+        assert!(!is_claude_desktop_process_name("cowork-svc.exe"));
     }
 
     struct Fixture {

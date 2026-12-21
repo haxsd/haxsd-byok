@@ -373,6 +373,36 @@ export interface ClaudeDesktopTakeoverInput {
   models: ClaudeDesktopModel[];
 }
 
+/** Orchestrator++（Antigravity 自定义执行模型）持久化设置。 */
+export interface AntigravityExecutorSettings {
+  enabled: boolean;
+  port: number;
+  model_id: string;
+}
+
+export interface AntigravityExecutorSettingsUpdate extends AntigravityExecutorSettings {
+  /** 关闭自定义执行模型时，若 Hub 正在运行，是否顺手以原生模式重启 Hub。 */
+  restart_hub?: boolean;
+}
+
+export interface AntigravityExecutorStatus {
+  enabled: boolean;
+  listening: boolean;
+  port: number;
+  endpoint: string | null;
+  model_id: string;
+  model_display_name: string | null;
+  catalog_model_key: string | null;
+  hub_installed: boolean;
+  hub_path: string | null;
+  hub_running: boolean;
+  has_residual_config: boolean;
+  catalog_fetches: number;
+  experiments_fetches: number;
+  executor_requests: number;
+  last_error: string | null;
+}
+
 export interface DevinHostPorts {
   api_port: number;
   inference_port: number;
@@ -1381,6 +1411,67 @@ function usableClaudeStatus(payload: unknown): ClaudeStatus {
   };
 }
 
+function usableAntigravityExecutorSettings(payload: unknown, write: boolean): AntigravityExecutorSettings {
+  const settings = payload as Record<string, unknown> | null;
+  if (
+    typeof settings !== "object"
+    || settings === null
+    || typeof settings.enabled !== "boolean"
+    || typeof settings.port !== "number"
+    || typeof settings.model_id !== "string"
+  ) {
+    console.warn("[api] Orchestrator++ 设置：返回的数据不完整");
+    throw new Error(write ? t("保存失败") : t("读取失败"));
+  }
+  return {
+    enabled: settings.enabled,
+    port: settings.port,
+    model_id: settings.model_id,
+  };
+}
+
+function usableAntigravityExecutorStatus(payload: unknown): AntigravityExecutorStatus {
+  const status = payload as Record<string, unknown> | null;
+  if (
+    typeof status !== "object"
+    || status === null
+    || typeof status.enabled !== "boolean"
+    || typeof status.listening !== "boolean"
+    || typeof status.port !== "number"
+    || typeof status.model_id !== "string"
+    || typeof status.hub_installed !== "boolean"
+    || typeof status.hub_running !== "boolean"
+    || typeof status.has_residual_config !== "boolean"
+    || typeof status.catalog_fetches !== "number"
+    || typeof status.experiments_fetches !== "number"
+    || typeof status.executor_requests !== "number"
+    || (status.endpoint !== null && typeof status.endpoint !== "string")
+    || (status.model_display_name !== null && typeof status.model_display_name !== "string")
+    || (status.catalog_model_key !== null && typeof status.catalog_model_key !== "string")
+    || (status.hub_path !== null && typeof status.hub_path !== "string")
+    || (status.last_error !== null && typeof status.last_error !== "string")
+  ) {
+    throw unusableRead("Orchestrator++ 状态");
+  }
+  return {
+    enabled: status.enabled,
+    listening: status.listening,
+    port: status.port,
+    endpoint: typeof status.endpoint === "string" ? status.endpoint : null,
+    model_id: status.model_id,
+    model_display_name: typeof status.model_display_name === "string" ? status.model_display_name : null,
+    catalog_model_key: typeof status.catalog_model_key === "string" ? status.catalog_model_key : null,
+    hub_installed: status.hub_installed,
+    hub_path: typeof status.hub_path === "string" ? status.hub_path : null,
+    hub_running: status.hub_running,
+    has_residual_config: status.has_residual_config,
+    catalog_fetches: status.catalog_fetches,
+    experiments_fetches: status.experiments_fetches,
+    executor_requests: status.executor_requests,
+    last_error: typeof status.last_error === "string" ? status.last_error : null,
+  };
+}
+
 const claudeTakeoverStates: readonly ClaudeTakeoverState[] = ["missing", "ready", "applied", "stale", "conflict", "managed"];
 const claudeConfigSources: readonly ClaudeConfigSource[] = ["none", "local", "user_policy", "machine_policy"];
 
@@ -1700,6 +1791,11 @@ export const api = {
     return { token: result.token };
   }),
   claudeTakeover: (signal?: AbortSignal) => request<unknown>("/claude/takeover", { signal }).then(usableClaudeTakeover),
+  antigravityExecutorSettings: () => request<unknown>("/antigravity-executor/settings").then(settings => usableAntigravityExecutorSettings(settings, false)),
+  setAntigravityExecutorSettings: (settings: AntigravityExecutorSettingsUpdate) => request<unknown>("/antigravity-executor/settings", { method: "PUT", body: JSON.stringify(settings) }).then(usableAntigravityExecutorStatus),
+  antigravityExecutorStatus: (signal?: AbortSignal) => request<unknown>("/antigravity-executor/status", { signal }).then(usableAntigravityExecutorStatus),
+  launchAntigravityExecutorHub: (options?: { restart?: boolean; direct?: boolean }) => request<unknown>("/antigravity-executor/launch", { method: "POST", body: JSON.stringify(options ?? {}) }).then(usableAntigravityExecutorStatus),
+  cleanupAntigravityExecutorResidual: () => request<unknown>("/antigravity-executor/cleanup", { method: "POST" }).then(usableAntigravityExecutorStatus),
   // 应用/撤销都返回服务端状态：撤销结果可能保留用户改动，页面要显示服务端实际做了什么。
   applyClaudeDesktop: (models: ClaudeDesktopModel[], force = false) => request<unknown>("/claude/takeover/desktop", { method: "PUT", body: JSON.stringify({ action: "apply", models, ...(force ? { force: true } : {}) }) }).then(usableClaudeDesktopTakeover),
   undoClaudeDesktop: () => request<unknown>("/claude/takeover/desktop", { method: "PUT", body: JSON.stringify({ action: "undo", models: [] }) }).then(usableClaudeDesktopTakeover),
