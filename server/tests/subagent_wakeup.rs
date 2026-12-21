@@ -105,6 +105,7 @@ fn run_request(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(user),
                             ..Default::default()
                         },

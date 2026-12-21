@@ -197,6 +197,7 @@ fn user_request_with_state(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: text.into(),
                                 message_id: format!("user-{text}"),

@@ -1018,6 +1018,7 @@ fn client_run() -> pb::AgentClientMessage {
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "hello".into(),
                                 message_id: "failed-user".into(),
@@ -1048,6 +1049,7 @@ fn protocol_client_run(text: &str, message_id: &str) -> pb::AgentClientMessage {
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: text.into(),
                                 message_id: message_id.into(),
@@ -1128,6 +1130,7 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "solve hard problem".into(),
                                 message_id: "pr-u1".into(),
@@ -1219,6 +1222,7 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "continue".into(),
                                 message_id: "pr-u2".into(),
@@ -1296,6 +1300,7 @@ async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "think slowly".into(),
                                 message_id: "hb-u1".into(),
@@ -1419,6 +1424,7 @@ async fn pure_reasoning_length_stop_auto_continues_and_completes_same_run() {
                     action: Some(pb::ConversationAction {
                         action: Some(pb::conversation_action::Action::UserMessageAction(
                             pb::UserMessageAction {
+                                request_context: Some(pb::RequestContext::default()),
                                 user_message: Some(pb::UserMessage {
                                     text: "solve hard math".into(),
                                     message_id: "ac-u1".into(),
@@ -1514,6 +1520,7 @@ async fn pure_reasoning_auto_continue_caps_at_two_and_publishes_settled_checkpoi
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "too hard".into(),
                                 message_id: "cap-u1".into(),
@@ -1605,6 +1612,7 @@ async fn pure_reasoning_auto_continue_caps_at_two_and_publishes_settled_checkpoi
                     action: Some(pb::ConversationAction {
                         action: Some(pb::conversation_action::Action::UserMessageAction(
                             pb::UserMessageAction {
+                                request_context: Some(pb::RequestContext::default()),
                                 user_message: Some(pb::UserMessage {
                                     text: "continue".into(),
                                     message_id: "cap-u2".into(),
@@ -1681,6 +1689,7 @@ async fn pure_reasoning_length_stop_does_not_auto_continue_for_openai_chat() {
                     action: Some(pb::ConversationAction {
                         action: Some(pb::conversation_action::Action::UserMessageAction(
                             pb::UserMessageAction {
+                                request_context: Some(pb::RequestContext::default()),
                                 user_message: Some(pb::UserMessage {
                                     text: "hello".into(),
                                     message_id: "cn-u1".into(),

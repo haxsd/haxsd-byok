@@ -2656,6 +2656,7 @@ fn client_run_for_model_with_state(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "read".into(),
                                 message_id: "cancel-user".into(),
@@ -2981,6 +2982,7 @@ fn runtime_user_message() -> pb::AgentClientMessage {
             pb::ConversationAction {
                 action: Some(pb::conversation_action::Action::UserMessageAction(
                     pb::UserMessageAction {
+                        request_context: Some(pb::RequestContext::default()),
                         user_message: Some(pb::UserMessage {
                             text: "queued follow-up".into(),
                             message_id: "queued-user".into(),
@@ -3081,6 +3083,7 @@ fn runtime_user_message_with_shell_resolution(call_id: &str) -> pb::AgentClientM
             pb::ConversationAction {
                 action: Some(pb::conversation_action::Action::UserMessageAction(
                     pb::UserMessageAction {
+                        request_context: Some(pb::RequestContext::default()),
                         user_message: Some(pb::UserMessage {
                             text: "continue".into(),
                             message_id: "resolution-user".into(),
@@ -3138,6 +3141,7 @@ fn client_run_with_pending_resolutions(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "continue after the interruption".into(),
                                 message_id: "pending-resolution-user".into(),
@@ -3184,6 +3188,7 @@ fn client_run_with_pending_task_resolutions(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "continue after the interruption".into(),
                                 message_id: "pending-task-resolution-user".into(),
@@ -3232,6 +3237,7 @@ fn runtime_user_message_with_task_resolution(
             pb::ConversationAction {
                 action: Some(pb::conversation_action::Action::UserMessageAction(
                     pb::UserMessageAction {
+                        request_context: Some(pb::RequestContext::default()),
                         user_message: Some(pb::UserMessage {
                             text: "continue".into(),
                             message_id: "task-resolution-user".into(),

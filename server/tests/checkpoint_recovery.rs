@@ -579,6 +579,7 @@ fn start_request() -> pb::AgentClientMessage {
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: "read".into(),
                                 message_id: "user-1".into(),
@@ -1236,6 +1237,7 @@ fn user_message_request(
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
+                            request_context: Some(pb::RequestContext::default()),
                             user_message: Some(pb::UserMessage {
                                 text: text.into(),
                                 message_id: message_id.into(),

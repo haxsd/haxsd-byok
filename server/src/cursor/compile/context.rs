@@ -27,7 +27,7 @@ pub async fn hydrate(
         .as_ref()
         .and_then(|action| action.request_context_parts.as_ref())
     else {
-        if is_background_completion(request) {
+        if is_background_completion(request) || needs_client_context(request) {
             return context_sync
                 .load(request.conversation_id.as_deref().unwrap_or_default())
                 .await;
@@ -112,6 +112,24 @@ fn is_background_completion(request: &pb::AgentRunRequest) -> bool {
             .and_then(|action| action.action.as_ref()),
         Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(_))
     )
+}
+
+/// 新版 Cursor 的用户消息 / 执行计划既不内联 `request_context`，也不带
+/// `request_context_parts`，上下文要由服务端发 `RequestContextArgs` 向客户端拉取。
+fn needs_client_context(request: &pb::AgentRunRequest) -> bool {
+    match request
+        .action
+        .as_ref()
+        .and_then(|action| action.action.as_ref())
+    {
+        Some(pb::conversation_action::Action::UserMessageAction(action)) => {
+            action.request_context.is_none()
+        }
+        Some(pb::conversation_action::Action::ExecutePlanAction(action)) => {
+            action.request_context.is_none()
+        }
+        _ => false,
+    }
 }
 
 async fn decode_part<T: Message + Default>(
@@ -783,6 +801,113 @@ mod tests {
             ["  shared rule  ", "local only rule"],
             "IDE-sent duplicate is kept once and blank local rules are skipped"
         );
+    }
+
+    async fn context_sync() -> (
+        RequestContextSynchronizer,
+        tokio::sync::mpsc::Receiver<bytes::Bytes>,
+        tempfile::TempDir,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let (commands, _commands) = tokio::sync::mpsc::channel(4);
+        let output = std::sync::Arc::new(crate::cursor::transport::OutputHub::default());
+        let trace = crate::cursor::services::observability::CursorTraceService::new(store.clone())
+            .recorder("request");
+        let handle = crate::cursor::TransportHandle::new("request".into(), commands, output, trace);
+        let frames = handle.subscribe();
+        (
+            RequestContextSynchronizer::new(handle, store),
+            frames,
+            directory,
+        )
+    }
+
+    fn user_message_request(request_context: Option<pb::RequestContext>) -> pb::AgentRunRequest {
+        pb::AgentRunRequest {
+            conversation_id: Some("conversation".into()),
+            action: Some(pb::ConversationAction {
+                action: Some(pb::conversation_action::Action::UserMessageAction(
+                    pb::UserMessageAction {
+                        request_context,
+                        ..Default::default()
+                    },
+                )),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_user_message_without_context_pulls_it_from_the_client() {
+        let (sync, mut frames, _directory) = context_sync().await;
+        let hydrating = {
+            let sync = sync.clone();
+            tokio::spawn(async move { hydrate(&user_message_request(None), &sync).await })
+        };
+
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), frames.recv())
+            .await
+            .expect("没有内联上下文也没有 parts 时必须向客户端请求上下文")
+            .unwrap();
+        let (_, payload) = crate::cursor::protocol::connect::decode_frames(&frame)
+            .unwrap()
+            .pop()
+            .unwrap();
+        let server = pb::AgentServerMessage::decode(payload).unwrap();
+        assert!(matches!(
+            server.message,
+            Some(pb::agent_server_message::Message::ExecServerMessage(
+                pb::ExecServerMessage {
+                    message: Some(pb::exec_server_message::Message::RequestContextArgs(_)),
+                    ..
+                }
+            ))
+        ));
+
+        sync.handle_client(&pb::ExecClientMessage {
+            id: 0,
+            message: Some(pb::exec_client_message::Message::RequestContextResult(
+                pb::RequestContextResult {
+                    result: Some(pb::request_context_result::Result::Success(
+                        pb::RequestContextSuccess {
+                            request_context: Some(pb::RequestContext {
+                                non_file_rules: vec![rule("from client")],
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                },
+            )),
+            ..Default::default()
+        })
+        .await;
+
+        let context = hydrating.await.unwrap().unwrap();
+        assert_eq!(context.non_file_rules[0].content, "from client");
+    }
+
+    #[tokio::test]
+    async fn an_inline_context_is_used_without_asking_the_client() {
+        let (sync, mut frames, _directory) = context_sync().await;
+        let inline = pb::RequestContext {
+            non_file_rules: vec![rule("inline")],
+            ..Default::default()
+        };
+
+        let context = hydrate(&user_message_request(Some(inline)), &sync)
+            .await
+            .unwrap();
+
+        assert_eq!(context.non_file_rules[0].content, "inline");
+        assert!(frames.try_recv().is_err(), "内联上下文时不能再向客户端请求");
     }
 
     #[tokio::test]
