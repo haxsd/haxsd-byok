@@ -31,6 +31,7 @@ The linked guides are currently Chinese-only.
 | Devin | Optional local gateway + custom models in the native picker | Custom models appear in Devin’s native picker alongside its official catalog; structure-detected endpoint-settings patch with backup/restore and custom installation directories |
 | Codex (ChatGPT client) | Local / mixed mode + local gateway + "Apply to Codex" | Keeps tools, terminal, approvals, sandbox and task loop; only inference is replaced; mixed mode needs a ChatGPT sign-in and lists official and your own models together; over Responses / Chat Completions / Anthropic; rewrites only managed fields in `config.toml` and restores them on undo |
 | Claude Desktop | Local Anthropic gateway + a profile under `%LOCALAPPDATA%\Claude-3p\configLibrary` | Read-only with manual guidance when managed by an organisation policy |
+| Antigravity (built-in Orchestrator++ extension) | Local gateway + single executor model slot | Replaces only the Executor Model in Antigravity Orchestrator mode using any model from your library; leaves the main model list and Orchestrator planning model on their official native configuration, and automatically cleans up `~/.gemini/config/config.json` when disabled or on app exit |
 
 All gateways are off by default and listen on `127.0.0.1` only. Managed settings, port changes and other details are in the [user guide](./docs/user-guide.md) and [Codex setup](./docs/codex-go-live.md).
 
