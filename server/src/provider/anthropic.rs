@@ -497,7 +497,9 @@ fn anthropic_tools(tools: &[ToolDefinition], mark_tools: bool) -> Value {
         .enumerate()
         .map(|(index, tool)| {
             let mut value = json!({
-                "name": tool.name, "description": tool.description, "input_schema": tool.parameters
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": flatten_top_level_combinators(&tool.parameters),
             });
             if let Some(cache_control) = &tool.metadata.cache_control {
                 value["cache_control"] = cache_control.clone();
@@ -510,6 +512,75 @@ fn anthropic_tools(tools: &[ToolDefinition], mark_tools: bool) -> Value {
             value
         })
         .collect::<Vec<_>>())
+}
+
+/// Anthropic（含 Bedrock）拒绝 `input_schema` 顶层的 `oneOf` / `anyOf` / `allOf`，
+/// 而 MCP 工具常用它表达"参数二选一"。把各分支的 `properties` 合并到顶层：`allOf` 的
+/// 必填项取并集，`oneOf` / `anyOf` 取交集。约束变宽，但不丢参数。
+fn flatten_top_level_combinators(schema: &Value) -> Value {
+    let Value::Object(map) = schema else {
+        return schema.clone();
+    };
+    let combinators = ["allOf", "anyOf", "oneOf"]
+        .into_iter()
+        .filter(|key| map.contains_key(*key))
+        .collect::<Vec<_>>();
+    if combinators.is_empty() {
+        return schema.clone();
+    }
+    let mut flat = map.clone();
+    let mut properties = match flat.remove("properties") {
+        Some(Value::Object(properties)) => properties,
+        _ => serde_json::Map::new(),
+    };
+    let mut required = match flat.remove("required") {
+        Some(Value::Array(required)) => required,
+        _ => Vec::new(),
+    };
+    for key in combinators {
+        let Some(Value::Array(branches)) = flat.remove(key) else {
+            continue;
+        };
+        let mut shared = None::<Vec<Value>>;
+        for branch in branches.iter().map(flatten_top_level_combinators) {
+            if let Some(Value::Object(branch_properties)) = branch.get("properties") {
+                for (name, property) in branch_properties {
+                    properties
+                        .entry(name.clone())
+                        .or_insert_with(|| property.clone());
+                }
+            }
+            let branch_required = branch
+                .get("required")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if key == "allOf" {
+                required.extend(branch_required);
+            } else {
+                shared = Some(match shared {
+                    None => branch_required,
+                    Some(shared) => shared
+                        .into_iter()
+                        .filter(|name| branch_required.contains(name))
+                        .collect(),
+                });
+            }
+        }
+        required.extend(shared.unwrap_or_default());
+    }
+    let mut unique = Vec::with_capacity(required.len());
+    for name in required {
+        if !unique.contains(&name) {
+            unique.push(name);
+        }
+    }
+    flat.insert("type".into(), json!("object"));
+    flat.insert("properties".into(), Value::Object(properties));
+    if !unique.is_empty() {
+        flat.insert("required".into(), Value::Array(unique));
+    }
+    Value::Object(flat)
 }
 
 fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOptions) {
@@ -867,6 +938,46 @@ mod tests {
         let body = anthropic_tools(&tools, true);
         assert_eq!(body[0]["cache_control"]["ttl"], "1h");
         assert_eq!(body[0]["strict"], true);
+    }
+
+    #[test]
+    fn top_level_any_of_is_flattened_into_one_object_schema() {
+        let schema = json!({
+            "type": "object",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {"rootPath": {"type": "string"}},
+                    "required": ["rootPath"]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {"rootPaths": {"type": "array", "items": {"type": "string"}}},
+                    "required": ["rootPaths"]
+                }
+            ]
+        });
+        let flat = flatten_top_level_combinators(&schema);
+        assert!(flat.get("anyOf").is_none());
+        assert_eq!(flat["type"], "object");
+        assert_eq!(flat["properties"]["rootPath"]["type"], "string");
+        assert_eq!(flat["properties"]["rootPaths"]["type"], "array");
+        assert!(flat.get("required").is_none(), "二选一的分支不能都变成必填");
+
+        let all_of = json!({
+            "allOf": [
+                {"properties": {"a": {"type": "string"}}, "required": ["a"]},
+                {"properties": {"b": {"type": "number"}}, "required": ["b", "a"]}
+            ]
+        });
+        let flat = flatten_top_level_combinators(&all_of);
+        assert!(flat.get("allOf").is_none());
+        assert_eq!(flat["required"], json!(["a", "b"]));
+
+        let plain = json!({"type": "object", "properties": {"x": {"anyOf": [{"type": "string"}]}}});
+        assert_eq!(flatten_top_level_combinators(&plain), plain, "只处理顶层");
     }
 
     #[test]
