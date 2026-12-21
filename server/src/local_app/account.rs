@@ -43,6 +43,8 @@ const DERIVED_ACCOUNT_KEY: &str = "cursorAuth/cachedScopedProfile";
 /// Cursor 启动时在窗口同步初始化阶段读取的 Statsig 缓存键。Cursor 3.35.4 起将
 /// `cursor_agent_host` 默认值改为了 `true`，冷启动若缓存缺失或未覆写会整轮锁在 Agent Host。
 const STATSIG_BOOTSTRAP_KEY: &str = "workbench.experiments.statsigBootstrap";
+/// 覆写官方 `statsigBootstrap` 前保存原始受管门禁的保管键，离开接管后用于精确还原。
+const STATSIG_BOOTSTRAP_CUSTODY_KEY: &str = "haxsd-byok.managedStatsigBootstrap";
 
 /// 客户端当前用哪种账号在跟我们说话。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -166,18 +168,6 @@ async fn clear_injected_account_at(path: &Path) -> Result<bool> {
             .execute(&mut *transaction)
             .await?;
     }
-    // 我们预写入的纯本地 bootstrap 骨架随本地账号一起清理；用户真实账号的上游缓存
-    // 原样保留，以免切回官方模式后丢掉客户端已有门禁。
-    if read_account_value(&mut transaction, STATSIG_BOOTSTRAP_KEY)
-        .await?
-        .as_deref()
-        .is_some_and(crate::cursor::services::analytics::is_local_bootstrap_config)
-    {
-        sqlx::query("DELETE FROM ItemTable WHERE key = ?")
-            .bind(STATSIG_BOOTSTRAP_KEY)
-            .execute(&mut *transaction)
-            .await?;
-    }
     transaction.commit().await?;
     tracing::info!("cleared the injected local Cursor account");
     Ok(true)
@@ -210,19 +200,118 @@ async fn patch_statsig_bootstrap_at(path: &Path) -> Result<bool> {
 
     let mut transaction = connection.begin().await?;
     let stored = read_account_value(&mut transaction, STATSIG_BOOTSTRAP_KEY).await?;
-    let Some(updated) =
-        crate::cursor::services::analytics::patch_cached_bootstrap(stored.as_deref())?
+    let existing_custody =
+        read_account_value(&mut transaction, STATSIG_BOOTSTRAP_CUSTODY_KEY).await?;
+    let Some(patch) = crate::cursor::services::analytics::patch_cached_bootstrap_with_custody(
+        stored.as_deref(),
+        existing_custody.is_some(),
+    )?
     else {
         return Ok(false);
     };
+    if existing_custody.is_none() {
+        if let Some(custody) = patch.custody {
+            sqlx::query("INSERT OR REPLACE INTO ItemTable(key, value) VALUES(?, ?)")
+                .bind(STATSIG_BOOTSTRAP_CUSTODY_KEY)
+                .bind(custody)
+                .execute(&mut *transaction)
+                .await?;
+        }
+    }
     sqlx::query("INSERT OR REPLACE INTO ItemTable(key, value) VALUES(?, ?)")
         .bind(STATSIG_BOOTSTRAP_KEY)
-        .bind(updated)
+        .bind(patch.config)
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
     tracing::info!("patched cached Cursor Statsig bootstrap gates");
     Ok(true)
+}
+
+/// 还原 Cursor `state.vscdb` 里缓存的 Statsig 配置：本地骨架直接删除，原位覆写过的
+/// 官方缓存按保管记录还原受管门禁，无保管记录的受管 `local_enabled` 覆盖直接剥离，
+/// 同时清掉保管键。
+pub async fn restore_statsig_bootstrap() -> Result<bool> {
+    restore_statsig_bootstrap_at(&state_db_path()?).await
+}
+
+async fn restore_statsig_bootstrap_at(path: &Path) -> Result<bool> {
+    if !statsig_bootstrap_needs_restore(path).await? {
+        return Ok(false);
+    }
+    let mut connection = SqliteConnection::connect_with(&clear_connection_options(path)).await?;
+    let mut transaction = connection.begin().await?;
+    let stored = read_account_value(&mut transaction, STATSIG_BOOTSTRAP_KEY).await?;
+    let custody = read_account_value(&mut transaction, STATSIG_BOOTSTRAP_CUSTODY_KEY).await?;
+    let mut changed = false;
+    if let Some(raw) = stored.as_deref() {
+        match crate::cursor::services::analytics::restore_cached_bootstrap(raw, custody.as_deref())?
+        {
+            crate::cursor::services::analytics::RestoreBootstrapOutcome::Delete => {
+                sqlx::query("DELETE FROM ItemTable WHERE key = ?")
+                    .bind(STATSIG_BOOTSTRAP_KEY)
+                    .execute(&mut *transaction)
+                    .await?;
+                changed = true;
+            }
+            crate::cursor::services::analytics::RestoreBootstrapOutcome::Update(restored) => {
+                sqlx::query("INSERT OR REPLACE INTO ItemTable(key, value) VALUES(?, ?)")
+                    .bind(STATSIG_BOOTSTRAP_KEY)
+                    .bind(restored)
+                    .execute(&mut *transaction)
+                    .await?;
+                changed = true;
+            }
+            crate::cursor::services::analytics::RestoreBootstrapOutcome::Unchanged => {}
+        }
+    }
+    if custody.is_some() {
+        sqlx::query("DELETE FROM ItemTable WHERE key = ?")
+            .bind(STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .execute(&mut *transaction)
+            .await?;
+        changed = true;
+    }
+    if !changed {
+        return Ok(false);
+    }
+    transaction.commit().await?;
+    tracing::info!("restored cached Cursor Statsig bootstrap gates");
+    Ok(true)
+}
+
+async fn statsig_bootstrap_needs_restore(path: &Path) -> Result<bool> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true)
+        .busy_timeout(Duration::from_millis(200));
+    let mut connection = match SqliteConnection::connect_with(&options).await {
+        Ok(connection) => connection,
+        Err(error) => {
+            tracing::debug!(
+                %error,
+                "cursor state database is not readable; statsig restore probe will skip"
+            );
+            return Ok(false);
+        }
+    };
+    let stored = match read_account_value(&mut connection, STATSIG_BOOTSTRAP_KEY).await {
+        Ok(stored) => stored,
+        Err(_) => return Ok(false),
+    };
+    let custody = match read_account_value(&mut connection, STATSIG_BOOTSTRAP_CUSTODY_KEY).await {
+        Ok(custody) => custody,
+        Err(_) => return Ok(false),
+    };
+    if custody.is_some() {
+        return Ok(true);
+    }
+    Ok(stored
+        .as_deref()
+        .is_some_and(crate::cursor::services::analytics::cached_bootstrap_needs_restore))
 }
 
 /// 只读探测：表已存在且 `STATSIG_BOOTSTRAP_KEY` 已覆盖全部受管门禁时返回 `Ok(false)`，
@@ -248,7 +337,7 @@ async fn statsig_bootstrap_needs_write(path: &Path) -> Result<bool> {
     let Ok(stored) = read_account_value(&mut connection, STATSIG_BOOTSTRAP_KEY).await else {
         return Ok(true);
     };
-    Ok(crate::cursor::services::analytics::patch_cached_bootstrap(stored.as_deref())?.is_some())
+    Ok(crate::cursor::services::analytics::cached_bootstrap_needs_patch(stored.as_deref()))
 }
 
 async fn read_account_value(
@@ -768,24 +857,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn clear_injected_account_removes_local_bootstrap_only() {
-        // 场景 A：本地账号 + 本地骨架 bootstrap -> 一并清理
+    async fn clear_injected_account_clears_account_without_touching_statsig() {
+        // 场景 A：本地账号 + 本地骨架 bootstrap -> 账号清理不动 Statsig，由 restore 单独删除骨架
         let dir_local = tempfile::tempdir().unwrap();
         let path_local = dir_local.path().join("state.vscdb");
         inject_if_missing_at(&path_local).await.unwrap();
         patch_statsig_bootstrap_at(&path_local).await.unwrap();
         assert!(clear_injected_account_at(&path_local).await.unwrap());
+        let skeleton = read_account(&path_local, STATSIG_BOOTSTRAP_KEY)
+            .await
+            .expect("statsig bootstrap should remain untouched by account cleanup");
+        assert!(crate::cursor::services::analytics::is_local_bootstrap_config(&skeleton));
+        assert!(restore_statsig_bootstrap_at(&path_local).await.unwrap());
         assert!(read_account(&path_local, STATSIG_BOOTSTRAP_KEY)
             .await
             .is_none());
 
-        // 场景 B：本地账号 + 官方 userID 缓存 -> 仅清本地账号，保留上游缓存
+        // 场景 B：本地账号 + 官方 userID 缓存 -> 清账号不动 Statsig，restore 按 custody 还原
         let dir_official = tempfile::tempdir().unwrap();
         let path_official = dir_official.path().join("state.vscdb");
         inject_if_missing_at(&path_official).await.unwrap();
         let upstream = json!({
             "hash_used": "djb2",
-            "has_updates": true,
+            "has_updates": false,
             "user": { "userID": "official_user" },
             "feature_gates": {}
         });
@@ -796,11 +890,186 @@ mod tests {
         .await;
         patch_statsig_bootstrap_at(&path_official).await.unwrap();
         assert!(clear_injected_account_at(&path_official).await.unwrap());
-        let kept = read_account(&path_official, STATSIG_BOOTSTRAP_KEY)
+        let patched = read_account(&path_official, STATSIG_BOOTSTRAP_KEY)
             .await
-            .expect("upstream statsig cache should remain");
-        let parsed: serde_json::Value = serde_json::from_str(&kept).unwrap();
+            .expect("upstream statsig cache should remain after account cleanup");
+        let parsed: serde_json::Value = serde_json::from_str(&patched).unwrap();
         assert_eq!(parsed["user"]["userID"], json!("official_user"));
+        assert_eq!(parsed["has_updates"], json!(true));
+
+        assert!(restore_statsig_bootstrap_at(&path_official).await.unwrap());
+        let restored = read_account(&path_official, STATSIG_BOOTSTRAP_KEY)
+            .await
+            .expect("upstream statsig cache should remain after restore");
+        let restored_value: serde_json::Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(restored_value["has_updates"], json!(true));
+        assert_eq!(restored_value["hash_used"], upstream["hash_used"]);
+        assert_eq!(restored_value["user"], upstream["user"]);
+        assert_eq!(restored_value["feature_gates"], upstream["feature_gates"]);
+        assert!(read_account(&path_official, STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .await
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn restore_statsig_bootstrap_deletes_local_skeleton_even_for_official_or_missing_account()
+    {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.vscdb");
+
+        // 未登录（Mixed 模式）也会写入本地骨架，退出接管时必须删除。
+        assert!(patch_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(statsig_bootstrap_needs_restore(&path).await.unwrap());
+        assert!(restore_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_KEY).await.is_none());
+        assert!(!statsig_bootstrap_needs_restore(&path).await.unwrap());
+        assert!(!restore_statsig_bootstrap_at(&path).await.unwrap());
+
+        // 官方账号存在时，原实现会被账号清理的提前返回挡住；现在也必须能删掉本地骨架。
+        write_account(&path, &[("cursorAuth/accessToken", "real-access-token")]).await;
+        assert!(patch_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(restore_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_KEY).await.is_none());
+        assert_eq!(
+            read_account(&path, "cursorAuth/accessToken")
+                .await
+                .as_deref(),
+            Some("real-access-token")
+        );
+    }
+
+    #[tokio::test]
+    async fn restore_statsig_bootstrap_restores_official_cache_from_custody_and_stays_idempotent() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.vscdb");
+        let molten_key = crate::cursor::services::analytics::djb2("molten_agents_window");
+        let host_djb2 = crate::cursor::services::analytics::djb2("cursor_agent_host");
+        let upstream = json!({
+            "hash_used": "sha256",
+            "has_updates": false,
+            "user": { "userID": "official_user" },
+            "feature_gates": {
+                &molten_key: { "name": &molten_key, "value": true },
+                &host_djb2: { "name": &host_djb2, "value": true, "rule_id": "official_rule" }
+            }
+        });
+        write_account(&path, &[(STATSIG_BOOTSTRAP_KEY, &upstream.to_string())]).await;
+
+        assert!(patch_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .await
+            .is_some());
+        let patched = read_account(&path, STATSIG_BOOTSTRAP_KEY).await.unwrap();
+        let patched_value: serde_json::Value = serde_json::from_str(&patched).unwrap();
+        assert_eq!(patched_value["has_updates"], json!(true));
+        assert_eq!(
+            patched_value["feature_gates"]["cursor_agent_host"]["value"],
+            json!(false)
+        );
+        assert_eq!(
+            patched_value["feature_gates"][&host_djb2]["value"],
+            json!(false)
+        );
+
+        assert!(restore_statsig_bootstrap_at(&path).await.unwrap());
+        let restored = read_account(&path, STATSIG_BOOTSTRAP_KEY).await.unwrap();
+        let restored_value: serde_json::Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(restored_value["has_updates"], json!(true));
+        assert_eq!(restored_value["hash_used"], upstream["hash_used"]);
+        assert_eq!(restored_value["user"], upstream["user"]);
+        assert_eq!(restored_value["feature_gates"], upstream["feature_gates"]);
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .await
+            .is_none());
+        assert!(!statsig_bootstrap_needs_restore(&path).await.unwrap());
+        assert!(!restore_statsig_bootstrap_at(&path).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn restore_statsig_bootstrap_strips_local_overrides_without_custody() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.vscdb");
+        let molten_key = crate::cursor::services::analytics::djb2("molten_agents_window");
+        let host_djb2 = crate::cursor::services::analytics::djb2("cursor_agent_host");
+        let local_config = json!({
+            "hash_used": "djb2",
+            "has_updates": true,
+            "user": { "userID": "official_user" },
+            "feature_gates": {
+                &molten_key: { "name": &molten_key, "value": true },
+                "cursor_agent_host": {
+                    "name": "cursor_agent_host",
+                    "value": false,
+                    "rule_id": "local_enabled"
+                },
+                &host_djb2: {
+                    "name": &host_djb2,
+                    "value": false,
+                    "rule_id": "local_enabled"
+                }
+            }
+        });
+        write_account(&path, &[(STATSIG_BOOTSTRAP_KEY, &local_config.to_string())]).await;
+
+        assert!(restore_statsig_bootstrap_at(&path).await.unwrap());
+        let restored = read_account(&path, STATSIG_BOOTSTRAP_KEY).await.unwrap();
+        let restored_value: serde_json::Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(
+            restored_value["feature_gates"][&molten_key]["value"],
+            json!(true)
+        );
+        assert!(restored_value["feature_gates"]
+            .get("cursor_agent_host")
+            .is_none());
+        assert!(restored_value["feature_gates"].get(&host_djb2).is_none());
+        assert_eq!(restored_value["has_updates"], json!(true));
+        assert!(!restore_statsig_bootstrap_at(&path).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn restore_statsig_bootstrap_drops_stale_custody_without_clobbering_fresh_official_gates()
+    {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.vscdb");
+        let host_djb2 = crate::cursor::services::analytics::djb2("cursor_agent_host");
+        let upstream = json!({
+            "hash_used": "djb2",
+            "has_updates": false,
+            "user": { "userID": "official_user" },
+            "feature_gates": {
+                &host_djb2: { "name": &host_djb2, "value": true }
+            }
+        });
+        write_account(&path, &[(STATSIG_BOOTSTRAP_KEY, &upstream.to_string())]).await;
+        assert!(patch_statsig_bootstrap_at(&path).await.unwrap());
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .await
+            .is_some());
+
+        // 模拟客户端已从官方上游刷新出新的真实门禁，但旧 custody 仍残留。
+        let fresh_official = json!({
+            "hash_used": "djb2",
+            "has_updates": true,
+            "user": { "userID": "official_user" },
+            "feature_gates": {
+                &host_djb2: { "name": &host_djb2, "value": true, "rule_id": "fresh_official_rule" }
+            }
+        });
+        write_account(
+            &path,
+            &[(STATSIG_BOOTSTRAP_KEY, &fresh_official.to_string())],
+        )
+        .await;
+
+        assert!(restore_statsig_bootstrap_at(&path).await.unwrap());
+        let kept = read_account(&path, STATSIG_BOOTSTRAP_KEY).await.unwrap();
+        let kept_value: serde_json::Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!(kept_value, fresh_official);
+        assert!(read_account(&path, STATSIG_BOOTSTRAP_CUSTODY_KEY)
+            .await
+            .is_none());
+        assert!(!statsig_bootstrap_needs_restore(&path).await.unwrap());
+        assert!(!restore_statsig_bootstrap_at(&path).await.unwrap());
     }
 
     async fn write_account(path: &Path, entries: &[(&str, &str)]) {

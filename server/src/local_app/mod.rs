@@ -262,6 +262,7 @@ impl CursorHarness {
                         // 不一致在下一次刷新里抹平；`clear_proxy_settings` 自己按标记认领，别人
                         // 写的配置一根手指都不碰。
                         clear_injected_account().await?;
+                        restore_statsig_bootstrap_best_effort().await;
                         settings::clear_proxy_settings()?;
                         // 官方模式不该留着一个仍在 MITM 用户流量的代理：`enter_official` 中途
                         // 失败或上一次撤回没停干净时，下一次刷新必须把它停掉，否则端口被占、
@@ -428,6 +429,7 @@ impl CursorHarness {
         // 账号无条件按模式收敛：离开接管后还留着本地账号的话，客户端重开时会带着
         // 它直连官方，用户看到的就是满屏被拒的请求。
         reconcile_account(CursorMode::Official, true).await?;
+        restore_statsig_bootstrap_best_effort().await;
         self.inner.proxy.lock().await.stop().await;
         Ok(())
     }
@@ -515,6 +517,7 @@ impl CursorHarness {
             // `apply_cursor_configuration` 先注入账号再写配置：写配置失败时账号已经写进
             // 客户端库，必须按逆序回滚，否则留下"假账号 + 没有代理"。
             let _ = clear_injected_account().await;
+            restore_statsig_bootstrap_best_effort().await;
             return Err(error);
         }
         Ok(())
@@ -546,6 +549,7 @@ impl CursorHarness {
             // 先撤账号：即使下面写配置失败（文件被占、解析不了），也不会留下
             // "假账号 + 没有代理"这个最坏组合。
             clear_injected_account().await?;
+            restore_statsig_bootstrap_best_effort().await;
             settings::clear_proxy_settings()?;
         }
         self.inner.proxy.lock().await.stop().await;
@@ -715,6 +719,16 @@ pub(crate) async fn clear_injected_account() -> Result<()> {
             );
             Ok(())
         }
+    }
+}
+
+/// 还原本地账号或官方缓存中的 Cursor Statsig 受管门禁，失败只记日志。
+pub(crate) async fn restore_statsig_bootstrap_best_effort() {
+    if let Err(error) = account::restore_statsig_bootstrap().await {
+        tracing::warn!(
+            error = %crate::diagnostics::error_chain(&error),
+            "cannot restore cached Cursor Statsig bootstrap"
+        );
     }
 }
 
