@@ -54,17 +54,52 @@ pub async fn bootstrap_statsig(
     Extension(upstream): Extension<proxy::CursorProxy>,
     request: Request<Body>,
 ) -> Result<Response<Body>> {
-    match proxy::forward_buffered(&upstream, request).await {
+    let official_account = matches!(
+        crate::local_app::local_entry_caller(request.headers()),
+        Some(crate::local_app::LocalCaller::OfficialAccount)
+    );
+    let upstream = proxy::forward_buffered(&upstream, request).await;
+    resolve_bootstrap_response(official_account, upstream)
+}
+
+fn resolve_bootstrap_response(
+    official_account: bool,
+    upstream: Result<proxy::BufferedResponse>,
+) -> Result<Response<Body>> {
+    match upstream {
         Ok(response) if response.status.is_success() => match patch_upstream(response) {
             Ok(response) => Ok(response),
+            Err(error) if official_account => {
+                tracing::warn!(
+                    %error,
+                    "Cursor Statsig bootstrap for official account was invalid; failing refresh to preserve cached gates"
+                );
+                Err(Error::Provider(format!(
+                    "invalid Cursor Statsig bootstrap response: {error}"
+                )))
+            }
             Err(error) => {
                 tracing::warn!(%error, "Cursor Statsig bootstrap was invalid; using local bootstrap");
                 local_response()
             }
         },
+        Ok(response) if official_account => {
+            tracing::warn!(
+                status = %response.status,
+                "Cursor Statsig bootstrap for official account was rejected; forwarding upstream status to preserve cached gates"
+            );
+            Ok(response.into_response())
+        }
         Ok(response) => {
             tracing::warn!(status = %response.status, "Cursor Statsig bootstrap was rejected; using local bootstrap");
             local_response()
+        }
+        Err(error) if official_account => {
+            tracing::warn!(
+                %error,
+                "Cursor Statsig bootstrap for official account was unavailable; returning error to preserve cached gates"
+            );
+            Err(error)
         }
         Err(error) => {
             tracing::warn!(%error, "Cursor Statsig bootstrap was unavailable; using local bootstrap");
@@ -1044,6 +1079,109 @@ mod tests {
         assert_eq!(
             restore_cached_bootstrap(&skeleton, Some("{\"feature_gates\":{}}")).unwrap(),
             RestoreBootstrapOutcome::Delete
+        );
+    }
+
+    #[tokio::test]
+    async fn official_account_bootstrap_failures_never_return_local_skeleton() {
+        // 1. 上游断网 / 超时：直接透传错误（HTTP 502），让客户端保留既有门禁。
+        let unavailable = resolve_bootstrap_response(true, Err(Error::Provider("dns down".into())));
+        assert!(matches!(unavailable, Err(Error::Provider(_))));
+
+        // 2. 上游非 2xx（502 / 503 / 401）：原样透传状态码与正文。
+        for status in [
+            StatusCode::BAD_GATEWAY,
+            StatusCode::SERVICE_UNAVAILABLE,
+            StatusCode::UNAUTHORIZED,
+        ] {
+            let response = resolve_bootstrap_response(
+                true,
+                Ok(proxy::BufferedResponse {
+                    status,
+                    headers: axum::http::HeaderMap::new(),
+                    body: Bytes::from_static(b"upstream failure"),
+                }),
+            )
+            .unwrap();
+            assert_eq!(response.status(), status);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(body.as_ref(), b"upstream failure");
+        }
+
+        // 3. 上游 200 但载荷非法：返回 Error::Provider，绝不写入 local_ultra 骨架。
+        let invalid = resolve_bootstrap_response(
+            true,
+            Ok(proxy::BufferedResponse {
+                status: StatusCode::OK,
+                headers: axum::http::HeaderMap::new(),
+                body: encode_unary(
+                    &BootstrapStatsigResponse {
+                        config: "{not-json".into(),
+                        generated_at_ms: 1,
+                    },
+                    true,
+                ),
+            }),
+        );
+        assert!(matches!(invalid, Err(Error::Provider(_))));
+    }
+
+    #[tokio::test]
+    async fn local_account_bootstrap_failures_still_fall_back_to_local_skeleton() {
+        let cases = [
+            Err(Error::Provider("offline".into())),
+            Ok(proxy::BufferedResponse {
+                status: StatusCode::UNAUTHORIZED,
+                headers: axum::http::HeaderMap::new(),
+                body: Bytes::from_static(b"unauthorized"),
+            }),
+            Ok(proxy::BufferedResponse {
+                status: StatusCode::OK,
+                headers: axum::http::HeaderMap::new(),
+                body: encode_unary(
+                    &BootstrapStatsigResponse {
+                        config: "{not-json".into(),
+                        generated_at_ms: 1,
+                    },
+                    true,
+                ),
+            }),
+        ];
+        for case in cases {
+            let response = resolve_bootstrap_response(false, case).unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let message = BootstrapStatsigResponse::decode(body.as_ref()).unwrap();
+            let config: Value = serde_json::from_str(&message.config).unwrap();
+            assert_eq!(config["user"]["userID"], json!(LOCAL_USER_ID));
+            assert!(has_required_gate_overrides(&config));
+        }
+    }
+
+    #[test]
+    fn local_entry_caller_distinguishes_local_and_official_authorization() {
+        let mut local_headers = axum::http::HeaderMap::new();
+        local_headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&crate::local_app::local_cursor_authorization()).unwrap(),
+        );
+        assert_eq!(
+            crate::local_app::local_entry_caller(&local_headers),
+            Some(crate::local_app::LocalCaller::LocalAccount)
+        );
+
+        let mut official_headers = axum::http::HeaderMap::new();
+        official_headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer official-account-jwt"),
+        );
+        assert_eq!(
+            crate::local_app::local_entry_caller(&official_headers),
+            Some(crate::local_app::LocalCaller::OfficialAccount)
         );
     }
 }
