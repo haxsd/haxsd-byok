@@ -111,12 +111,12 @@ pub async fn update_desktop(
 
 /// Settings view for commit message generation. Empty `model_id` means 官方
 /// (forward the original Cursor RPC). A non-empty value is a configured
-/// built-in or plugin model identifier. Empty `prompt` means "use the built-in default".
+/// built-in or plugin model identifier. Empty `prompt` means "use the built-in
+/// default prompt for the active application language".
 #[derive(Serialize)]
 pub struct CommitSettingsView {
     pub model_id: String,
     pub prompt: String,
-    pub prompt_locale: CommitPromptLocale,
     pub default_prompt: &'static str,
 }
 
@@ -125,7 +125,6 @@ impl CommitSettingsView {
         Self {
             model_id: settings.model_id,
             prompt: settings.prompt,
-            prompt_locale: settings.prompt_locale,
             default_prompt: default_locale.default_prompt(),
         }
     }
@@ -136,18 +135,23 @@ pub async fn get_commit(
     headers: HeaderMap,
 ) -> Result<Json<CommitSettingsView>> {
     let settings = service.commit_settings().await?;
-    Ok(Json(CommitSettingsView::new(
-        settings,
-        requested_commit_locale(&headers),
-    )))
+    let default_locale = match requested_commit_locale(&headers) {
+        Some(locale) => locale,
+        None => service.commit_prompt_locale().await?,
+    };
+    Ok(Json(CommitSettingsView::new(settings, default_locale)))
 }
 
 pub async fn update_commit(
     State(service): State<ControlService>,
+    headers: HeaderMap,
     Json(settings): Json<CommitSettings>,
 ) -> Result<Json<CommitSettingsView>> {
     let saved = service.set_commit_settings(settings).await?;
-    let default_locale = saved.prompt_locale;
+    let default_locale = match requested_commit_locale(&headers) {
+        Some(locale) => locale,
+        None => service.commit_prompt_locale().await?,
+    };
     Ok(Json(CommitSettingsView::new(saved, default_locale)))
 }
 
@@ -213,12 +217,11 @@ pub async fn delete_model_pricing(
     Ok(Json(service.remove_model_pricing(&model_hash).await?))
 }
 
-fn requested_commit_locale(headers: &HeaderMap) -> CommitPromptLocale {
+fn requested_commit_locale(headers: &HeaderMap) -> Option<CommitPromptLocale> {
     headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
-        .map(CommitPromptLocale::from_interface_language)
-        .unwrap_or(CommitPromptLocale::EnUs)
+        .map(CommitPromptLocale::from_language_tag)
 }
 
 #[cfg(test)]
@@ -226,15 +229,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn commit_default_prompt_locale_comes_from_interface_language() {
+    fn commit_default_prompt_locale_comes_from_accept_language_header() {
         let mut headers = HeaderMap::new();
         headers.insert(header::ACCEPT_LANGUAGE, "zh-CN".parse().unwrap());
-        assert_eq!(requested_commit_locale(&headers), CommitPromptLocale::ZhCn);
+        assert_eq!(
+            requested_commit_locale(&headers),
+            Some(CommitPromptLocale::ZhCn)
+        );
 
         headers.insert(header::ACCEPT_LANGUAGE, "en-US".parse().unwrap());
-        assert_eq!(requested_commit_locale(&headers), CommitPromptLocale::EnUs);
+        assert_eq!(
+            requested_commit_locale(&headers),
+            Some(CommitPromptLocale::EnUs)
+        );
+
+        headers.insert(header::ACCEPT_LANGUAGE, "ru-RU".parse().unwrap());
+        assert_eq!(
+            requested_commit_locale(&headers),
+            Some(CommitPromptLocale::RuRu)
+        );
+
+        headers.insert(
+            header::ACCEPT_LANGUAGE,
+            "ru-RU,ru;q=0.9,en-US;q=0.8".parse().unwrap(),
+        );
+        assert_eq!(
+            requested_commit_locale(&headers),
+            Some(CommitPromptLocale::RuRu)
+        );
 
         headers.insert(header::ACCEPT_LANGUAGE, "ja-JP".parse().unwrap());
-        assert_eq!(requested_commit_locale(&headers), CommitPromptLocale::EnUs);
+        assert_eq!(
+            requested_commit_locale(&headers),
+            Some(CommitPromptLocale::EnUs)
+        );
+
+        assert_eq!(requested_commit_locale(&HeaderMap::new()), None);
     }
 }

@@ -1,4 +1,4 @@
-import type { CommitPromptLocale, Locale } from "../i18n/runtime";
+import type { Locale } from "../i18n/runtime";
 import { clipConsoleBody, errorBodyMessage, errorBodyNeedsConsole } from "./utils/errorBody";
 
 export type ModelType = "openai" | "anthropic";
@@ -639,7 +639,6 @@ export type DesktopSettingsPatch = Partial<DesktopSettings>;
 export interface CommitSettings {
   model_id: string;
   prompt: string;
-  prompt_locale: CommitPromptLocale;
 }
 
 /** Context-compaction policy; `null` numeric fields mean "use the shipped default". */
@@ -1920,7 +1919,11 @@ export const api = {
   desktopSettings: (signal?: AbortSignal) => request<DesktopSettings>("/settings/desktop", { signal }),
   setDesktopSettings: (patch: DesktopSettingsPatch) => request<DesktopSettings>("/settings/desktop", { method: "PUT", body: JSON.stringify(patch) }),
   commitSettings: (locale: Locale) => request<CommitSettingsView>("/settings/commit", { headers: { "accept-language": locale } }),
-  setCommitSettings: (settings: CommitSettings) => request<CommitSettingsView>("/settings/commit", { method: "PUT", body: JSON.stringify(settings) }),
+  setCommitSettings: (settings: CommitSettings, locale?: Locale) => request<CommitSettingsView>("/settings/commit", {
+    method: "PUT",
+    body: JSON.stringify(settings),
+    ...(locale ? { headers: { "accept-language": locale } } : {}),
+  }),
   compactionSettings: () => request<CompactionSettings>("/settings/compaction"),
   setCompactionSettings: (settings: CompactionSettings) => request<CompactionSettings>("/settings/compaction", { method: "PUT", body: JSON.stringify(settings) }),
   visionSettings: (signal?: AbortSignal) => request<VisionSettings>("/settings/vision", { signal }),

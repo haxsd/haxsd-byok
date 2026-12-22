@@ -45,6 +45,18 @@ pub mod aiserver {
             pub context: String,
             #[prost(string, optional, tag = "2")]
             pub repo_context: Option<String>,
+            #[prost(message, repeated, tag = "3")]
+            pub rules: Vec<CursorRule>,
+        }
+
+        #[derive(Clone, PartialEq, ::prost::Message)]
+        pub struct CursorRule {
+            #[prost(string, tag = "1")]
+            pub name: String,
+            #[prost(string, tag = "2")]
+            pub description: String,
+            #[prost(string, optional, tag = "3")]
+            pub body: Option<String>,
         }
 
         #[derive(Clone, PartialEq, ::prost::Message)]

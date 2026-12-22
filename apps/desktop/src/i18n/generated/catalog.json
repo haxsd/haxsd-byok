@@ -393,7 +393,7 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 208,
+          "line": 182,
           "column": 10
         },
         {
@@ -455,7 +455,7 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 275,
+          "line": 246,
           "column": 23
         }
       ]
@@ -588,7 +588,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 97,
+          "line": 98,
           "column": 16
         }
       ]
@@ -1047,18 +1047,6 @@
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 300,
           "column": 173
-        }
-      ]
-    },
-    "0ba99840b7fd5826": {
-      "source": "使用界面语言的默认提示词",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 249,
-          "column": 50
         }
       ]
     },
@@ -2240,12 +2228,12 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 205,
+          "line": 179,
           "column": 10
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 257,
+          "line": 228,
           "column": 16
         }
       ]
@@ -3762,7 +3750,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 281,
+          "line": 282,
           "column": 14
         }
       ]
@@ -4020,12 +4008,12 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 197,
+          "line": 171,
           "column": 78
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 264,
+          "line": 235,
           "column": 21
         },
         {
@@ -4233,7 +4221,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 126,
+          "line": 127,
           "column": 56
         }
       ]
@@ -4460,7 +4448,7 @@
         },
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 178,
+          "line": 179,
           "column": 22
         }
       ]
@@ -6281,7 +6269,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 291,
+          "line": 292,
           "column": 18
         }
       ]
@@ -6853,6 +6841,18 @@
         }
       ]
     },
+    "4562c732db64b424": {
+      "source": "当前使用官方服务生成，提示词设置仅在选择本地模型后生效。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/cursor/CommitSettingsCard.tsx",
+          "line": 218,
+          "column": 20
+        }
+      ]
+    },
     "459fea6c360064be": {
       "source": "写入本地代理配置后，需要手动重启 Grok Build。",
       "kind": "text",
@@ -6977,7 +6977,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 93,
+          "line": 94,
           "column": 16
         }
       ]
@@ -7196,7 +7196,7 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 194,
+          "line": 168,
           "column": 33
         },
         {
@@ -7348,7 +7348,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 292,
+          "line": 293,
           "column": 18
         }
       ]
@@ -8202,7 +8202,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 242,
+          "line": 243,
           "column": 22
         }
       ]
@@ -8280,7 +8280,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 183,
+          "line": 184,
           "column": 22
         }
       ]
@@ -8791,7 +8791,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 278,
+          "line": 279,
           "column": 14
         }
       ]
@@ -9600,27 +9600,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1195,
+          "line": 1194,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1363,
+          "line": 1362,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1388,
+          "line": 1387,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1424,
+          "line": 1423,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1567,
+          "line": 1566,
           "column": 29
         }
       ]
@@ -10298,7 +10298,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 249,
+          "line": 250,
           "column": 22
         }
       ]
@@ -10403,12 +10403,12 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 194,
+          "line": 168,
           "column": 21
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 217,
+          "line": 191,
           "column": 62
         },
         {
@@ -10453,27 +10453,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1203,
+          "line": 1202,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1363,
+          "line": 1362,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1388,
+          "line": 1387,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1424,
+          "line": 1423,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1567,
+          "line": 1566,
           "column": 41
         }
       ]
@@ -10562,7 +10562,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 250,
+          "line": 251,
           "column": 29
         }
       ]
@@ -10785,7 +10785,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1856,
+          "line": 1855,
           "column": 23
         }
       ]
@@ -11589,7 +11589,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1843,
+          "line": 1842,
           "column": 43
         }
       ]
@@ -11743,7 +11743,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 228,
+          "line": 229,
           "column": 22
         }
       ]
@@ -12236,7 +12236,7 @@
         },
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 193,
+          "line": 194,
           "column": 50
         }
       ]
@@ -12248,7 +12248,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1116,
+          "line": 1115,
           "column": 11
         },
         {
@@ -12762,7 +12762,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 197,
+          "line": 198,
           "column": 16
         }
       ]
@@ -13215,7 +13215,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1789,
+          "line": 1788,
           "column": 23
         }
       ]
@@ -13472,7 +13472,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 212,
+          "line": 213,
           "column": 22
         }
       ]
@@ -13833,7 +13833,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 165,
+          "line": 166,
           "column": 14
         }
       ]
@@ -13915,12 +13915,12 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 214,
+          "line": 215,
           "column": 18
         },
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 284,
+          "line": 285,
           "column": 14
         }
       ]
@@ -13980,7 +13980,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 261,
+          "line": 262,
           "column": 48
         }
       ]
@@ -14489,7 +14489,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1129,
+          "line": 1128,
           "column": 11
         }
       ]
@@ -14537,7 +14537,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 142,
+          "line": 143,
           "column": 15
         }
       ]
@@ -14775,7 +14775,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 126,
+          "line": 127,
           "column": 24
         }
       ]
@@ -15396,12 +15396,12 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 199,
+          "line": 173,
           "column": 36
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 263,
+          "line": 234,
           "column": 22
         },
         {
@@ -15982,7 +15982,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 159,
+          "line": 160,
           "column": 20
         }
       ]
@@ -16345,7 +16345,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 293,
+          "line": 294,
           "column": 18
         }
       ]
@@ -16458,7 +16458,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 110,
+          "line": 111,
           "column": 15
         }
       ]
@@ -17717,7 +17717,7 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 241,
+          "line": 215,
           "column": 92
         },
         {
@@ -17747,7 +17747,7 @@
         },
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 205,
+          "line": 206,
           "column": 20
         },
         {
@@ -17926,7 +17926,7 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 267,
+          "line": 238,
           "column": 14
         },
         {
@@ -18173,7 +18173,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1867,
+          "line": 1866,
           "column": 43
         }
       ]
@@ -18406,12 +18406,12 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 261,
+          "line": 262,
           "column": 29
         },
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 263,
+          "line": 264,
           "column": 27
         }
       ]
@@ -18818,7 +18818,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 202,
+          "line": 203,
           "column": 22
         }
       ]
@@ -19214,7 +19214,7 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 240,
+          "line": 214,
           "column": 20
         }
       ]
@@ -19619,7 +19619,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 289,
+          "line": 290,
           "column": 20
         }
       ]
@@ -19870,7 +19870,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 246,
+          "line": 247,
           "column": 29
         }
       ]
@@ -20091,7 +20091,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 224,
+          "line": 225,
           "column": 22
         }
       ]
@@ -20828,23 +20828,8 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 179,
+          "line": 154,
           "column": 15
-        }
-      ]
-    },
-    "d8e7dfea981c2f31": {
-      "source": "默认提示词当前用的是{current}，与界面语言（{wanted}）不一致：改过来才会按当前语言生成提交信息。",
-      "kind": "template",
-      "placeholders": [
-        "current",
-        "wanted"
-      ],
-      "refs": [
-        {
-          "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 244,
-          "column": 20
         }
       ]
     },
@@ -20892,7 +20877,7 @@
         {
           "file": "features/plugins/integrationPill.ts",
           "line": 71,
-          "column": 62
+          "column": 80
         }
       ]
     },
@@ -21872,12 +21857,12 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 226,
+          "line": 200,
           "column": 24
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 234,
+          "line": 208,
           "column": 24
         }
       ]
@@ -22324,7 +22309,7 @@
         },
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 87,
+          "line": 61,
           "column": 63
         },
         {
@@ -22762,7 +22747,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 223,
+          "line": 224,
           "column": 24
         }
       ]
@@ -22852,6 +22837,18 @@
           "file": "features/settings/PricingSettingsCard.tsx",
           "line": 33,
           "column": 80
+        }
+      ]
+    },
+    "ec9affd46a6697d5": {
+      "source": "未自定义提示词时，将自动按当前应用语言生成提交信息。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/cursor/CommitSettingsCard.tsx",
+          "line": 221,
+          "column": 20
         }
       ]
     },
@@ -23470,7 +23467,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 246,
+          "line": 247,
           "column": 46
         }
       ]
@@ -23605,7 +23602,7 @@
       "refs": [
         {
           "file": "features/plugins/integrations/OrchestratorPlusModal.tsx",
-          "line": 257,
+          "line": 258,
           "column": 52
         }
       ]
@@ -24185,7 +24182,7 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 216,
+          "line": 190,
           "column": 16
         },
         {
@@ -24427,13 +24424,8 @@
       "refs": [
         {
           "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 199,
+          "line": 173,
           "column": 24
-        },
-        {
-          "file": "features/cursor/CommitSettingsCard.tsx",
-          "line": 249,
-          "column": 38
         },
         {
           "file": "features/cursor/TabSettingsCard.tsx",

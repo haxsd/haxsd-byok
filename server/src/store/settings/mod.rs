@@ -68,6 +68,8 @@ pub const DEFAULT_COMMIT_PROMPT_ZH_CN: &str =
     include_str!("../../../prompt/cursor/commit/zh-CN.md");
 pub const DEFAULT_COMMIT_PROMPT_EN_US: &str =
     include_str!("../../../prompt/cursor/commit/en-US.md");
+pub const DEFAULT_COMMIT_PROMPT_RU_RU: &str =
+    include_str!("../../../prompt/cursor/commit/ru-RU.md");
 
 #[cfg(test)]
 use crate::store::Store;

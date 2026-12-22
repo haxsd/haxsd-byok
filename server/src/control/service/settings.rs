@@ -3,9 +3,9 @@
 use crate::{
     control::settings::OutboundStatus,
     store::{
-        CommitSettings, CompactionSettings, DesktopSettings, DesktopSettingsPatch,
-        ModelTokenPricing, PortSettings, ProxySettings, ProxySettingsInput, StatisticsStorage,
-        StatisticsStorageScope, TabSettings, TokenPricingSettings,
+        CommitPromptLocale, CommitSettings, CompactionSettings, DesktopSettings,
+        DesktopSettingsPatch, ModelTokenPricing, PortSettings, ProxySettings, ProxySettingsInput,
+        StatisticsStorage, StatisticsStorageScope, TabSettings, TokenPricingSettings,
     },
     Result,
 };
@@ -89,6 +89,10 @@ impl ControlService {
 
     pub async fn commit_settings(&self) -> Result<CommitSettings> {
         self.store.commit_settings().await
+    }
+
+    pub async fn commit_prompt_locale(&self) -> Result<CommitPromptLocale> {
+        self.store.commit_prompt_locale().await
     }
 
     pub async fn set_commit_settings(&self, settings: CommitSettings) -> Result<CommitSettings> {

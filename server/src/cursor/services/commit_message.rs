@@ -32,7 +32,7 @@ use crate::{
     },
     plugin::ADAPTER_ID_PREFIX,
     provider::{ModelEvent, Provider},
-    store::CommitSettings,
+    store::{CommitPromptLocale, CommitSettings},
     Error, Result,
 };
 
@@ -93,8 +93,10 @@ async fn generate_local(
     }
     let model_id = settings.model_id.trim();
     let max_output_tokens = ensure_configured_model(registry, model_id).await?;
+    let prompt_locale = registry.store().commit_prompt_locale().await?;
     let invocation = build_invocation(
         &settings,
+        prompt_locale,
         model_id,
         max_output_tokens,
         build_user_content(&request, &diffs),
@@ -145,6 +147,7 @@ async fn ensure_configured_model(
 
 fn build_invocation(
     settings: &CommitSettings,
+    prompt_locale: CommitPromptLocale,
     model_id: &str,
     model_max_output_tokens: Option<u64>,
     user_content: String,
@@ -162,7 +165,7 @@ fn build_invocation(
         provider_call_index: 0,
         request: ModelRequest {
             prompt: PromptSpec {
-                instructions: settings.effective_prompt().to_owned(),
+                instructions: settings.effective_prompt(prompt_locale).to_owned(),
                 tools: Vec::new(),
             },
             model: ModelSpec {
@@ -279,7 +282,37 @@ fn explicit_context_json(context: &ai::ExplicitContext) -> String {
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    if context_text.is_empty() && repo_context.is_none() {
+    let rules: Vec<serde_json::Value> = context
+        .rules
+        .iter()
+        .filter_map(|rule| {
+            let name = rule.name.trim();
+            let description = rule.description.trim();
+            let body = rule
+                .body
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if name.is_empty() && description.is_empty() && body.is_none() {
+                return None;
+            }
+            let mut entry = serde_json::Map::new();
+            if !name.is_empty() {
+                entry.insert("name".into(), serde_json::Value::String(name.to_owned()));
+            }
+            if !description.is_empty() {
+                entry.insert(
+                    "description".into(),
+                    serde_json::Value::String(description.to_owned()),
+                );
+            }
+            if let Some(body) = body {
+                entry.insert("body".into(), serde_json::Value::String(body.to_owned()));
+            }
+            Some(serde_json::Value::Object(entry))
+        })
+        .collect();
+    if context_text.is_empty() && repo_context.is_none() && rules.is_empty() {
         return String::new();
     }
     let mut fields = serde_json::Map::new();
@@ -294,6 +327,9 @@ fn explicit_context_json(context: &ai::ExplicitContext) -> String {
             "repo_context".into(),
             serde_json::Value::String(repo_context.to_owned()),
         );
+    }
+    if !rules.is_empty() {
+        fields.insert("rules".into(), serde_json::Value::Array(rules));
     }
     truncate_text(
         &serde_json::to_string(&serde_json::Value::Object(fields)).unwrap_or_default(),
@@ -427,12 +463,47 @@ mod tests {
         let empty = explicit_context_json(&ai::ExplicitContext {
             context: "  ".into(),
             repo_context: None,
+            rules: Vec::new(),
         });
         assert_eq!(empty, "");
         let filled = explicit_context_json(&ai::ExplicitContext {
             context: "背景".into(),
             repo_context: Some("repo".into()),
+            rules: Vec::new(),
         });
         assert_eq!(filled, "{\"context\":\"背景\",\"repo_context\":\"repo\"}");
+    }
+
+    #[test]
+    fn explicit_context_includes_non_empty_rules() {
+        let json = explicit_context_json(&ai::ExplicitContext {
+            context: String::new(),
+            repo_context: None,
+            rules: vec![
+                ai::CursorRule {
+                    name: "commit-style".into(),
+                    description: "Use Russian".into(),
+                    body: Some("Write commit messages in Russian.".into()),
+                },
+                ai::CursorRule {
+                    name: "  ".into(),
+                    description: String::new(),
+                    body: None,
+                },
+            ],
+        });
+        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!({
+                "rules": [
+                    {
+                        "name": "commit-style",
+                        "description": "Use Russian",
+                        "body": "Write commit messages in Russian."
+                    }
+                ]
+            })
+        );
     }
 }

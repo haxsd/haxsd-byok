@@ -555,14 +555,13 @@ export function installDemoApi() {
     }
     if (path === "/plugins") return json(demoPlugins);
     if (path === "/settings/commit" && method === "GET") {
-      return json({ model_id: "", prompt: "", prompt_locale: "zh-CN", default_prompt: "Write a commit message for the staged changes." });
+      return json({ model_id: "", prompt: "", default_prompt: "Write a commit message for the staged changes." });
     }
     if (path === "/settings/commit") {
-      const next = body as { model_id?: string; prompt?: string; prompt_locale?: "zh-CN" | "en-US" } | null;
+      const next = body as { model_id?: string; prompt?: string } | null;
       return json({
         model_id: next?.model_id ?? "",
         prompt: next?.prompt ?? "",
-        prompt_locale: next?.prompt_locale ?? "zh-CN",
         default_prompt: "Write a commit message for the staged changes.",
       });
     }

@@ -22,7 +22,10 @@ use cursor_server::{
     model::{ContentPart, ModelConfigInput, ModelType, ProjectedContent, OPENAI_CHAT_ENDPOINT},
     network::NetworkClients,
     provider::{FinishReason, ModelEvent},
-    store::{CommitPromptLocale, CommitSettings, ProxyMode, DEFAULT_COMMIT_PROMPT_ZH_CN},
+    store::{
+        CommitSettings, DesktopSettingsPatch, ProxyMode, DEFAULT_COMMIT_PROMPT_EN_US,
+        DEFAULT_COMMIT_PROMPT_RU_RU, DEFAULT_COMMIT_PROMPT_ZH_CN,
+    },
 };
 use tower::ServiceExt;
 
@@ -102,10 +105,16 @@ async fn commit_message_is_generated_through_configured_model() {
         .await
         .unwrap();
     store
+        .update_desktop_settings(DesktopSettingsPatch {
+            locale: Some(Some("zh-CN".into())),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    store
         .set_commit_settings(CommitSettings {
             model_id: created.model_hash.clone(),
             prompt: String::new(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -152,7 +161,6 @@ async fn custom_prompt_and_model_from_commit_settings_are_used() {
         .set_commit_settings(CommitSettings {
             model_id: created.model_hash,
             prompt: "自定义提交提示词".into(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -186,7 +194,6 @@ async fn empty_diffs_are_rejected_when_generating() {
         .set_commit_settings(CommitSettings {
             model_id: created.model_hash,
             prompt: String::new(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -212,7 +219,6 @@ async fn tool_call_events_are_rejected() {
         .set_commit_settings(CommitSettings {
             model_id: created.model_hash,
             prompt: String::new(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -239,7 +245,6 @@ async fn unconfigured_model_is_rejected() {
         .set_commit_settings(CommitSettings {
             model_id: "missing-hash".into(),
             prompt: String::new(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -271,7 +276,6 @@ async fn direct_commit_message_never_goes_to_the_tab_service() {
         .set_commit_settings(CommitSettings {
             model_id: String::new(),
             prompt: String::new(),
-            prompt_locale: CommitPromptLocale::ZhCn,
         })
         .await
         .unwrap();
@@ -288,5 +292,107 @@ async fn direct_commit_message_never_goes_to_the_tab_service() {
         stub.attempts(),
         0,
         "带 staged diff 的提交信息请求绝不能发到 Tab 补全服务"
+    );
+}
+
+#[tokio::test]
+async fn commit_message_follows_russian_desktop_locale_and_forwards_explicit_rules() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let created = store
+        .create_model(&model_input("qwen/qwen3-flash"))
+        .await
+        .unwrap();
+    store
+        .update_desktop_settings(DesktopSettingsPatch {
+            locale: Some(Some("ru-RU".into())),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    store
+        .set_commit_settings(CommitSettings {
+            model_id: created.model_hash,
+            prompt: String::new(),
+        })
+        .await
+        .unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    provider.push(vec![
+        ModelEvent::TextDelta("fix(auth): исправить таймаут входа".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let router = commit_router(store, provider.clone()).await;
+
+    let request = ai::WriteGitCommitMessageRequest {
+        diffs: vec!["diff --git a/auth.rs".into()],
+        previous_commit_messages: vec![],
+        explicit_context: Some(ai::ExplicitContext {
+            context: "Используй префикс fix(auth)".into(),
+            repo_context: None,
+            rules: vec![ai::CursorRule {
+                name: "commit-language".into(),
+                description: "Russian commit messages".into(),
+                body: Some("Пиши сообщения коммитов на русском языке.".into()),
+            }],
+        }),
+    };
+    let response = post_commit_message(router, request).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let decoded: ai::WriteGitCommitMessageResponse = prost::Message::decode(&body[..]).unwrap();
+    assert_eq!(decoded.commit_message, "fix(auth): исправить таймаут входа");
+
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].prompt.instructions,
+        DEFAULT_COMMIT_PROMPT_RU_RU.trim()
+    );
+    let ProjectedContent::Parts(parts) = &requests[0].history[0].content else {
+        panic!("expected user text parts");
+    };
+    let ContentPart::Text { text } = &parts[0] else {
+        panic!("expected text part");
+    };
+    assert!(text.contains("Используй префикс fix(auth)"));
+    assert!(text.contains("commit-language"));
+    assert!(text.contains("Пиши сообщения коммитов на русском языке."));
+}
+
+#[tokio::test]
+async fn commit_message_follows_english_desktop_locale() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let created = store
+        .create_model(&model_input("qwen/qwen3-flash"))
+        .await
+        .unwrap();
+    store
+        .update_desktop_settings(DesktopSettingsPatch {
+            locale: Some(Some("en-US".into())),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    store
+        .set_commit_settings(CommitSettings {
+            model_id: created.model_hash,
+            prompt: String::new(),
+        })
+        .await
+        .unwrap();
+    let provider = fake_provider::FakeProvider::default();
+    provider.push(vec![
+        ModelEvent::TextDelta("fix: keep commit prompt locale in sync".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let router = commit_router(store, provider.clone()).await;
+
+    let response = post_commit_message(router, diff_request("diff --git a/a.rs")).await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        provider.requests()[0].prompt.instructions,
+        DEFAULT_COMMIT_PROMPT_EN_US.trim()
     );
 }

@@ -5,8 +5,8 @@ use super::{
     CompactionSettings, CurrencyPricing, CursorMode, DesktopSettingsPatch, ExternalApiSettings,
     ModelTokenPricing, PendingUpdate, PricingMode, ProxyMode, ProxySettingsInput,
     ProxySettingsSecret, Store, TokenPrice, TokenPricingSettings, VisionSettings,
-    DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN, LEGACY_CURSOR_TAKEOVER_KEY,
-    MODEL_PRICING_SETTINGS_KEY, PROXY_SETTINGS_KEY,
+    DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_RU_RU, DEFAULT_COMMIT_PROMPT_ZH_CN,
+    LEGACY_CURSOR_TAKEOVER_KEY, MODEL_PRICING_SETTINGS_KEY, PROXY_SETTINGS_KEY,
 };
 use crate::devin::{DevinModelBinding, DevinSettings};
 use crate::store::now_ms;
@@ -139,49 +139,111 @@ const LEGACY_PROXY_ROW: &str =
     r#"{"mode":"system","address":"","auth_enabled":false,"username":"","password":""}"#;
 
 #[test]
-fn commit_prompt_locale_maps_unknown_interface_languages_to_english() {
+fn commit_prompt_locale_maps_supported_languages_and_falls_back_to_english() {
     assert_eq!(
-        serde_json::from_str::<CommitPromptLocale>(r#""zh-CN""#).unwrap(),
+        CommitPromptLocale::from_language_tag("zh-CN"),
         CommitPromptLocale::ZhCn
     );
     assert_eq!(
-        serde_json::from_str::<CommitPromptLocale>(r#""en-US""#).unwrap(),
+        CommitPromptLocale::from_language_tag("zh_CN"),
+        CommitPromptLocale::ZhCn
+    );
+    assert_eq!(
+        CommitPromptLocale::from_language_tag("en-US"),
         CommitPromptLocale::EnUs
     );
     assert_eq!(
-        serde_json::from_str::<CommitPromptLocale>(r#""ja-JP""#).unwrap(),
+        CommitPromptLocale::from_language_tag("ru-RU"),
+        CommitPromptLocale::RuRu
+    );
+    assert_eq!(
+        CommitPromptLocale::from_language_tag("ru_RU.UTF-8"),
+        CommitPromptLocale::RuRu
+    );
+    assert_eq!(
+        CommitPromptLocale::from_language_tag("ru-RU,ru;q=0.9"),
+        CommitPromptLocale::RuRu
+    );
+    assert_eq!(
+        CommitPromptLocale::from_language_tag("ja-JP"),
         CommitPromptLocale::EnUs
     );
     assert_eq!(
-        serde_json::to_string(&CommitPromptLocale::EnUs).unwrap(),
-        r#""en-US""#
+        serde_json::to_string(&CommitPromptLocale::RuRu).unwrap(),
+        r#""ru-RU""#
+    );
+
+    // 旧版落库的 JSON 可能残留 prompt_locale 字段，反序列化必须平滑忽略。
+    let legacy: CommitSettings =
+        serde_json::from_str(r#"{"model_id":"m1","prompt":"custom","prompt_locale":"zh-CN"}"#)
+            .unwrap();
+    assert_eq!(
+        legacy,
+        CommitSettings {
+            model_id: "m1".into(),
+            prompt: "custom".into(),
+        }
     );
 }
 
 #[test]
-fn default_commit_prompt_follows_its_saved_locale() {
+fn default_commit_prompt_follows_active_locale_and_custom_wins() {
     for (prompt_locale, expected) in [
         (CommitPromptLocale::ZhCn, DEFAULT_COMMIT_PROMPT_ZH_CN),
         (CommitPromptLocale::EnUs, DEFAULT_COMMIT_PROMPT_EN_US),
+        (CommitPromptLocale::RuRu, DEFAULT_COMMIT_PROMPT_RU_RU),
+    ] {
+        let settings = CommitSettings::default();
+        assert_eq!(settings.effective_prompt(prompt_locale), expected.trim());
+    }
+
+    assert!(CommitPromptLocale::RuRu
+        .default_prompt()
+        .contains("русском"));
+
+    for prompt_locale in [
+        CommitPromptLocale::ZhCn,
+        CommitPromptLocale::EnUs,
+        CommitPromptLocale::RuRu,
     ] {
         let settings = CommitSettings {
-            prompt_locale,
+            prompt: "custom prompt".into(),
             ..CommitSettings::default()
         };
-        assert_eq!(settings.effective_prompt(), expected.trim());
+        assert_eq!(settings.effective_prompt(prompt_locale), "custom prompt");
     }
 }
 
-#[test]
-fn custom_commit_prompt_does_not_change_with_locale() {
-    for prompt_locale in [CommitPromptLocale::ZhCn, CommitPromptLocale::EnUs] {
-        let settings = CommitSettings {
-            prompt: "custom prompt".into(),
-            prompt_locale,
-            ..CommitSettings::default()
-        };
-        assert_eq!(settings.effective_prompt(), "custom prompt");
+#[tokio::test]
+async fn store_commit_prompt_locale_reads_desktop_locale_preference() {
+    let (_directory, store) = temp_store().await;
+    for (preference, expected) in [
+        ("zh-CN", CommitPromptLocale::ZhCn),
+        ("en-US", CommitPromptLocale::EnUs),
+        ("ru-RU", CommitPromptLocale::RuRu),
+    ] {
+        store
+            .update_desktop_settings(DesktopSettingsPatch {
+                locale: Some(Some(preference.into())),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(store.commit_prompt_locale().await.unwrap(), expected);
     }
+    // system / 未设置时回退到合法三语之一，不 panic。
+    store
+        .update_desktop_settings(DesktopSettingsPatch {
+            locale: Some(Some("system".into())),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let fallback = store.commit_prompt_locale().await.unwrap();
+    assert!(matches!(
+        fallback,
+        CommitPromptLocale::ZhCn | CommitPromptLocale::EnUs | CommitPromptLocale::RuRu
+    ));
 }
 
 #[test]
