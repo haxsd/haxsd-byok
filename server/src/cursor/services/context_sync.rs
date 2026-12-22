@@ -91,9 +91,14 @@ impl RequestContextSynchronizer {
         if !self.has_missing_part(references).await? {
             return Ok(None);
         }
+        let context = self.load_and_cache(conversation_id).await?;
+        Ok(Some(context))
+    }
+
+    pub(crate) async fn load_and_cache(&self, conversation_id: &str) -> Result<pb::RequestContext> {
         let context = self.load(conversation_id).await?;
         self.cache_parts(&context).await?;
-        Ok(Some(context))
+        Ok(context)
     }
 
     pub(crate) async fn get(&self, id: &BlobId) -> Result<Option<Vec<u8>>> {

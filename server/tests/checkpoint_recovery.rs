@@ -585,6 +585,7 @@ fn start_request() -> pb::AgentClientMessage {
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -608,7 +609,9 @@ fn resume_request(state: pb::ConversationStateStructure) -> pb::AgentClientMessa
             pb::AgentRunRequest {
                 action: Some(pb::ConversationAction {
                     action: Some(pb::conversation_action::Action::ResumeAction(
-                        pb::ResumeAction::default(),
+                        pb::ResumeAction {
+                            request_context: Some(pb::RequestContext::default()),
+                        },
                     )),
                     ..Default::default()
                 }),

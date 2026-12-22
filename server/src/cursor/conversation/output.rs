@@ -1085,6 +1085,7 @@ impl ConversationOutput {
         let message = compile_user_message_action(
             &action,
             self.context.mode,
+            &self.context.request_context,
             &self.compiler,
             &self.blob_sync,
         )
@@ -1264,8 +1265,14 @@ impl ConversationOutput {
             }
             _ => None,
         };
-        let message =
-            compile_injection(&action, self.context.mode, &self.compiler, &self.blob_sync).await?;
+        let message = compile_injection(
+            &action,
+            self.context.mode,
+            &self.context.request_context,
+            &self.compiler,
+            &self.blob_sync,
+        )
+        .await?;
         self.queue_injection(
             action.injection_id,
             user_message,
@@ -1941,6 +1948,7 @@ mod tests {
                     request_id: REQUEST_ID.into(),
                     mode: pb::AgentMode::Agent as i32,
                     turn_user: None,
+                    request_context: pb::RequestContext::default(),
                     exec: ExecContext {
                         conversation_id: conversation_id.as_str().to_owned(),
                         root_conversation_id: conversation_id.as_str().to_owned(),

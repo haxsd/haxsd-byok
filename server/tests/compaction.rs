@@ -845,7 +845,9 @@ async fn assistant_terminated_history_is_sent_with_a_user_tail() {
             "tail-conversation",
             &model.model_hash,
             first.checkpoints.last().cloned(),
-            pb::conversation_action::Action::ResumeAction(pb::ResumeAction::default()),
+            pb::conversation_action::Action::ResumeAction(pb::ResumeAction {
+                request_context: Some(pb::RequestContext::default()),
+            }),
         ),
     )
     .await;

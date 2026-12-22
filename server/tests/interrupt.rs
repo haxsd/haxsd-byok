@@ -2662,6 +2662,7 @@ fn client_run_for_model_with_state(
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -2987,6 +2988,7 @@ fn runtime_user_message() -> pb::AgentClientMessage {
                             mode: pb::AgentMode::Agent as i32,
                             ..Default::default()
                         }),
+                        request_context: Some(pb::RequestContext::default()),
                         ..Default::default()
                     },
                 )),
@@ -3087,6 +3089,7 @@ fn runtime_user_message_with_shell_resolution(call_id: &str) -> pb::AgentClientM
                             mode: pb::AgentMode::Agent as i32,
                             ..Default::default()
                         }),
+                        request_context: Some(pb::RequestContext::default()),
                         interrupted_pending_tool_call_resolutions: Some(
                             pb::InterruptedPendingToolCallResolutions {
                                 resolutions: vec![shell_resolution(
@@ -3144,6 +3147,7 @@ fn client_run_with_pending_resolutions(
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             interrupted_pending_tool_call_resolutions: Some(
                                 pb::InterruptedPendingToolCallResolutions {
                                     resolutions: vec![
@@ -3190,6 +3194,7 @@ fn client_run_with_pending_task_resolutions(
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             interrupted_pending_tool_call_resolutions: Some(
                                 pb::InterruptedPendingToolCallResolutions {
                                     resolutions: vec![
@@ -3238,6 +3243,7 @@ fn runtime_user_message_with_task_resolution(
                             mode: pb::AgentMode::Agent as i32,
                             ..Default::default()
                         }),
+                        request_context: Some(pb::RequestContext::default()),
                         interrupted_pending_tool_call_resolutions: Some(
                             pb::InterruptedPendingToolCallResolutions {
                                 resolutions: vec![task_resolution(call_id, agent_id)],

@@ -3,7 +3,8 @@ use async_stream::try_stream;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 
 use crate::{
     config::ProviderConfig,
@@ -497,7 +498,7 @@ fn anthropic_tools(tools: &[ToolDefinition], mark_tools: bool) -> Value {
         .enumerate()
         .map(|(index, tool)| {
             let mut value = json!({
-                "name": tool.name, "description": tool.description, "input_schema": tool.parameters
+                "name": tool.name, "description": tool.description, "input_schema": flatten_top_level_combinators(&tool.parameters)
             });
             if let Some(cache_control) = &tool.metadata.cache_control {
                 value["cache_control"] = cache_control.clone();
@@ -510,6 +511,160 @@ fn anthropic_tools(tools: &[ToolDefinition], mark_tools: bool) -> Value {
             value
         })
         .collect::<Vec<_>>())
+}
+
+/// Anthropic（含 Bedrock）拒绝 `input_schema` 顶层的 `oneOf` / `anyOf` / `allOf`，
+/// 而 MCP 工具常用它表达“参数二选一”或对象合并。把各分支的 `properties` 合并到顶层：
+/// `allOf` 的必填项取并集，`oneOf` / `anyOf` 取交集；同名但类型不同的属性合并为
+/// 属性级 `anyOf` 而非丢弃分支定义。局部 `#/$defs/...` 与 `#/definitions/...` 引用
+/// 会先解引用（带环路保护），分支自身若仍是顶层组合器则递归拍平。
+fn flatten_top_level_combinators(schema: &Value) -> Value {
+    let root_defs = schema.as_object().and_then(|map| {
+        map.get("$defs")
+            .or_else(|| map.get("definitions"))
+            .and_then(Value::as_object)
+    });
+    let mut visited = HashSet::new();
+    let resolved = resolve_local_ref(schema, root_defs, &mut visited);
+    flatten_combinators_with_defs(&resolved, root_defs, &mut visited)
+}
+
+fn resolve_local_ref(
+    schema: &Value,
+    root_defs: Option<&Map<String, Value>>,
+    visited: &mut HashSet<String>,
+) -> Value {
+    let mut current = schema.clone();
+    loop {
+        let Some(reference) = current.get("$ref").and_then(Value::as_str) else {
+            return current;
+        };
+        let Some(name) = reference
+            .strip_prefix("#/$defs/")
+            .or_else(|| reference.strip_prefix("#/definitions/"))
+        else {
+            return current;
+        };
+        if !visited.insert(reference.to_owned()) {
+            return current;
+        }
+        let target = current
+            .get("$defs")
+            .or_else(|| current.get("definitions"))
+            .and_then(Value::as_object)
+            .and_then(|defs| defs.get(name))
+            .or_else(|| root_defs.and_then(|defs| defs.get(name)));
+        let Some(target) = target else {
+            return current;
+        };
+        current = target.clone();
+    }
+}
+
+fn flatten_combinators_with_defs(
+    schema: &Value,
+    root_defs: Option<&Map<String, Value>>,
+    visited: &mut HashSet<String>,
+) -> Value {
+    let Value::Object(map) = schema else {
+        return schema.clone();
+    };
+    let combinators = ["allOf", "anyOf", "oneOf"]
+        .into_iter()
+        .filter(|key| map.contains_key(*key))
+        .collect::<Vec<_>>();
+    if combinators.is_empty() {
+        return schema.clone();
+    }
+    let local_defs = map
+        .get("$defs")
+        .or_else(|| map.get("definitions"))
+        .and_then(Value::as_object)
+        .or(root_defs);
+    let mut flat = map.clone();
+    flat.remove("$ref");
+    let mut properties = match flat.remove("properties") {
+        Some(Value::Object(properties)) => properties,
+        _ => Map::new(),
+    };
+    let mut required = match flat.remove("required") {
+        Some(Value::Array(required)) => required,
+        _ => Vec::new(),
+    };
+    for key in combinators {
+        let Some(Value::Array(branches)) = flat.remove(key) else {
+            continue;
+        };
+        let mut shared = None::<Vec<Value>>;
+        for raw_branch in &branches {
+            let mut branch_visited = visited.clone();
+            let resolved = resolve_local_ref(raw_branch, local_defs, &mut branch_visited);
+            let branch = flatten_combinators_with_defs(&resolved, local_defs, &mut branch_visited);
+            if let Some(Value::Object(branch_properties)) = branch.get("properties") {
+                for (name, property) in branch_properties {
+                    if let Some(existing) = properties.get_mut(name) {
+                        if existing != property {
+                            merge_property_schemas(existing, property);
+                        }
+                    } else {
+                        properties.insert(name.clone(), property.clone());
+                    }
+                }
+            }
+            let branch_required = branch
+                .get("required")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if key == "allOf" {
+                required.extend(branch_required);
+            } else {
+                shared = Some(match shared {
+                    None => branch_required,
+                    Some(shared) => shared
+                        .into_iter()
+                        .filter(|name| branch_required.contains(name))
+                        .collect(),
+                });
+            }
+        }
+        required.extend(shared.unwrap_or_default());
+    }
+    let mut unique = Vec::with_capacity(required.len());
+    for name in required {
+        if !unique.contains(&name) {
+            unique.push(name);
+        }
+    }
+    flat.insert("type".into(), json!("object"));
+    flat.insert("properties".into(), Value::Object(properties));
+    if !unique.is_empty() {
+        flat.insert("required".into(), Value::Array(unique));
+    }
+    Value::Object(flat)
+}
+
+fn merge_property_schemas(existing: &mut Value, incoming: &Value) {
+    let mut variants = match existing {
+        Value::Object(map) if map.len() == 1 => match map.get("anyOf") {
+            Some(Value::Array(items)) => items.clone(),
+            _ => vec![existing.clone()],
+        },
+        _ => vec![existing.clone()],
+    };
+    let incoming_variants = match incoming {
+        Value::Object(map) if map.len() == 1 => match map.get("anyOf") {
+            Some(Value::Array(items)) => items.clone(),
+            _ => vec![incoming.clone()],
+        },
+        _ => vec![incoming.clone()],
+    };
+    for variant in incoming_variants {
+        if !variants.contains(&variant) {
+            variants.push(variant);
+        }
+    }
+    *existing = json!({"anyOf": variants});
 }
 
 fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOptions) {
@@ -995,6 +1150,176 @@ mod tests {
             (false, false, true),
             "三个工具断点后只能再加一个 system 断点"
         );
+    }
+
+    #[test]
+    fn top_level_any_of_is_flattened_into_one_object_schema() {
+        let schema = json!({
+            "type": "object",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {"rootPath": {"type": "string"}},
+                    "required": ["rootPath"]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {"rootPaths": {"type": "array", "items": {"type": "string"}}},
+                    "required": ["rootPaths"]
+                }
+            ]
+        });
+        let flat = flatten_top_level_combinators(&schema);
+        assert!(flat.get("anyOf").is_none());
+        assert_eq!(flat["type"], "object");
+        assert_eq!(flat["properties"]["rootPath"]["type"], "string");
+        assert_eq!(flat["properties"]["rootPaths"]["type"], "array");
+        assert!(flat.get("required").is_none(), "二选一的分支不能都变成必填");
+
+        let all_of = json!({
+            "allOf": [
+                {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]},
+                {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}
+            ]
+        });
+        let flat_all = flatten_top_level_combinators(&all_of);
+        assert!(flat_all.get("allOf").is_none());
+        assert_eq!(flat_all["type"], "object");
+        assert_eq!(flat_all["required"], json!(["a", "b"]));
+
+        let one_of = json!({
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {"shared": {"type": "string"}, "x": {"type": "string"}},
+                    "required": ["shared", "x"]
+                },
+                {
+                    "type": "object",
+                    "properties": {"shared": {"type": "string"}, "y": {"type": "number"}},
+                    "required": ["shared", "y"]
+                }
+            ]
+        });
+        let flat_one = flatten_top_level_combinators(&one_of);
+        assert_eq!(flat_one["required"], json!(["shared"]));
+        assert_eq!(flat_one["properties"]["y"]["type"], "number");
+    }
+
+    #[test]
+    fn duplicate_property_with_different_type_merges_into_property_any_of() {
+        let schema = json!({
+            "anyOf": [
+                {"type": "object", "properties": {"target": {"type": "string"}}},
+                {"type": "object", "properties": {"target": {"type": "array", "items": {"type": "string"}}}}
+            ]
+        });
+        let flat = flatten_top_level_combinators(&schema);
+        assert_eq!(
+            flat["properties"]["target"],
+            json!({
+                "anyOf": [
+                    {"type": "string"},
+                    {"type": "array", "items": {"type": "string"}}
+                ]
+            })
+        );
+    }
+
+    #[test]
+    fn nested_combinators_and_local_refs_are_flattened_without_breaking_plain_schemas() {
+        let schema = json!({
+            "$defs": {
+                "PathOnly": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": ["path"]
+                }
+            },
+            "allOf": [
+                {"$ref": "#/$defs/PathOnly"},
+                {
+                    "anyOf": [
+                        {"type": "object", "properties": {"single": {"type": "boolean"}}, "required": ["single"]},
+                        {"type": "object", "properties": {"list": {"type": "array"}}, "required": ["list"]}
+                    ]
+                }
+            ]
+        });
+        let flat = flatten_top_level_combinators(&schema);
+        assert!(flat.get("allOf").is_none());
+        assert!(flat.get("anyOf").is_none());
+        assert_eq!(flat["required"], json!(["path"]));
+        assert_eq!(flat["properties"]["path"]["type"], "string");
+        assert_eq!(flat["properties"]["single"]["type"], "boolean");
+        assert_eq!(flat["properties"]["list"]["type"], "array");
+
+        let plain = json!({
+            "type": "object",
+            "properties": {"nested": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+            "required": ["nested"]
+        });
+        assert_eq!(flatten_top_level_combinators(&plain), plain);
+
+        let tools = vec![ToolDefinition {
+            name: "move_agent_to_root".into(),
+            description: "move".into(),
+            parameters: json!({
+                "type": "object",
+                "anyOf": [
+                    {"type": "object", "properties": {"rootPath": {"type": "string"}}, "required": ["rootPath"]},
+                    {"type": "object", "properties": {"rootPaths": {"type": "array"}}, "required": ["rootPaths"]}
+                ]
+            }),
+            metadata: crate::model::ToolMetadata {
+                cache_control: Some(json!({"type": "ephemeral"})),
+                strict: true,
+                ..Default::default()
+            },
+        }];
+        let rendered = anthropic_tools(&tools, false);
+        assert!(rendered[0]["input_schema"].get("anyOf").is_none());
+        assert_eq!(rendered[0]["cache_control"], json!({"type": "ephemeral"}));
+        assert_eq!(rendered[0]["strict"], json!(true));
+    }
+
+    #[test]
+    fn sibling_branches_may_share_a_local_ref_and_cyclic_refs_terminate() {
+        let shared_ref = json!({
+            "$defs": {
+                "Shared": {
+                    "type": "object",
+                    "properties": {"common": {"type": "string"}},
+                    "required": ["common"]
+                }
+            },
+            "anyOf": [
+                {"$ref": "#/$defs/Shared"},
+                {"$ref": "#/$defs/Shared"}
+            ]
+        });
+        let flat_shared = flatten_top_level_combinators(&shared_ref);
+        assert!(flat_shared.get("anyOf").is_none());
+        assert_eq!(flat_shared["properties"]["common"]["type"], "string");
+        assert_eq!(flat_shared["required"], json!(["common"]));
+
+        let cyclic = json!({
+            "$defs": {
+                "Loop": {"$ref": "#/$defs/Loop"},
+                "Wrap": {
+                    "anyOf": [
+                        {"$ref": "#/$defs/Loop"},
+                        {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+                    ]
+                }
+            },
+            "$ref": "#/$defs/Wrap"
+        });
+        let flat_cyclic = flatten_top_level_combinators(&cyclic);
+        assert!(flat_cyclic.get("anyOf").is_none());
+        assert_eq!(flat_cyclic["properties"]["ok"]["type"], "boolean");
     }
 
     #[test]

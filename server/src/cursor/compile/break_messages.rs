@@ -27,6 +27,7 @@ pub(crate) enum RuntimeAction {
 pub(crate) async fn compile_user_message_action(
     action: &pb::UserMessageAction,
     current_mode: i32,
+    fallback_context: &pb::RequestContext,
     compiler: &PromptCompiler,
     blobs: &BlobSynchronizer,
 ) -> Result<CanonicalMessage> {
@@ -57,12 +58,11 @@ pub(crate) async fn compile_user_message_action(
             .filter(|text| !text.is_empty())
             .cloned(),
     );
-    let empty_context = pb::RequestContext::default();
     compile(
         format!("user-message:{}", user.message_id),
         super::run::mode_from_proto(mode)?,
         user,
-        action.request_context.as_ref().unwrap_or(&empty_context),
+        action.request_context.as_ref().unwrap_or(fallback_context),
         &action_context.join("\n\n"),
         compiler,
         blobs,
@@ -73,6 +73,7 @@ pub(crate) async fn compile_user_message_action(
 pub(crate) async fn compile_injection(
     injection: &pb::InjectContextAction,
     mode: i32,
+    fallback_context: &pb::RequestContext,
     compiler: &PromptCompiler,
     blobs: &BlobSynchronizer,
 ) -> Result<CanonicalMessage> {
@@ -92,12 +93,11 @@ pub(crate) async fn compile_injection(
                     "InjectContextAction UserMessage has no message_id".into(),
                 ));
             }
-            let empty_context = pb::RequestContext::default();
             compile(
                 event_id,
                 super::run::mode_from_proto(mode)?,
                 user,
-                context.request_context.as_ref().unwrap_or(&empty_context),
+                context.request_context.as_ref().unwrap_or(fallback_context),
                 "",
                 compiler,
                 blobs,
@@ -533,10 +533,15 @@ mod tests {
             ],
             ..Default::default()
         };
-        let message =
-            compile_user_message_action(&action, pb::AgentMode::Agent as i32, &compiler, &blobs)
-                .await
-                .unwrap();
+        let message = compile_user_message_action(
+            &action,
+            pb::AgentMode::Agent as i32,
+            &pb::RequestContext::default(),
+            &compiler,
+            &blobs,
+        )
+        .await
+        .unwrap();
         let MessageContent::Parts { parts } = message.content else {
             panic!("runtime message must contain text parts");
         };
@@ -577,5 +582,100 @@ mod tests {
         );
         // 空串与缺省同义（客户端没填时不要报错）。
         assert_eq!(Time::now(Some("")).timestamp, utc);
+    }
+
+    #[tokio::test]
+    async fn runtime_actions_without_request_context_inherit_fallback_timezone() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let traces = CursorTraceService::new(store.clone());
+        let (commands, _receiver) = tokio::sync::mpsc::channel(1);
+        let handle = TransportHandle::new(
+            "fallback-tz".into(),
+            commands,
+            Arc::new(OutputHub::default()),
+            traces.recorder("fallback-tz"),
+        );
+        let blobs = BlobSynchronizer::new("fallback-tz".into(), store, handle);
+        let compiler = PromptCompiler::new(PromptAssets::embedded().unwrap());
+        let fallback = pb::RequestContext {
+            env: Some(pb::RequestContextEnv {
+                time_zone: "Asia/Shanghai".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let action = pb::UserMessageAction {
+            user_message: Some(pb::UserMessage {
+                message_id: "followup-tz".into(),
+                text: "Ping".into(),
+                mode: pb::AgentMode::Agent as i32,
+                ..Default::default()
+            }),
+            request_context: None,
+            ..Default::default()
+        };
+        let message = compile_user_message_action(
+            &action,
+            pb::AgentMode::Agent as i32,
+            &fallback,
+            &compiler,
+            &blobs,
+        )
+        .await
+        .unwrap();
+        let MessageContent::Parts { parts } = message.content else {
+            panic!("expected parts");
+        };
+        let text = parts
+            .iter()
+            .filter_map(|part| match part {
+                ContentPart::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<String>();
+        assert!(text.contains("(UTC+8)"), "{text}");
+
+        let injection = pb::InjectContextAction {
+            injection_id: "inj-tz".into(),
+            payload: Some(pb::inject_context_action::Payload::UserContext(
+                pb::UserContextInjection {
+                    user_message: Some(pb::UserMessage {
+                        message_id: "inj-user-tz".into(),
+                        text: "Inject".into(),
+                        mode: pb::AgentMode::Agent as i32,
+                        ..Default::default()
+                    }),
+                    request_context: None,
+                },
+            )),
+            ..Default::default()
+        };
+        let message = compile_injection(
+            &injection,
+            pb::AgentMode::Agent as i32,
+            &fallback,
+            &compiler,
+            &blobs,
+        )
+        .await
+        .unwrap();
+        let MessageContent::Parts { parts } = message.content else {
+            panic!("expected parts");
+        };
+        let text = parts
+            .iter()
+            .filter_map(|part| match part {
+                ContentPart::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<String>();
+        assert!(text.contains("(UTC+8)"), "{text}");
     }
 }

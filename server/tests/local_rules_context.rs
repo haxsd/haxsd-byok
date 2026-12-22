@@ -141,6 +141,7 @@ fn user_run() -> pb::AgentClientMessage {
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),

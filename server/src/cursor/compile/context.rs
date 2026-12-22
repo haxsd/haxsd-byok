@@ -21,27 +21,29 @@ pub async fn hydrate(
     request: &pb::AgentRunRequest,
     context_sync: &RequestContextSynchronizer,
 ) -> Result<pb::RequestContext> {
-    let mut context = request_context(request).cloned().unwrap_or_default();
+    let conversation_id = request.conversation_id.as_deref().unwrap_or_default();
+    let inline_context = request_context(request).cloned();
     let Some(parts) = request
         .action
         .as_ref()
         .and_then(|action| action.request_context_parts.as_ref())
     else {
-        if is_background_completion(request) {
-            return context_sync
-                .load(request.conversation_id.as_deref().unwrap_or_default())
-                .await;
+        if let Some(context) = inline_context {
+            return Ok(context);
         }
-        return Ok(context);
+        if needs_client_context_pull(request) {
+            return context_sync.load_and_cache(conversation_id).await;
+        }
+        return Ok(pb::RequestContext::default());
     };
 
     if let Some(current) = context_sync
-        .refresh_if_missing(
-            parts,
-            request.conversation_id.as_deref().unwrap_or_default(),
-        )
+        .refresh_if_missing(parts, conversation_id)
         .await?
     {
+        let Some(mut context) = inline_context else {
+            return Ok(current);
+        };
         context.rules = current.rules;
         context.non_file_rules = current.non_file_rules;
         context.cloud_rule = current.cloud_rule;
@@ -52,8 +54,22 @@ pub async fn hydrate(
         context.mcp_instructions = current.mcp_instructions;
         context.mcp_file_system_options = current.mcp_file_system_options;
         context.mcp_meta_tool_options = current.mcp_meta_tool_options;
+        if context.env.is_none() {
+            context.env = current.env;
+        }
+        if context.git_repos.is_empty() {
+            context.git_repos = current.git_repos;
+        }
+        if context.debug_mode_config.is_none() {
+            context.debug_mode_config = current.debug_mode_config;
+        }
         return Ok(context);
     }
+
+    if inline_context.is_none() && needs_client_context_pull(request) {
+        return context_sync.load_and_cache(conversation_id).await;
+    }
+    let mut context = inline_context.unwrap_or_default();
 
     if let Some(part) = decode_part::<pb::RequestContextRulesPart>(
         "rules",
@@ -104,13 +120,31 @@ pub async fn hydrate(
     Ok(context)
 }
 
-fn is_background_completion(request: &pb::AgentRunRequest) -> bool {
+fn is_summarize_user_message(action: &pb::UserMessageAction) -> bool {
+    action
+        .user_message
+        .as_ref()
+        .is_some_and(|user| user.text.trim() == "/summarize")
+}
+
+fn needs_client_context_pull(request: &pb::AgentRunRequest) -> bool {
     matches!(
         request
             .action
             .as_ref()
             .and_then(|action| action.action.as_ref()),
-        Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(_))
+        Some(pb::conversation_action::Action::UserMessageAction(action))
+            if !is_summarize_user_message(action)
+    ) || matches!(
+        request
+            .action
+            .as_ref()
+            .and_then(|action| action.action.as_ref()),
+        Some(
+            pb::conversation_action::Action::ExecutePlanAction(_)
+                | pb::conversation_action::Action::ResumeAction(_)
+                | pb::conversation_action::Action::BackgroundTaskCompletionAction(_)
+        )
     )
 }
 
@@ -686,7 +720,7 @@ fn normalize_mcp_parameters(tool_name: &str, mut parameters: Value) -> Result<Va
         Some(_) => return Err(invalid_mcp_parameters(tool_name)),
         None => {}
     }
-    let object_only_union = ["anyOf", "oneOf"].into_iter().any(|keyword| {
+    let object_only_union = ["allOf", "anyOf", "oneOf"].into_iter().any(|keyword| {
         schema
             .get(keyword)
             .and_then(Value::as_array)
@@ -707,8 +741,8 @@ fn normalize_mcp_parameters(tool_name: &str, mut parameters: Value) -> Result<Va
     // OpenAI-compatible function schemas (and the corresponding schema
     // validators used by other providers) require the root schema to declare
     // an object type. Cursor's app-control MCP sometimes sends an object-only
-    // `anyOf`/`oneOf` schema without that root annotation. Preserve the union
-    // while adding the annotation to the model-facing copy.
+    // `allOf`/`anyOf`/`oneOf` schema without that root annotation. Preserve the
+    // combination while adding the annotation to the model-facing copy.
     schema.insert("type".into(), Value::String("object".into()));
     Ok(parameters)
 }
@@ -894,5 +928,297 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("<agent_skill "), "{text}");
+    }
+
+    #[test]
+    fn normalize_mcp_parameters_accepts_object_only_all_of_without_root_type() {
+        let parameters = serde_json::json!({
+            "allOf": [
+                {"type": "object", "properties": {"a": {"type": "string"}}},
+                {"type": "object", "properties": {"b": {"type": "string"}}}
+            ]
+        });
+        let normalized = normalize_mcp_parameters("demo_all_of", parameters).unwrap();
+        assert_eq!(normalized["type"], "object");
+        assert!(normalized.get("allOf").is_some());
+    }
+
+    struct ContextFixture {
+        sync: RequestContextSynchronizer,
+        store: crate::store::Store,
+        frames: tokio::sync::mpsc::Receiver<bytes::Bytes>,
+        _directory: tempfile::TempDir,
+    }
+
+    async fn context_fixture() -> ContextFixture {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        let (commands, _commands) = tokio::sync::mpsc::channel(4);
+        let output = std::sync::Arc::new(crate::cursor::transport::OutputHub::default());
+        let trace = crate::cursor::services::observability::CursorTraceService::new(store.clone())
+            .recorder("request");
+        let handle = crate::cursor::transport::TransportHandle::new(
+            "request".into(),
+            commands,
+            output,
+            trace,
+        );
+        let frames = handle.subscribe();
+        let sync = RequestContextSynchronizer::new(handle, store.clone());
+        ContextFixture {
+            sync,
+            store,
+            frames,
+            _directory: directory,
+        }
+    }
+
+    fn rich_context() -> pb::RequestContext {
+        pb::RequestContext {
+            env: Some(pb::RequestContextEnv {
+                os_version: "Windows 10".into(),
+                workspace_paths: vec![r"C:\repo".into()],
+                shell: "powershell".into(),
+                terminals_folder: r"C:\terminals".into(),
+                time_zone: "Asia/Shanghai".into(),
+                ..Default::default()
+            }),
+            git_repos: vec![pb::GitRepoInfo {
+                path: r"C:\repo".into(),
+                status: "clean".into(),
+                ..Default::default()
+            }],
+            rules: vec![pb::CursorRule {
+                full_path: r"C:\repo\AGENTS.md".into(),
+                content: "repo rule".into(),
+                ..Default::default()
+            }],
+            agent_skills: vec![pb::AgentSkill {
+                full_path: r"C:\repo\.cursor\skills\demo\SKILL.md".into(),
+                description: "Demo skill".into(),
+                content: "skill body".into(),
+                ..Default::default()
+            }],
+            tools: vec![pb::McpToolDefinition {
+                name: "demo-lookup".into(),
+                provider_identifier: "demo".into(),
+                tool_name: "lookup".into(),
+                description: "Lookup item".into(),
+                input_schema_json: Some(r#"{"type":"object","properties":{}}"#.into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn run_request(
+        action: pb::conversation_action::Action,
+        parts: Option<pb::RequestContextPartReferences>,
+    ) -> pb::AgentRunRequest {
+        pb::AgentRunRequest {
+            conversation_id: Some("conv-1".into()),
+            action: Some(pb::ConversationAction {
+                action: Some(action),
+                request_context_parts: parts,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    async fn answer_context_request(
+        fixture: &mut ContextFixture,
+        context: pb::RequestContext,
+    ) -> pb::RequestContextArgs {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), fixture.frames.recv())
+            .await
+            .expect("expected RequestContextArgs frame")
+            .expect("frame channel stays open");
+        let (_flags, payload) = crate::cursor::protocol::connect::decode_frames(&frame)
+            .unwrap()
+            .pop()
+            .unwrap();
+        let message = pb::AgentServerMessage::decode(payload).unwrap();
+        let Some(pb::agent_server_message::Message::ExecServerMessage(exec)) = message.message
+        else {
+            panic!("expected ExecServerMessage");
+        };
+        assert_eq!(exec.id, 0);
+        let Some(pb::exec_server_message::Message::RequestContextArgs(args)) = exec.message else {
+            panic!("expected RequestContextArgs");
+        };
+        fixture
+            .sync
+            .handle_client(&pb::ExecClientMessage {
+                id: 0,
+                message: Some(pb::exec_client_message::Message::RequestContextResult(
+                    pb::RequestContextResult {
+                        result: Some(pb::request_context_result::Result::Success(
+                            pb::RequestContextSuccess {
+                                request_context: Some(context),
+                                ..Default::default()
+                            },
+                        )),
+                    },
+                )),
+                ..Default::default()
+            })
+            .await;
+        args
+    }
+
+    #[tokio::test]
+    async fn hydrate_pulls_and_caches_client_context_for_actions_without_inline_or_parts() {
+        let actions = vec![
+            pb::conversation_action::Action::UserMessageAction(pb::UserMessageAction {
+                user_message: Some(pb::UserMessage {
+                    text: "hello".into(),
+                    message_id: "m1".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            pb::conversation_action::Action::ExecutePlanAction(pb::ExecutePlanAction {
+                plan_file_content: Some("1. step".into()),
+                ..Default::default()
+            }),
+            pb::conversation_action::Action::ResumeAction(pb::ResumeAction::default()),
+        ];
+
+        for action in actions {
+            let mut fixture = context_fixture().await;
+            let expected = rich_context();
+            let request = run_request(action, None);
+            let sync = fixture.sync.clone();
+            let task = tokio::spawn(async move { hydrate(&request, &sync).await });
+
+            let args = answer_context_request(&mut fixture, expected.clone()).await;
+            assert_eq!(args.notes_session_id.as_deref(), Some("conv-1"));
+
+            let hydrated = task.await.unwrap().unwrap();
+            assert_eq!(hydrated, expected);
+
+            // 确认 4 个 part 已被缓存进 blobs 表。
+            for bytes in [
+                pb::RequestContextRulesPart {
+                    rules: expected.rules.clone(),
+                    non_file_rules: expected.non_file_rules.clone(),
+                    cloud_rule: expected.cloud_rule.clone(),
+                }
+                .encode_to_vec(),
+                pb::RequestContextSkillsPart {
+                    agent_skills: expected.agent_skills.clone(),
+                    skill_options: expected.skill_options.clone(),
+                }
+                .encode_to_vec(),
+                pb::RequestContextSubagentsPart {
+                    custom_subagents: expected.custom_subagents.clone(),
+                }
+                .encode_to_vec(),
+                pb::RequestContextMcpsPart {
+                    tools: expected.tools.clone(),
+                    mcp_instructions: expected.mcp_instructions.clone(),
+                    mcp_file_system_options: expected.mcp_file_system_options.clone(),
+                    mcp_meta_tool_options: expected.mcp_meta_tool_options.clone(),
+                }
+                .encode_to_vec(),
+            ] {
+                let id = BlobId::digest(&bytes);
+                assert!(fixture.store.get_blob(&id).await.unwrap().is_some());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn hydrate_skips_client_pull_for_summarize_actions() {
+        let actions = vec![
+            pb::conversation_action::Action::UserMessageAction(pb::UserMessageAction {
+                user_message: Some(pb::UserMessage {
+                    text: " /summarize ".into(),
+                    message_id: "sum-1".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            pb::conversation_action::Action::SummarizeAction(pb::SummarizeAction::default()),
+        ];
+
+        for action in actions {
+            let mut fixture = context_fixture().await;
+            let request = run_request(action, None);
+            let hydrated = hydrate(&request, &fixture.sync).await.unwrap();
+            assert_eq!(hydrated, pb::RequestContext::default());
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_millis(100), fixture.frames.recv())
+                    .await
+                    .is_err(),
+                "summarize must not emit RequestContextArgs"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn hydrate_preserves_env_and_git_repos_when_parts_lack_dynamic_context() {
+        let expected = rich_context();
+        let rules_bytes = pb::RequestContextRulesPart {
+            rules: expected.rules.clone(),
+            non_file_rules: expected.non_file_rules.clone(),
+            cloud_rule: expected.cloud_rule.clone(),
+        }
+        .encode_to_vec();
+        let rules_id = BlobId::digest(&rules_bytes);
+        let parts = pb::RequestContextPartReferences {
+            rules_blob_id: rules_id.as_bytes().to_vec(),
+            rules_byte_length: rules_bytes.len() as u32,
+            dynamic_context: None,
+            ..Default::default()
+        };
+        let action = pb::conversation_action::Action::UserMessageAction(pb::UserMessageAction {
+            user_message: Some(pb::UserMessage {
+                text: "hello".into(),
+                message_id: "m1".into(),
+                ..Default::default()
+            }),
+            request_context: None,
+            ..Default::default()
+        });
+
+        // 1. miss 路径：blob 不在本地，refresh_if_missing 拉回 full context 时必须保留 env 与 git_repos。
+        {
+            let mut fixture = context_fixture().await;
+            let request = run_request(action.clone(), Some(parts.clone()));
+            let sync = fixture.sync.clone();
+            let task = tokio::spawn(async move { hydrate(&request, &sync).await });
+            answer_context_request(&mut fixture, expected.clone()).await;
+            let hydrated = task.await.unwrap().unwrap();
+            assert_eq!(
+                hydrated.env.as_ref().map(|env| env.time_zone.as_str()),
+                Some("Asia/Shanghai")
+            );
+            assert_eq!(hydrated.git_repos.len(), 1);
+            assert_eq!(hydrated.rules.len(), 1);
+        }
+
+        // 2. hit 路径：blob 已命中本地，但既无 dynamic_context 也无 inline request_context，仍须拉取。
+        {
+            let mut fixture = context_fixture().await;
+            fixture.store.put_blob(&rules_bytes, &[]).await.unwrap();
+            let request = run_request(action, Some(parts));
+            let sync = fixture.sync.clone();
+            let task = tokio::spawn(async move { hydrate(&request, &sync).await });
+            answer_context_request(&mut fixture, expected.clone()).await;
+            let hydrated = task.await.unwrap().unwrap();
+            assert_eq!(
+                hydrated.env.as_ref().map(|env| env.time_zone.as_str()),
+                Some("Asia/Shanghai")
+            );
+            assert_eq!(hydrated.git_repos.len(), 1);
+            assert_eq!(hydrated.rules.len(), 1);
+        }
     }
 }

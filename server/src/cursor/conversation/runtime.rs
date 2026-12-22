@@ -1326,6 +1326,7 @@ mod tests {
                         action: Some(pb::conversation_action::Action::UserMessageAction(
                             pb::UserMessageAction {
                                 user_message: Some(user_message("draining-user-1", "first turn")),
+                                request_context: Some(pb::RequestContext::default()),
                                 ..Default::default()
                             },
                         )),
@@ -1350,6 +1351,7 @@ mod tests {
                     action: Some(pb::conversation_action::Action::UserMessageAction(
                         pb::UserMessageAction {
                             user_message: Some(user_message("draining-user-2", "second turn")),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),

@@ -1,17 +1,24 @@
 //! Verifies append-only provider history and stable prompt prefixes.
+#[path = "support/fake_provider.rs"]
+mod fake_provider;
 #[path = "support/fixtures.rs"]
 mod fixtures;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use cursor_server::{
-    cursor::prompting::{Mode, PromptAssets, PromptCompiler},
-    model::{project_messages, ProjectedContent},
-    model::{
-        CanonicalMessage, MessageContent, ModelSpec, Origin, Role, ToolCallContent, ToolDefinition,
-        ToolResultContent,
+    cursor::{
+        prompting::{Mode, PromptAssets, PromptCompiler},
+        protocol::{connect, proto::agent::v1 as pb},
+        TransportCommand, TransportRegistry,
     },
+    model::{
+        project_messages, CanonicalMessage, ContentPart, MessageContent, ModelSpec, Origin,
+        ProjectedContent, Role, ToolCallContent, ToolDefinition, ToolResultContent,
+    },
+    provider::{FinishReason, ModelEvent},
 };
+use prost::Message;
 use sha2::{Digest, Sha256};
 
 #[test]
@@ -765,4 +772,262 @@ fn runtime_templates_omit_contradictory_mode_exit_reminders() {
         debug_runtime.contains("`Delete`"),
         "Debug runtime should reference Delete tool"
     );
+}
+
+#[tokio::test]
+async fn legacy_mode_pulls_client_context_on_first_turn_and_keeps_prefix_stable() {
+    let (_store_dir, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    for call_id in ["call-1", "call-2"] {
+        provider.push(vec![
+            ModelEvent::Start {
+                model_call_id: call_id.into(),
+            },
+            ModelEvent::TextStart,
+            ModelEvent::TextDelta("ok".into()),
+            ModelEvent::TextEnd,
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+    }
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(provider.clone()),
+        PromptCompiler::new(assets),
+    );
+
+    let client_context = pb::RequestContext {
+        env: Some(pb::RequestContextEnv {
+            os_version: "Windows 10".into(),
+            workspace_paths: vec![r"C:\workspace\demo".into()],
+            shell: "powershell".into(),
+            terminals_folder: r"C:\terminals".into(),
+            time_zone: "Asia/Shanghai".into(),
+            ..Default::default()
+        }),
+        git_repos: vec![pb::GitRepoInfo {
+            path: r"C:\workspace\demo".into(),
+            status: "M src/main.rs".into(),
+            ..Default::default()
+        }],
+        rules: vec![pb::CursorRule {
+            full_path: r"C:\workspace\demo\AGENTS.md".into(),
+            content: "Follow repository AGENTS rules.".into(),
+            ..Default::default()
+        }],
+        agent_skills: vec![pb::AgentSkill {
+            full_path: r"C:\workspace\demo\.cursor\skills\demo\SKILL.md".into(),
+            description: "Demo skill description".into(),
+            content: "Demo skill body".into(),
+            ..Default::default()
+        }],
+        tools: vec![pb::McpToolDefinition {
+            name: "demo-search".into(),
+            provider_identifier: "demo".into(),
+            tool_name: "search".into(),
+            description: "Search demo docs".into(),
+            input_schema_json: Some(
+                r#"{"type":"object","properties":{"q":{"type":"string"}}}"#.into(),
+            ),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let run_turn = |message_id: &str, text: &str, run_id: &str| pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                conversation_id: Some("legacy-conv".into()),
+                run_id: Some(run_id.into()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: "test-model".into(),
+                    ..Default::default()
+                }),
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: text.into(),
+                                message_id: message_id.into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            request_context: None,
+                            ..Default::default()
+                        },
+                    )),
+                    request_context_parts: None,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+
+    let mut context_requests = Vec::new();
+    for (message_id, text, run_id) in [
+        ("u1", "列出你能用的 skill 和上下文", "run-1"),
+        ("u2", "继续", "run-2"),
+    ] {
+        let handle = registry.get_or_create(run_id).await.unwrap();
+        let mut output = handle.subscribe();
+        let mut append_seqno = 0;
+        handle
+            .command(TransportCommand::Append {
+                seqno: append_seqno,
+                message: Box::new(run_turn(message_id, text, run_id)),
+            })
+            .await
+            .unwrap();
+        append_seqno += 1;
+
+        loop {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(5), output.recv())
+                .await
+                .expect("run finishes within timeout")
+                .expect("output channel stays open");
+            let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+            if flags & connect::END_STREAM_FLAG != 0 {
+                break;
+            }
+            match pb::AgentServerMessage::decode(payload).unwrap().message {
+                Some(pb::agent_server_message::Message::ExecServerMessage(exec)) => {
+                    assert_eq!(exec.id, 0);
+                    let Some(pb::exec_server_message::Message::RequestContextArgs(args)) =
+                        exec.message
+                    else {
+                        panic!("expected RequestContextArgs");
+                    };
+                    context_requests.push(args.notes_session_id.clone());
+                    handle
+                        .command(TransportCommand::Append {
+                            seqno: append_seqno,
+                            message: Box::new(pb::AgentClientMessage {
+                                message: Some(pb::agent_client_message::Message::ExecClientMessage(
+                                    pb::ExecClientMessage {
+                                        id: 0,
+                                        exec_id: exec.exec_id,
+                                        message: Some(
+                                            pb::exec_client_message::Message::RequestContextResult(
+                                                pb::RequestContextResult {
+                                                    result: Some(
+                                                        pb::request_context_result::Result::Success(
+                                                            pb::RequestContextSuccess {
+                                                                request_context: Some(
+                                                                    client_context.clone(),
+                                                                ),
+                                                                ..Default::default()
+                                                            },
+                                                        ),
+                                                    ),
+                                                },
+                                            ),
+                                        ),
+                                        ..Default::default()
+                                    },
+                                )),
+                            }),
+                        })
+                        .await
+                        .unwrap();
+                    append_seqno += 1;
+                }
+                Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
+                    handle
+                        .command(TransportCommand::Append {
+                            seqno: append_seqno,
+                            message: Box::new(pb::AgentClientMessage {
+                                message: Some(pb::agent_client_message::Message::KvClientMessage(
+                                    pb::KvClientMessage {
+                                        id: kv.id,
+                                        message: Some(
+                                            pb::kv_client_message::Message::SetBlobResult(
+                                                pb::SetBlobResult { error: None },
+                                            ),
+                                        ),
+                                    },
+                                )),
+                            }),
+                        })
+                        .await
+                        .unwrap();
+                    append_seqno += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    assert_eq!(
+        context_requests,
+        vec![Some("legacy-conv".into()), Some("legacy-conv".into())]
+    );
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2);
+
+    let first_text = |req: &cursor_server::model::ModelRequest| {
+        req.history
+            .iter()
+            .filter_map(|msg| match &msg.content {
+                ProjectedContent::Parts(parts) => Some(
+                    parts
+                        .iter()
+                        .filter_map(|part| match part {
+                            ContentPart::Text { text } => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .collect::<String>(),
+                ),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let turn1_all = first_text(&requests[0]);
+    for expected in [
+        "<user_info>",
+        "Windows 10",
+        r"C:\workspace\demo",
+        "<git_status>",
+        "M src/main.rs",
+        "<rules>",
+        "Follow repository AGENTS rules.",
+        "<agent_skills>",
+        "Demo skill description",
+        "(UTC+8)",
+    ] {
+        assert!(
+            turn1_all.contains(expected),
+            "first turn missing {expected}: {turn1_all}"
+        );
+    }
+    assert!(
+        requests[0]
+            .prompt
+            .tools
+            .iter()
+            .any(|tool| tool.name == "demo-search"),
+        "dynamic MCP tool must be included on first turn"
+    );
+
+    // 前缀稳定性：第 1 轮完整 history 是第 2 轮的精确前缀，且只有 1 条 request-context 消息。
+    assert_eq!(
+        requests[0].history,
+        requests[1].history[..requests[0].history.len()]
+    );
+    assert_eq!(
+        requests[1]
+            .history
+            .iter()
+            .filter(|msg| msg.message_id.starts_with("request-context:"))
+            .count(),
+        1
+    );
+
+    registry.shutdown().await;
 }

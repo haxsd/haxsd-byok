@@ -47,6 +47,7 @@ pub struct CursorRunContext {
     pub request_id: String,
     pub mode: i32,
     pub turn_user: Option<pb::UserMessage>,
+    pub request_context: pb::RequestContext,
     pub exec: ExecContext,
     pub dynamic_tools: BTreeMap<String, pb::McpToolDefinition>,
     pub checkpoint_prompt: PromptSpec,
@@ -261,8 +262,9 @@ pub(crate) async fn prepare(
             .and_then(|action| action.action.as_ref()),
         Some(pb::conversation_action::Action::ResumeAction(_))
     );
-    let resume_history = if !compacting
-        && resume_action
+    let stored_context_history = if !compacting
+        && !background_completion
+        && (resume_action || input_id.is_some() || event_id.is_some())
         && base_messages
             .as_deref()
             .is_none_or(|messages| messages.is_empty())
@@ -271,22 +273,22 @@ pub(crate) async fn prepare(
     } else {
         Vec::new()
     };
+    let context_history = base_messages
+        .as_deref()
+        .filter(|messages| !messages.is_empty())
+        .unwrap_or(&stored_context_history);
     let resume_context_message = if !compacting && !background_completion && resume_action {
-        let history = base_messages
-            .as_deref()
-            .filter(|messages| !messages.is_empty())
-            .unwrap_or(&resume_history);
-        break_messages::compile_resume_context(base_checkpoint_id, &request_context, history)?
+        break_messages::compile_resume_context(
+            base_checkpoint_id,
+            &request_context,
+            context_history,
+        )?
     } else {
         None
     };
     let mut projected_user_context = if input_id.is_some() && !compacting && !background_completion
     {
-        break_messages::compile_request_context(
-            "identity",
-            &request_context,
-            base_messages.as_deref().unwrap_or_default(),
-        )?
+        break_messages::compile_request_context("identity", &request_context, context_history)?
     } else {
         None
     };
@@ -329,7 +331,7 @@ pub(crate) async fn prepare(
                 None => break_messages::compile_request_context(
                     event_id,
                     &request_context,
-                    base_messages.as_deref().unwrap_or_default(),
+                    context_history,
                 )?,
             }
         }
@@ -458,6 +460,7 @@ pub(crate) async fn prepare(
             request_id: request_id.into(),
             mode: mode_number,
             turn_user,
+            request_context,
             exec,
             dynamic_tools: dynamic
                 .into_iter()

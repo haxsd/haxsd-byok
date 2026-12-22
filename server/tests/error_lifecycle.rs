@@ -1024,6 +1024,7 @@ fn client_run() -> pb::AgentClientMessage {
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1054,6 +1055,7 @@ fn protocol_client_run(text: &str, message_id: &str) -> pb::AgentClientMessage {
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1134,6 +1136,7 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1225,6 +1228,7 @@ async fn pure_reasoning_length_stop_publishes_settled_checkpoint_and_replays_nex
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1302,6 +1306,7 @@ async fn idle_heartbeat_fires_while_model_stream_is_quiet() {
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1425,6 +1430,7 @@ async fn pure_reasoning_length_stop_auto_continues_and_completes_same_run() {
                                     mode: pb::AgentMode::Agent as i32,
                                     ..Default::default()
                                 }),
+                                request_context: Some(pb::RequestContext::default()),
                                 ..Default::default()
                             },
                         )),
@@ -1520,6 +1526,7 @@ async fn pure_reasoning_auto_continue_caps_at_two_and_publishes_settled_checkpoi
                                 mode: pb::AgentMode::Agent as i32,
                                 ..Default::default()
                             }),
+                            request_context: Some(pb::RequestContext::default()),
                             ..Default::default()
                         },
                     )),
@@ -1611,6 +1618,7 @@ async fn pure_reasoning_auto_continue_caps_at_two_and_publishes_settled_checkpoi
                                     mode: pb::AgentMode::Agent as i32,
                                     ..Default::default()
                                 }),
+                                request_context: Some(pb::RequestContext::default()),
                                 ..Default::default()
                             },
                         )),
@@ -1687,6 +1695,7 @@ async fn pure_reasoning_length_stop_does_not_auto_continue_for_openai_chat() {
                                     mode: pb::AgentMode::Agent as i32,
                                     ..Default::default()
                                 }),
+                                request_context: Some(pb::RequestContext::default()),
                                 ..Default::default()
                             },
                         )),
