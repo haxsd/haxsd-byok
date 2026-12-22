@@ -85,7 +85,7 @@ const ROOT_ENV: &str = "HAXSD_BYOK_DEVIN_ROOT";
 const SETTINGS_ENV: &str = "HAXSD_BYOK_DEVIN_SETTINGS";
 
 /// Bounded search for an installed client. The install directory itself cannot be
-/// enumerated — the same client was found under `F:\app\windsurf-app\Windsurf` —
+/// enumerated — the same client was found under `D:\apps\custom-dir\Windsurf` —
 /// while the executable name is fixed, so the scan looks for the executable
 /// instead of guessing directory names. Depth and a directory budget keep it
 /// cheap, and the shallowest directories are visited first.
@@ -648,7 +648,7 @@ mod tests {
     }
 
     /// 真实布局里有这种安装：客户端被放进用户自建的容器目录，名字与产品无关
-    /// （`F:\app\windsurf-app\Windsurf`），固定候选永远猜不到，只有按可执行文件
+    /// （`D:\apps\custom-dir\Windsurf`），固定候选永远猜不到，只有按可执行文件
     /// 名扫描才发现得了。
     #[cfg(windows)]
     #[test]
