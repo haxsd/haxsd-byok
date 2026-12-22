@@ -75,39 +75,38 @@ Windows 检出保持 LF，避免 CRLF 改变提示词前缀。可设置 `git con
 
 ## 本机构建与覆盖安装
 
-安装版通常在跑，安装包没法覆盖被进程锁住的主程序，而停掉它又可能切断正在代理的会话。可靠顺序是：构建 → 换文件 → **由 agent 自动重启**，用户不需要做任何操作。
+安装版通常在跑，直接手敲 `cargo build --release` 会漏掉 `tauri/custom-protocol` 导致 `cfg(dev)` 残留（启动后报 `frontend development server is unavailable`），而手动移动正在占用的 exe、误杀 `--cleanup-after-exit` 收尾助手或漏做探活都会引入回归。统一使用 `tools/install-local-desktop.ps1`（Windows 下也可调用 `make install-desktop` / `make verify-desktop`）：
 
 ```powershell
-npm --prefix apps/desktop run tauri:build -- --bundles nsis
-# 产物：target\release\haxsd-byok-desktop.exe
-#       target\release\bundle\nsis\haxsd byok_<版本>_x64-setup.exe
-# 没有更新签名私钥时加 --config '{"bundle":{"createUpdaterArtifacts":false}}'，否则 makensis 之后会报错退出
+# 唯一入口：构建（默认 --no-bundle，内嵌前端）、版本与 SHA-256 校验、备份覆盖、重启并实时探活
+.\tools\install-local-desktop.ps1
+
+# 只读探活自检（核对运行主进程 == 磁盘已安装 exe、SHA-256、/__byok-api__/healthz 与内嵌前端 HTML）
+.\tools\install-local-desktop.ps1 -VerifyOnly
+
+# 强制核对已安装版本与当前 tauri.conf.json 一致（漂移时非零退出）
+.\tools\install-local-desktop.ps1 -VerifyOnly -RequireRepoVersion
 ```
 
-安装目录从注册表读，不写死盘符：
+常用参数：
 
-```powershell
-$entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-  Where-Object DisplayName -eq 'haxsd byok'
-$dir = $entry.InstallLocation.Trim('"')
-```
+- `-VerifyOnly`：只读校验已安装二进制、运行中主进程路径与 SHA-256、动态控制端口 `/__byok-api__/healthz` 及 `/__byok-api__/` 内嵌前端 HTML；若已安装版本与仓库 `tauri.conf.json` 不一致，输出 `[WARN] Version drift` 并以退出码 0 通过。
+- `-RequireRepoVersion`：配合 `-VerifyOnly` 使用，要求已安装版本与仓库 `tauri.conf.json` 一致，漂移时返回非零退出码。
+- `-SkipBuild`：跳过编译，直接把现有 `target\release\haxsd-byok-desktop.exe` 覆盖安装并重启（仍校验版本与 SHA-256）。
+- `-Bundle`：构建 NSIS 安装包（未设置 `TAURI_SIGNING_PRIVATE_KEY` 时自动关闭 updater 产物生成，避免 makensis 之后报错退出）；默认不加 `-Bundle` 只构建内嵌前端的桌面主程序。
+- `-NoRestart`：只替换文件，不停止或重启运行中的主进程。
+- `-RestartDelaySeconds <秒>`：延迟由隐藏后台进程停主进程并拉起新版本（适合当前会话正走本机代理时先输出结果再重启；延迟重启后用 `-VerifyOnly` 复核）。
+- `-InstallDir <路径>`：显式指定安装目录，也可用环境变量 `HAXSD_BYOK_INSTALL_DIR`；未指定时依次从运行中主进程路径、注册表卸载项 `haxsd byok` 的 `InstallLocation` 自动解析，不写死盘符。
+- `-KeepBackups <N>`：重启与探活成功后保留最新 N 份旧版备份（默认 `1`）。
 
-替换正在运行的安装（不停应用）：
+脚本执行约定：
 
-```powershell
-$dst = Join-Path $dir 'haxsd-byok-desktop.exe'
-$src = 'target\release\haxsd-byok-desktop.exe'
-$bak = Join-Path $dir 'haxsd-byok-desktop-<旧版本>-backup.exe'
-Move-Item -LiteralPath $dst -Destination $bak        # 运行中的镜像可改名，占用跟着句柄走
-Copy-Item -LiteralPath $src -Destination $dst -Force # 新文件落在原路径
-(Get-Item $dst).VersionInfo.FileVersion               # 期望新版本
-```
-
-最后由 agent 启动一个独立的后台脚本：先等 20–30 秒让当前会话收到说明，再停掉主进程并用新 exe 重新拉起。重启会切断这一段代理会话，是预期行为，不要留给用户手动点。
-
-- 只换主程序即可让下次启动用上新版本；`uninstall.exe`、快捷方式与注册表只随安装包更新，不影响运行。
-- 回滚：把 `-backup.exe` 改回 `haxsd-byok-desktop.exe`。
-- 必须真正停止应用的场景（例如要验证安装器本身）：先停进程再跑安装器，并计划好一段会话中断；静默安装 `/S` 返回 0 并不代表覆盖成功，仍要核对主程序版本。
+- 默认构建走 `tauri build --no-bundle`（启用 `tauri/custom-protocol` 内嵌前端），`-Bundle` 走 `tauri build --bundles nsis`，产物位于 `target\release\` 与 `target\release\bundle\nsis\`。
+- 覆盖前把旧主程序改名为 `haxsd-byok-desktop.bak-<旧版本>-<时间戳>.exe`；复制后校验归一化 `FileVersion` 与 SHA-256，任何校验失败自动回滚备份。
+- 重启仅停止主进程并等待 `--cleanup-after-exit` 收尾助手退出（最长 15 秒），完成 Cursor 代理配置清理后再启动新程序并实时探测动态控制端口。
+- 只换主程序即可让下次启动用上新版本；`uninstall.exe`、快捷方式与注册表只随安装包更新，注册表 `DisplayVersion` 与本地热替换版本可能不同步，以主程序 `FileVersion` 与脚本探活结果为准。
+- 回滚：把最新的 `haxsd-byok-desktop.bak-*.exe` 改回 `haxsd-byok-desktop.exe`（或重新用脚本覆盖安装目标版本）。
+- 必须真正停止应用的场景（例如要验证安装器本身）：先停进程再跑安装器，并计划好一段会话中断；静默安装 `/S` 返回 0 并不代表覆盖成功，仍要核对主程序版本并用 `-VerifyOnly` 探活。
 - 构建完成后核对产物版本与大小；发布签名私钥报错不影响本机安装，但本机包不是签名包。
 
 ## 发布
