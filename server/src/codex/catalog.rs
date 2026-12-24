@@ -14,15 +14,15 @@ const REASONING_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub(crate) const MAX_CONTEXT_WINDOW: u64 = 10_000_000;
 
 /// 官方基础指令之外的那些 `model_messages` 段落（持久模式、协作模式、多代理、审批、
-/// 自动复核、权限、Token 预算、确认策略）。
+/// 自动复核、权限、Token 预算、持久轮次预算、确认策略）。
 ///
 /// 客户端的这些功能是"目录里给了说明才出现"：以前我们只宣告 `instructions_template`，
-/// 于是持久模式、多代理、计划协作这些都看不见了。文本抄自同一版本的官方模型目录
+/// 于是持久模式、多代理、计划协作这些都看不见了。文本抄自 `0.180.0-alpha.5.1` 官方模型目录
 /// （Apache-2.0，署名与许可见 `server/prompt/codex/LICENSE`），只删掉 `persistent_instructions`
 /// 末尾那句 OpenAI 内部的任务截止时间。
 const MODEL_MESSAGES: &str = include_str!("../../prompt/codex/model_messages.json");
 
-/// 官方 Codex 0.178 模型目录中的一部分条目（Apache-2.0，署名与许可见
+/// 官方 Codex 0.180.0-alpha.5.1 模型目录中的条目（Apache-2.0，署名与许可见
 /// `server/prompt/codex/LICENSE`）。混合模式只发布这里列出的官方模型；它们是
 /// 官方账号的模型，不参与本地路由指纹。
 const OFFICIAL_MODELS: &str = include_str!("../../prompt/codex/official_models.json");
@@ -483,12 +483,17 @@ mod tests {
             "approvals",
             "auto_review",
             "confirmation_policies",
+            "persistent_turn_budget",
         ] {
             assert!(
                 !messages[section].is_null(),
                 "{section} 缺失时对应功能不会出现在界面里"
             );
         }
+        assert!(messages["collaboration_modes"]["default"]
+            .as_str()
+            .is_some_and(|text| text.contains("strongly prefer making reasonable assumptions")));
+        assert!(messages["auto_review"].get("node_repl_policy").is_some());
         // 官方那句 OpenAI 内部的任务截止时间不该带进来。
         assert!(!messages["persistent_instructions"]
             .as_str()
