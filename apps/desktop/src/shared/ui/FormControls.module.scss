@@ -18,6 +18,39 @@
   line-height: 20px;
 }
 
+.labelText {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.requiredMark {
+  color: var(--oa-bad);
+  font-weight: type.$font-weight-semibold;
+}
+
+.errorText {
+  color: var(--oa-bad);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-snug;
+}
+
+.field[data-invalid="true"] {
+  .input,
+  > button[role="combobox"],
+  :global(div:has(> input[role="combobox"])) {
+    border-color: var(--oa-bad);
+  }
+
+  .input:focus,
+  > button[role="combobox"]:focus,
+  > button[role="combobox"][data-open="true"],
+  :global(div:has(> input[role="combobox"])):focus-within {
+    border-color: var(--oa-bad);
+    box-shadow: 0 0 0 2px var(--oa-bad-soft);
+  }
+}
+
 .hint {
   display: flex;
   align-items: center;

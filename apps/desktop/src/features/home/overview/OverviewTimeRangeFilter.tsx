@@ -77,8 +77,28 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       if (target instanceof Element && target.closest("[data-floating-overlay]")) return;
       onCustomOpenChange(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      // 命令面板快捷键触发时收起自定义筛选浮层，避免两者叠影。
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        onCustomOpenChange(false);
+        return;
+      }
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (document.querySelector("[data-floating-overlay]")) return;
+        event.preventDefault();
+        onCustomOpenChange(false);
+        customButton.current?.focus();
+      }
+    };
+    const closeForPalette = () => onCustomOpenChange(false);
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("byok:open-command-palette", closeForPalette);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("byok:open-command-palette", closeForPalette);
+    };
   }, [customOpen, onCustomOpenChange]);
 
   // 「应用」按钮不可用时必须说出原因：只灰掉按钮，用户分不清是格式不认还是区间反了。
@@ -149,7 +169,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
           onChange={onSelectedClientChange}
         />
       </label></div>
-      <div className={styles.filterRow}><ModelSelect mode="multiple" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
+      <div className={styles.filterRow}><ModelSelect mode="multiple" placement="top-start" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
       <div className={styles.popoverActions}>
         <button type="button" className={controls.secondary} onClick={() => onCustomOpenChange(false)}>{t("关闭")}</button>
         <button type="button" className={controls.primary} disabled={!customValid} onClick={onCustomApply}>{t("应用")}</button>

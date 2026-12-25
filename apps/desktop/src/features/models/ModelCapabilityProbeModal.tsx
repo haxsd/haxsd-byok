@@ -151,35 +151,31 @@ export function ModelCapabilityProbeModal({
   return <Modal
     open={open}
     title={t("能力体检 · {model}", { model: modelName })}
-    wide
     busy={false}
     onClose={onClose}
     closeLabel={t("关闭")}
-    secondaryAction={state.status === "success" ? <Button variant="primary" onClick={onRetry}>{t("重新体检")}</Button> : undefined}
+    secondaryAction={
+      state.status === "loading"
+        ? <Button onClick={onCancel}>{t("取消体检")}</Button>
+        : state.status === "success"
+          ? <Button variant="primary" onClick={onRetry}>{t("重新体检")}</Button>
+          : <Button variant="primary" onClick={onRetry}>{t("重试")}</Button>
+    }
   >
     {state.status === "loading" && <div className={styles.stateBlock}>
       <div className={styles.loadingRow}>
-        <Icon icon={refreshIcon} size="1.1em" className={controls.spin} />
+        <Icon icon={refreshIcon} size="1.15em" className={controls.spin} />
         <p className={styles.statusText}>{t("正在体检模型能力…")}</p>
       </div>
       <p className={styles.loadingHint}>{t("正在依次探测输出上限、推理、工具调用与提示缓存，通常需要 10–30 秒。")}</p>
-      <div className={styles.actions}>
-        <Button onClick={onCancel}>{t("取消体检")}</Button>
-      </div>
     </div>}
 
     {state.status === "cancelled" && <div className={styles.stateBlock}>
       <p className={styles.statusText}>{t("体检已取消")}</p>
-      <div className={styles.actions}>
-        <Button onClick={onRetry}>{t("重试")}</Button>
-      </div>
     </div>}
 
     {state.status === "error" && <div className={styles.stateBlock}>
       <p className={styles.errorText}>{t("体检失败：{error}", { error: state.error })}</p>
-      <div className={styles.actions}>
-        <Button onClick={onRetry}>{t("重试")}</Button>
-      </div>
     </div>}
 
     {state.status === "success" && <div className={styles.result}>

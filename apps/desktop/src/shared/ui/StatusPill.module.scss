@@ -8,7 +8,7 @@
   padding: 0 9px;
   color: var(--vscode-descriptionForeground);
   background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
-  border: 1px solid transparent;
+  border: 1px solid var(--oa-border);
   border-radius: 999px;
   font-size: type.$font-size-2xs;
   font-weight: type.$font-weight-medium;

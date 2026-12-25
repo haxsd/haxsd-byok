@@ -100,3 +100,14 @@
   .tab { gap: 5px; padding: 0 7px; }
   .tab > div { display: none; }
 }
+
+@media (max-width: 768px) {
+  .tabs {
+    max-width: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar { display: none; }
+  }
+}

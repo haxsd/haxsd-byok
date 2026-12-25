@@ -11,10 +11,17 @@
   background: var(--vscode-input-background);
   border: 1px solid var(--oa-border);
   border-radius: var(--oa-radius-md);
-  transition: border-color var(--oa-transition-fast);
+  transition:
+    border-color var(--oa-transition-fast),
+    box-shadow var(--oa-transition-fast);
+
+  &:hover:not(:focus-within) {
+    border-color: var(--oa-border-strong);
+  }
 
   &:focus-within {
     border-color: var(--oa-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-accent) 26%, transparent);
   }
 }
 
@@ -33,6 +40,11 @@
   border: 0;
   outline: none;
   font-size: type.$font-size-xs;
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
 
   /* The native search affordance duplicates the button next to it. */
   &::-webkit-search-cancel-button {

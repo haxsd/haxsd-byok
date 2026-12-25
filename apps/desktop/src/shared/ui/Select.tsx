@@ -81,11 +81,12 @@ type ComboboxProps = {
   options?: ComboboxOption[];
   placeholder?: string;
   disabled?: boolean;
+  ariaInvalid?: boolean;
   append?: ReactNode;
   onChange: (value: string) => void;
 };
 
-export const Combobox = forwardRef<ComboboxHandle, ComboboxProps>(function Combobox({ value, options = [], placeholder, disabled, append, onChange }, ref) {
+export const Combobox = forwardRef<ComboboxHandle, ComboboxProps>(function Combobox({ value, options = [], placeholder, disabled, ariaInvalid, append, onChange }, ref) {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -159,7 +160,7 @@ export const Combobox = forwardRef<ComboboxHandle, ComboboxProps>(function Combo
     setActive((index) => (index < 0 ? 0 : (index + step + filtered.length) % filtered.length));
   };
   return <div className={styles.comboRow}><div ref={root} className={styles.combo}>
-    <input ref={input} value={display} placeholder={placeholder} disabled={disabled} role="combobox" aria-haspopup="listbox" aria-controls={open ? menuId : undefined} aria-expanded={open} aria-autocomplete="list" aria-activedescendant={open && filtered[active] ? `${menuId}-option-${active}` : undefined} onFocus={() => { if (options.length) openMenu(); }} onBlur={() => { setTyping(false); closeTimer.current = window.setTimeout(() => setOpen(false), 100); }} onChange={(event) => { setTyping(true); setFiltering(true); onChange(event.target.value); setActive(0); if (options.length) setOpen(true); }} onKeyDown={(event) => {
+    <input ref={input} value={display} placeholder={placeholder} disabled={disabled} role="combobox" aria-invalid={ariaInvalid || undefined} aria-haspopup="listbox" aria-controls={open ? menuId : undefined} aria-expanded={open} aria-autocomplete="list" aria-activedescendant={open && filtered[active] ? `${menuId}-option-${active}` : undefined} onFocus={() => { if (options.length) openMenu(); }} onBlur={() => { setTyping(false); closeTimer.current = window.setTimeout(() => setOpen(false), 100); }} onChange={(event) => { setTyping(true); setFiltering(true); onChange(event.target.value); setActive(0); if (options.length) setOpen(true); }} onKeyDown={(event) => {
       if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
       if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
       if (event.key === "Enter" && open && filtered[active]) { event.preventDefault(); choose(filtered[active]); }

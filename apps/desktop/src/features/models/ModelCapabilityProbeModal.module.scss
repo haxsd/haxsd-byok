@@ -2,8 +2,11 @@
 
 .stateBlock {
   display: grid;
-  gap: var(--oa-space-3);
-  padding: var(--oa-space-3) 0;
+  gap: var(--oa-space-2);
+  padding: var(--oa-space-4);
+  background: var(--oa-surface-well);
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-md);
 }
 
 .statusText {
@@ -31,12 +34,6 @@
   font-size: type.$font-size-base;
   line-height: type.$line-height-normal;
   overflow-wrap: anywhere;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oa-space-2);
 }
 
 .result {

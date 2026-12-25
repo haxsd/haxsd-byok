@@ -39,3 +39,17 @@
     padding: 0 7px;
   }
 }
+
+@media (max-width: 640px) {
+  .root {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--oa-space-2);
+    padding: var(--oa-space-2) var(--oa-card-padding);
+    white-space: nowrap;
+  }
+
+  .controls {
+    margin-left: auto;
+  }
+}

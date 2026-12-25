@@ -18,12 +18,13 @@ export function SecretTextInput({ className, ...props }: InputHTMLAttributes<HTM
   </div>;
 }
 
-export function FormField({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
-  return <label className={[styles.field, className].filter(Boolean).join(" ")}>
+export function FormField({ label, hint, required = false, error, className, children }: { label: string; hint?: string; required?: boolean; error?: string | null; className?: string; children: React.ReactNode }) {
+  return <label className={[styles.field, className].filter(Boolean).join(" ")} data-invalid={error ? "true" : undefined}>
     <div className={styles.label}>
-      <div>{label}</div>
+      <div className={styles.labelText}>{label}{required && <span className={styles.requiredMark} aria-hidden="true">*</span>}</div>
       {hint && <TooltipTrigger label={hint}><div className={styles.hint}><Icon icon={informationOutlineIcon} size="1.1em" /></div></TooltipTrigger>}
     </div>
     {children}
+    {error && <span className={styles.errorText} role="alert">{error}</span>}
   </label>;
 }

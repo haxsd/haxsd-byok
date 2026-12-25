@@ -70,8 +70,6 @@ export function CursorSettingsPage() {
   const takesOver = mode !== "official";
   const cursorTakenOver = cursorHarness?.settings_applied ?? false;
   const foreignConfiguration = cursorHarness?.foreign_configuration ?? false;
-  // 官方模型只有"混合 + 客户端真的登录了自己的账号"时才拿得到。
-  const officialModelsUsable = mode === "mixed" && account?.state === "official";
   // 官方目录是不是正处于失败之后：界面要把静默降级说出来。
   const catalogDegraded = catalog != null
     && catalog.last_failure_ms != null
@@ -266,6 +264,7 @@ export function CursorSettingsPage() {
     },
   ];
   const connected = takesOver && cursorTakenOver && caReady && modelCount > 0;
+  const modeBadgeTone = !takesOver ? "idle" as const : connected ? "ok" as const : "warn" as const;
   const outstanding = (!takesOver
     ? [{ key: "mode", label: t("选择本地或混合模式"), hint: t("官方模式下本应用不介入；要用自己的模型就选这两个模式之一。") }]
     : [
@@ -373,7 +372,7 @@ export function CursorSettingsPage() {
         <section className={styles.configBlock}>
           <div className={styles.configHead}>
             <strong>{t("模型来源")}</strong>
-            <StatusPill tone={mode === "official" ? "idle" : mode === "local" || officialModelsUsable ? "ok" : "warn"}>{modeLabel[mode]}</StatusPill>
+            <StatusPill tone={modeBadgeTone}>{modeLabel[mode]}</StatusPill>
           </div>
           {cursorHarness?.runtime_mismatch && (
             <small className={styles.draftNote}>{t("检测到正在运行的 Grok Build 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Grok Build。")}</small>
@@ -459,6 +458,7 @@ export function CursorSettingsPage() {
     <DeveloperSettings
       title={t("本地证书详情")}
       description={t("安装命令、平台授权方式和证书状态。")}
+      surface="card"
     >
       <CursorCaGate busy={cursorBusy} waitingForRefresh={waitingForCaRefresh} onInitialize={() => void initializeCa()} onRefresh={() => void refreshCa()}>
         <div className={styles.caBody}>
@@ -503,7 +503,7 @@ export function CursorSettingsPage() {
   return <>    <PageContent
       title={<PageTitle
         title="Grok Build"
-        status={<StatusPill tone={!takesOver ? "idle" : connected ? "ok" : "warn"}>{modeLabel[mode]}</StatusPill>}
+        status={<StatusPill tone={modeBadgeTone}>{modeLabel[mode]}</StatusPill>}
         meta={t("选择模型来源，让 Grok Build 用你自己的模型")}
       />}
       sections={[{ key: "cursor-settings", estimatedHeight: 1340, content }]}

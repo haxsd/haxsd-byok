@@ -104,8 +104,27 @@
   }
 }
 
+.clearAction {
+  margin-right: var(--oa-space-1);
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    color: var(--oa-bad);
+    background: var(--oa-bad-soft);
+  }
+}
+
 @media (max-width: 900px) {
   .search {
     flex: 1 1 160px;
+  }
+}
+
+@media (max-width: 720px) {
+  .search,
+  .clientFilter,
+  .modelFilter {
+    flex: 1 1 140px;
+    width: auto;
   }
 }

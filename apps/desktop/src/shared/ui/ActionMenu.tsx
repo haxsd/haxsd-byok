@@ -12,6 +12,7 @@ export type ActionMenuItem =
       id: string;
       label: string;
       type?: "action";
+      tone?: "default" | "danger";
       disabled?: boolean;
       onSelect: () => void;
     }
@@ -183,6 +184,7 @@ export function ActionMenu({ label, items, disabled, icon, quiet = false }: {
             type="button"
             role="menuitem"
             tabIndex={-1}
+            data-tone={item.tone === "danger" ? "danger" : undefined}
             disabled={item.disabled}
             onMouseEnter={(event) => event.currentTarget.focus()}
             onClick={() => {

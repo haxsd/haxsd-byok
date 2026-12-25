@@ -27,6 +27,17 @@
   height: var(--app-content-top);
   background: var(--vscode-editor-background);
   pointer-events: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -14px;
+    left: 0;
+    height: 14px;
+    background: linear-gradient(to bottom, var(--vscode-editor-background), transparent);
+    pointer-events: none;
+  }
 }
 
 .title {
@@ -34,7 +45,7 @@
   z-index: 21;
   /* The same band the virtual pages use, so both page shapes place their title
      identically under the navigation bar. */
-  top: calc(var(--app-content-top) - var(--app-title-band));
+  top: calc(var(--app-content-top) - var(--app-title-band) - var(--app-mobile-action-band, 0px));
   left: max(var(--app-page-padding), calc((100% - var(--app-page-max-width)) / 2));
   /* 标题行与动作区是同一行的两列：右边界让出动作区实测宽度与一档间距，页面说明
      在窗口变窄时自己省略（PageTitle 的 .meta 已有 ellipsis），而不是被按钮横向盖住。
@@ -53,6 +64,12 @@
   -webkit-touch-callout: none;
   -webkit-user-drag: none;
   -webkit-app-region: drag;
+}
+
+@media (max-width: 768px) {
+  .title {
+    right: var(--app-page-padding);
+  }
 }
 
 .fixedContent {

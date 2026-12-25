@@ -70,12 +70,10 @@ export function TitledCard({ title, description, icon, badge, action, collapsibl
 
   const toggle = () => {
     if (expanded === undefined) {
-      setInternalOpen((current) => {
-        const next = !current;
-        // 写服务端；界面不等它（折叠要立刻响应）。失败只影响"下次启动还记不记得"。
-        if (storageKey) void saveUiPreferences({ disclosure: { [storageKey]: next } });
-        return next;
-      });
+      const next = !internalOpen;
+      setInternalOpen(next);
+      // 写服务端；界面不等它（折叠要立刻响应）。失败只影响"下次启动还记不记得"。
+      if (storageKey) void saveUiPreferences({ disclosure: { [storageKey]: next } });
     }
     onToggle?.();
   };

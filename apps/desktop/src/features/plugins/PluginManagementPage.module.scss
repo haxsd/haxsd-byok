@@ -80,6 +80,10 @@
 .integrationCard {
   flex: 1 1 420px;
   max-width: 760px;
+
+  &:only-child {
+    max-width: none;
+  }
 }
 
 .integrationFacts {

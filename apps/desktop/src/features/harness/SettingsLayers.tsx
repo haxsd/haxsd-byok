@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useAppStoreSelector } from "../../shared/store/appStore";
+import { Card } from "../../shared/ui/Card";
 import styles from "./SettingsLayers.module.scss";
 
 /**
@@ -31,6 +32,7 @@ export function DeveloperSettings({
   title = t("开发者诊断"),
   description,
   forceVisible = false,
+  surface = "inline",
   children,
   className,
 }: {
@@ -38,14 +40,17 @@ export function DeveloperSettings({
   description?: string;
   /** 出错时允许普通模式显示诊断；正常的设备信息仍然只在开发者模式出现。 */
   forceVisible?: boolean;
+  /** card 用于独立顶层折叠诊断，保持与相邻卡片一致的表面层级。 */
+  surface?: "inline" | "card";
   children: ReactNode;
   className?: string;
 }) {
   const developerMode = useAppStoreSelector((state) => state.developerMode);
   if (!developerMode && !forceVisible) return null;
-  return <AdvancedSettings title={title} description={description} className={className}>
+  const content = <AdvancedSettings title={title} description={description} className={[surface === "card" && styles.cardLayer, className].filter(Boolean).join(" ")}>
     {children}
   </AdvancedSettings>;
+  return surface === "card" ? <Card as="section">{content}</Card> : content;
 }
 
 export function SettingsGroup({ title, description, children }: {

@@ -7,11 +7,13 @@ import { appStore, useAppStore } from "../../shared/store/appStore";
 import { themeOptions } from "../../shared/theme/theme";
 import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
+import { EmptyState } from "../../shared/ui/EmptyState";
 import { PageTitle } from "../../shared/ui/PageTitle";
 import { SearchInput } from "../../shared/ui/SearchInput";
 import { Select } from "../../shared/ui/Select";
 import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
+import { searchIcon } from "../../shared/ui/icons";
 import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
 import { CompactionSettingsCard } from "./CompactionSettingsCard";
@@ -109,7 +111,12 @@ export function SettingsPage() {
         {section.items.map(item => <div key={item.id} hidden={!visibleItems.has(item.id)}>{items[item.id]}</div>)}
       </section>)}
       {destinations.map(item => <Card key={item.label} className={styles.settingRow}><strong>{item.label}</strong><Button size="small" onClick={() => void navigate(item.path)}>{t("打开对应页面")}</Button></Card>)}
-      {shown.length === 0 && destinations.length === 0 && <div className={styles.empty}><strong>{t("没有匹配的设置")}</strong><Button size="small" onClick={() => setParams({ section: selected }, { replace: true })}>{t("清除筛选")}</Button></div>}
+      {shown.length === 0 && destinations.length === 0 && <Card><EmptyState
+        icon={searchIcon}
+        title={t("没有匹配的设置")}
+        description={t("换个关键词，或清除搜索框。")}
+        actions={<Button size="small" onClick={() => setParams({ section: selected }, { replace: true })}>{t("清除筛选")}</Button>}
+      /></Card>}
     </ScrollableContent>
   </div>;
   return <>

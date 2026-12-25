@@ -1598,6 +1598,17 @@ const DEFAULT_TIMEOUT_MS = 15000;
  */
 const WRITE_TIMEOUT_MS = 60_000;
 
+/** 带 HTTP 状态码的请求错误，便于调用方区分 404（如 Web 态无桌面桥接路由）与其它失败。 */
+export class HttpStatusError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HttpStatusError";
+    this.status = status;
+  }
+}
+
 /** 这个方法算不算写。GET/HEAD 之外的都按写处理（含 DELETE、PUT、POST、PATCH）。 */
 export function requestTimeoutMs(method: string | undefined): number {
   const normalized = (method ?? "GET").toUpperCase();
@@ -1682,7 +1693,7 @@ async function request<T>(path: string, init?: RequestOptions): Promise<T> {
       if (errorBodyNeedsConsole(message, body)) {
         console.warn(`[api] ${response.status} ${path} 的错误正文（提示条用的是截断版）`, clipConsoleBody(body));
       }
-      throw new Error(message);
+      throw new HttpStatusError(response.status, message);
     }
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
@@ -1896,11 +1907,33 @@ export const api = {
     return { ...detail, call: normalizeLlmCall(call), response_chunks: Array.isArray(detail.response_chunks) ? detail.response_chunks : [] };
   }),
   openCallDetails: async (id: string) => {
+    const hash = `#/calls/${encodeURIComponent(id)}`;
     const url = new URL(window.location.href);
-    url.hash = `/calls/${encodeURIComponent(id)}`;
-    await request<void>("/desktop/open-external-url", { method: "POST", body: JSON.stringify({ url: url.toString() }) });
+    url.hash = hash.slice(1);
+    try {
+      await request<void>("/desktop/open-external-url", { method: "POST", body: JSON.stringify({ url: url.toString() }) });
+    } catch (cause) {
+      // Web 托管/开发态没有桌面桥接路由，回退为当前窗口路由跳转，保证详情页可达。
+      if (cause instanceof HttpStatusError && cause.status === 404) {
+        window.location.hash = hash;
+        return;
+      }
+      throw cause;
+    }
   },
-  openExternalUrl: (url: string) => request<void>("/desktop/open-external-url", { method: "POST", body: JSON.stringify({ url }) }),
+  openExternalUrl: async (url: string) => {
+    try {
+      await request<void>("/desktop/open-external-url", { method: "POST", body: JSON.stringify({ url }) });
+    } catch (cause) {
+      if (cause instanceof HttpStatusError && cause.status === 404) {
+        if (typeof window !== "undefined" && typeof window.open === "function") {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
+      throw cause;
+    }
+  },
   /** Windows NSIS 更新安装器会直接结束旧进程，安装前先写优雅退出标记以免收尾助手误判为崩溃。 */
   prepareUpdateExit: () => request<void>("/app/prepare-update-exit", { method: "POST" }),
   observability: (signal?: AbortSignal) => request<{ detailed: boolean }>("/settings/observability", { signal }),

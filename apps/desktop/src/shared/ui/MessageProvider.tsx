@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Icon } from "./Icon";
-import { alertCircleIcon, informationOutlineIcon } from "./icons";
-import { getMessageSnapshot, subscribeToMessages } from "./message";
+import { alertCircleIcon, informationOutlineIcon, windowCloseIcon } from "./icons";
+import { getMessageSnapshot, message, subscribeToMessages } from "./message";
 import styles from "./MessageProvider.module.scss";
 
 /**
@@ -27,6 +27,14 @@ export function MessageProvider() {
       >
         <Icon icon={current.tone === "error" ? alertCircleIcon : informationOutlineIcon} size="1.15em" />
         <span className={styles.text}>{current.content}</span>
+        <button
+          type="button"
+          className={styles.close}
+          aria-label={t("关闭")}
+          onClick={() => message.remove(current.id)}
+        >
+          <Icon icon={windowCloseIcon} size="0.95em" />
+        </button>
       </div>
     )}
   </div>;

@@ -28,7 +28,7 @@ export function SearchInput({ value, onValueChange, ariaLabel, placeholder, clas
     {value.length > 0 && <button
       type="button"
       className={styles.clear}
-      aria-label={t("清除筛选")}
+      aria-label={t("清空搜索")}
       onClick={() => onValueChange("")}
     ><Icon icon={closeIcon} size="1em" /></button>}
   </div>;

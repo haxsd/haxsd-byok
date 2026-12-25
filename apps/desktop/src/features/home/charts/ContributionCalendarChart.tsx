@@ -93,9 +93,11 @@ export function ContributionCalendarChart({ data, onSelectDay }: {
   const { locale } = useI18n();
   const { show, hide } = useTooltip();
   const frameRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const cellRefs = useRef(new Map<string, SVGRectElement>());
   const [focused, setFocused] = useState<string | null>(null);
   const [cellSize, setCellSize] = useState(MIN_CELL_SIZE);
+  const [overflowing, setOverflowing] = useState(false);
   const layout = useMemo(() => buildCalendar(data, locale), [data, locale]);
   const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const weekdayFormatter = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }), [locale]);
@@ -118,6 +120,23 @@ export function ContributionCalendarChart({ data, onSelectDay }: {
     update();
     return () => observer.disconnect();
   }, [columnCount]);
+
+  // 窄屏（如 390px）横向溢出时默认滚到最新月份（右侧），并显示渐隐滚动提示。
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const sync = () => {
+      const hasOverflow = scroller.scrollWidth > scroller.clientWidth + 2;
+      setOverflowing(hasOverflow);
+    };
+    sync();
+    if (scroller.scrollWidth > scroller.clientWidth + 2 && scroller.scrollLeft === 0) {
+      scroller.scrollLeft = scroller.scrollWidth;
+    }
+    const observer = new ResizeObserver(sync);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [cellSize, columnCount]);
 
   if (!layout) return null;
   const activeDate = focused && layout.cells.some((cell) => cell.date === focused)
@@ -152,6 +171,7 @@ export function ContributionCalendarChart({ data, onSelectDay }: {
           {weekdayFormatter.format(new Date(Date.UTC(2024, 0, 1 + row)))}
         </span>)}
       </div>
+      <div ref={scrollRef} className={styles.gridScroll} data-overflow={overflowing || undefined}>
       <svg
         className={styles.grid}
         width={width}
@@ -209,6 +229,7 @@ export function ContributionCalendarChart({ data, onSelectDay }: {
           />)}
         </g>
       </svg>
+      </div>
     </div>
     <div className={styles.legend}>
       <span>{t("少")}</span>
@@ -216,6 +237,7 @@ export function ContributionCalendarChart({ data, onSelectDay }: {
       <span>{t("多")}</span>
       {!layout.hasActivity && <span className={styles.legendHint}>{t("暂无年度用量记录")}</span>}
       {layout.hasActivity && onSelectDay && <span className={styles.legendHint}>{t("点一天看当天明细")}</span>}
+      {overflowing && <span className={styles.scrollHint}>{t("左右滑动查看")}</span>}
     </div>
   </div>;
 }

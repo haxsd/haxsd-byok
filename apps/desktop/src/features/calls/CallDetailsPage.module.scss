@@ -87,3 +87,64 @@
 .bodyInner {
   padding: var(--oa-card-padding);
 }
+
+.skeleton {
+  display: grid;
+  gap: var(--oa-space-4);
+  padding: var(--oa-card-padding);
+}
+
+.skeletonTabs {
+  display: flex;
+  gap: var(--oa-space-3);
+  padding-bottom: var(--oa-space-2);
+  border-bottom: 1px solid var(--oa-border);
+}
+
+.skeletonBar,
+.skeletonBlock {
+  display: block;
+  background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+  border-radius: var(--oa-radius-sm);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeletonBar {
+  width: 72px;
+  height: 22px;
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--oa-space-4);
+}
+
+.skeletonBlock {
+  height: 112px;
+  border-radius: var(--oa-radius-md);
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonBar,
+  .skeletonBlock {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .content {
+    width: calc(100% - 28px);
+    padding: 18px 0 28px;
+  }
+
+  .titleRow {
+    flex-wrap: wrap;
+    gap: var(--oa-space-2);
+  }
+}

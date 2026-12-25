@@ -111,14 +111,14 @@ button {
     to bottom,
     transparent 0,
     transparent var(--app-content-top),
-    black calc(var(--app-content-top) + 16px),
+    black calc(var(--app-content-top) + 24px),
     black 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
     transparent var(--app-content-top),
-    black calc(var(--app-content-top) + 16px),
+    black calc(var(--app-content-top) + 24px),
     black 100%
   );
 }

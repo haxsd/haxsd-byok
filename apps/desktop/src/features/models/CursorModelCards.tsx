@@ -221,7 +221,7 @@ function rowActions({ onProbe, onEdit, onDuplicate, onDelete }: {
     { id: "probe", label: t("能力体检"), onSelect: onProbe },
     { id: "edit", label: t("编辑"), onSelect: onEdit },
     { id: "duplicate", label: t("复制"), onSelect: onDuplicate },
-    { id: "delete", label: t("删除"), onSelect: onDelete },
+    { id: "delete", label: t("删除"), tone: "danger", onSelect: onDelete },
   ];
 }
 
@@ -329,7 +329,7 @@ function ModelGrid({
               <Icon icon={playIcon} size="1em" />{testing ? t("取消测试") : t("测试")}
             </button>
             <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={() => onEdit(model)}>{t("编辑")}</button>
-            <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={() => onProbe(model)}>{t("体检")}</button>
+            <button type="button" className={styles.ghostAction} disabled={disabled} onClick={() => onProbe(model)}>{t("体检")}</button>
             {model.group_name && <span className={styles.groupTag} title={t("分组名称")}>{model.group_name}</span>}
           </div>
         </div>

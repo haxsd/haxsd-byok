@@ -37,6 +37,28 @@
       color: var(--vscode-descriptionForeground);
       cursor: not-allowed;
     }
+
+    &[data-tone="danger"] {
+      color: var(--oa-bad);
+      margin-top: 3px;
+      position: relative;
+
+      &::before {
+        content: "";
+        position: absolute;
+        top: -2px;
+        right: 4px;
+        left: 4px;
+        height: 1px;
+        background: var(--oa-border);
+      }
+
+      &:hover:not(:disabled),
+      &:focus-visible:not(:disabled) {
+        color: var(--oa-bad);
+        background: var(--oa-bad-soft);
+      }
+    }
   }
 
   .textItem {
