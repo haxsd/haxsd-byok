@@ -31,6 +31,14 @@
 - Prefer compact trees, flow diagrams, state matrices, and mappings when they communicate the structure more clearly than paragraphs.
 - Tie recommendations to the actual repository structure and code. Do not present a speculative target architecture as if it already exists.
 
+## 测试规矩
+
+- **新旧划断、增量落地**：保留既有测试与 CI 门禁（`bench-gates`、`devin_gateway_isolation`、`connect_wire`、Deno 离线插件测试、网关三层隔离与真实页面走查不变量），以下规矩约束所有新增/改写测试。
+- **Rust**：停止继续往 `server/src/**/*.rs` 堆大段内联 `#[cfg(test)]`，新测试优先落 `server/tests/*.rs` 或 `#[cfg(test)] #[path = "..._test.rs"] mod tests;`；日常内循环用 `cargo test --quiet -p <pkg> --test <target>`（或 `--lib <module>::`），交付前跑完整检查。
+- **Desktop UI**：以 `apps/desktop/tests/modelPricing.test.mjs` 这类纯逻辑/Store 边界测为标杆，**不再新增**起 Vite SSR + `renderToStaticMarkup` 测静态文案/布局的用例（文案与状态推导抽纯函数毫秒级测）；内循环 `node --test --test-reporter=dot apps/desktop/tests/<file>.test.mjs`。
+- **Deno 内置插件**：保持离线纯协议/OAuth/刷新契约测，内循环 `deno test --no-lock <file>`。
+- **通用红线与错题本**：禁止 Mock 项目内部模块/DB、禁止生产代码加测试后门（`/__reset`、`NODE_ENV === 'test'` 等）或无理由空 `catch {}`；新修 Bug 补 1 条边界用例；编码期不删改或放宽既有断言（确属需求变更先说明原因再改测试）。
+
 ## 仓库边界：内部资料不进公开仓库
 
 本仓库对陌生人可见。**内部资料**——交接说明、内部方案与审查/审计记录、含机器路径或真实用量数据的笔记、
