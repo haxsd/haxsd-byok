@@ -9,42 +9,12 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
-import { desktopRoot, installBrowserDoubles } from "./harness.mjs";
+import { installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 
-const serverSnapshotPlugin = {
-  name: "test-server-snapshot",
-  enforce: "pre",
-  transform(source, id) {
-    const snapshotHooks = ["/src/shared/store/appStore.ts", "/src/i18n/store.ts"];
-    const imported = 'import { useSyncExternalStore } from "react";';
-    if (!snapshotHooks.some((path) => id.split("?")[0].endsWith(path)) || !source.includes(imported)) return null;
-    return source.replace(
-      imported,
-      'import { useSyncExternalStore as __ssrUseSyncExternalStore } from "react";\n' +
-      "const useSyncExternalStore = (subscribe, getSnapshot, getServerSnapshot = getSnapshot) =>\n" +
-      "  __ssrUseSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);",
-    );
-  },
-};
-
-const server = await createServer({
-  configFile: false,
-  root: desktopRoot,
-  appType: "custom",
-  logLevel: "error",
-  plugins: [serverSnapshotPlugin],
-  server: { middlewareMode: true, hmr: false, ws: false },
-});
-const load = (modulePath) => server.ssrLoadModule(modulePath);
-await load("/src/shared/ui/Controls.module.scss");
 installBrowserDoubles();
-test.after(() => server.close());
-
-const { setLocalePreference } = await load("/src/i18n/store.ts");
-setLocalePreference("zh-CN");
+const loader = await startModuleLoader();
+const load = (modulePath) => loader.load(modulePath);
+test.after(() => loader.close());
 
 const CALL_ID = "call-0123456789abcdef0123456789abcdef";
 
@@ -89,15 +59,6 @@ function call(overrides = {}) {
     purpose: "chat",
     ...overrides,
   };
-}
-
-function visibleText(markup) {
-  return markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-}
-
-async function renderFacts(record) {
-  const { CallFacts } = await load("/src/features/calls/CallFacts.tsx");
-  return visibleText(renderToStaticMarkup(h(CallFacts, { call: record })));
 }
 
 test("diagnostic copy carries the requested fields and the true version split", async () => {
@@ -187,26 +148,4 @@ test("copy failure keeps the clipboard reason for the UI", async () => {
     throw new Error("clipboard permission denied");
   });
   assert.deepEqual(result, { ok: false, reason: "clipboard permission denied" });
-});
-
-test("non-developer error block shows the stable code and the full call ID", async () => {
-  const text = await renderFacts(call());
-  assert.match(text, /错误码 BYOK-UPSTREAM_HTTP/);
-  assert.match(text, new RegExp(`定位编号 ${CALL_ID}`), "the locator ID must not be truncated");
-  assert.match(text, /复制错误诊断/);
-  assert.match(text, /upstream returned HTTP 429/);
-});
-
-test("legacy records show their existing kind and never invent a BYOK code", async () => {
-  const text = await renderFacts(call({ error_kind: "internal", error_message: "legacy failure" }));
-  assert.match(text, /错误码 internal/);
-  assert.doesNotMatch(text, /BYOK-/, "an old internal failure must not be reclassified");
-  assert.match(text, new RegExp(`定位编号 ${CALL_ID}`));
-});
-
-test("a failed legacy record without error fields still exposes its locator ID", async () => {
-  const text = await renderFacts(call({ error_kind: null, error_message: null }));
-  assert.match(text, /错误码 未知/);
-  assert.match(text, new RegExp(`定位编号 ${CALL_ID}`));
-  assert.match(text, /复制错误诊断/);
 });

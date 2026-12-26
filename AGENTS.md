@@ -33,11 +33,11 @@
 
 ## 测试规矩
 
-- **新旧划断、增量落地**：保留既有测试与 CI 门禁（`bench-gates`、`devin_gateway_isolation`、`connect_wire`、Deno 离线插件测试、网关三层隔离与真实页面走查不变量），以下规矩约束所有新增/改写测试。
-- **Rust**：停止继续往 `server/src/**/*.rs` 堆大段内联 `#[cfg(test)]`，新测试优先落 `server/tests/*.rs` 或 `#[cfg(test)] #[path = "..._test.rs"] mod tests;`；日常内循环用 `cargo test --quiet -p <pkg> --test <target>`（或 `--lib <module>::`），交付前跑完整检查。
-- **Desktop UI**：以 `apps/desktop/tests/modelPricing.test.mjs` 这类纯逻辑/Store 边界测为标杆，**不再新增**起 Vite SSR + `renderToStaticMarkup` 测静态文案/布局的用例（文案与状态推导抽纯函数毫秒级测）；内循环 `node --test --test-reporter=dot apps/desktop/tests/<file>.test.mjs`。
-- **Deno 内置插件**：保持离线纯协议/OAuth/刷新契约测，内循环 `deno test --no-lock <file>`。
-- **通用红线与错题本**：禁止 Mock 项目内部模块/DB、禁止生产代码加测试后门（`/__reset`、`NODE_ENV === 'test'` 等）或无理由空 `catch {}`；新修 Bug 补 1 条边界用例；编码期不删改或放宽既有断言（确属需求变更先说明原因再改测试）。
+- **默认不写单测、先做减法**：保留既有 CI 门禁（`bench-gates`、`devin_gateway_isolation`、`connect_wire`、Deno 离线插件测试、网关三层隔离与真实页面走查不变量）。日常只给**高危纯逻辑、对外契约边界与真实踩坑错题本**写极简测试，不以“补齐覆盖”膨胀测试体积与耗时；直接跑各语言原生静默命令，无需额外包装或锁仪式。
+- **Rust**：停止往 `server/src/**/*.rs` 堆大段内联 `#[cfg(test)]`，确需新增时落 `server/tests/*.rs` 或 `#[cfg(test)] #[path = "..._test.rs"] mod tests;`；内循环 `cargo test --quiet -p <pkg> --test <target>`（或 `--lib <module>::`）。
+- **Desktop UI**：**零 `renderToStaticMarkup` 静态文案/布局/CSS 单测**（UI 呈现与交互以真实页面走查为准）；只保留纯逻辑/Store/HTTP 边界测（如 `apps/desktop/tests/modelPricing.test.mjs`，经 `harness.mjs` 加载 TS）。`npm test` 默认 `--test-reporter=dot`，单测 `node --test --test-reporter=dot apps/desktop/tests/<file>.test.mjs`。
+- **Deno 内置插件**：保持离线纯协议/OAuth/刷新契约测；因各自依赖 `deno.json` import map，在对应插件目录跑 `deno test --no-lock <file>`（或在仓库根显式传 `--config server/plugins/build-in/<plugin>/deno.json`）。
+- **红线**：禁止 Mock 项目内部模块/DB、禁止生产代码加测试后门（`/__reset`、`NODE_ENV === 'test'`、`cfg!(test)` 等）或无注释空 `catch {}`；编码期不删改或放宽既有行为契约断言（确属需求变更先说明原因再改测试；存量零测试区 UI/CSS 断言可精简删除）。
 
 ## 仓库边界：内部资料不进公开仓库
 

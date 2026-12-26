@@ -5,8 +5,9 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 
-installBrowserDoubles();
 const loader = await startModuleLoader();
+await loader.load("/src/shared/ui/Controls.module.scss");
+installBrowserDoubles();
 test.after(() => loader.close());
 
 test("only the top modal layer may handle Escape or trap Tab", async () => {
@@ -93,4 +94,21 @@ test("modal initial focus skips close button, and floating menus stop pointerdow
   const selectOverlayMatches = select.match(/data-floating-overlay="true"[^>]*onPointerDown=\{\(event\) => event\.stopPropagation\(\)\}/g) ?? [];
   assert.ok(selectOverlayMatches.length >= 2, "both Select and Combobox menus must stop pointerdown propagation");
   assert.match(actionMenu, /onPointerDown=\{\(event\) => event\.stopPropagation\(\)\}/);
+});
+
+test("menu focus starts at the first usable item and never lands on disabled or label rows", async () => {
+  const { firstMenuItemIndex, nextMenuItemIndex } = await loader.load("/src/shared/ui/ActionMenu.tsx");
+  const items = [
+    { id: "caption", label: "说明", type: "text" },
+    { id: "disabled", label: "删除", disabled: true, onSelect: () => {} },
+    { id: "edit", label: "编辑", onSelect: () => {} },
+    { id: "copy", label: "复制", onSelect: () => {} },
+  ];
+
+  assert.equal(firstMenuItemIndex(items), 2, "the first focusable item skips the caption and the disabled row");
+  assert.equal(nextMenuItemIndex(items, 2, 1), 3);
+  assert.equal(nextMenuItemIndex(items, 3, 1), 2, "the last item wraps to the first");
+  assert.equal(nextMenuItemIndex(items, 2, -1), 3, "the first item wraps backwards to the last");
+  assert.equal(nextMenuItemIndex(items, -1, 1), 2, "arrow-down on a fresh menu enters at the first item");
+  assert.equal(nextMenuItemIndex([{ id: "caption", label: "说明", type: "text" }], -1, 1), -1, "a menu of captions has nothing to focus");
 });

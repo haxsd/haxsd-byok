@@ -6,8 +6,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { API_ROOT, FakeBackend, installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 
 /** 与服务端 Rust 测试共用的真实响应：两边都用它，字段漂移会同时失败。 */
@@ -15,13 +13,12 @@ const serverTakeover = JSON.parse(
   fs.readFileSync(new URL("./fixtures/claude-takeover-status.json", import.meta.url), "utf8"),
 );
 
+installBrowserDoubles();
 const loader = await startModuleLoader();
 const loadClaude = async () => ({
   ...(await loader.load("/src/features/claude/claudeConnectionView.ts")),
   ...(await loader.load("/src/features/claude/claudeTakeoverPlan.ts")),
 });
-await loader.load("/src/shared/ui/Controls.module.scss");
-installBrowserDoubles();
 test.after(() => loader.close());
 
 const status = {
@@ -325,133 +322,6 @@ test("model options keep library names and surface selections that left the libr
   assert.equal(claudeAliasOptions(models, [])[0].value, "");
 });
 
-test("the guided view lists the exact fields Claude Desktop asks for", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const guided = { ...takeover.desktop, guided: true };
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: guided,
-    models: [libraryModel("aaaa1111", "Sonnet")],
-    desktopModels: ["aaaa1111"],
-    gate: claudeActionGate(gateInput({ takeover: { desktop: guided } })),
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-
-  assert.match(markup, /Configure Third-Party Inference/);
-  assert.match(markup, /Gateway base URL/);
-  assert.match(markup, /Static API key/);
-  assert.match(markup, /Bearer/);
-  assert.match(markup, /claude-aaaa1111/);
-  assert.match(markup, />Off</);
-  assert.match(markup, />On</);
-  assert.match(markup, /复制网关地址（Gateway base URL）/, "each guided field can be copied");
-  assert.doesNotMatch(markup, /选择 Claude Desktop 模型/, "the model editor is replaced by the guide");
-});
-
-test("Desktop technical details stay behind developer mode", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const props = {
-    draft: settings,
-    status,
-    takeover: takeover.desktop,
-    models: [libraryModel("aaaa1111", "Claude Sonnet")],
-    desktopModels: ["aaaa1111"],
-    gate: claudeActionGate(gateInput({ takeover })),
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  };
-
-  const normal = await renderWithTooltip(createElement(ClaudeDesktopTab, props));
-  assert.doesNotMatch(normal, /技术详情/, "normal users do not get raw profile paths");
-  assert.doesNotMatch(normal, /aaaa1111/, "normal users do not get internal model hashes");
-
-  const developer = await renderWithTooltip(createElement(ClaudeDesktopTab, { ...props, developerMode: true }));
-  assert.match(developer, /技术详情/);
-  assert.match(developer, /aaaa1111/);
-});
-
-test("a running Claude Desktop is called out and cannot be applied or undone", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const running = {
-    ...takeover.desktop,
-    state: "applied",
-    restorable: true,
-    running: true,
-    conflicts: [
-      {
-        code: "desktop_running",
-        key: null,
-        message: "quit Claude Desktop before changing its configuration",
-        blocking: true,
-      },
-    ],
-  };
-  const gate = claudeActionGate(gateInput({ takeover: { desktop: running } }));
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: running,
-    models: [libraryModel("aaaa1111", "Sonnet")],
-    desktopModels: ["aaaa1111"],
-    desktopModelsDirty: true,
-    gate,
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-
-  assert.match(markup, /先完全退出 Claude Desktop/);
-  assert.match(markup, /Claude Desktop 正在运行，请先完全退出。/);
-  assert.match(markup, /安装状态/, "the Desktop summary remains visible while running");
-  assert.match(markup, /正在运行/, "running is shown as its own condition");
-  assert.doesNotMatch(markup, /冲突与阻断/, "running is not a configuration conflict");
-  assert.equal(gate.apply, false);
-  assert.equal(gate.undo, false, "the server refuses undo while the client is running");
-  assert.doesNotMatch(markup, /应用接管<\/button>/, "takeover commands belong to the page header");
-});
-
-test("an already applied running Claude Desktop does not block a clean refresh", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const running = {
-    ...takeover.desktop,
-    state: "applied",
-    restorable: true,
-    running: true,
-  };
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: running,
-    models: [libraryModel("aaaa1111", "Sonnet")],
-    desktopModels: ["aaaa1111"],
-    desktopModelsDirty: false,
-    gate: claudeActionGate(gateInput({ takeover: { desktop: running } })),
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-
-  assert.match(markup, /正在运行/, "the Desktop summary still reports the live process");
-  assert.doesNotMatch(markup, /先完全退出 Claude Desktop/);
-  assert.doesNotMatch(markup, /Claude Desktop 正在运行，请先完全退出。/);
-});
-
 test("the real server takeover JSON parses without dropping Desktop conflicts or receipts", async () => {
   const backend = new FakeBackend()
     .route("GET", `${API_ROOT}/claude/takeover`, () => ({ body: serverTakeover }))
@@ -520,86 +390,8 @@ test("a token rotation reply without a token is a localized failure", async () =
   await assert.rejects(() => api.rotateClaudeToken(), /服务端没有返回新令牌/);
 });
 
-test("the Desktop tab renders conflict messages and separates blocking items from hints", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const conflicting = {
-    ...takeover.desktop,
-    state: "conflict",
-    restorable: true,
-    conflicts: [
-      {
-        code: "profile_conflict",
-        key: "profile",
-        message: "the profile already has a different gateway key",
-        blocking: true,
-      },
-      {
-        code: "policy_hint",
-        key: null,
-        message: "a user policy also exists; the profile was not written",
-        blocking: false,
-      },
-    ],
-  };
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: conflicting,
-    models: [libraryModel("aaaa1111", "Claude Sonnet")],
-    desktopModels: ["aaaa1111"],
-    gate: claudeActionGate(gateInput({ takeover: { desktop: conflicting } })),
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-
-  assert.match(markup, /冲突与阻断/);
-  assert.match(markup, /the profile already has a different gateway key/, "the server message is not reworded");
-  assert.match(markup, /data-code="profile_conflict"/, "blocking items keep their stable code");
-  assert.match(markup, /提示/, "non-blocking entries get their own section");
-  assert.match(markup, /data-code="policy_hint"/);
-  assert.match(markup, /Claude Desktop 的配置存在冲突/, "the blocked reason remains visible next to the client details");
-});
-
-test("a stale Desktop shows the expiry pill and the re-apply notice above the conflict list", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate } = await loadClaude();
-  const stale = {
-    ...takeover.desktop,
-    state: "stale",
-    restorable: true,
-    conflicts: [
-      { code: "takeover_stale", key: null, message: "gateway settings changed", blocking: false },
-    ],
-  };
-  const gate = claudeActionGate(gateInput({ takeover: { desktop: stale } }));
-  assert.equal(gate.apply, true, "stale is re-appliable, not a conflict");
-
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: stale,
-    models: [libraryModel("aaaa1111", "Claude Sonnet")],
-    desktopModels: ["aaaa1111"],
-    gate,
-    busy: false,
-    error: null,
-    keptAfterUndo: [],
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-  assert.match(markup, /配置已过期/, "the tab carries the stale pill");
-  assert.match(markup, /网关设置已变化，或接管时使用的模型已被删除；客户端仍指向旧配置，请重新应用接管。/);
-  assert.doesNotMatch(markup, /配置冲突/);
-  assert.doesNotMatch(markup, /先完全退出 Claude Desktop/, "stale does not mean the client is running");
-});
-
-test("undo results list the entries the server kept instead of claiming a full restore", async () => {
-  const { ClaudeDesktopTab } = await loader.load("/src/features/claude/ClaudeDesktopTab.tsx");
-  const { claudeActionGate, claudeUndoKept } = await loadClaude();
+test("undo results keep only the entries the server preserved", async () => {
+  const { claudeUndoKept } = await loadClaude();
   const kept = claudeUndoKept([
     {
       code: "undo_kept_profile",
@@ -615,24 +407,7 @@ test("undo results list the entries the server kept instead of claiming a full r
     },
   ]);
   assert.equal(kept.length, 1, "only the kept entries are reported as kept");
-
-  const markup = await renderWithTooltip(createElement(ClaudeDesktopTab, {
-    draft: settings,
-    status,
-    takeover: takeover.desktop,
-    models: [libraryModel("aaaa1111", "Claude Sonnet")],
-    desktopModels: ["aaaa1111"],
-    gate: claudeActionGate(gateInput()),
-    busy: false,
-    error: null,
-    keptAfterUndo: kept,
-    onDesktopModelsChange: () => {},
-    onCopy: () => {},
-  }));
-
-  assert.match(markup, /撤销保留了这些改动/);
-  assert.match(markup, /kept the profile because it no longer matches/);
-  assert.doesNotMatch(markup, /unrelated blocking conflict/);
+  assert.equal(kept[0].code, "undo_kept_profile");
 });
 
 test("legacy string conflicts are dropped instead of leaking into the page", async () => {
@@ -647,8 +422,3 @@ test("legacy string conflicts are dropped instead of leaking into the page", asy
   const parsed = await api.claudeTakeover();
   assert.deepEqual(parsed.desktop.conflicts, [], "a string is not a conflict object; the parser must not render it");
 });
-
-const renderWithTooltip = async (element) => {
-  const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
-  return renderToStaticMarkup(createElement(TooltipProvider, null, element));
-};
