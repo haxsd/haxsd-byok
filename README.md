@@ -62,7 +62,7 @@
 ## 数据、隐私与安全
 
 - API Key、设置与调用记录默认保存在本机数据库 `%USERPROFILE%\.haxsd-byok-devin-v3`；绿色免安装版改为程序目录旁的 `data\`。自配模型请求发往你配置的服务商，官方模型与账号相关请求仍发往对应官方服务。Grok Build 官方模式不写 Grok Build 接管配置，也不记录其官方模型调用。
-- 本地 CA 私钥只在本机，用于 Grok Build 本地代理。备份按敏感文件保管，不要把 API Key、CA 私钥或整个数据库发给别人或上传到 Issue。
+- 本地 CA 私钥只在本机，用于 Grok Build 本地代理。搜索服务商（TinyFish、AnySearch、Firecrawl、Parallel、OpenCode）的 API Key 与模型 API Key 一样只保存在本机数据库，仅用于向对应服务发起搜索；关闭全部本机搜索引擎不会停用这些已保存的 Key，也不会影响 MCP 搜索工具或模型服务商自带的联网搜索。备份按敏感文件保管，不要把 API Key、CA 私钥或整个数据库发给别人或上传到 Issue。
 
 ## 合规
 
