@@ -281,7 +281,7 @@ export function OrchestratorPlusModal({
           <Button disabled={busy || loading || !canRestartNativeHub} onClick={() => void launch(true)}>
             {t("原生模式重启 Hub")}
           </Button>
-          <Button disabled={busy || loading || !canCleanup} onClick={() => void cleanup()}>
+          <Button className={canCleanup ? styles.dangerAction : styles.cleanupAction} disabled={busy || loading || !canCleanup} onClick={() => void cleanup()}>
             {t("清理残留配置")}
           </Button>
         </div>

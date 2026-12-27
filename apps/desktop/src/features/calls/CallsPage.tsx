@@ -228,6 +228,7 @@ export function CallsPage() {
   const items = pageData?.items ?? [];
   const summary = pageData?.summary ?? null;
   const successRate = summary === null || summary.calls === 0 ? null : summary.completed / summary.calls;
+  const showingFilteredEmpty = hasActiveFilter && pageData !== null && items.length === 0;
 
   const content = <div className={styles.page}>
     <Card className={styles.summary}>
@@ -290,7 +291,7 @@ export function CallsPage() {
         aria-pressed={degradedOnly}
         onClick={() => setDegradedOnly((value) => !value)}
       >{t("仅看已降级")}</Button>
-      {hasActiveFilter && <Button size="small" variant="ghost" onClick={clearFilters}>{t("清除筛选")}</Button>}
+      {hasActiveFilter && !showingFilteredEmpty && <Button size="small" variant="ghost" onClick={clearFilters}>{t("清除筛选")}</Button>}
       <span className={toolbar.spacer} />
       <span className={toolbar.count}>
         {pageData === null ? "-" : t("共 {count} 条", { count: pageData.total })}
@@ -339,7 +340,7 @@ export function CallsPage() {
       <TooltipTrigger label={clearing ? t("正在清空调用历史…") : t("清空调用历史")}>
         <button
           type="button"
-          className={controls.iconButton}
+          className={`${controls.iconButton} ${styles.clearAction}`}
           aria-label={t("清空调用历史")}
           disabled={clearBusy || clearing || offline || (!hasActiveFilter && pageData !== null && pageData.total === 0)}
           onClick={() => {

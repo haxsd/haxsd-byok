@@ -97,3 +97,10 @@ test("a range beyond the pricing lookback limit fails explicitly instead of drop
   await assert.rejects(fetchHourlyUsage({ startMs: monday - 661 * 86_400_000, endMs: monday }, []), /660/);
   assert.equal(backend.requests.length, 0);
 });
+
+test("Chinese pricing uses CNY while every other interface language uses USD", async () => {
+  const { currencyOf } = await loader.load("/src/features/home/metrics/tokenCost.ts");
+  assert.equal(currencyOf("zh-CN"), "CNY");
+  assert.equal(currencyOf("en-US"), "USD");
+  assert.equal(currencyOf("ru-RU"), "USD");
+});

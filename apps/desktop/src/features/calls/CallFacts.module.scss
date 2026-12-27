@@ -49,6 +49,49 @@
   }
 }
 
+.copyableValue {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--oa-code-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.copyButton {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-xs);
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity var(--oa-transition-fast), color var(--oa-transition-fast), background var(--oa-transition-fast);
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
 .errorGroup {
   grid-column: 1 / -1;
   display: grid;

@@ -335,6 +335,9 @@
     heat-4: #2b5ac2,
   ));
 
+  --oa-border: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+  --oa-border-strong: color-mix(in srgb, var(--vscode-foreground) 24%, transparent);
+  --oa-surface-well: #f1f3f6;
   --oa-ok: #0f7b4b;
   --oa-ok-soft: rgba(15, 123, 75, 0.12);
   --oa-warn: #945700;

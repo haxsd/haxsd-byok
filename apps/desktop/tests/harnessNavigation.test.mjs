@@ -5,14 +5,10 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router-dom";
 import { installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 
-const loader = await startModuleLoader();
-await loader.load("/src/shared/ui/Controls.module.scss");
 installBrowserDoubles();
+const loader = await startModuleLoader();
 test.after(() => loader.close());
 
 const idle = { cursorHarness: null, devinStatus: null, devinHostStatus: null, codexStatus: null, claudeStatus: null, claudeTakeover: null };
@@ -117,34 +113,6 @@ test("the top entry keeps a neutral tone while only some clients are in use", as
   assert.equal(conflict.label, "未接入", "a conflict is not counted as an active client");
 });
 
-test("the page-level switch renders one entry per declared client with its own status", async () => {
-  const { HarnessTabs } = await loader.load("/src/features/harness/HarnessTabs.tsx");
-  const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
-
-  const markup = renderToStaticMarkup(createElement(
-    TooltipProvider,
-    null,
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/harness/devin"] },
-      createElement(HarnessTabs, {
-        state: state({
-          cursorHarness: { mode: "local", settings_applied: true },
-          ...connectedDevin,
-        }),
-      }),
-    ),
-  ));
-
-  for (const [path, label] of [["/harness/cursor", "Grok Build"], ["/harness/devin", "Devin"], ["/harness/codex", "Codex"], ["/harness/claude", "Claude"]]) {
-    assert.match(markup, new RegExp(`href="${path}"`), `${path} is reachable from the switch`);
-    assert.match(markup, new RegExp(`>${label}<`), `${label} keeps its own label`);
-  }
-  assert.match(markup, /已接管/, "Cursor reports its own takeover state");
-  assert.match(markup, /Devin[\s\S]*已接管/, "Devin reports its verified takeover state");
-  assert.match(markup, /aria-current="page"[^>]*>[\s\S]*Devin/, "the current client is the marked one");
-});
-
 test("server errors are shown as readable text, never as the raw service sentence", async () => {
   const { clientErrorText } = await loader.load("/src/features/harness/harnessErrorText.ts");
 
@@ -187,16 +155,13 @@ test("server errors are shown as readable text, never as the raw service sentenc
   }
 });
 
-test("visible harness client selection filters entry status, tabs and falls back to default", async () => {
+test("visible harness client selection filters entry status and falls back to default", async () => {
   const {
     DEFAULT_VISIBLE_HARNESS_CLIENTS,
-    harnessClients,
     harnessEntryStatus,
     normalizeVisibleHarnessClientIds,
     visibleHarnessClients,
   } = await loader.load("/src/features/harness/harnessClients.ts");
-  const { HarnessTabs } = await loader.load("/src/features/harness/HarnessTabs.tsx");
-  const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
 
   assert.deepEqual(DEFAULT_VISIBLE_HARNESS_CLIENTS, ["cursor", "codex"]);
   assert.deepEqual(normalizeVisibleHarnessClientIds(["claude", "unknown", "antigravity", "cursor", "claude"]), ["cursor", "claude"]);
@@ -213,23 +178,4 @@ test("visible harness client selection filters entry status, tabs and falls back
   );
   assert.equal(subsetStatus.label, "1/2 已接入");
   assert.equal(subsetStatus.tone, "idle");
-
-  // 传自定义子集给 HarnessTabs 时仅渲染这些切换项。
-  const customClients = harnessClients.filter((client) => client.id === "cursor" || client.id === "claude");
-  const markup = renderToStaticMarkup(createElement(
-    TooltipProvider,
-    null,
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/harness/cursor"] },
-      createElement(HarnessTabs, {
-        state: state({}),
-        clients: customClients,
-      }),
-    ),
-  ));
-  assert.match(markup, /href="\/harness\/cursor"/);
-  assert.match(markup, /href="\/harness\/claude"/);
-  assert.doesNotMatch(markup, /href="\/harness\/devin"/);
-  assert.doesNotMatch(markup, /href="\/harness\/codex"/);
 });

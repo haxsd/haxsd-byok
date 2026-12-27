@@ -15,6 +15,17 @@
 
 /* ---------- 模型库的工具条 ---------- */
 
+.libraryToolbar {
+  display: grid;
+  overflow: hidden;
+}
+
+.libraryFacts {
+  min-width: 0;
+  padding: var(--oa-space-3) var(--oa-card-padding);
+  border-bottom: 1px solid var(--oa-border);
+}
+
 .modelToolbar {
   display: flex;
   flex-wrap: wrap;
@@ -232,6 +243,11 @@
 .modelCard {
   position: relative;
   padding: var(--oa-card-padding);
+  transition: border-color var(--oa-transition-fast);
+
+  &:hover {
+    border-color: var(--oa-border-strong);
+  }
 }
 
 .modelCardContent {
@@ -339,32 +355,35 @@
   margin-top: auto;
 
   .testButton,
-  .secondaryAction {
+  .secondaryAction,
+  .ghostAction {
     flex: 0 1 auto;
     min-width: 0;
   }
 }
 
 .testButton,
-.secondaryAction {
+.secondaryAction,
+.ghostAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   height: 26px;
   padding: 0 10px;
-  color: var(--vscode-foreground);
-  background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
-  border: 1px solid transparent;
+  color: var(--oa-accent);
+  background: var(--oa-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--oa-accent) 28%, transparent);
   border-radius: var(--oa-radius-sm);
   font: inherit;
   font-size: type.$font-size-2xs;
   font-weight: type.$font-weight-medium;
   white-space: nowrap;
-  transition: background var(--oa-transition-fast);
+  transition: background var(--oa-transition-fast), border-color var(--oa-transition-fast), color var(--oa-transition-fast);
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--oa-accent) 22%, transparent);
+    border-color: color-mix(in srgb, var(--oa-accent) 42%, transparent);
   }
 
   &:focus-visible {
@@ -379,14 +398,26 @@
 }
 
 .secondaryAction {
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-foreground);
   background: transparent;
   border-color: var(--oa-border);
 
   &:hover:not(:disabled) {
     color: var(--vscode-foreground);
-    background: transparent;
+    background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
     border-color: var(--oa-border-strong);
+  }
+}
+
+.ghostAction {
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border-color: transparent;
+
+  &:hover:not(:disabled) {
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+    border-color: transparent;
   }
 }
 
@@ -666,6 +697,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--oa-space-4);
+
+  /* 弹窗内所有 Select 与 TextInput/Combobox 统一为 34px 高度与圆角，消除基线不齐。 */
+  :global([role="combobox"]) {
+    height: 34px;
+    border-radius: var(--oa-radius-md);
+  }
+}
+
+.fieldError {
+  color: var(--oa-bad);
+  font-size: type.$font-size-2xs;
+  line-height: type.$line-height-snug;
 }
 
 .command {
@@ -699,8 +742,7 @@
 .checkboxCell {
   display: flex;
   align-items: center;
-  min-height: 34px;
-  padding-top: 20px;
+  min-height: 28px;
 }
 
 .advancedCount {

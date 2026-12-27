@@ -7,7 +7,7 @@ import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { portInputValue } from "../../shared/utils/portInput";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
-import { copyIcon, keyIcon, providerIcon, terminalIcon } from "../../shared/ui/icons";
+import { alertCircleIcon, copyIcon, keyIcon, providerIcon, terminalIcon } from "../../shared/ui/icons";
 import { clientErrorText, writeFailureText } from "../harness/harnessErrorText";
 import { DeveloperSettings, SettingsGroup } from "../harness/SettingsLayers";
 import { claudeAliasOptions } from "./claudeTakeoverPlan";
@@ -90,6 +90,7 @@ export function ClaudeGatewayCard({
                   <TooltipTrigger label={t("复制网关地址")}>
                     <button
                       type="button"
+                      className={styles.copyButton}
                       aria-label={t("复制网关地址")}
                       disabled={!status?.base_url}
                       onClick={() => onCopy(status?.base_url ?? "", t("网关地址已复制"))}
@@ -107,6 +108,7 @@ export function ClaudeGatewayCard({
                   <TooltipTrigger label={t("复制 token")}>
                     <button
                       type="button"
+                      className={styles.copyButton}
                       aria-label={t("复制 token")}
                       disabled={!status?.token}
                       onClick={() => onCopy(status?.token ?? "", t("token 已复制"))}
@@ -139,7 +141,7 @@ export function ClaudeGatewayCard({
         </SettingsGroup>
 
         <SettingsGroup title={t("模型别名")} description={t("客户端按家族请求时使用；留空回落到默认模型")}>
-          <div className={styles.fields}>
+          <div className={styles.aliasFields}>
             <FormField label={t("Sonnet 别名")}>
               <ModelSelect
                 mode="single"
@@ -174,9 +176,10 @@ export function ClaudeGatewayCard({
         </SettingsGroup>
       </DeveloperSettings>
 
-      {status?.last_error && <p className={styles.error} role="alert">
-        {t("网关最近的错误：{error}", { error: clientErrorText(status.last_error) })}
-      </p>}
+      {status?.last_error && <div className={styles.errorBanner} role="alert">
+        <Icon icon={alertCircleIcon} size="1.05em" />
+        <span>{t("网关最近的错误：{error}", { error: clientErrorText(status.last_error) })}</span>
+      </div>}
     </div>
   </TitledCard>;
 }

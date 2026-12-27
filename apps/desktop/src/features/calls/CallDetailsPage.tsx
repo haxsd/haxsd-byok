@@ -10,7 +10,7 @@ import { Card } from "../../shared/ui/Card";
 import { callRouteLabel, callStatusLabel, callStatusTone } from "../../shared/utils/callStatus";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
 import { formatDuration } from "../../shared/utils/relativeTime";
-import { alertCircleIcon, activityIcon, refreshIcon, chevronLeftIcon } from "../../shared/ui/icons";
+import { alertCircleIcon, refreshIcon, chevronLeftIcon } from "../../shared/ui/icons";
 import styles from "./CallDetailsPage.module.scss";
 import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
 
@@ -66,7 +66,7 @@ export function CallDetailsPage() {
           <span>{formatDuration(call.duration_ms)}</span>
           <span>TTFB {formatDuration(call.ttfb_ms)}</span>
           <span>{t("{tokens} 个 Token", { tokens: formatCompactInteger(tokens) })}</span>
-          <span className={styles.modelId}>{call.model_id}</span>
+          {call.display_name && call.display_name !== call.model_id && <span className={styles.modelId}>{call.model_id}</span>}
         </div>}
       </header>
       {error
@@ -80,8 +80,19 @@ export function CallDetailsPage() {
           </Button>}
         /></Card>
         : detail
-          ? <Card className={styles.body}><div className={styles.bodyInner}><CallDetails detail={detail} /></div></Card>
-          : <Card className={styles.body}><EmptyState icon={activityIcon} title={t("正在加载调用详情…")} /></Card>}
+          ? <Card className={styles.body}><div className={styles.bodyInner}><CallDetails detail={detail} embedded={canReturn} /></div></Card>
+          : <Card className={styles.body}><div className={styles.skeleton} aria-busy="true" aria-label={t("正在加载调用详情…")}>
+            <div className={styles.skeletonTabs}>
+              <span className={styles.skeletonBar} />
+              <span className={styles.skeletonBar} />
+              <span className={styles.skeletonBar} />
+            </div>
+            <div className={styles.skeletonGrid}>
+              <span className={styles.skeletonBlock} />
+              <span className={styles.skeletonBlock} />
+              <span className={styles.skeletonBlock} />
+            </div>
+          </div></Card>}
     </ScrollableContent>
   </main>;
 }

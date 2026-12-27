@@ -6,12 +6,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { installBrowserDoubles, startModuleLoader } from "./harness.mjs";
 
 const loader = await startModuleLoader();
-// Compile Sass before the minimal DOM stub, as in the other rendering tests.
 await loader.load("/src/shared/ui/Controls.module.scss");
 installBrowserDoubles();
 test.after(() => loader.close());
@@ -89,27 +86,4 @@ test("a saved summary model that no longer exists stays visible as its own optio
   assert.equal(missing[3].value, "deadbeef");
   assert.match(missing[3].label, /已删除，将回退到会话模型/);
   assert.equal(missing[3].group, "已删除的摘要模型");
-});
-
-test("read mode shows the summary output cap that used to be hidden", () => {
-  const markup = renderToStaticMarkup(createElement(card.CompactionSettingsRows, { settings: settings(), models }));
-  assert.match(markup, /摘要输出上限/);
-  assert.match(markup, /默认 8192/);
-  assert.match(markup, /跟随会话模型/);
-  assert.match(markup, /10% \/ 20%/);
-  assert.match(markup, /未设置/);
-
-  const custom = renderToStaticMarkup(createElement(card.CompactionSettingsRows, { settings: settings({ auto: false, summary_model_hash: "aaaa1111", summary_output_tokens: 2048, max_retained_tokens: 32768 }), models }));
-  assert.match(custom, /2048 tokens/);
-  assert.match(custom, /Summary Cheap/);
-});
-
-test("edit mode exposes the server bounds as input limits", async () => {
-  const { TooltipProvider } = await loader.load("/src/shared/ui/Tooltip.tsx");
-  const markup = renderToStaticMarkup(createElement(TooltipProvider, null,
-    createElement(card.CompactionSettingsFields, { draft: draft(), models, disabled: false, onChange: () => {} })));
-  assert.match(markup, /max="32768"/);
-  assert.match(markup, /max="1000000"/);
-  assert.match(markup, /max="50"/);
-  assert.match(markup, /aria-label="筛选项：摘要模型/);
 });

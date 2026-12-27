@@ -9,18 +9,28 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--oa-space-4);
+  gap: 0;
 }
 
 .categories {
+  position: relative;
+  z-index: 2;
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  background: var(--vscode-editor-background);
   border-bottom: 1px solid var(--oa-border);
+  box-shadow: 0 6px 12px -10px rgb(0 0 0 / 35%);
+
+  &::-webkit-scrollbar { display: none; }
 }
 
 .category {
+  flex: 0 0 auto;
   padding: 9px 12px;
   color: var(--vscode-descriptionForeground);
   background: transparent;
@@ -30,6 +40,7 @@
   font-size: type.$font-size-base;
   cursor: pointer;
   white-space: nowrap;
+  transition: color var(--oa-transition-fast), border-color var(--oa-transition-fast);
 
   &:hover { color: var(--vscode-foreground); }
   &[aria-current="page"] { color: var(--vscode-foreground); border-bottom-color: var(--oa-accent); }
@@ -38,7 +49,7 @@
 
 .search { width: 240px; }
 .content { flex: 1 1 auto; min-width: 0; min-height: 0; }
-.contentInner { display: grid; gap: var(--oa-space-4); padding-bottom: var(--oa-space-5); }
+.contentInner { display: grid; gap: var(--oa-space-4); padding-top: var(--oa-space-4); padding-bottom: var(--oa-space-5); }
 .cards { display: grid; gap: var(--oa-space-3); }
 .cards[hidden], .cards > [hidden] { display: none; }
 .resultsHeading { margin: 0; font-size: type.$font-size-base; font-weight: type.$font-weight-medium; }
@@ -103,12 +114,13 @@
 .themeSwatch {
   display: block;
   width: 72px;
-  height: 38px;
+  height: 40px;
   border: 1px solid var(--oa-border-strong);
   border-radius: var(--oa-radius-md);
-  &[data-theme-id="midnight"] { background: #0b0e14; border-top: 5px solid #7c9cff; }
-  &[data-theme-id="default-dark"] { background: #141414; border-top: 5px solid #49b0ff; }
-  &[data-theme-id="default-light"] { background: #f5f5f5; border-top: 5px solid #1d64e0; }
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 14%, transparent);
+  &[data-theme-id="midnight"] { background: linear-gradient(180deg, #131a29 0 38%, #090d16 38%); border-top: 4px solid #7c9cff; }
+  &[data-theme-id="default-dark"] { background: linear-gradient(180deg, #1f1f1f 0 38%, #141414 38%); border-top: 4px solid #49b0ff; }
+  &[data-theme-id="default-light"] { background: linear-gradient(180deg, #ffffff 0 38%, #ebedf0 38%); border-color: rgba(25, 25, 25, 0.24); border-top: 4px solid #1d64e0; }
 }
 .themeLabel { color: var(--vscode-descriptionForeground); }
 .languageControl { width: 180px; flex: 0 0 auto; }
@@ -116,7 +128,6 @@
 .portFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oa-space-3) var(--oa-space-6); }
 .portValue { min-width: 0; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--oa-space-4); span { color: var(--vscode-descriptionForeground); font-family: var(--oa-number-font); font-variant-numeric: tabular-nums; } }
 .cardActions { display: flex; align-items: center; gap: 6px; }
-.empty { display: grid; justify-items: start; gap: var(--oa-space-3); padding: var(--oa-card-padding); }
 /* 阈值提示：比设置项正文弱一级，读起来是"解释"而不是"报错"。 */
 .storageHint { margin: 0; padding: 0 var(--oa-card-padding) var(--oa-card-padding); color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
 .storageSummary {

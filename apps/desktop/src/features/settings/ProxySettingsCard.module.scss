@@ -43,17 +43,6 @@
   text-align: right;
 }
 
-.headerAction {
-  padding: 4px;
-  color: var(--vscode-textLink-foreground);
-  background: transparent;
-  border: 0;
-  font-size: type.$font-size-xs;
-
-  &:hover { color: var(--vscode-textLink-activeForeground); }
-  &:disabled { opacity: .5; }
-}
-
 .actionGroup {
   display: flex;
   align-items: center;

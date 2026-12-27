@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, configuredPluginModels, type Model, type ModelInput } from "../../shared/api";
 import { clientErrorText } from "../harness/harnessErrorText";
 import { CursorModelCards, cursorModelGroups, type CursorModelGroup, type CursorModelGrouping } from "./CursorModelCards";
-import { CursorModelEditor, emptyCursorModelDraft, type CursorModelDraft } from "./CursorModelEditor";
+import { CursorModelEditor, emptyCursorModelDraft, type CursorModelDraft, type ModelDraftErrorField, type ModelDraftErrors } from "./CursorModelEditor";
 import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
 import { ModelCapabilityProbeModal, type CapabilityProbeState } from "./ModelCapabilityProbeModal";
 import { classifyModelTestFailure } from "./modelTestOutcome";
@@ -48,6 +48,8 @@ export function ModelLibraryPage() {
   const message = useMessage();
   const [draft, setDraft] = useState<CursorModelDraft | null>(null);
   const [editing, setEditing] = useState<Model | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<ModelDraftErrors>({});
+  const [forceAdvancedOpenKey, setForceAdvancedOpenKey] = useState(0);
   const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [discoveryModels, setDiscoveryModels] = useState<string[]>([]);
   const [discovering, setDiscovering] = useState(false);
@@ -148,14 +150,20 @@ export function ModelLibraryPage() {
     const next = emptyCursorModelDraft();
     next.model.sort_order = models.length + 1;
     setEditing(null);
+    setFieldErrors({});
+    setForceAdvancedOpenKey(0);
     setModelOptions([]);
     setDiscoveryModels([]);
+    message.clear();
     setDraft(next);
   };
   const openEdit = (model: Model) => {
     setEditing(model);
+    setFieldErrors({});
+    setForceAdvancedOpenKey(0);
     setModelOptions([model.model_id]);
     setDiscoveryModels([]);
+    message.clear();
     setDraft({
       providerId: `builtin/${model.type}`,
       familySource: model.model_family === inferModelFamily(model.model_id, model.base_url) ? "auto" : "manual",
@@ -215,8 +223,35 @@ export function ModelLibraryPage() {
       setDiscovering(false);
     }
   };
+  const clearFieldError = useCallback((field: ModelDraftErrorField) => {
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }, []);
+  const focusInvalidField = (field: ModelDraftErrorField) => {
+    window.requestAnimationFrame(() => {
+      const container = document.getElementById("model-editor-modal");
+      const target = container?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+      const focusable = target?.matches("input,button,select,textarea")
+        ? target
+        : target?.querySelector<HTMLElement>("input,button,select,textarea");
+      (focusable ?? target)?.scrollIntoView({ block: "nearest" });
+      (focusable ?? target)?.focus();
+    });
+  };
   const persist = async (): Promise<Model | null> => {
     if (!draft) return null;
+    const validation = validateModelDraft(draft, editing !== null);
+    if (validation.firstField) {
+      setFieldErrors(validation.errors);
+      if (validation.hasAdvancedError) setForceAdvancedOpenKey((key) => key + 1);
+      focusInvalidField(validation.firstField);
+      return null;
+    }
+    setFieldErrors({});
     const input = draftInput(draft, editing !== null);
     if (editing) return appStore.updateCursorModel(editing.model_hash, input);
     return (await appStore.createModels([input]))?.[0] ?? null;
@@ -275,6 +310,7 @@ export function ModelLibraryPage() {
       if (await persist()) {
         setDraft(null);
         setEditing(null);
+        setFieldErrors({});
         setDiscoveryModels([]);
       }
     } catch (cause) {
@@ -560,53 +596,53 @@ export function ModelLibraryPage() {
         />;
 
     const content = <div className={styles.page}>
-      {/* 统计条只放有信息量的数字：哪些该出现由 modelLibraryFacts 决定，
-          否则「插件模型 0、测试通过 0、测试失败 0」三个 0 只是噪音。 */}
-      {facts.length > 0 && <Card className={styles.summary}>
-        <div className={`${toolbar.facts} ${styles.facts}`}>
-          {facts.map((kind) => kind === "models"
-            ? <Fact key={kind} label={t("模型")} value={String(models.length)} />
-            : kind === "providers"
-              ? <Fact key={kind} label={t("供应商")} value={String(providerGroups.length)} />
-              : kind === "pluginModels"
-                ? <Fact key={kind} label={t("插件模型")} value={String(pluginModels.length)} />
-                : kind === "testsPassed"
-                  ? <Fact key={kind} label={t("测试通过")} value={String(testedOk)} tone={testedOk > 0 ? "ok" : "none"} />
-                  : <Fact key={kind} label={t("测试失败")} value={String(testedFailed)} tone={testedFailed > 0 ? "bad" : "none"} />)}
+      <Card className={styles.libraryToolbar}>
+        {facts.length > 0 && <div className={styles.libraryFacts}>
+          <div className={`${toolbar.facts} ${styles.facts}`}>
+            {facts.map((kind) => kind === "models"
+              ? <Fact key={kind} label={t("模型")} value={String(models.length)} />
+              : kind === "providers"
+                ? <Fact key={kind} label={t("供应商")} value={String(providerGroups.length)} />
+                : kind === "pluginModels"
+                  ? <Fact key={kind} label={t("插件模型")} value={String(pluginModels.length)} />
+                  : kind === "testsPassed"
+                    ? <Fact key={kind} label={t("测试通过")} value={String(testedOk)} tone={testedOk > 0 ? "ok" : "none"} />
+                    : <Fact key={kind} label={t("测试失败")} value={String(testedFailed)} tone={testedFailed > 0 ? "bad" : "none"} />)}
+          </div>
+        </div>}
+        <div className={styles.modelToolbar}>
+          <SearchInput
+            className={styles.modelSearch}
+            value={search}
+            onValueChange={updateSearch}
+            ariaLabel={t("搜索模型")}
+            placeholder={t("搜模型名称、ID 或地址…")}
+          />
+          <Segmented
+            ariaLabel={t("模型分组方式")}
+            value={grouping}
+            options={[
+              { value: "flat", label: t("默认平铺") },
+              ...(canGroupByProvider ? [{ value: "provider" as CursorModelGrouping, label: t("按供应商") }] : []),
+              ...(canGroupByType ? [{ value: "type" as CursorModelGrouping, label: t("按类型") }] : []),
+            ]}
+            onChange={setGrouping}
+          />
+          <span className={toolbar.spacer} />
+          <button
+            type="button"
+            className={styles.batchTest}
+            disabled={cursorBusy || (!batchTesting && testingModelHashes.size > 0)}
+            onClick={() => void (batchTesting ? cancelAllModelTests() : testAllModels())}
+          >
+            <Icon icon={playIcon} size="1.05em" />
+            {batchTesting
+              ? (batchProgress
+                ? t("取消全部测试（{done}/{total}）", { done: batchProgress.done, total: batchProgress.total })
+                : t("取消全部测试"))
+              : t("一键测试")}
+          </button>
         </div>
-      </Card>}
-      <Card className={styles.modelToolbar}>
-        <SearchInput
-          className={styles.modelSearch}
-          value={search}
-          onValueChange={updateSearch}
-          ariaLabel={t("搜索模型")}
-          placeholder={t("搜模型名称、ID 或地址…")}
-        />
-        <Segmented
-          ariaLabel={t("模型分组方式")}
-          value={grouping}
-          options={[
-            { value: "flat", label: t("默认平铺") },
-            ...(canGroupByProvider ? [{ value: "provider" as CursorModelGrouping, label: t("按供应商") }] : []),
-            ...(canGroupByType ? [{ value: "type" as CursorModelGrouping, label: t("按类型") }] : []),
-          ]}
-          onChange={setGrouping}
-        />
-        <span className={toolbar.spacer} />
-        <button
-          type="button"
-          className={styles.batchTest}
-          disabled={cursorBusy || (!batchTesting && testingModelHashes.size > 0)}
-          onClick={() => void (batchTesting ? cancelAllModelTests() : testAllModels())}
-        >
-          <Icon icon={playIcon} size="1.05em" />
-          {batchTesting
-            ? (batchProgress
-              ? t("取消全部测试（{done}/{total}）", { done: batchProgress.done, total: batchProgress.total })
-              : t("取消全部测试"))
-            : t("一键测试")}
-        </button>
       </Card>
       {list}
     </div>;
@@ -627,8 +663,8 @@ export function ModelLibraryPage() {
         />}
         sections={[{ key: "model-library", estimatedHeight: Math.max(360, estimatedListViewport), content }]}
       />
-      <Modal fullHeight open={draft !== null} title={editing ? t("编辑模型") : t("添加模型")} banner={draft && (editorTesting(editing, testingModelHashes) || (editing && modelTestResults.get(editing.model_hash))) ? <CursorModelTestResult state={editing ? modelTestResults.get(editing.model_hash) : undefined} testing={editorTesting(editing, testingModelHashes)} /> : undefined} busy={cursorBusy || savingAndTesting || bulkAdding} onClose={() => { if (editing && editorTesting(editing, testingModelHashes)) void cancelModelTest(editing.model_hash); setDraft(null); setEditing(null); setDiscoveryModels([]); }} onSubmit={() => void save()} submitLabel={t("保存")} submitDisabled={discoveryModels.length > 1} secondaryAction={<button type="button" className={controls.secondary} disabled={cursorBusy || savingAndTesting || bulkAdding || discoveryModels.length > 1} onClick={() => void (editing && editorTesting(editing, testingModelHashes) ? cancelModelTest(editing.model_hash) : saveAndTest())}>{savingAndTesting ? t("处理中…") : editing && editorTesting(editing, testingModelHashes) ? t("取消测试") : t("保存并测试")}</button>}>
-        {draft && <CursorModelEditor key={editing?.model_hash ?? "new"} draft={draft} modelOptions={modelOptions} discovering={discovering} hasStoredKey={editing !== null} onChange={(next) => { setDraft(next); setDiscoveryModels([]); }} onDiscover={discover} />}
+      <Modal id="model-editor-modal" open={draft !== null} title={editing ? t("编辑模型") : t("添加模型")} banner={draft && (editorTesting(editing, testingModelHashes) || (editing && modelTestResults.get(editing.model_hash))) ? <CursorModelTestResult state={editing ? modelTestResults.get(editing.model_hash) : undefined} testing={editorTesting(editing, testingModelHashes)} /> : undefined} busy={cursorBusy || savingAndTesting || bulkAdding} onClose={() => { if (editing && editorTesting(editing, testingModelHashes)) void cancelModelTest(editing.model_hash); setDraft(null); setEditing(null); setFieldErrors({}); setDiscoveryModels([]); message.clear(); }} onSubmit={() => void save()} submitLabel={t("保存")} submitDisabled={discoveryModels.length > 1} secondaryAction={<button type="button" className={controls.secondary} disabled={cursorBusy || savingAndTesting || bulkAdding || discoveryModels.length > 1} onClick={() => void (editing && editorTesting(editing, testingModelHashes) ? cancelModelTest(editing.model_hash) : saveAndTest())}>{savingAndTesting ? t("处理中…") : editing && editorTesting(editing, testingModelHashes) ? t("取消测试") : t("保存并测试")}</button>}>
+        {draft && <CursorModelEditor key={editing?.model_hash ?? "new"} draft={draft} modelOptions={modelOptions} discovering={discovering} hasStoredKey={editing !== null} errors={fieldErrors} forceAdvancedOpenKey={forceAdvancedOpenKey} onChange={(next) => { setDraft(next); setDiscoveryModels([]); }} onClearError={clearFieldError} onDiscover={discover} />}
         {draft && !editing && discoveryModels.length > 1 && <ModelDiscoveryPicker
           models={discoveryModels}
           existing={existingDiscoveryIds(models, draft.model)}
@@ -699,6 +735,70 @@ function sharedValue(values: string[]): string | null {
   return rest.every((value) => value === first) ? first : null;
 }
 
+const ADVANCED_ERROR_FIELDS: ReadonlySet<ModelDraftErrorField> = new Set([
+  "context_window_tokens",
+  "max_output_tokens",
+  "thinking_budget_tokens",
+  "custom_headers",
+  "extra_params",
+]);
+
+function validateModelDraft(draft: CursorModelDraft, keepStoredKey: boolean): {
+  errors: ModelDraftErrors;
+  firstField: ModelDraftErrorField | null;
+  hasAdvancedError: boolean;
+} {
+  const errors: ModelDraftErrors = {};
+  const model = draft.model;
+  if (!model.base_url.trim()) {
+    errors.base_url = model.use_full_url ? t("请填写完整请求 URL") : t("请填写服务器地址");
+  }
+  if (!keepStoredKey && !model.api_key.trim()) {
+    errors.api_key = t("请填写 API Key");
+  }
+  if (!model.model_id.trim()) {
+    errors.model_id = t("请填写模型名称");
+  }
+  if (!model.display_name.trim()) {
+    errors.display_name = t("请填写显示名称");
+  }
+  const checks: Array<[ModelDraftErrorField, string, number | null]> = [
+    ["context_window_tokens", t("上下文窗口 Token"), model.context_window_tokens],
+    ["max_output_tokens", t("最大输出 Token"), model.type === "openai" ? model.max_completion_tokens : model.anthropic_max_tokens],
+    ["thinking_budget_tokens", t("思考预算 Token"), model.thinking_budget_tokens],
+  ];
+  for (const [field, label, value] of checks) {
+    if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) {
+      errors[field] = t("{label} 必须是大于 0 的整数", { label });
+    }
+  }
+  try {
+    parseHeaders(draft.customHeadersText);
+  } catch (cause) {
+    errors.custom_headers = errorText(cause);
+  }
+  try {
+    if (model.type === "openai") parseObject(draft.openAIExtraParamsText, t("OpenAI 额外参数"));
+    else parseObject(draft.anthropicExtraParamsText, t("Anthropic 额外参数"));
+  } catch (cause) {
+    errors.extra_params = errorText(cause);
+  }
+  const order: ModelDraftErrorField[] = [
+    "base_url",
+    "api_key",
+    "model_id",
+    "display_name",
+    "context_window_tokens",
+    "max_output_tokens",
+    "thinking_budget_tokens",
+    "custom_headers",
+    "extra_params",
+  ];
+  const firstField = order.find((field) => Boolean(errors[field])) ?? null;
+  const hasAdvancedError = order.some((field) => Boolean(errors[field]) && ADVANCED_ERROR_FIELDS.has(field));
+  return { errors, firstField, hasAdvancedError };
+}
+
 /** 只校验整批模型共用的 provider 配置；批量新增时每项身份由模型 ID 单独写入。 */
 function draftProviderInput(draft: CursorModelDraft, keepStoredKey: boolean): ModelInput {
   const model = {
@@ -708,9 +808,13 @@ function draftProviderInput(draft: CursorModelDraft, keepStoredKey: boolean): Mo
     api_key: draft.model.api_key.trim(),
     tooltip_data: draft.model.tooltip_data.trim(),
     model_id: draft.model.model_id.trim(),
-    openai_extra_params: parseObject(draft.openAIExtraParamsText, t("OpenAI 额外参数")),
+    openai_extra_params: draft.model.type === "openai"
+      ? parseObject(draft.openAIExtraParamsText, t("OpenAI 额外参数"))
+      : safeParseObject(draft.openAIExtraParamsText, draft.model.openai_extra_params),
     custom_headers: parseHeaders(draft.customHeadersText),
-    anthropic_extra_params: parseObject(draft.anthropicExtraParamsText, t("Anthropic 额外参数")),
+    anthropic_extra_params: draft.model.type === "anthropic"
+      ? parseObject(draft.anthropicExtraParamsText, t("Anthropic 额外参数"))
+      : safeParseObject(draft.anthropicExtraParamsText, draft.model.anthropic_extra_params),
   };
   if (!model.base_url || (!keepStoredKey && !model.api_key)) throw new Error(t("服务器地址或完整请求 URL 和 API Key 不能为空"));
   for (const [label, value] of [[t("上下文窗口 Token"), model.context_window_tokens], [t("最大输出 Token"), model.type === "openai" ? model.max_completion_tokens : model.anthropic_max_tokens], [t("思考预算 Token"), model.thinking_budget_tokens]] as const) {
@@ -747,6 +851,10 @@ function parseObject(text: string, label: string): Record<string, unknown> {
   try { parsed = JSON.parse(text || "{}"); } catch { throw new Error(t("{label} 必须是有效 JSON", { label })); }
   if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error(t("{label} 必须是 JSON 对象", { label }));
   return parsed as Record<string, unknown>;
+}
+
+function safeParseObject(text: string, fallback: Record<string, unknown>): Record<string, unknown> {
+  try { return parseObject(text, ""); } catch { return fallback; }
 }
 
 function errorText(cause: unknown) {

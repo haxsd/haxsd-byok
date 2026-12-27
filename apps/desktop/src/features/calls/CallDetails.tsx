@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { CallDetail, LlmCall } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
+import { EmptyState } from "../../shared/ui/EmptyState";
 import { JsonEditor } from "../../shared/ui/JsonEditor";
 import { Tabs, type TabItem } from "../../shared/ui/Tabs";
+import { informationOutlineIcon } from "../../shared/ui/icons";
 import { formatBytes } from "../settings/storageHint";
 import { CallFacts } from "./CallFacts";
 import { RESPONSE_PREVIEW_BYTES, responsePreview } from "./responsePreview";
@@ -93,9 +95,13 @@ export function CallDetails({ detail, embedded = false }: { detail: CallDetail; 
         <div className={styles.meta}>{t("字节数")}：{request.byte_count}</div>
         <h4>{t("请求头")}</h4><LazyJsonEditor ariaLabel={t("请求头")} source={request.headers} />
         <h4>{t("请求体")}</h4><LazyJsonEditor ariaLabel={t("请求体")} source={request.body} detail />
-      </> : <div className={styles.empty}>
-        <span>{t("未记录请求内容，")}{settingsHint}</span>
-        {!standalone && <Button size="small" onClick={openUsageSettings}>{t("前往设置")}</Button>}
+      </> : <div className={styles.emptyCard}>
+        <EmptyState
+          icon={informationOutlineIcon}
+          title={t("未记录请求内容")}
+          description={settingsHint}
+          actions={!standalone ? <Button size="small" onClick={openUsageSettings}>{t("前往设置")}</Button> : undefined}
+        />
       </div>}
     </section> },
     { value: "response", label: t("响应流"), content: <ResponseTabContent chunks={chunks} showAll={showAllResponse} onShowAll={() => setShowAllResponse(true)} onOpenSettings={openUsageSettings} showSettingsButton={!standalone} settingsHint={settingsHint} /> },
@@ -133,9 +139,13 @@ function ResponseTabContent({ chunks, showAll, onShowAll, onOpenSettings, showSe
       </div>}
       <JsonEditor ariaLabel={t("响应流")} value={response.text} readOnly detail />
       {response.truncated && <small>{t("默认只渲染前 {limit}；点「显示全部」会一次性加载整段响应。", { limit: formatBytes(RESPONSE_PREVIEW_BYTES) })}</small>}
-    </> : <div className={styles.empty}>
-      <span>{t("未记录响应内容，")}{settingsHint}</span>
-      {showSettingsButton && <Button size="small" onClick={onOpenSettings}>{t("前往设置")}</Button>}
+    </> : <div className={styles.emptyCard}>
+      <EmptyState
+        icon={informationOutlineIcon}
+        title={t("未记录响应内容")}
+        description={settingsHint}
+        actions={showSettingsButton ? <Button size="small" onClick={onOpenSettings}>{t("前往设置")}</Button> : undefined}
+      />
     </div>}
   </section>;
 }

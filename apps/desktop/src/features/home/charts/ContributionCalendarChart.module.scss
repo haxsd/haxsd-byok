@@ -35,8 +35,24 @@
   }
 }
 
+.gridScroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oa-border-strong) transparent;
+  -webkit-overflow-scrolling: touch;
+
+  &[data-overflow="true"] {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, black 14px, black 100%);
+    mask-image: linear-gradient(to right, transparent 0, black 14px, black 100%);
+  }
+}
+
 .grid {
-  flex: 0 0 auto;
+  display: block;
   overflow: visible;
 }
 
@@ -104,6 +120,13 @@
   margin-left: var(--oa-space-2);
   color: color-mix(in srgb, var(--vscode-descriptionForeground) 80%, transparent);
   font-style: italic;
+}
+
+.scrollHint {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-3xs;
+  white-space: nowrap;
 }
 
 .tooltipContent {

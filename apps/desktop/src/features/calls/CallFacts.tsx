@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type LlmCall } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
+import { Icon } from "../../shared/ui/Icon";
+import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
+import { checkIcon, copyIcon } from "../../shared/ui/icons";
 import { callClientLabel } from "../../shared/utils/callStatus";
 import { useAppStoreSelector } from "../../shared/store/appStore";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
@@ -211,12 +214,48 @@ function numberText(value: number | null | undefined) {
   return value === null || value === undefined || !Number.isFinite(value) ? "-" : String(value);
 }
 
+const COPYABLE_FACT_LABELS = new Set([
+  "Call ID",
+  "Run ID",
+  "Conversation ID",
+  "Model Hash",
+]);
+
+function CopyFactButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  if (!value || value === "-") return null;
+  return <TooltipTrigger label={copied ? t("已复制") : t("复制")}>
+    <button
+      type="button"
+      className={styles.copyButton}
+      aria-label={copied ? t("已复制") : t("复制")}
+      onClick={() => void api.copyCursorText(value).then(() => setCopied(true)).catch(() => undefined)}
+    >
+      <Icon icon={copied ? checkIcon : copyIcon} size="0.95em" />
+    </button>
+  </TooltipTrigger>;
+}
+
 function FactGroup({ title, rows }: { title: string; rows: Array<[string, string]> }) {
+  const urlLabels = new Set([t("上游地址"), t("请求地址")]);
   return <div className={styles.factGroup}>
     <span className={styles.factTitle}>{title}</span>
-    <dl>{rows.map(([label, value]) => <div key={label}>
-      <dt>{label}</dt>
-      <dd title={value}>{value || "-"}</dd>
-    </div>)}</dl>
+    <dl>{rows.map(([label, value]) => {
+      const copyable = (COPYABLE_FACT_LABELS.has(label) || urlLabels.has(label)) && value && value !== "-";
+      return <div key={label}>
+        <dt>{label}</dt>
+        <dd title={value} className={copyable ? styles.copyableValue : undefined}>
+          <span>{value || "-"}</span>
+          {copyable && <CopyFactButton value={value} />}
+        </dd>
+      </div>;
+    })}</dl>
   </div>;
 }

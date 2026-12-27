@@ -131,7 +131,32 @@
 .actionRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--oa-space-2);
+}
+
+.cleanupAction {
+  margin-left: auto;
+}
+
+.dangerAction {
+  margin-left: auto;
+  color: var(--oa-bad);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--oa-bad) 36%, transparent);
+
+  &:hover:not(:disabled) {
+    color: var(--oa-bad);
+    background: var(--oa-bad-soft);
+    border-color: color-mix(in srgb, var(--oa-bad) 55%, transparent);
+  }
+}
+
+@media (max-width: 640px) {
+  .cleanupAction,
+  .dangerAction {
+    margin-left: 0;
+  }
 }
 
 .guide {

@@ -26,7 +26,9 @@
     margin: 0;
     font-size: type.$font-size-xl;
     font-weight: type.$font-weight-semibold;
+    line-height: type.$line-height-snug;
     letter-spacing: type.$letter-spacing-tight;
+    text-wrap: balance;
   }
 
   p {
@@ -198,7 +200,7 @@
 
   p {
     margin: 0;
-    max-width: 86ch;
+    max-width: 68ch;
     color: var(--vscode-descriptionForeground);
     font-size: type.$font-size-xs;
     line-height: type.$line-height-normal;
@@ -295,7 +297,7 @@
   p {
     margin: 0 0 var(--oa-space-3);
     padding-left: calc(var(--oa-space-4) + 4px);
-    max-width: 92ch;
+    max-width: 68ch;
     color: var(--vscode-descriptionForeground);
     font-size: type.$font-size-xs;
     line-height: type.$line-height-normal;
@@ -338,6 +340,7 @@
   gap: var(--oa-space-3);
   margin: 0;
   padding: var(--oa-card-padding);
+  max-width: 72ch;
 
   li {
     display: grid;

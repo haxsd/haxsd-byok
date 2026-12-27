@@ -3,12 +3,10 @@
 .region {
   position: fixed;
   z-index: 16000;
-  /* 落在顶部三条带之下：导航条 + 接入切换带 + 标题带的下边界就是内容上边界
-     （--app-content-top 由 AppLayout 声明），再留一档间距。提示条因此既不压住
-     主菜单入口，也不与接入切换带、标题带重叠；间距同时保证 8px 的入场位移
-     不会越过标题带。以前这里写死 48px，比导航条下沿还低，长提示会盖住主菜单。 */
-  top: calc(var(--window-safe-top) + 5px + var(--app-nav-height) + 8px);
-  right: var(--app-page-gutter);
+  /* 落在顶部所有固定带（导航条 + 接入切换带 + 标题带 + 移动端操作带）之下，
+     避免提示条盖住右上角的刷新/添加模型等页面动作。 */
+  top: calc(var(--app-content-top, calc(var(--window-safe-top) + 5px + var(--app-nav-height))) + 8px);
+  right: max(var(--app-page-padding, var(--app-page-gutter)), calc((100% - var(--app-page-max-width)) / 2));
   left: auto;
   display: flex;
   justify-content: flex-end;
@@ -21,7 +19,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--oa-space-3);
-  padding: 10px var(--oa-space-4);
+  padding: 10px 10px 10px var(--oa-space-4);
   color: var(--vscode-notifications-foreground);
   background: var(--vscode-notifications-background);
   border: 1px solid var(--vscode-notifications-border);
@@ -56,7 +54,49 @@
 }
 
 .text {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.close {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  margin-top: -2px;
+  padding: 0;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-xs);
+  cursor: pointer;
+  transition: color var(--oa-transition-fast), background var(--oa-transition-fast);
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
+@media (max-width: 768px) {
+  .region {
+    top: auto;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    justify-content: center;
+  }
+
+  .message {
+    max-width: 100%;
+    width: fit-content;
+  }
 }
 
 .leaving {

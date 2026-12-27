@@ -91,6 +91,26 @@
   overflow-wrap: anywhere;
 }
 
+.errorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oa-space-2);
+  margin: 0 16px 16px;
+  padding: 10px 12px;
+  color: var(--oa-bad);
+  background: var(--oa-bad-soft);
+  border: 1px solid color-mix(in srgb, var(--oa-bad) 32%, transparent);
+  border-radius: var(--oa-radius-sm);
+  font-size: type.$font-size-xs;
+  line-height: type.$line-height-snug;
+  overflow-wrap: anywhere;
+
+  > div {
+    flex: 0 0 auto;
+    margin-top: 1px;
+  }
+}
+
 .error {
   margin: 0;
   padding: 0 16px 16px;

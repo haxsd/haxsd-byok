@@ -19,6 +19,8 @@ type ModelSelectProps = {
   label: string;
   /** 只保留当前值摘要，不重复显示左侧字段名。 */
   hideLabel?: boolean;
+  /** 首选展开方向，默认向下；嵌套在紧凑弹窗底部时可优先向上翻转避免遮挡操作按钮。 */
+  placement?: "bottom-start" | "top-start";
   options: ModelSelectOption[];
   disabled?: boolean;
   /** 多选且为空时的摘要，单选为空时也作为占位文案。列表筛选传“全部”，设置表单传“未选择”。 */
@@ -79,7 +81,7 @@ function GroupCheckbox({ id, active, label, options, selected, onChange }: {
 }
 
 export function ModelSelect(props: ModelSelectProps) {
-  const { label, options, disabled, mode, hideLabel = false } = props;
+  const { label, options, disabled, mode, hideLabel = false, placement = "bottom-start" } = props;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -104,17 +106,17 @@ export function ModelSelect(props: ModelSelectProps) {
     if (!open || !root.current || !menu.current) return;
     setPositioned(false);
     return autoUpdate(root.current, menu.current, () => void computePosition(root.current!, menu.current!, {
-      placement: "bottom-start",
+      placement,
       middleware: [offset(5), flip({ padding: 10 }), shift({ padding: 10 }), size({
         padding: 10,
         apply: ({ rects, availableHeight }) => setPosition((current) => ({
           ...current,
           width: rects.reference.width,
-          maxHeight: Math.max(120, availableHeight),
+          maxHeight: Math.max(120, Math.min(320, availableHeight)),
         })),
       })],
     }).then(({ x, y }) => { setPosition((current) => ({ ...current, left: x, top: y })); setPositioned(true); }));
-  }, [open]);
+  }, [open, placement]);
 
   const close = () => {
     setOpen(false);

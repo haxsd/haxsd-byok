@@ -26,7 +26,8 @@ import {
   codexVerdictDescription,
 } from "./codexConnectionView";
 import { HarnessCapabilities } from "../harness/HarnessCapabilities";
-import { settingsIcon } from "../../shared/ui/icons";
+import { Icon } from "../../shared/ui/Icon";
+import { alertCircleIcon, settingsIcon } from "../../shared/ui/icons";
 import styles from "./CodexSettingsPage.module.scss";
 
 /**
@@ -48,7 +49,10 @@ export async function runCodexAction(
 
 /** 页面共用的一条错误提示；测试也通过它验证真实 A→B 失败文案。 */
 export function CodexErrorAlert({ cause }: { cause: unknown }) {
-  return <p className={styles.error} role="alert">{clientErrorText(cause)}</p>;
+  return <div className={styles.errorBanner} role="alert">
+    <Icon icon={alertCircleIcon} size="1.05em" />
+    <span>{clientErrorText(cause)}</span>
+  </div>;
 }
 
 export function CodexSettingsPage() {
