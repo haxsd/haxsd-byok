@@ -17,7 +17,7 @@ test("default settings show only general preferences, not updates or diagnostics
 test("selecting a category replaces content instead of appending all settings", async () => {
   const { settingsSections, visibleSettingsSections } = await navigation();
   const shown = visibleSettingsSections(settingsSections(false), "network", "");
-  assert.deepEqual(shown.flatMap(section => section.items.map(item => item.id)), ["proxy", "external-api"]);
+  assert.deepEqual(shown.flatMap(section => section.items.map(item => item.id)), ["proxy", "external-api", "web-search"]);
 });
 
 test("search finds a concrete setting outside the selected category", async () => {
@@ -53,4 +53,16 @@ test("advanced port and harness health controls stay hidden until developer mode
   assert.equal(developer[0].items.some(item => item.id === "ports"), true);
   assert.equal(developer[0].items.some(item => item.id === "harness-health"), true);
   assert.deepEqual(visibleSettingsSections(settingsSections(false), "obsolete", "").map(section => section.id), ["general"]);
+});
+
+test("web search setting is searchable by engine and provider names", async () => {
+  const { settingsSections, visibleSettingsSections, visibleSettingsItems } = await navigation();
+  for (const query of ["搜索引擎", "websearch", "WEB 搜索", "tinyfish", "opencode", "duckduckgo", "MCP 搜索"]) {
+    const shown = visibleSettingsSections(settingsSections(false), "general", query);
+    assert.deepEqual(shown.flatMap(section => section.items.map(item => item.id)), ["web-search"], query);
+    assert.equal(visibleSettingsItems(settingsSections(false), "general", query).has("web-search"), true, query);
+  }
+  // 其它设置项不会因为共享关键词（api key）误命中到 web-search 之外的分类逻辑。
+  const pricing = visibleSettingsSections(settingsSections(false), "network", "模型定价");
+  assert.deepEqual(pricing.map(section => section.id), ["usage"], "pricing stays outside network");
 });

@@ -1,5 +1,7 @@
 //! Persists application settings.
 
+use serde::{Deserialize, Serialize};
+
 mod capabilities;
 mod commit;
 mod compaction;
@@ -10,6 +12,7 @@ mod ports;
 mod pricing;
 mod proxy;
 mod vision;
+mod web_search;
 
 pub use capabilities::{ModelCapabilities, ModelCapabilitySettings};
 pub use commit::{CommitPromptLocale, CommitSettings};
@@ -28,6 +31,71 @@ pub(crate) use proxy::read_proxy_settings;
 pub(crate) use proxy::ProxySettingsSecret;
 pub use proxy::{ProxyMode, ProxySettings, ProxySettingsInput};
 pub use vision::VisionSettings;
+pub use web_search::WebSearchSettings;
+
+/// Which engines `WebSearch` tries for one call.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchStrategy {
+    /// Local federation: every enabled and eligible engine, merged by reciprocal rank.
+    #[default]
+    Multiple,
+    /// Exactly one enabled and eligible engine (preferred engine, else first in catalog order).
+    Single,
+}
+
+/// One row of the web search settings panel. Never carries a credential — only whether
+/// one is stored (`key_configured`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchProviderView {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub requires_key: bool,
+    pub keyless_allowed: bool,
+    pub accepts_key: bool,
+    pub key_configured: bool,
+    pub enabled: bool,
+    pub docs_url: String,
+    pub default_enabled: bool,
+}
+
+/// Public view returned by the control API.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSearchSettingsView {
+    pub strategy: SearchStrategy,
+    pub enabled: Vec<String>,
+    pub single_provider: Option<String>,
+    pub providers: Vec<WebSearchProviderView>,
+}
+
+/// Request body for `PUT /api/settings/web-search`.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebSearchSettingsInput {
+    #[serde(default)]
+    pub strategy: SearchStrategy,
+    #[serde(default)]
+    pub enabled: Vec<String>,
+    #[serde(default)]
+    pub single_provider: Option<String>,
+    /// Provider id → API key. Absent or empty keeps the stored credential.
+    #[serde(default)]
+    pub keys: std::collections::BTreeMap<String, String>,
+    /// Provider ids whose stored credential should be removed.
+    #[serde(default)]
+    pub clear_keys: Vec<String>,
+}
+
+/// Outcome of the "test this provider" button. Never echoes keys.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WebSearchTestResult {
+    pub ok: bool,
+    pub hits: usize,
+    pub duration_ms: u64,
+    pub first_title: Option<String>,
+    pub error: Option<String>,
+}
 
 const PORT_SETTINGS_KEY: &str = "network_ports";
 const PROXY_SETTINGS_KEY: &str = "outbound_proxy";

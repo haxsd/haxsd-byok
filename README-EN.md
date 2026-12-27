@@ -64,7 +64,7 @@ Full steps for URLs, upgrades, backup and restore are in the [user guide](./docs
 ## Data, privacy and security
 
 - API keys, settings and call records are stored in the local database at `%USERPROFILE%\.haxsd-byok-devin-v3` (the portable build uses `data\` next to the program instead); custom-model requests go to your configured providers, while official-model and account requests still go to the corresponding official services. Grok Build official mode writes no Grok Build takeover configuration and records no official Grok Build model calls.
-- The local CA private key stays on this machine and is used for the Grok Build local proxy. Treat backups as sensitive; never share API keys, the CA private key or the full database, or upload them to an issue.
+- The local CA private key stays on this machine and is used for the Grok Build local proxy. API keys for search providers (TinyFish, AnySearch, Firecrawl, Parallel, OpenCode) are stored in the local database like model keys and are sent only to the matching search service; turning off all local search engines keeps those saved keys and does not affect MCP search tools or a model provider's built-in web search. Treat backups as sensitive; never share API keys, the CA private key or the full database, or upload them to an issue.
 
 ## Compliance
 

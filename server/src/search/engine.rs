@@ -6,6 +6,32 @@ use scraper::{ElementRef, Html, Selector};
 use serde_json::Value;
 use url::Url;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchHit {
+    pub title: String,
+    pub url: String,
+    pub chunk: String,
+    pub engines: Vec<&'static str>,
+    pub(crate) score: f64,
+}
+
+impl SearchHit {
+    pub fn new(
+        title: impl Into<String>,
+        url: impl Into<String>,
+        chunk: impl Into<String>,
+        engines: Vec<&'static str>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            url: url.into(),
+            chunk: chunk.into(),
+            engines,
+            score: 0.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct HtmlEngine {
     pub(crate) id: &'static str,
@@ -31,31 +57,254 @@ pub struct JsonEngine {
 pub enum SearchEngine {
     Html(HtmlEngine),
     Json(JsonEngine),
+    /// A hosted search API (POST/GET JSON with optional or required credentials).
+    Api(ApiEngine),
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SearchHit {
-    pub title: String,
-    pub url: String,
-    pub chunk: String,
-    pub engines: Vec<&'static str>,
-    pub(crate) score: f64,
+/// How an API provider authenticates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthKind {
+    /// The request is refused without a key (the provider has no anonymous tier).
+    Required,
+    /// Anonymous requests are allowed on a tighter quota; send the saved key when present.
+    Optional,
+    /// No credential is involved at all (HTML / JSON scrapers).
+    None,
 }
 
-impl SearchHit {
+/// Request body an API provider expects. `None` means no body (GET search).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApiBody {
+    None,
+    /// OpenCode Web Search: `{"query": q}`.
+    OpenCode,
+    /// AnySearch `/v1/search`: `{"query": q, "max_results": 10}`.
+    AnySearch,
+    /// Firecrawl `/v2/search`: `{"query": q, "limit": 10}`.
+    Firecrawl,
+    /// Parallel Search v1: goal sentence + keyword query + fast mode; `max_results`
+    /// lives inside `advanced_settings` on v1 (top-level is rejected with 422).
+    Parallel,
+}
+
+/// A hosted search API. `header`/`prefix` describe where the credential goes;
+/// `items`/`title`/`link`/`snippet` are JSON pointers into one result item.
+#[derive(Clone, Debug)]
+pub struct ApiEngine {
+    pub(crate) id: &'static str,
+    url: String,
+    auth: AuthKind,
+    header: &'static str,
+    prefix: &'static str,
+    body: ApiBody,
+    /// Stored credential attached at build time; never serialized or logged.
+    credential: Option<String>,
+    items: &'static str,
+    title: &'static str,
+    link: &'static str,
+    snippet: &'static str,
+}
+
+/// Static request shape of a hosted search API row. Data, not behaviour, so the catalog
+/// can hand it to the settings panel and tests can rebuild a row against a local stub
+/// without reaching the real provider.
+#[derive(Clone, Copy, Debug)]
+pub struct ApiConfig {
+    pub id: &'static str,
+    pub url: &'static str,
+    pub auth: AuthKind,
+    /// Header that carries the credential; empty when `auth` is `None`.
+    pub header: &'static str,
+    /// Prefix before the credential, e.g. `Bearer ` or empty.
+    pub prefix: &'static str,
+    pub body: ApiBody,
+    pub items: &'static str,
+    pub title: &'static str,
+    pub link: &'static str,
+    pub snippet: &'static str,
+}
+
+impl ApiEngine {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
-        title: impl Into<String>,
+        id: &'static str,
         url: impl Into<String>,
-        chunk: impl Into<String>,
-        engines: Vec<&'static str>,
+        auth: AuthKind,
+        header: &'static str,
+        prefix: &'static str,
+        body: ApiBody,
+        items: &'static str,
+        title: &'static str,
+        link: &'static str,
+        snippet: &'static str,
     ) -> Self {
         Self {
-            title: title.into(),
+            id,
             url: url.into(),
-            chunk: chunk.into(),
-            engines,
-            score: 0.0,
+            auth,
+            header,
+            prefix,
+            body,
+            credential: None,
+            items,
+            title,
+            link,
+            snippet,
         }
+    }
+
+    /// Build from catalog data; `endpoint` overrides the URL's origin+path (tests point
+    /// a row at a loopback stub; production passes `None`).
+    pub fn from_config(config: &ApiConfig, endpoint: Option<&str>, key: Option<&str>) -> Self {
+        let mut engine = Self::new(
+            config.id,
+            endpoint.unwrap_or(config.url),
+            config.auth,
+            config.header,
+            config.prefix,
+            config.body,
+            config.items,
+            config.title,
+            config.link,
+            config.snippet,
+        );
+        engine.set_key(key.map(str::to_owned));
+        engine
+    }
+
+    /// The configured URL template. Used by tests asserting a row points where its docs say.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    pub(crate) fn set_key(&mut self, key: Option<String>) {
+        self.credential = key
+            .map(|key| key.trim().to_owned())
+            .filter(|key| !key.is_empty());
+    }
+
+    fn request_body(&self, query: &str) -> Value {
+        match self.body {
+            ApiBody::None => Value::Null,
+            ApiBody::OpenCode => serde_json::json!({ "query": query }),
+            ApiBody::AnySearch => serde_json::json!({ "query": query, "max_results": 10 }),
+            ApiBody::Firecrawl => serde_json::json!({ "query": query, "limit": 10 }),
+            ApiBody::Parallel => serde_json::json!({
+                "objective": format!("Find information about: {query}"),
+                "search_queries": [query],
+                "mode": "fast",
+                "advanced_settings": { "max_results": 10 }
+            }),
+        }
+    }
+
+    /// Run one search against this provider. Missing required credential fails before
+    /// any request.
+    pub async fn search(
+        &self,
+        client: &reqwest::Client,
+        query: &str,
+    ) -> Result<Vec<SearchHit>, String> {
+        let key = self.credential.as_deref();
+        if self.auth == AuthKind::Required && key.is_none() {
+            return Err(format!("{} requires an API key", self.id));
+        }
+        // 和 HTML/JSON 引擎一样，实际出网的请求才占用一个名额。
+        let _permit = super::outbound::permit().await;
+        let mut request = match self.body {
+            ApiBody::None => client
+                .get(search_url(&self.url, query))
+                .header(reqwest::header::ACCEPT, "application/json"),
+            _ => client
+                .post(&self.url)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .header(reqwest::header::ACCEPT, "application/json")
+                .json(&self.request_body(query)),
+        };
+        request = request.header(reqwest::header::USER_AGENT, user_agent());
+        if let Some(key) = key {
+            if self.auth != AuthKind::None {
+                request = request.header(self.header, format!("{}{}", self.prefix, key));
+            }
+        }
+        let response = request
+            .timeout(Duration::from_secs(12))
+            .send()
+            .await
+            .map_err(|error| format!("request failed: {error}"))?;
+        let status = response.status();
+        if !status.is_success() {
+            // 不回显服务商错误正文：它可能带账号或限额细节，只保留状态与一句可行动的原因。
+            return Err(format!(
+                "HTTP {} ({})",
+                status.as_u16(),
+                status_hint(status.as_u16())
+            ));
+        }
+        let body = super::fetch::limited_body(response)
+            .await
+            .map_err(|error| format!("response failed: {error}"))?;
+        let value = serde_json::from_slice::<Value>(&body)
+            .map_err(|error| format!("response failed: {error}"))?;
+        self.check_envelope(&value)?;
+        let items = value
+            .pointer(self.items)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("missing result array: {}", self.items))?;
+        Ok(items
+            .iter()
+            .filter_map(|item| self.parse_item(item))
+            .take(10)
+            .collect())
+    }
+
+    /// Provider-level success markers that are not implied by HTTP 200.
+    fn check_envelope(&self, value: &Value) -> Result<(), String> {
+        match self.id {
+            "opencode" => {
+                let provider = value.get("providerID").and_then(Value::as_str);
+                if provider != Some("opencode") {
+                    return Err(format!(
+                        "unexpected providerID: {}",
+                        provider.unwrap_or("<missing>")
+                    ));
+                }
+            }
+            "anysearch"
+                if value
+                    .get("code")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|code| code != 0) =>
+            {
+                return Err(format!(
+                    "provider returned code {}",
+                    value.get("code").and_then(Value::as_i64).unwrap_or(0)
+                ));
+            }
+            "firecrawl" if value.get("success").and_then(Value::as_bool) == Some(false) => {
+                return Err("provider reported success=false".into());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn parse_item(&self, item: &Value) -> Option<SearchHit> {
+        let url = canonical_url(&json_value_text(item.pointer(self.link)?))?;
+        let title = item
+            .pointer(self.title)
+            .map(json_value_text)
+            .map(|value| plain_text(&value))
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| host_label(&url));
+        // Passage-like fields (Parallel excerpts, OpenCode content) are markdown/plain
+        // text, not HTML fragments: collapse whitespace but keep literal characters.
+        let chunk = item
+            .pointer(self.snippet)
+            .map(json_value_text)
+            .map(|value| collapse_whitespace(&value))
+            .unwrap_or_default();
+        Some(SearchHit::new(title, url, chunk, vec![self.id]))
     }
 }
 
@@ -227,10 +476,13 @@ impl SearchEngine {
         match self {
             Self::Html(engine) => engine.id,
             Self::Json(engine) => engine.id,
+            Self::Api(engine) => engine.id,
         }
     }
 
-    pub(crate) async fn search(
+    /// Run one search. API credentials are attached to the engine when it is built
+    /// from settings (see `set_key`); scrapers ignore them.
+    pub async fn search(
         &self,
         client: &reqwest::Client,
         query: &str,
@@ -238,6 +490,7 @@ impl SearchEngine {
         match self {
             Self::Html(engine) => engine.search(client, query).await,
             Self::Json(engine) => engine.search(client, query).await,
+            Self::Api(engine) => engine.search(client, query).await,
         }
     }
 }
@@ -251,6 +504,66 @@ impl From<HtmlEngine> for SearchEngine {
 impl From<JsonEngine> for SearchEngine {
     fn from(value: JsonEngine) -> Self {
         Self::Json(value)
+    }
+}
+
+impl From<ApiEngine> for SearchEngine {
+    fn from(value: ApiEngine) -> Self {
+        Self::Api(value)
+    }
+}
+
+/// Collapse every run of whitespace to one space and trim. Used for plain-text
+/// passages (markdown); unlike `plain_text` it does not parse tags or decode entities.
+fn collapse_whitespace(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A short, non-echoing reason for a failed HTTP status.
+fn status_hint(status: u16) -> &'static str {
+    match status {
+        400 => "invalid request",
+        401 => "invalid API key",
+        402 => "quota or balance exhausted",
+        403 => "access denied or the key lacks permission",
+        404 => "provider or endpoint unavailable",
+        415 => "unsupported content type",
+        422 => "request rejected by provider",
+        429 => "rate limit exceeded",
+        451 => "unavailable in this region",
+        500 | 502 | 503 | 504 => "provider temporarily unavailable",
+        _ => "request rejected",
+    }
+}
+
+/// Host portion of an already-canonicalized URL, used when a provider omits titles.
+fn host_label(url: &str) -> String {
+    Url::parse(url)
+        .ok()
+        .and_then(|parsed| {
+            parsed
+                .host_str()
+                .map(|host| host.trim_start_matches("www.").to_owned())
+        })
+        .unwrap_or_else(|| url.to_owned())
+}
+
+/// Text form of a JSON value: strings as-is, numbers as decimal, arrays of scalars
+/// joined by newlines (Parallel's `excerpts`), everything else empty.
+fn json_value_text(value: &Value) -> String {
+    match value {
+        Value::String(value) => value.clone(),
+        Value::Number(value) => value.to_string(),
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|item| match item {
+                Value::String(text) => Some(text.clone()),
+                Value::Number(number) => Some(number.to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
     }
 }
 
