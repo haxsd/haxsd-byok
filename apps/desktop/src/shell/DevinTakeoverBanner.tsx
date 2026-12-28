@@ -1,9 +1,11 @@
 import { memo, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { devinHostRepairable, devinPointsAtGateway } from "../features/devin/devinConnectionView";
+import { devinHostRepairable, shouldShowDevinTakeoverBanner } from "../features/devin/devinConnectionView";
+import { isHarnessClientVisible } from "../features/harness/harnessClients";
 import type { DevinHostPorts } from "../shared/api";
 import { appStore, useAppStoreSelector } from "../shared/store/appStore";
 import { selectOffline } from "../shared/store/selectors";
+import { useUiPreferences } from "../shared/store/uiPreferences";
 import { Icon } from "../shared/ui/Icon";
 import { alertIcon } from "../shared/ui/icons";
 import styles from "./DevinTakeoverBanner.module.scss";
@@ -20,9 +22,11 @@ export const DevinTakeoverBanner = memo(function DevinTakeoverBanner() {
   const offline = useAppStoreSelector(selectOffline);
   const devinStatus = useAppStoreSelector(state => state.devinStatus);
   const host = useAppStoreSelector(state => state.devinHostStatus);
+  const visibleHarnessClientIds = useUiPreferences().visibleHarnessClients;
+  const devinVisible = isHarnessClientVisible("devin", visibleHarnessClientIds);
   const navigate = useNavigate();
   const location = useLocation();
-  const devinEnabled = Boolean(devinStatus?.enabled);
+  const devinEnabled = devinVisible && Boolean(devinStatus?.enabled);
 
   useEffect(() => {
     if (!devinEnabled) return;
@@ -42,13 +46,13 @@ export const DevinTakeoverBanner = memo(function DevinTakeoverBanner() {
     };
   }, [devinEnabled]);
 
-  if (offline || !devinStatus?.enabled || !devinStatus.ready || !host?.configured) {
-    return null;
-  }
-  // The Devin page already shows the same conflict inline. Keeping the global
-  // banner there makes "查看详情" navigate to the current route, which looks like
-  // a dead button.
-  if (location.pathname === "/harness/devin") {
+  if (!shouldShowDevinTakeoverBanner({
+    offline,
+    devinVisible,
+    pathname: location.pathname,
+    devinStatus,
+    host,
+  }) || !devinStatus || !host) {
     return null;
   }
   const ports: DevinHostPorts | null = devinStatus.bound_ports
@@ -58,7 +62,7 @@ export const DevinTakeoverBanner = memo(function DevinTakeoverBanner() {
         local_api_port: devinStatus.bound_ports.local_api,
       }
     : null;
-  if (!ports || devinPointsAtGateway(host, ports)) return null;
+  if (!ports) return null;
 
   const repairable = devinHostRepairable(host, ports);
   return <div className={styles.root} role="status">

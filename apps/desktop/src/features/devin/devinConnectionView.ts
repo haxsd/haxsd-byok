@@ -2,7 +2,7 @@
 //! 服务端报告的监听状态。表单草稿只决定编辑与保存（`pendingChanges`），不得
 //! 让一个还没保存的开关看起来已经生效。
 
-import type { DevinHostPorts, DevinHostStatus, DevinSettings, Model } from "../../shared/api";
+import type { DevinHostPorts, DevinHostStatus, DevinSettings, DevinStatus, Model } from "../../shared/api";
 import type { PathStage, PathState } from "../../shared/ui/ConnectionPath";
 import type { StatusTone } from "../../shared/ui/StatusPill";
 import { effectiveBindingModelHash } from "./devinBindingEdits";
@@ -70,6 +70,32 @@ export function devinPointsAtGateway(host: DevinHostStatus | null, ports: DevinH
     && host.ports?.api_port === ports.api_port
     && host.ports?.inference_port === ports.inference_port
     && optionalPortMatches(host.ports?.local_api_port, ports.local_api_port);
+}
+
+/**
+ * 全局 Devin 接管修复横幅只在 Devin 板块已开启、网关已就绪、宿主机已写入旧配置且未在 Devin 页内时显示。
+ * 未开启 Devin 板块时不打扰用户。
+ */
+export function shouldShowDevinTakeoverBanner(input: {
+  offline: boolean;
+  devinVisible: boolean;
+  pathname: string;
+  devinStatus: DevinStatus | null;
+  host: DevinHostStatus | null;
+}): boolean {
+  const { offline, devinVisible, pathname, devinStatus, host } = input;
+  if (offline || !devinVisible || !devinStatus?.enabled || !devinStatus.ready || !host?.configured) {
+    return false;
+  }
+  if (pathname === "/harness/devin") return false;
+  const ports: DevinHostPorts | null = devinStatus.bound_ports
+    ? {
+        api_port: devinStatus.bound_ports.api,
+        inference_port: devinStatus.bound_ports.inference,
+        local_api_port: devinStatus.bound_ports.local_api,
+      }
+    : null;
+  return Boolean(ports && !devinPointsAtGateway(host, ports));
 }
 
 /**

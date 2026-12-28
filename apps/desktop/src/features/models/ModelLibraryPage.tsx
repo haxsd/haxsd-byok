@@ -737,7 +737,7 @@ export function ModelLibraryPage() {
       <ConfirmDialog open={deleting !== null} destructive title={t("删除模型")} cancelLabel={t("取消")} confirmLabel={t("删除")} onCancel={() => setDeleting(null)} onConfirm={() => void confirmDeleteModel()}>
         <div className={styles.confirmDelete}>
           <p>{t("确定删除模型「{name}」吗？", { name: deleting?.display_name ?? "" })}</p>
-          {claudeStatus?.default_model_hash === deleting?.model_hash && (
+          {claudeStatus?.enabled && claudeStatus.default_model_hash === deleting?.model_hash && (
             <small>{t("Claude 网关当前正将「{name}」设为默认模型；删除后需要重新选择默认模型。", { name: deleting?.display_name ?? "" })}</small>
           )}
           <small>{t("删除后，正在使用该模型的接入客户端需要重新选择模型。")}</small>

@@ -10,6 +10,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { useMessage } from "../../shared/ui/message";
 import {
   DEFAULT_VISIBLE_HARNESS_CLIENTS,
+  harnessClientSettingsStatus,
   harnessClients,
   normalizeVisibleHarnessClientIds,
   type HarnessClientId,
@@ -93,7 +94,7 @@ export function HarnessClientsSettingsCard() {
   >
     {harnessClients.map((client) => {
       const enabled = visibleSet.has(client.id);
-      const status = client.entry(harnessState).status;
+      const status = harnessClientSettingsStatus(enabled, client.entry(harnessState));
       const isLastEnabled = enabled && visibleIds.length <= 1;
       return <div key={client.id} className={styles.row}>
         <button
