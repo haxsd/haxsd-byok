@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { setRuntimeLocale, type Locale, type LocalePreference } from "./runtime";
 import { saveUiPreferences } from "../shared/store/uiPreferences";
+import { broadcastWindowSync } from "../shared/store/windowSync";
+import { message } from "../shared/ui/message";
 
 export type { LocalePreference };
 
@@ -50,14 +52,18 @@ export function initializeI18n() {
  *
  * 与 `setLocalePreference` 分开：启动时读回来的值不能再写回去（那是自己写给自己的 PUT）。
  */
-export function applyRemoteLocalePreference(preference: LocalePreference) {
+export function applyRemoteLocalePreference(preference: LocalePreference, options?: { broadcast?: boolean }) {
   applyPreference(preference, true);
+  if (options?.broadcast) broadcastWindowSync({ kind: "locale", preference });
 }
 
 export function setLocalePreference(preference: LocalePreference) {
   applyPreference(preference, true);
-  // 写回服务端；界面不等它（切换要立刻可见）。失败只影响"下次启动还记不记得"。
-  void saveUiPreferences({ locale: preference });
+  broadcastWindowSync({ kind: "locale", preference });
+  // 写回服务端；界面不等它（切换要立刻可见）。失败要提示，否则用户下次启动发现语言变回去。
+  void saveUiPreferences({ locale: preference }).then((saved) => {
+    if (!saved) message.error(t("语言偏好没能保存到服务端：下次启动可能回到默认语言。"));
+  });
 }
 
 export function useI18n(): I18nSnapshot {

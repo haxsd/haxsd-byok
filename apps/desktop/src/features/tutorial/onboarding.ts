@@ -136,7 +136,7 @@ function devinStep(devin: DevinOnboardingInput | null, hostConfigured: boolean, 
   return {
     key: "devin",
     title: t("让 Devin 用上它"),
-    detail: t("四件事：选择默认模型、启用本机网关、把 Devin 的模型标识绑定到模型库、写入本机服务地址与兼容补丁。绑定之后 Devin 才认识这些模型；Devin 不在默认位置时，在「高级」里填写安装目录。"),
+    detail: t("三件事：添加对话模型并设为默认、启用并保存本机网关、点「应用到 Devin」写入接入配置。Devin 不在默认位置时，在「高级配置」里填写安装目录。"),
     done: enabled && ready && hostConfigured,
     status,
     path: "/harness/devin",

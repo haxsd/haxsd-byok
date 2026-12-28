@@ -8,12 +8,14 @@ import {
 } from "../../../shared/api";
 import { useI18n } from "../../../i18n/store";
 import { Button } from "../../../shared/ui/Button";
+import { ConfirmDialog } from "../../../shared/ui/ConfirmDialog";
 import { FormField, TextInput } from "../../../shared/ui/FormControls";
 import { Modal } from "../../../shared/ui/Modal";
 import { ModelSelect } from "../../../shared/ui/ModelSelect";
 import { StatusPill } from "../../../shared/ui/StatusPill";
 import { Switch } from "../../../shared/ui/Switch";
 import { useMessage } from "../../../shared/ui/message";
+import { useAppStoreSelector } from "../../../shared/store/appStore";
 import { portInputValue } from "../../../shared/utils/portInput";
 import {
   antigravityExecutorHostState,
@@ -56,6 +58,8 @@ export function OrchestratorPlusModal({
   const [restartHubOnDisable, setRestartHubOnDisable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingLaunch, setPendingLaunch] = useState<"executor" | "native" | null>(null);
+  const developerMode = useAppStoreSelector((state) => state.developerMode);
 
   const settingsKey = settings
     ? `${settings.enabled}:${settings.port}:${settings.model_id}`
@@ -150,16 +154,17 @@ export function OrchestratorPlusModal({
   };
 
   return (
-    <Modal
-      open={open}
-      wide
-      busy={busy}
-      title="Orchestrator++"
-      onClose={onClose}
-      onSubmit={() => void save()}
-      submitLabel={t("保存并应用")}
-      submitDisabled={loading || busy || !settingsReady}
-    >
+    <>
+      <Modal
+        open={open}
+        wide
+        busy={busy}
+        title="Orchestrator++"
+        onClose={onClose}
+        onSubmit={() => void save()}
+        submitLabel={t("保存并应用")}
+        submitDisabled={loading || busy || !settingsReady}
+      >
       <div className={styles.content}>
         <div className={styles.headerRow}>
           <p className={styles.lead}>
@@ -179,7 +184,7 @@ export function OrchestratorPlusModal({
                     {t("执行模型：{model}", { model: status.model_display_name || status.model_id })}
                   </span>
                 )}
-                {status?.listening && (
+                {developerMode && status?.listening && (
                   <span className={styles.statusLine}>
                     {t("模型目录 {catalog} · 角色实验 {experiments} · 执行请求 {requests}", {
                       catalog: status.catalog_fetches,
@@ -210,7 +215,7 @@ export function OrchestratorPlusModal({
           )}
           {showResidualWarning && (
             <div className={styles.warningBox} role="status">
-              <span>{t("检测到 ~/.gemini/config/config.json 中仍存在自定义执行模型残留，建议清理以退回官方原生执行模型。")}</span>
+              <span>{t("检测到 Antigravity 配置文件（.gemini/config/config.json）中仍存在自定义执行模型残留，建议清理以退回官方原生执行模型。")}</span>
               <Button size="small" variant="secondary" disabled={busy || loading || !canCleanup} onClick={() => void cleanup()}>
                 {t("清理残留配置")}
               </Button>
@@ -275,10 +280,10 @@ export function OrchestratorPlusModal({
         </div>
 
         <div className={styles.actionRow}>
-          <Button disabled={busy || loading || !canLaunchHub} onClick={() => void launch(false)}>
+          <Button disabled={busy || loading || !canLaunchHub} onClick={() => setPendingLaunch("executor")}>
             {t("启动 / 重启 Antigravity Hub")}
           </Button>
-          <Button disabled={busy || loading || !canRestartNativeHub} onClick={() => void launch(true)}>
+          <Button disabled={busy || loading || !canRestartNativeHub} onClick={() => setPendingLaunch("native")}>
             {t("原生模式重启 Hub")}
           </Button>
           <Button className={canCleanup ? styles.dangerAction : styles.cleanupAction} disabled={busy || loading || !canCleanup} onClick={() => void cleanup()}>
@@ -291,11 +296,30 @@ export function OrchestratorPlusModal({
           <ol>
             <li>{t("在 Antigravity Hub 中使用 Orchestrator 模式；主模型与 Orchestrator 规划模型仍保持官方原生配置。")}</li>
             <li>{t("在模型下拉中选择「Executor Only」分组中的执行模型，请求将经本地网关转发到你配置的已就绪模型。")}</li>
-            <li>{t("关闭本扩展或退出应用时，网关自动停止并清理 ~/.gemini/config/config.json 中的自定义残留；重启 Antigravity Hub 即可回到原生执行模型。")}</li>
+            <li>{t("关闭本扩展或退出应用时，网关自动停止并清理 Antigravity 配置文件（.gemini/config/config.json）中的自定义残留；重启 Antigravity Hub 即可回到原生执行模型。")}</li>
           </ol>
         </div>
       </div>
-    </Modal>
+      </Modal>
+      <ConfirmDialog
+        open={pendingLaunch !== null}
+        destructive
+        title={pendingLaunch === "native" ? t("原生模式重启 Antigravity Hub？") : t("重启 Antigravity Hub？")}
+        cancelLabel={t("取消")}
+        confirmLabel={t("确认重启")}
+        busy={busy}
+        onCancel={() => setPendingLaunch(null)}
+        onConfirm={() => {
+          const direct = pendingLaunch === "native";
+          setPendingLaunch(null);
+          void launch(direct);
+        }}
+      >
+        <p>{pendingLaunch === "native"
+          ? t("这会以原生模式重启正在运行的 Antigravity Hub（未保存的编辑可能受影响），是否继续？")
+          : t("这会重启正在运行的 Antigravity Hub（未保存的编辑可能受影响），是否继续？")}</p>
+      </ConfirmDialog>
+    </>
   );
 }
 

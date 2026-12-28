@@ -3,13 +3,23 @@ import { I18nRoot } from "./i18n/I18nRoot";
 import { initializeI18n } from "./i18n/store";
 import { verifyPendingUpdate } from "./features/settings/pendingUpdate";
 import { checkForUpdatesAtStartup } from "./features/settings/startupUpdateCheck";
-import { appStore } from "./shared/store/appStore";
+import { applyRemoteLocalePreference } from "./i18n/store";
+import { appStore, applyRemoteDeveloperMode, applyThemePreference } from "./shared/store/appStore";
 import { bootstrapUiPreferences } from "./shared/store/bootstrapPreferences";
-import { applyTheme } from "./shared/theme/theme";
+import { subscribeWindowSync } from "./shared/store/windowSync";
+import { isThemeId } from "./shared/theme/theme";
 import "./styles/globals.scss";
 
 initializeI18n();
-applyTheme(appStore.getSnapshot().theme);
+const prepainted = document.documentElement.dataset.theme ?? null;
+const startupTheme = isThemeId(prepainted) ? prepainted : appStore.getSnapshot().theme;
+// index.html 已按本地缓存预涂底色：启动同步状态时不能回写默认主题覆盖缓存，避免亮色闪暗。
+applyThemePreference(startupTheme, { persistPreview: false });
+subscribeWindowSync((event) => {
+  if (event.kind === "theme") applyThemePreference(event.theme, { persistPreview: true });
+  else if (event.kind === "locale") applyRemoteLocalePreference(event.preference);
+  else if (event.kind === "developerMode") applyRemoteDeveloperMode(event.enabled);
+});
 /**
  * 管理服务可能比 webview 晚几百毫秒起来。启动时的一次刷新如果正好撞上它启动，
  * 失败后不会有人再拉数据，页面就会停在空数据/旧价格；这里做有限次退避重试。

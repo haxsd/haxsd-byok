@@ -1,10 +1,11 @@
 import type { IconifyIcon } from "@iconify/react";
 import { harnessClients, type HarnessClient } from "../features/harness/harnessClients";
-import type { LlmCall, Model } from "../shared/api";
+import type { LlmCall, Model, PluginDescriptor } from "../shared/api";
+import { configuredPluginModels } from "../shared/api";
 import { appStore } from "../shared/store/appStore";
 import { themeOptions, type ThemeId } from "../shared/theme/theme";
 import { callStatusLabel } from "../shared/utils/callStatus";
-import { activityIcon, eyeIcon, refreshIcon } from "../shared/ui/icons";
+import { activityIcon, eyeIcon, flatColorOrganizationIcon, refreshIcon } from "../shared/ui/icons";
 import { navCallsIcon, navHarnessIcon, navModelsIcon, navOverviewIcon, navPluginsIcon, navSettingsIcon, navTutorialIcon } from "../shared/ui/navIcons";
 
 export type PaletteCommand = {
@@ -28,6 +29,7 @@ export type PaletteCommand = {
 export function commandPaletteCommands(input: {
   calls: LlmCall[];
   models: Model[];
+  plugins?: PluginDescriptor[];
   locale: string;
   theme: ThemeId;
   visibleClients?: readonly HarnessClient[];
@@ -80,15 +82,6 @@ export function commandPaletteCommands(input: {
       keywords: option.id,
       run: () => { appStore.selectTheme(option.id); close(); },
     })),
-    {
-      id: "action-tutorial",
-      group: t("动作"),
-      // 教程是这个应用自己的一页，不是上游产品的文档站：打开外部网页会把用户带到
-      // 另一套界面和步骤上去。
-      label: t("打开使用教程"),
-      icon: navTutorialIcon,
-      run: go("/tutorial"),
-    },
   ];
   const modelCommands: PaletteCommand[] = models.map((model) => ({
     id: `model-${model.model_hash}`,
@@ -99,6 +92,15 @@ export function commandPaletteCommands(input: {
     icon: navModelsIcon,
     keywords: `${model.model_id ?? ""} ${model.base_url ?? ""}`,
     run: () => { const q = model.model_id || model.display_name || ""; navigate(q ? `/models?q=${encodeURIComponent(q)}` : "/models"); close(); },
+  }));
+  const pluginModelCommands: PaletteCommand[] = configuredPluginModels(input.plugins ?? []).map((model) => ({
+    id: `plugin-model-${model.id}`,
+    group: t("模型"),
+    label: model.displayName || model.modelId,
+    hint: model.modelId,
+    icon: model.icon || flatColorOrganizationIcon,
+    keywords: `${model.modelId} ${model.providerId} ${model.pluginName}`,
+    run: () => { const q = model.modelId || model.displayName || ""; navigate(q ? `/models?q=${encodeURIComponent(q)}` : "/models"); close(); },
   }));
   const callCommands: PaletteCommand[] = calls.slice(0, 40).map((call) => ({
     id: `call-${call.call_id}`,
@@ -111,7 +113,7 @@ export function commandPaletteCommands(input: {
     // 什么都不做（裸 api 的 rejection 没人接），现在至少会弹出一条提示。
     run: () => { void appStore.openCallDetails(call.call_id); close(); },
   }));
-  return [...pages, ...settingsCommands, ...clients, ...actions, ...modelCommands, ...callCommands];
+  return [...pages, ...settingsCommands, ...clients, ...actions, ...modelCommands, ...pluginModelCommands, ...callCommands];
 }
 
 function themeName(id: string) {

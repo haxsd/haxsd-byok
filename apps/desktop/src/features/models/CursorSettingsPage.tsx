@@ -138,10 +138,18 @@ export function CursorSettingsPage() {
     setDraftMode(next);
   };
   /** 状态卡里的唯一下一步：按当前草稿决定是添加模型、装证书、应用接管还是刷新。 */
+  const applyModeChange = async (next: CursorMode, force: boolean) => {
+    await appStore.setCursorMode(next, force);
+    if (appStore.getSnapshot().error === null) {
+      message(next === "official"
+        ? t("已切回官方模式；请重新打开 Grok Build。")
+        : t("接管配置已应用；请重新打开 Grok Build 使设置生效。"));
+    }
+  };
   const applyTakeover = () => {
     const selectedMode = draftMode === "official" && mode === "official" ? "local" : draftMode;
     if (selectedMode !== "official" && !caReady) {
-      message(t("先初始化并信任本地 CA，再切换到本地或混合模式。"));
+      message(t("先初始化并信任本地证书，再切换到本地或混合模式。"));
       return;
     }
     if (selectedMode === "official") {
@@ -163,7 +171,7 @@ export function CursorSettingsPage() {
       setPendingMode(selectedMode);
       return;
     }
-    void appStore.setCursorMode(selectedMode);
+    void applyModeChange(selectedMode, false);
   };
   /** 撤销接管：回到官方模式。 */
   const revokeTakeover = () => {
@@ -185,7 +193,7 @@ export function CursorSettingsPage() {
   /** 外部配置挡路时，明确覆盖它；原配置由保管键保存，撤销时恢复。 */
   const forceTakeover = () => {
     if (!caReady) {
-      message(t("先初始化并信任本地 CA，再切换到本地或混合模式。"));
+      message(t("先初始化并信任本地证书，再切换到本地或混合模式。"));
       return;
     }
     const selectedMode = draftMode === "official" ? "local" : draftMode;
@@ -261,15 +269,17 @@ export function CursorSettingsPage() {
       label: t("模型库"),
       detail: modelCount > 0 ? t("{count} 个模型", { count: modelCount }) : t("还没有模型"),
       state: modelCount > 0 ? "up" : "unknown",
+      onClick: () => void navigate("/models"),
     },
   ];
   const connected = takesOver && cursorTakenOver && caReady && modelCount > 0;
-  const modeBadgeTone = !takesOver ? "idle" as const : connected ? "ok" as const : "warn" as const;
+  const runtimeMismatch = Boolean(cursorHarness?.runtime_mismatch);
+  const modeBadgeTone = !takesOver ? "idle" as const : connected && !runtimeMismatch ? "ok" as const : "warn" as const;
   const outstanding = (!takesOver
     ? [{ key: "mode", label: t("选择本地或混合模式"), hint: t("官方模式下本应用不介入；要用自己的模型就选这两个模式之一。") }]
     : [
       !modelCount && { key: "models", label: t("往模型库里加一个模型"), hint: t("Grok Build 的请求需要一个本地模型来回答。") },
-      !caReady && { key: "ca", label: t("初始化并信任本地 CA"), hint: t("没有证书就无法解析 Grok Build 的 HTTPS 请求。") },
+      !caReady && { key: "ca", label: t("初始化并信任本地证书"), hint: t("没有证书就无法解析 Grok Build 的 HTTPS 请求。") },
       caReady && !cursorTakenOver && {
         key: "takeover",
         label: t("重新打开 Grok Build"),
@@ -299,6 +309,9 @@ export function CursorSettingsPage() {
     if (!caReady) {
       return { label: t("安装证书"), run: () => void initializeCa() };
     }
+    if (runtimeMismatch && takesOver && cursorTakenOver) {
+      return { label: t("重启 Grok Build"), run: () => setConfirmRestart(true) };
+    }
     if (draftMode !== "official" && draftDiffers) {
       return {
         label: mode === "official"
@@ -327,8 +340,10 @@ export function CursorSettingsPage() {
             ? t("已经选择{mode}模式，点击右侧按钮应用；切换模式不会自动改系统。", { mode: modeLabel[draftMode] })
             : !takesOver
               ? t("当前直连官方。点击右侧按钮会开启本地接管，由模型库回答请求。")
-              : connected
-                ? t("代理配置已写入；重启 Grok Build 之后，请求会由模型库里的 {count} 个模型回答。", { count: modelCount })
+              : runtimeMismatch
+                ? t("Grok Build 当前使用的端口或模式与最新配置不一致，完全重启一次 Grok Build 即可生效。")
+                : connected
+                ? t("代理配置已写入；如果尚未重启 Grok Build，请先完全退出并重新打开。")
                 : foreignConfiguration
                   ? t("Grok Build 的代理配置由另一个同类软件写入，本应用没有覆盖它。要接管请先关闭对方，或用「强制接管」覆盖。")
                   : !cursorTakenOver
@@ -340,13 +355,13 @@ export function CursorSettingsPage() {
   const accessCards = <>
     <Card as="section" className={styles.statusCard}>
       <StatusHero
-        connected={connected}
-        tone={foreignConfiguration ? "bad" : connected ? "ok" : "idle"}
-        title={!takesOver ? t("官方模式") : connected ? t("已接管") : t("还没有接管")}
+        connected={connected && !runtimeMismatch}
+        tone={foreignConfiguration ? "bad" : runtimeMismatch ? "warn" : connected ? "ok" : "idle"}
+        title={runtimeMismatch && takesOver ? t("需要重启 Grok Build") : !takesOver ? t("官方模式") : connected ? t("已接管") : t("还没有接管")}
         description={statusDescription}
         stages={stages}
         steps={[]}
-        footnotes={connected
+        footnotes={connected && !runtimeMismatch
           ? t("Grok Build 只在启动时读取这份配置：如果它是在切换模式之前打开的，请完全退出并重新打开。")
           : draftDiffers
             ? t("选择模式不会立即改系统；点上方主按钮才会写入配置。")
@@ -354,12 +369,12 @@ export function CursorSettingsPage() {
         action={<>
           {foreignConfiguration && <Button size="small" disabled={cursorBusy} onClick={forceTakeover}>{t("强制接管")}</Button>}
           {takesOver && <Button size="small" disabled={cursorBusy} onClick={revokeTakeover}>{t("撤销接管")}</Button>}
-          {takesOver && cursorTakenOver && <Button size="small" disabled={cursorBusy} onClick={() => setConfirmRestart(true)}>{t("重启 Grok Build")}</Button>}
+          {takesOver && cursorTakenOver && !(runtimeMismatch && primaryAction.label === t("重启 Grok Build")) && <Button size="small" disabled={cursorBusy} onClick={() => setConfirmRestart(true)}>{t("重启 Grok Build")}</Button>}
           <Button size="small" variant="primary" disabled={cursorBusy} onClick={primaryAction.run}>{primaryAction.label}</Button>
         </>}
         aside={<>
           {foreignConfiguration && <StatusPill tone="warn">{t("配置冲突")}</StatusPill>}
-          <StatusPill tone={caTone}>{t("本地 CA：{state}", { state: caLabel })}</StatusPill>
+          <StatusPill tone={caTone}>{t("本地证书：{state}", { state: caLabel })}</StatusPill>
         </>}
       />
     </Card>
@@ -389,7 +404,7 @@ export function CursorSettingsPage() {
               ]}
               onChange={(next) => requestMode(next)}
             />
-            {!caReady && draftMode !== "official" && <StatusPill tone="warn">{t("需要先信任本地 CA")}</StatusPill>}
+            {!caReady && draftMode !== "official" && <StatusPill tone="warn">{t("需要先信任本地证书")}</StatusPill>}
           </div>
           <small className={styles.modeNote}>{modeDetail[draftMode]}</small>
           {draftDiffers && <small className={styles.draftNote}>{t("这是未应用的选择；点上方主按钮才会写入配置。")}</small>}
@@ -438,6 +453,9 @@ export function CursorSettingsPage() {
           <small className={styles.modeNote}>{caReady
             ? t("证书已就绪，用于安全解析 Grok Build 的 HTTPS 请求。")
             : t("安装一次证书，Grok Build 的请求才能安全经过本机代理。")}</small>
+          {!caReady && <div className={styles.caGateInline}>
+            <CursorCaGate busy={cursorBusy} waitingForRefresh={waitingForCaRefresh} onInitialize={() => void initializeCa()} onRefresh={() => void refreshCa()}><></></CursorCaGate>
+          </div>}
         </section>
 
         <section className={styles.configBlock}>
@@ -455,9 +473,9 @@ export function CursorSettingsPage() {
       </div>
     </TitledCard>
 
-    <DeveloperSettings
-      title={t("本地证书详情")}
-      description={t("安装命令、平台授权方式和证书状态。")}
+    {caReady && <DeveloperSettings
+      title={t("本地证书详情（CA）")}
+      description={t("安装命令、本地 CA 授权方式和证书状态。")}
       surface="card"
     >
       <CursorCaGate busy={cursorBusy} waitingForRefresh={waitingForCaRefresh} onInitialize={() => void initializeCa()} onRefresh={() => void refreshCa()}>
@@ -486,18 +504,25 @@ export function CursorSettingsPage() {
                 aria-label={t("在终端中安装")}
                 onClick={() => void api.openCursorCaInstallTerminal()
                   .catch((cause) => message.error(cause))}
-              ><Icon icon={terminalIcon} size="1.05em" /></button>
+              ><Icon icon={terminalIcon} size="1.1em" /></button>
             </TooltipTrigger>
           </div>}
         </div>
       </CursorCaGate>
-    </DeveloperSettings>
+    </DeveloperSettings>}
 
     <HarnessCapabilities client="cursor" collapsible />
   </>;
   const content = <div className={styles.page}>
     {accessCards}
     <div ref={toolsRef} className={styles.section}><CursorToolsSettings /></div>
+    {draftDiffers && <div className={styles.saveBar}>
+      <span>{t("有未保存的模式选择")}</span>
+      <div className={styles.saveActions}>
+        <Button size="small" disabled={cursorBusy} onClick={() => setDraftMode(mode)}>{t("放弃改动")}</Button>
+        <Button size="small" variant="primary" disabled={cursorBusy} onClick={applyTakeover}>{t("应用模式")}</Button>
+      </div>
+    </div>}
   </div>;
 
   return <>    <PageContent
@@ -529,7 +554,7 @@ export function CursorSettingsPage() {
         const force = pendingForce;
         setPendingMode(null);
         setPendingForce(false);
-        if (next) void appStore.setCursorMode(next, force);
+        if (next) void applyModeChange(next, force);
       }}
     >
       <p>{pendingForce
@@ -547,7 +572,7 @@ export function CursorSettingsPage() {
     >
       <p>{t("会先结束正在运行的 Grok Build（未保存的编辑会丢失），再由本应用带着本机代理设置重新打开它。")}</p>
     </ConfirmDialog>
-    <ConfirmDialog open={caCommand !== null} title={t("安装本地 CA")} cancelLabel={t("关闭")} confirmLabel={t("打开终端")} onCancel={() => setCaCommand(null)} onConfirm={openCaTerminal}>
+    <ConfirmDialog open={caCommand !== null} title={t("安装本地证书")} cancelLabel={t("关闭")} confirmLabel={t("打开终端")} onCancel={() => setCaCommand(null)} onConfirm={openCaTerminal}>
       <div className={styles.editor}><strong>{t("需要授权安装证书")}</strong><span>{windows
         ? caCopyFailed
           ? t("请先手动复制下方命令，或点击「打开终端」自动执行并弹出 UAC 授权窗口，选「是」即可；装好后本页会自动刷新。")

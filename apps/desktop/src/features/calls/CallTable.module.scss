@@ -297,6 +297,12 @@ $columns: 28px 104px minmax(140px, 1.5fr) 92px minmax(112px, 132px) 98px 72px mi
   border-top: 1px solid var(--oa-border);
 }
 
+.expansionHeader {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--oa-space-2);
+}
+
 /*
  * 中窄窗口（覆盖 880×600 最小窗口至 1060px 临界宽度）下的列宽。
  *

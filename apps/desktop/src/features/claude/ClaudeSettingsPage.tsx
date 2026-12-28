@@ -13,6 +13,7 @@ import { PageContent } from "../../shell/layout/PageContent";
 import { ClaudeDesktopTab } from "./ClaudeDesktopTab";
 import { ClaudeGatewayCard } from "./ClaudeGatewayCard";
 import { HarnessCapabilities } from "../harness/HarnessCapabilities";
+import { writeFailureText } from "../harness/harnessErrorText";
 import {
   claudeActionGate,
   claudeConnectionView,
@@ -47,6 +48,7 @@ export function ClaudeSettingsPage() {
   const [busy, setBusy] = useState<Busy | null>(null);
   const [confirmForce, setConfirmForce] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
+  const [confirmRotate, setConfirmRotate] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const desktopInitialized = useRef(false);
   const message = useMessage();
@@ -108,6 +110,7 @@ export function ClaudeSettingsPage() {
       await appStore.refresh();
     } catch (cause) {
       setError({ scope: next.scope, cause });
+      message.error(writeFailureText(cause));
     } finally {
       setBusy(null);
     }
@@ -135,7 +138,7 @@ export function ClaudeSettingsPage() {
   const rotateToken = () => {
     void run({ scope: "gateway", action: "rotate" }, async () => {
       await api.rotateClaudeToken();
-      message(t("token 已重新生成"));
+      message(t("访问令牌已重新生成"));
     });
   };
 
@@ -181,6 +184,9 @@ export function ClaudeSettingsPage() {
     if (!draft || !saved) return { label: t("读取中…"), disabled: true, run: () => undefined };
     if (models.length === 0) {
       return { label: t("管理模型"), disabled: false, run: () => void navigate("/models") };
+    }
+    if (desktopModels.length === 0) {
+      return { label: t("请先添加模型"), disabled: true, run: () => undefined };
     }
     if (desktopModels.length > 0 && desktopModelsDirty) {
       return {
@@ -229,7 +235,7 @@ export function ClaudeSettingsPage() {
           : !claudeStatus.enabled
             ? t("网关未启用")
             : !claudeStatus.listening
-              ? t("网关还没有监听；检查端口后保存设置。")
+              ? t("网关还没有监听；检查接入配置里的高级端口设置后保存。")
               : desktopState === "applied"
                 ? t("模型请求已走本机网关。")
                 : claudeTakeoverDescription(desktopState)}
@@ -251,6 +257,7 @@ export function ClaudeSettingsPage() {
             label: t("模型库"),
             detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("还没有模型"),
             state: modelCount ? "up" : "unknown",
+            onClick: () => void navigate("/models"),
           },
         ]}
         steps={[]}
@@ -267,7 +274,7 @@ export function ClaudeSettingsPage() {
       onChange={setDraft}
       onRetry={() => setReloadKey((key) => key + 1)}
       onCopy={copy}
-      onRotate={rotateToken}
+      onRotate={() => setConfirmRotate(true)}
       rotating={busy?.scope === "gateway" && busy.action === "rotate"}
       rotateBlockedReason={rotation.reason}
     >
@@ -293,7 +300,7 @@ export function ClaudeSettingsPage() {
     </ClaudeGatewayCard>
     <HarnessCapabilities client="claude" collapsible />
     {(dirty || desktopModelsDirty) && <Card className={styles.saveBar}>
-      <span>{t("有未保存的改动")}</span>
+      <span>{desktopModelsDirty && desktopModels.length === 0 ? t("请先在下方至少添加一个模型") : t("有未保存的改动")}</span>
       <div className={styles.saveBarActions}>
         <Button size="small" disabled={busy !== null} onClick={() => { if (saved) setDraft(saved); setDesktopModels(appliedDesktopModels); }}>{t("放弃改动")}</Button>
         {desktopModelsDirty
@@ -314,7 +321,7 @@ export function ClaudeSettingsPage() {
       onCancel={() => setConfirmUndo(false)}
       onConfirm={() => { setConfirmUndo(false); undoDesktop(); }}
     >
-      <p>{t("撤销会移除本应用写入的 Claude Desktop profile 与 configLibrary 条目，并尽量还原原配置；你之后改过的内容会保留并报告。")}</p>
+      <p>{t("撤销会移除本应用写入的 Claude Desktop 接入配置，并尽量还原原配置；你之后改过的内容会保留并报告。")}</p>
     </ConfirmDialog>
     <ConfirmDialog
       open={confirmForce}
@@ -326,7 +333,19 @@ export function ClaudeSettingsPage() {
       onCancel={() => setConfirmForce(false)}
       onConfirm={forceDesktop}
     >
-      <p>{t("这会覆盖被改动的 Claude 接管 profile，并保留原配置备份；撤销接管时恢复。请先完全退出 Claude。")}</p>
+      <p>{t("这会覆盖被改动的 Claude 接管配置，并保留原配置备份；撤销接管时恢复。请先完全退出 Claude。")}</p>
+    </ConfirmDialog>
+    <ConfirmDialog
+      open={confirmRotate}
+      destructive
+      title={t("重新生成访问令牌？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("重新生成")}
+      busy={busy !== null}
+      onCancel={() => setConfirmRotate(false)}
+      onConfirm={() => { setConfirmRotate(false); rotateToken(); }}
+    >
+      <p>{t("重新生成后，旧访问令牌会立即失效；已手动填写旧令牌的客户端需要同步更新。")}</p>
     </ConfirmDialog>
     <PageContent
       title={<PageTitle

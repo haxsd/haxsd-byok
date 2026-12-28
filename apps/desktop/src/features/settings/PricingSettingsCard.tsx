@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { pluginText, type CurrencyPricing, type ModelTokenPricing, type PricingMode, type TokenPrice } from "../../shared/api";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
 import { saveUiPreferences } from "../../shared/store/uiPreferences";
@@ -57,11 +57,27 @@ function PriceRows({ price, unit }: { price: TokenPrice; unit: string }) {
   return <>{row(t("输入价格（缓存未命中）"), price.input_per_million)}{row(t("输出价格"), price.output_per_million)}{row(t("缓存读取价格（缓存命中）"), price.cache_read_per_million)}</>;
 }
 
+function localPeakHoursText(): string | null {
+  const offsetMinutes = -new Date(Date.UTC(2025, 0, 6, 1, 0)).getTimezoneOffset();
+  if (offsetMinutes === 0) return null;
+  const formatHour = (utcHour: number) => {
+    const date = new Date(Date.UTC(2025, 0, 6, utcHour, 0));
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  };
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const mins = abs % 60;
+  const tz = `UTC${offsetMinutes > 0 ? "+" : "-"}${hours}${mins ? `:${String(mins).padStart(2, "0")}` : ""}`;
+  return `${formatHour(1)}–${formatHour(4)}、${formatHour(6)}–${formatHour(10)}（${tz}）`;
+}
+
 export function PricingSettingsCard() {
   const pricing = useAppStoreSelector(state => state.pricing);
   const models = useAppStoreSelector(state => state.models);
   const plugins = useAppStoreSelector(state => state.plugins);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const navigate = useNavigate();
+  const localPeak = useMemo(() => localPeakHoursText(), []);
   const [searchParams, setSearchParams] = useSearchParams();
   const shouldExpand = searchParams.get("expand") === "pricing";
   useEffect(() => {
@@ -166,7 +182,10 @@ export function PricingSettingsCard() {
       <small className={styles.rule}>{t("按模型单价估算；未定价用量不计入金额。")}</small>
       <small className={styles.rule}>{t("价格币种跟随界面语言：中文用人民币，其它语言用美元，两套价格各自独立维护。")}</small>
       <ModelSelect mode="single" label={t("选择定价模型")} options={options} value={modelHash} disabled={editing || saving} onChange={setSelected} />
-      {options.length === 0 ? <small>{t("请先添加模型，再设置单价。")}</small> : editing ? <div className={styles.fields}>
+      {options.length === 0 ? <div className={styles.emptyModels}>
+        <small>{t("当前模型库还没有可用模型，先添加模型再设置单价。")}</small>
+        <Button size="small" onClick={() => void navigate("/models")}>{t("前往模型库")}</Button>
+      </div> : editing ? <div className={styles.fields}>
         <FormField label={t("计价方式")}><Select value={draft.mode} options={[{ value: "fixed", label: t("全时段固定单价") }, { value: "peak_off_peak", label: t("高峰 / 低谷分别计价") }]} ariaLabel={t("计价方式")} onChange={value => setDraft({ ...draft, mode: value as PricingMode })} /></FormField>
         {draft.mode === "fixed" ? <PriceFields draft={draft.fixed} unit={unit} onChange={fixed => setDraft({ ...draft, fixed })} /> : <>
           <span className={styles.sectionTitle}>{t("高峰时段")}</span><PriceFields draft={draft.peak} unit={unit} onChange={peak => setDraft({ ...draft, peak })} />
@@ -176,7 +195,9 @@ export function PricingSettingsCard() {
         <div className={styles.row}><strong>{t("计价方式")}</strong><span className={styles.value}>{saved.mode === "fixed" ? t("全时段固定单价") : t("高峰 / 低谷分别计价")}</span></div>
         {saved.mode === "fixed" ? <PriceRows price={book.fixed} unit={unit} /> : <><span className={styles.sectionTitle}>{t("高峰时段")}</span><PriceRows price={book.peak} unit={unit} /><span className={styles.sectionTitle}>{t("低谷时段")}</span><PriceRows price={book.off_peak} unit={unit} /></>}
       </> : <small>{t("此模型在当前币种下未定价，请填写单价。")}</small>}
-      {(editing ? draft.mode : saved?.mode) === "peak_off_peak" && <span className={styles.rule}>{t("规则：UTC 周一至周五 01:00-04:00、06:00-10:00 为高峰期，其余时段（含周末）为低谷期；两段单价分别填写。")}</span>}
+      {(editing ? draft.mode : saved?.mode) === "peak_off_peak" && <span className={styles.rule}>{localPeak
+        ? t("规则：UTC 周一至周五 01:00-04:00、06:00-10:00 为高峰期（对应本机时区 {local}），其余时段（含周末）为低谷期；两段单价分别填写。", { local: localPeak })
+        : t("规则：UTC 周一至周五 01:00-04:00、06:00-10:00 为高峰期，其余时段（含周末）为低谷期；两段单价分别填写。")}</span>}
       <small className={styles.rule}>{t("修改单价会重新估算历史用量；这里不是服务商账单。")}</small>
     </div>
   </TitledCard>

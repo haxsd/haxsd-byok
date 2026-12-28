@@ -63,7 +63,7 @@ function InfoTooltip({ content }: { content: string }) {
  * 每个数字都配一条趋势线：图上的分桶数据本来就有，只是以前只有总和被取走，
  * 于是「这个月比上个月多吗」这种问题在界面上无迹可寻。
  */
-export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingFailure = null, refreshVersion = 0, onViewPricing }: {
+export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingFailure = null, refreshVersion = 0, onViewPricing, onOpenCalls, onOpenFailedCalls }: {
   data: HomeMetricsData;
   stats: BucketStat[];
   callCounts: number[];
@@ -73,6 +73,8 @@ export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingF
   pricingFailure?: "range" | "read" | null;
   refreshVersion?: number;
   onViewPricing?: () => void;
+  onOpenCalls?: () => void;
+  onOpenFailedCalls?: () => void;
 }) {
   const { developerMode } = useAppStore();
   // 币种跟随界面语言：中文用人民币，其它语言用美元。
@@ -112,7 +114,9 @@ export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingF
         ? t("正在按模型读取用量")
         : unpricedModels.length > 0
           ? t("{count} 个模型未定价，{tokens} Token 未计入金额", { count: unpricedModels.length, tokens: formatCompactInteger(estimate?.unpricedTokens ?? 0) })
-          : t("缓存读取 {cost}", { cost: formatCost(cacheCost, currency) });
+          : estimate.totalTokens === 0
+            ? t("暂无费用记录")
+            : t("缓存读取 {cost}", { cost: formatCost(cacheCost, currency) });
 
   const cacheTooltip = developerMode
     ? [
@@ -190,6 +194,10 @@ export function HomeMetrics({ data, stats, callCounts, estimate = null, pricingF
         failed: formatCompactInteger(data.failedCalls),
       })}
       visual={callTrend && <Sparkline values={callTrend} tone="accent" ariaLabel={t("调用次数趋势")} />}
+      footer={onOpenCalls ? <div className={styles.footerLinks}>
+        {data.failedCalls > 0 && onOpenFailedCalls && <button type="button" className={styles.linkButton} onClick={onOpenFailedCalls}>{t("查看异常")}</button>}
+        <button type="button" className={styles.linkButton} onClick={onOpenCalls}>{t("查看全部调用")}</button>
+      </div> : undefined}
     />
     <StatTile
       label={t("Token 消耗")}

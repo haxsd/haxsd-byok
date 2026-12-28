@@ -32,11 +32,7 @@ export function LegacyModelImport({ children }: { children: (control: LegacyMode
     try {
       setImporting(true);
       const result = await appStore.importV0049Models();
-      if (!result) {
-        const error = appStore.getSnapshot().error;
-        if (error) message(error);
-        return;
-      }
+      if (!result) return;
       setPreview(null);
       message(result.imported > 0
         ? t("导入完成：新增 {imported} 个模型，跳过 {skipped} 个已存在模型", { imported: result.imported, skipped: result.skipped })
@@ -56,7 +52,8 @@ export function LegacyModelImport({ children }: { children: (control: LegacyMode
       busy={importing}
       wide
       cancelLabel={t("取消")}
-      confirmLabel={t("确认导入")}
+      confirmLabel={preview && preview.new_models === 0 ? t("没有可新增的模型") : t("确认导入")}
+      submitDisabled={preview !== null && preview.new_models === 0}
       onCancel={() => setPreview(null)}
       onConfirm={() => void confirm()}
     >

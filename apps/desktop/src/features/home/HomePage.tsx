@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useKeepAliveContext } from "keepalive-for-react";
 import { pluginText, configuredPluginModels, type Overview, type OverviewTokenUsageBucket } from "../../shared/api";
 import { callClientLabel } from "../../shared/utils/callStatus";
 import { requestRangeOverview } from "./overview/rangeOverviewRequest";
@@ -12,7 +11,7 @@ import { currencyOf } from "./metrics/tokenCost";
 import { PageContent } from "../../shell/layout/PageContent";
 import type { VirtualPageSection } from "../../shell/layout/VirtualPage";
 import { ModelUsageList } from "./overview/ModelUsageList";
-import { bucketStart, bucketStats, callsPerBucket, modelUsage, peakDay, sumStats } from "./overview/overviewStats";
+import { bucketStart, bucketStats, callsPerBucket, modelUsage, modelUsageFilterKey, peakDay, sumStats } from "./overview/overviewStats";
 import { RecentCalls } from "./overview/RecentCalls";
 import { OverviewTimeRangeFilter, type OverviewRangePreset, type QuickPreset } from "./overview/OverviewTimeRangeFilter";
 import { PageActions } from "../../shell/PageActions";
@@ -27,6 +26,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { claudeIcon, flatColorOrganizationIcon, openAiIcon, flatColorAreaChartIcon } from "../../shared/ui/icons";
 import { useI18n } from "../../i18n/store";
+import { visibleHarnessClients } from "../harness/harnessClients";
 import styles from "./HomePage.module.scss";
 
 type TimeRange = { startMs: number; endMs: number };
@@ -95,7 +95,8 @@ export function HomePage() {
   const { locale } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  const onboardingDismissed = useUiPreferences().disclosure?.["home-onboarding-dismissed"] === true;
+  const uiPreferences = useUiPreferences();
+  const onboardingDismissed = uiPreferences.disclosure?.["home-onboarding-dismissed"] === true;
   const pluginModelCount = useMemo(() => configuredPluginModels(plugins).length, [plugins]);
   const hasAnyModel = models.length > 0 || pluginModelCount > 0;
   const [preset, setPreset] = useState<OverviewRangePreset>("today");
@@ -118,19 +119,9 @@ export function HomePage() {
   const [pricingSeries, setPricingSeries] = useState<OverviewTokenUsageBucket[] | null>(null);
   const [pricingSource, setPricingSource] = useState<TimeRange | null>(null);
   const [pricingFailure, setPricingFailure] = useState<"range" | "read" | null>(null);
-  // 概览的默认范围不是持久化偏好：每次从其它页面切回来都重新从「今日」开始。
-  // 页面被 keepalive 缓存，仅靠 useState 初值只在进程启动时生效，所以盯住 active 的上升沿。
-  const { active } = useKeepAliveContext();
-  const wasActive = useRef(active);
-  useEffect(() => {
-    if (active && !wasActive.current) {
-      setPreset("today");
-      setQuick(null);
-      setCustomRange(null);
-      setCustomOpen(false);
-    }
-    wasActive.current = active;
-  }, [active]);
+  // 概览默认范围只在首次进入时从「今日」开始；不再在切回页面时强行重置，
+  // 避免用户改完定价返回概览时丢掉刚选的时间范围与筛选。
+  const firstHarnessPath = visibleHarnessClients(uiPreferences.visibleHarnessClients)[0]?.path ?? "/harness/cursor";
   const selectedRange = preset === "custom" ? customRange : presetRange(preset);
 
   useEffect(() => {
@@ -221,6 +212,7 @@ export function HomePage() {
   }, [rangeOverview, loadedRange, appliedModels, appliedClient]);
 
   const filteredOverview = rangeOverview ?? overview;
+  const hasActiveFilter = appliedClient !== "" || appliedModels.length > 0;
   const granularity = filteredOverview.token_usage_granularity;
   const dailyTokenUsage = useMemo(() => filteredOverview.token_usage_series.map((bucket) => ({
     bucketStartMs: bucket.bucket_start_ms,
@@ -309,6 +301,18 @@ export function HomePage() {
     const normalized = next === "all" ? "" : next;
     setSelectedClient(normalized);
     setAppliedClient(normalized);
+  };
+  const clearFilters = () => {
+    setSelectedModels([]);
+    setAppliedModels([]);
+    setSelectedClient("");
+    setAppliedClient("");
+    setQuick(null);
+    setCustomOpen(false);
+    if (preset === "custom") {
+      setPreset("today");
+      setCustomRange(null);
+    }
   };
   /** 图表和日历都支持把范围收到一个时间点上，这样「哪一天用的多」可以直接追问。 */
   const zoomToRange = (startMs: number, endMs: number) => {
@@ -403,6 +407,8 @@ export function HomePage() {
         pricingFailure={granularity === "day" ? pricingFailure : null}
         refreshVersion={refreshVersion}
         onViewPricing={() => void navigate("/settings?section=usage&expand=pricing")}
+        onOpenCalls={() => void navigate("/calls")}
+        onOpenFailedCalls={() => void navigate("/calls?status=failed")}
       />,
     },
     {
@@ -430,6 +436,11 @@ export function HomePage() {
                 : !hasAnyModel
                   ? t("先在模型库中添加一个可用模型，然后在客户端里发起对话。")
                   : t("换一个时间范围，或先在 Grok Build / Devin / Codex / Claude 里发起一次对话。")}
+            actions={!offline && modelsLoaded && hasAnyModel && hasActiveFilter
+              ? <Button size="small" onClick={clearFilters}>{t("清除筛选")}</Button>
+              : !offline && modelsLoaded && !hasAnyModel
+                ? <Button size="small" variant="primary" onClick={() => void navigate("/models")}>{t("前往模型库")}</Button>
+                : undefined}
           /></div>
           : <div className={styles.chartBlock}>
             <DailyTokenUsageChart
@@ -472,6 +483,7 @@ export function HomePage() {
         </ol>
         <div className={styles.onboardingActions}>
           <Button size="small" variant="primary" onClick={() => void navigate("/models")}>{t("前往模型库")}</Button>
+          <Button size="small" onClick={() => void navigate(firstHarnessPath)}>{t("前往接入")}</Button>
           <Button size="small" onClick={() => void navigate("/tutorial")}>{t("查看使用教程")}</Button>
         </div>
       </section>,
@@ -512,7 +524,11 @@ export function HomePage() {
         >
           {rangeError
             ? <div className={styles.emptyBlock}><small>{t("范围数据加载失败，暂时无法按模型统计。")}</small></div>
-            : <ModelUsageList rows={modelRows} currency={currency} />}
+            : <ModelUsageList
+              rows={modelRows}
+              currency={currency}
+              onSelectModel={(row) => void navigate(`/calls?model=${encodeURIComponent(modelUsageFilterKey(row))}`)}
+            />}
         </TitledCard>
       </div>,
     },
@@ -538,6 +554,7 @@ export function HomePage() {
       onSelectedClientChange={selectClient}
       onCustomApply={applyCustom}
       onRefresh={() => void refresh()}
+      onClearFilters={clearFilters}
     /></PageActions>
     <PageContent
       title={<PageTitle title={t("概览")} meta={overviewMeta} />}
@@ -569,11 +586,11 @@ function presetLabel(preset: OverviewRangePreset, quick: QuickPreset | null, cus
   if (quick === "four-hours") return t("近4小时");
   if (quick === "twenty-four-hours") return t("近24小时");
   switch (preset) {
-    case "ten-minutes": return t("近10分钟");
-    case "hour": return t("近1小时");
-    case "today": return t("近1自然日");
-    case "week": return t("近一周");
-    case "month": return t("近一个月");
+    case "ten-minutes": return t("10 分钟");
+    case "hour": return t("1 小时");
+    case "today": return t("今天");
+    case "week": return t("7 天");
+    case "month": return t("30 天");
     default: return t("自定义");
   }
 }

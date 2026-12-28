@@ -1,6 +1,10 @@
 @use "../../styles/typography" as type;
 
 .root {
+  --app-page-gutter: 18px;
+  --app-page-padding: 18px;
+  --app-page-max-width: 1280px;
+  --app-content-top: 12px;
   width: 100%;
   height: 100%;
   overflow: hidden;

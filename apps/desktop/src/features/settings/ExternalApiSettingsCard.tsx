@@ -7,6 +7,8 @@ import { FormField, SecretTextInput } from "../../shared/ui/FormControls";
 import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { useMessage } from "../../shared/ui/message";
+import { desktopPlatform } from "../../shared/native/platform";
+import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { modelProviderName } from "../../shared/utils/modelProvider";
 import styles from "./ExternalApiSettingsCard.module.scss";
 
@@ -32,18 +34,22 @@ export function ExternalApiSettingsCard({ visible }: { visible: boolean }) {
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [showKey, setShowKey] = useState(false);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const editingRef = useRef(false);
   editingRef.current = editing;
+  const isWindows = desktopPlatform() === "windows";
   const openaiBaseUrl = `${window.location.origin}/byok/v1`;
   const anthropicBaseUrl = `${window.location.origin}/byok`;
 
-  const availableModelIds = useMemo(() => {
+  const allModelIds = useMemo(() => {
     const builtIn = models.map(model => `${modelProviderName(model)}/${model.model_id}`);
     const plugin = configuredPluginModels(plugins).map(
       model => `plugin:${model.pluginId}:${model.providerId}/${model.modelId}`,
     );
-    return [...new Set([...builtIn, ...plugin])].slice(0, 8);
+    return [...new Set([...builtIn, ...plugin])];
   }, [models, plugins]);
+  const availableModelIds = useMemo(() => allModelIds.slice(0, 8), [allModelIds]);
+  const hiddenModelCount = Math.max(0, allModelIds.length - availableModelIds.length);
 
   useEffect(() => {
     if (!visible) return;
@@ -101,9 +107,23 @@ export function ExternalApiSettingsCard({ visible }: { visible: boolean }) {
   </div> : <Button size="small" disabled={!saved} onClick={edit}>{t("编辑")}</Button>;
 
   const sampleModel = availableModelIds[0] ?? "<group>/<model_id>";
-  const sampleCurl = `curl ${openaiBaseUrl}/chat/completions -H "Authorization: Bearer ${saved?.api_key || "<YOUR_KEY>"}" -H "Content-Type: application/json" -d '{"model":"${sampleModel}","messages":[{"role":"user","content":"Hi"}]}'`;
+  const keyPlaceholder = saved?.api_key || "<YOUR_KEY>";
+  const sampleCurl = `curl ${openaiBaseUrl}/chat/completions -H "Authorization: Bearer ${keyPlaceholder}" -H "Content-Type: application/json" -d '{"model":"${sampleModel}","messages":[{"role":"user","content":"Hi"}]}'`;
+  const samplePowerShell = `Invoke-RestMethod -Uri "${openaiBaseUrl}/chat/completions" -Method Post -Headers @{ Authorization = "Bearer ${keyPlaceholder}" } -ContentType "application/json" -Body '{"model":"${sampleModel}","messages":[{"role":"user","content":"Hi"}]}'`;
 
-  return <TitledCard
+  return <>
+    <ConfirmDialog
+      open={confirmRegenerate}
+      destructive
+      title={t("重新生成 API 密钥？")}
+      cancelLabel={t("取消")}
+      confirmLabel={t("重新生成")}
+      onCancel={() => setConfirmRegenerate(false)}
+      onConfirm={() => { setConfirmRegenerate(false); setDraft({ ...draft, api_key: newKey() }); }}
+    >
+      <p>{t("生成并保存新的密钥后，使用旧密钥的脚本或客户端将无法继续访问。")}</p>
+    </ConfirmDialog>
+    <TitledCard
     title={t("外部 API")}
     description={t("让脚本或其他客户端通过 OpenAI / Anthropic 兼容接口使用同一套模型库。只监听本机，默认关闭。")}
     action={actions}
@@ -120,7 +140,10 @@ export function ExternalApiSettingsCard({ visible }: { visible: boolean }) {
         <FormField label={t("API 密钥")} hint={t("请求必须带 Authorization: Bearer <密钥> 或 x-api-key 头。")}>
           <div className={styles.keyRow}>
             <SecretTextInput value={draft.api_key} onChange={event => setDraft({ ...draft, api_key: event.target.value })} />
-            <Button size="small" disabled={saving} onClick={() => setDraft({ ...draft, api_key: newKey() })}>{t("生成密钥")}</Button>
+            <Button size="small" disabled={saving} onClick={() => {
+              if (draft.api_key.trim()) setConfirmRegenerate(true);
+              else setDraft({ ...draft, api_key: newKey() });
+            }}>{t("生成密钥")}</Button>
           </div>
         </FormField>
       </> : loadError && !saved ? <div className={styles.row}>
@@ -160,10 +183,15 @@ export function ExternalApiSettingsCard({ visible }: { visible: boolean }) {
                 </button>
               ))}
             </div>}
-            <Button size="small" onClick={() => copy(sampleCurl, t("curl 测试命令已复制"))}>{t("复制 curl 示例")}</Button>
+            {hiddenModelCount > 0 && <small>{t("仅展示前 8 个，还有 {count} 个模型可在模型库查看。", { count: hiddenModelCount })}</small>}
+            <div className={styles.exampleButtons}>
+              {isWindows && <Button size="small" onClick={() => copy(samplePowerShell, t("PowerShell 测试命令已复制"))}>{t("复制 PowerShell 示例")}</Button>}
+              <Button size="small" onClick={() => copy(sampleCurl, t("curl 测试命令已复制"))}>{t("复制 curl 示例")}</Button>
+            </div>
           </div>
         </details>}
       </> : <small>{t("正在读取外部 API 设置…")}</small>}
     </div>
-  </TitledCard>;
+  </TitledCard>
+  </>;
 }

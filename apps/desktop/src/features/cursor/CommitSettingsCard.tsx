@@ -11,6 +11,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { useMessage } from "../../shared/ui/message";
 import controls from "../../shared/ui/Controls.module.scss";
 import { modelProviderName } from "../../shared/utils/modelProvider";
+import { clientErrorText } from "../harness/harnessErrorText";
 import styles from "./CommitSettingsCard.module.scss";
 
 /**
@@ -49,7 +50,7 @@ export function CommitSettingsCard() {
           setLoadError(null);
         }
       } catch (cause) {
-        if (active) setLoadError(errorText(cause));
+        if (active) setLoadError(clientErrorText(cause));
       }
     })();
     return () => {
@@ -130,6 +131,7 @@ export function CommitSettingsCard() {
         setView(saved);
         setModelDraft(saved.model_id);
         setEditing(false);
+        message(t("提交信息模型已保存"));
       }
     } catch (cause) {
       message.error(cause);
@@ -217,7 +219,7 @@ export function CommitSettingsCard() {
             <Button size="small" onClick={() => setReloadToken((current) => current + 1)}>{t("重试")}</Button>
           </div>}
           {view && !view.model_id.trim() && <div className={styles.notice} role="status">
-            <span>{t("当前使用官方服务生成，提示词设置仅在选择本地模型后生效。")}</span>
+            <span>{t("当前使用官方服务生成，提示词设置仅在选择自定义模型后生效。")}</span>
           </div>}
           {view && view.model_id.trim() !== "" && !view.prompt.trim() && <div className={styles.notice} role="status">
             <span>{t("未自定义提示词时，将自动按当前应用语言生成提交信息。")}</span>
@@ -251,8 +253,4 @@ export function CommitSettingsCard() {
       </Modal>
     </>
   );
-}
-
-function errorText(cause: unknown) {
-  return cause instanceof Error ? cause.message : String(cause);
 }

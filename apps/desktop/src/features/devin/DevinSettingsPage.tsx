@@ -302,7 +302,7 @@ export function DevinSettingsPage() {
         // 设置已经写进文件，是读状态失败。这里不能说"写入失败"——那会诱导用户再点一次。
         // 清掉旧状态并指向「检查设置」。
         setHostStatus(null);
-        const text = t("设置已写入，但状态没能读回来：点「检查设置」确认结果，不要重复写入。");
+        const text = t("设置已写入，但状态没能读回来：点「重新检查」确认结果，不要重复写入。");
         setHostFailure(text);
         message.error(text, { duration: 8_000 });
         return;
@@ -334,7 +334,7 @@ export function DevinSettingsPage() {
         setHostPath(status.path);
         persistHostPath(status.path);
       }
-      message(t("Devin 接管补丁已修复；重新打开 Devin 后生效"), { duration: 5_000 });
+      message(t("Devin 接入已修复；重新打开 Devin 后生效"), { duration: 5_000 });
     } catch (cause) {
       const text = clientErrorText(cause);
       message.error(text, { duration: 8_000 });
@@ -455,8 +455,8 @@ export function DevinSettingsPage() {
                 : hostStatus.configured
                   ? hostRestorable
                     ? t("接管配置需要恢复。点上方“撤销接管”，再重新应用。")
-                    : t("Devin 配置存在冲突，请查看下面的高级配置。")
-                  : t("暂时不能自动接入，请查看下面的高级配置。");
+                    : t("Devin 配置存在冲突，请查看下面的诊断信息。")
+                  : t("暂时不能自动接入，请查看下面的诊断信息。");
   const primaryAction = (() => {
     if (loading || loadError) return { label: t("读取中…"), disabled: true, run: () => undefined };
     if (!models.length) return { label: t("管理模型"), disabled: false, run: () => void navigate("/models") };
@@ -505,7 +505,7 @@ export function DevinSettingsPage() {
         tone={view.hero.connected ? "ok" : hostFailure || Boolean(hostStatus?.configured && !hostIntegrated) ? "bad" : "idle"}
         title={view.hero.title}
         description={view.hero.description}
-        stages={view.hero.stages}
+        stages={view.hero.stages.map((stage) => stage.key === "model" ? { ...stage, onClick: () => void navigate("/models") } : stage)}
         steps={[]}
         action={<>
           {hostStatus?.configured && !hostIntegrated && !hostStatus.extension.patched && <Button size="small" disabled={saving || hostBusy} onClick={() => setConfirmForceHost(true)}>{t("强制接管")}</Button>}
@@ -521,7 +521,10 @@ export function DevinSettingsPage() {
       defaultExpanded
       action={<Button size="small" disabled={!canAddNativeBinding} onClick={addNativeBinding}>{t("添加模型")}</Button>}
     >
-      {!models.length && <small className={styles.reason}>{t("模型库为空。请先在模型库添加一个模型。")}</small>}
+      {!models.length && <div className={styles.emptyModels}>
+        <span>{t("模型库为空。请先在模型库添加一个模型。")}</span>
+        <Button size="small" onClick={() => void navigate("/models")}>{t("前往模型库")}</Button>
+      </div>}
       <div className={styles.bindings}>
         {!settings.bindings.length && <small className={styles.empty}>{t("还没有选择模型。点“添加模型”开始。")}</small>}
         {settings.bindings.map((binding, index) => {
@@ -541,8 +544,8 @@ export function DevinSettingsPage() {
                 {isDefault
                   ? <StatusPill tone="ok">{t("默认")}</StatusPill>
                   : binding.enabled && <button type="button" className={styles.more} disabled={saving} onClick={() => update("default_model_uid", binding.model_uid)}>{t("设为默认")}</button>}
-                <Switch checked={binding.enabled} label={t("启用模型映射：{model}", { model: name })} onChange={(enabled) => updateBinding(index, { enabled })} />
-                <button type="button" className={styles.remove} aria-label={t("移除映射：{model}", { model: name })} onClick={() => removeBinding(index)}>{t("移除")}</button>
+                <Switch checked={binding.enabled} label={t("启用模型：{model}", { model: name })} onChange={(enabled) => updateBinding(index, { enabled })} />
+                <button type="button" className={styles.remove} aria-label={t("移除模型：{model}", { model: name })} onClick={() => removeBinding(index)}>{t("移除")}</button>
               </div>
             </div>
           </div>;
@@ -585,7 +588,7 @@ export function DevinSettingsPage() {
       </SettingsGroup>
       <SettingsGroup title={t("路径")} description={t("留空自动探测；只在自定义安装位置时需要填写。")}>
         <div className={styles.fields}>
-          <FormField label={t("Devin 设置文件路径")} hint={t("留空即自动探测；也可以填 Devin 数据目录，或 User\\settings.json 的完整路径。")}>
+          <FormField label={t("Devin 设置文件路径")} hint={t("留空即自动探测；也可以填 Devin 数据目录，或其中的 settings.json 完整路径。")}>
             <TextInput value={hostPath} onChange={(event) => rememberHostPath(event.target.value)} onBlur={(event) => flushHostPath(event.target.value)} placeholder={t("留空自动探测")} />
           </FormField>
           <FormField label={t("Devin 安装目录")} hint={t("留空即自动探测；也可以填安装目录，或其中 extension.js 的完整路径。")}>

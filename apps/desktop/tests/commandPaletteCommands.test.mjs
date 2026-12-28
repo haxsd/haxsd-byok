@@ -171,3 +171,46 @@ test("visibleClients limits harness commands and the top-level harness entry rou
   harnessEntry.run();
   assert.deepEqual(visited, ["/harness/codex"]);
 });
+
+test("the palette includes configured plugin models and omits duplicate tutorial action", async () => {
+  const { commandPaletteCommands } = await loadModules();
+  const visited = [];
+  const plugins = [{
+    id: "dev.cursorbyok.plugins.example",
+    name: "Example",
+    version: "1.0.0",
+    author: "test",
+    icon: "",
+    resources: [],
+    integrations: [],
+    providers: [{
+      id: "example",
+      pluginId: "dev.cursorbyok.plugins.example",
+      displayName: "Example",
+      description: {},
+      providerType: "openai",
+      resourceType: "oauth",
+      hasModels: true,
+      configured: true,
+      models: [
+        { id: "plugin:example/m-1", pluginId: "dev.cursorbyok.plugins.example", pluginName: "Example", providerId: "example", modelId: "example-m1", displayName: "Example M1", enabled: true, icon: "" },
+        { id: "plugin:example/m-2", pluginId: "dev.cursorbyok.plugins.example", pluginName: "Example", providerId: "example", modelId: "example-m2", displayName: "Disabled M2", enabled: false, icon: "" },
+      ],
+    }],
+  }];
+  const commands = commandPaletteCommands({
+    calls: [],
+    models: [],
+    plugins,
+    locale: "zh-CN",
+    theme: "midnight",
+    navigate: (path) => visited.push(path),
+    close: () => {},
+  });
+  const modelCommands = commands.filter((entry) => entry.group === "模型");
+  assert.deepEqual(modelCommands.map((entry) => entry.id), ["plugin-model-plugin:example/m-1"]);
+  modelCommands[0].run();
+  assert.deepEqual(visited, ["/models?q=example-m1"]);
+  assert.equal(commands.filter((entry) => entry.id === "action-tutorial").length, 0, "不得存在重复的教程动作");
+  assert.equal(commands.filter((entry) => entry.id === "page-tutorial").length, 1, "页面分组保留唯一教程入口");
+});

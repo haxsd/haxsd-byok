@@ -119,7 +119,7 @@ export function AppLifecycleSettingsCard() {
     <div className={styles.row}>
       <div>
         <strong>{t("开机启动")}</strong>
-        <small>{portable === true ? t("绿色版不写注册表，不支持开机启动。") : t("登录系统后自动启动 haxsd byok。")}</small>
+        <small>{portable === true ? t("绿色版不写入系统启动项，不支持开机启动。") : !native ? t("仅在桌面端应用中可配置开机启动。") : t("登录系统后自动启动 haxsd byok。")}</small>
       </div>
       <Switch
         checked={portable === true ? false : autostart}

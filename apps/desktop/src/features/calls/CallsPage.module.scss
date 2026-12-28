@@ -1,3 +1,5 @@
+@use "../../styles/typography" as type;
+
 .pageContent {
   height: 100%;
 }
@@ -105,12 +107,38 @@
 }
 
 .clearAction {
-  margin-right: var(--oa-space-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  margin-right: var(--oa-space-2);
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-md);
+  font: inherit;
+  font-size: type.$font-size-2xs;
+  font-weight: type.$font-weight-medium;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--oa-transition-fast), background var(--oa-transition-fast), border-color var(--oa-transition-fast);
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
     color: var(--oa-bad);
     background: var(--oa-bad-soft);
+    border-color: color-mix(in srgb, var(--oa-bad) 35%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
   }
 }
 

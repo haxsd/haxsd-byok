@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, type StatisticsStorage, type StatisticsStorageScope } from "../../shared/api";
 import { appStore, useAppStoreSelector } from "../../shared/store/appStore";
 import { Button } from "../../shared/ui/Button";
@@ -15,6 +16,7 @@ import styles from "./SettingsPage.module.scss";
 const CLEAR_POLL_MS = 1_500;
 
 export function StorageSettingsCard({ visible, timers = browserTimers }: { visible: boolean; timers?: PollTimers }) {
+  const navigate = useNavigate();
   const developerMode = useAppStoreSelector((state) => state.developerMode);
   const [storage, setStorage] = useState<StatisticsStorage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +160,7 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
         <div>
           <span>{t("数据库文件")}</span>
           <strong>{storage ? formatBytes(storage.database_bytes) : error ? t("读取失败") : t("计算中…")}</strong>
-          {storage && <small>{t("有效数据 {used} · 可回收空闲页 {free}", {
+          {storage && <small>{t("有效数据 {used} · 可回收空间 {free}", {
             used: formatBytes(storage.database_used_bytes),
             free: formatBytes(storage.database_free_bytes),
           })}</small>}
@@ -177,13 +179,13 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
         </div>
         <div className={styles.storageLegend}>
           <span>{t("有效数据 {size}", { size: formatBytes(storage.database_used_bytes) })}</span>
-          <span>{t("空闲页 {size}", { size: formatBytes(storage.database_free_bytes) })}</span>
-          <span>{t("WAL 文件 {size}", { size: formatBytes(storage.wal_bytes) })}</span>
+          <span>{t("可回收空间 {size}", { size: formatBytes(storage.database_free_bytes) })}</span>
+          {developerMode && <span>{t("WAL 文件 {size}", { size: formatBytes(storage.wal_bytes) })}</span>}
         </div>
       </>}
 
       <p className={styles.storageMaintenance}>
-        {t("空闲时每 60 秒检查一次：过期调用明细、闲置会话、日志和临时文件会自动回收；空闲页超过 512 MB 时自动压缩数据库。")}
+        {t("空闲时每 60 秒检查一次：过期调用明细、闲置会话、日志和临时文件会自动回收；可回收空间超过 512 MB 时自动压缩数据库。")}
       </p>
 
       <div className={styles.storageBreakdown}>
@@ -201,6 +203,7 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
           detail={callStatsDetail}
           tag={t("保留")}
           tagTone="idle"
+          action={<Button size="small" onClick={() => void navigate("/calls")}>{t("查看调用")}</Button>}
         />
         <StorageRow
           label={t("请求、响应正文与追踪附件")}
@@ -211,9 +214,9 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
           action={<Button size="small" disabled={!storage || actionBlocked || (storage?.call_detail_bytes ?? 0) === 0} onClick={() => { setError(null); setDialog("details"); }}>{t("立即清理")}</Button>}
         />
         {freeBytes > 0 && <StorageRow
-          label={t("数据库空闲页")}
+          label={t("数据库可回收空间")}
           value={formatBytes(freeBytes)}
-          detail={t("不是仍在使用的数据；压缩数据库后会归还磁盘。")}
+          detail={t("不是仍在使用的数据；压缩数据库后会归还磁盘空间。")}
           tag={t("可回收")}
           tagTone="warn"
         />}
@@ -245,6 +248,7 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
           detail={t("{files} 个文件 · 插件运行时、已安装插件和账号数据；在插件页管理", { files: storage?.plugin_files ?? 0 })}
           tag={t("手动管理")}
           tagTone="idle"
+          action={<Button size="small" onClick={() => void navigate("/plugins")}>{t("前往插件页")}</Button>}
         />
       </div>
 
@@ -285,7 +289,7 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
         {t("压缩已排队，正在等待当前 Agent 请求结束；不会打断正在进行的调用。")}
       </p>}
       {storage?.compacting && <p className={styles.storageStatus} role="status">
-        {t("正在压缩数据库并归还空闲页；请保持应用运行，完成后界面会自动刷新。")}
+        {t("正在压缩数据库并归还可回收空间；请保持应用运行，完成后界面会自动刷新。")}
       </p>}
       {storage?.compaction_failed && !storage.compacting && <p className={styles.inlineError} role="alert">
         {t("上次压缩未完成。请检查可用磁盘空间；应用日志里有具体原因，处理后可以重试。")}
@@ -316,9 +320,9 @@ export function StorageSettingsCard({ visible, timers = browserTimers }: { visib
 
     <ConfirmDialog open={compactOpen} title={t("压缩数据库？")} busy={busy} cancelLabel={t("取消")} confirmLabel={t("开始压缩")} onCancel={() => setCompactOpen(false)} onConfirm={() => void compact()}>
       <div className={styles.confirmContent}>
-        <small>{t("将重写 SQLite 文件，预计归还 {size} 空闲页；有效数据、对话和配置都会保留。", { size: formatBytes(storage?.database_free_bytes ?? 0) })}</small>
+        <small>{t("将重写数据库文件，预计归还 {size} 可回收空间；有效数据、对话和配置都会保留。", { size: formatBytes(storage?.database_free_bytes ?? 0) })}</small>
         <small>{t("压缩可能需要数十秒并占用额外临时磁盘空间，只在没有活跃 Agent 请求时执行。")}</small>
-        {!storage?.incremental_vacuum_enabled && <small>{t("完成后会启用增量页回收，以后清理数据时会在空闲维护窗口小步归还。")}</small>}
+        {!storage?.incremental_vacuum_enabled && <small>{t("完成后会启用增量空间回收，以后清理数据时会在空闲维护窗口小步归还。")}</small>}
         {error && <small role="alert">{error}</small>}
       </div>
     </ConfirmDialog>

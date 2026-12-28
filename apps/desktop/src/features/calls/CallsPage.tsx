@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useKeepAliveContext } from "keepalive-for-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ServiceUnreachableError, type CallPage } from "../../shared/api";
 import { CallTable } from "./CallTable";
 import { PageActions } from "../../shell/PageActions";
@@ -19,6 +19,8 @@ import { ServiceOfflineState } from "../../shared/ui/ServiceOfflineState";
 import { Card } from "../../shared/ui/Card";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { callClientLabel, callClientSources } from "../../shared/utils/callStatus";
+import { useUiPreferences } from "../../shared/store/uiPreferences";
+import { visibleHarnessClients } from "../harness/harnessClients";
 import { formatCompactInteger } from "../../shared/utils/numberFormat";
 import { formatDuration } from "../../shared/utils/relativeTime";
 import controls from "../../shared/ui/Controls.module.scss";
@@ -65,9 +67,41 @@ export function CallsPage() {
   const loadErrorActiveRef = useRef(false);
   const { active } = useKeepAliveContext();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const uiPreferences = useUiPreferences();
+  const firstHarnessPath = visibleHarnessClients(uiPreferences.visibleHarnessClients)[0]?.path ?? "/harness/cursor";
   const pageActive = active && location.pathname === "/calls";
   const refreshSeq = useAppStoreSelector((state) => state.refreshSeq);
   const requestRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!searchParams.toString()) return;
+    const nextStatus = searchParams.get("status");
+    const nextModel = searchParams.get("model");
+    const nextClient = searchParams.get("client");
+    const nextQuery = searchParams.get("q");
+    let changed = false;
+    if (nextStatus === "completed" || nextStatus === "failed" || nextStatus === "other") {
+      setStatus(nextStatus);
+      changed = true;
+    }
+    if (nextModel) {
+      setModel(nextModel);
+      changed = true;
+    }
+    if (nextClient && (callClientSources as readonly string[]).includes(nextClient)) {
+      setClient(nextClient);
+      changed = true;
+    }
+    if (nextQuery) {
+      setSearch(nextQuery);
+      setDebouncedSearch(nextQuery.trim());
+      changed = true;
+    }
+    if (changed) setPage(1);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), SEARCH_DEBOUNCE_MS);
@@ -240,7 +274,7 @@ export function CallsPage() {
           tone={successRate === null ? "none" : successRate >= 0.95 ? "ok" : "warn"}
         />
         <Fact label={t("平均耗时")} value={formatDuration(summary?.average_duration_ms ?? null)} />
-        <Fact label={t("平均 TTFB")} value={formatDuration(summary?.average_ttfb_ms ?? null)} />
+        <Fact label={t("平均首字耗时")} tooltip={t("发出请求到收到第一个字的时间")} value={formatDuration(summary?.average_ttfb_ms ?? null)} />
         <Fact label="Token" value={summary === null ? "-" : formatCompactInteger(summary.total_tokens)} />
       </div>
     </Card>
@@ -285,12 +319,14 @@ export function CallsPage() {
         options={[{ value: "all", label: t("全部模型") }, ...modelOptions]}
         onChange={setModel}
       /></div>}
-      <Button
-        size="small"
-        variant={degradedOnly ? "primary" : "secondary"}
-        aria-pressed={degradedOnly}
-        onClick={() => setDegradedOnly((value) => !value)}
-      >{t("仅看已降级")}</Button>
+      <TooltipTrigger label={t("只显示因上游不支持思考强度、缓存键或输出上限而自动降级重试的调用")}>
+        <Button
+          size="small"
+          variant={degradedOnly ? "primary" : "secondary"}
+          aria-pressed={degradedOnly}
+          onClick={() => setDegradedOnly((value) => !value)}
+        >{t("仅看已降级")}</Button>
+      </TooltipTrigger>
       {hasActiveFilter && !showingFilteredEmpty && <Button size="small" variant="ghost" onClick={clearFilters}>{t("清除筛选")}</Button>}
       <span className={toolbar.spacer} />
       <span className={toolbar.count}>
@@ -321,6 +357,8 @@ export function CallsPage() {
           noCallsYet={!hasActiveFilter && pageData !== null && pageData.total === 0}
           onDetails={(call) => void appStore.openCallDetails(call.call_id)}
           onClearFilters={clearFilters}
+          onGoModels={() => void navigate("/models")}
+          onGoHarness={() => void navigate(firstHarnessPath)}
           pagination={{
             page,
             pageSize,
@@ -337,10 +375,10 @@ export function CallsPage() {
 
   return <>
     <PageActions position="left">
-      <TooltipTrigger label={clearing ? t("正在清空调用历史…") : t("清空调用历史")}>
+      <TooltipTrigger label={clearing ? t("正在清空调用历史…") : t("清空全部调用记录，不影响模型和配置")} placement="bottom">
         <button
           type="button"
-          className={`${controls.iconButton} ${styles.clearAction}`}
+          className={styles.clearAction}
           aria-label={t("清空调用历史")}
           disabled={clearBusy || clearing || offline || (!hasActiveFilter && pageData !== null && pageData.total === 0)}
           onClick={() => {
@@ -348,7 +386,8 @@ export function CallsPage() {
             setClearOpen(true);
           }}
         >
-          <Icon icon={trashIcon} size="1.1em" />
+          <Icon icon={trashIcon} size="1.05em" />
+          <span>{clearing ? t("清空中…") : t("清空记录")}</span>
         </button>
       </TooltipTrigger>
     </PageActions>
@@ -386,9 +425,10 @@ function refreshMeta(page: number, total: number | null) {
   return total === null ? t("每 2 秒刷新") : t("共 {count} 条匹配记录，每 2 秒刷新", { count: total });
 }
 
-function Fact({ label, value, tone = "none" }: { label: string; value: string; tone?: "none" | "ok" | "warn" | "bad" }) {
+function Fact({ label, value, tone = "none", tooltip }: { label: string; value: string; tone?: "none" | "ok" | "warn" | "bad"; tooltip?: string }) {
+  const labelNode = <span className={toolbar.factLabel}>{label}</span>;
   return <div className={toolbar.fact}>
-    <span className={toolbar.factLabel}>{label}</span>
+    {tooltip ? <TooltipTrigger label={tooltip}>{labelNode}</TooltipTrigger> : labelNode}
     <span className={toolbar.factValue} data-tone={tone}>{value}</span>
   </div>;
 }

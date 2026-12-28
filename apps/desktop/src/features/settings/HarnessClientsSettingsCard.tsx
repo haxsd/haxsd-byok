@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAppStore } from "../../shared/store/appStore";
 import { saveUiPreferences, useUiPreferences } from "../../shared/store/uiPreferences";
 import { Button } from "../../shared/ui/Button";
@@ -17,6 +18,7 @@ import {
 import styles from "./HarnessClientsSettingsCard.module.scss";
 
 export function HarnessClientsSettingsCard() {
+  const navigate = useNavigate();
   const message = useMessage();
   const {
     cursorHarness,
@@ -92,22 +94,30 @@ export function HarnessClientsSettingsCard() {
     {harnessClients.map((client) => {
       const enabled = visibleSet.has(client.id);
       const status = client.entry(harnessState).status;
+      const isLastEnabled = enabled && visibleIds.length <= 1;
       return <div key={client.id} className={styles.row}>
-        <div className={styles.clientInfo}>
+        <button
+          type="button"
+          className={styles.clientLink}
+          onClick={() => void navigate(client.path)}
+        >
           {typeof client.icon === "string"
             ? <Icon src={client.icon} size="1.15em" />
             : <Icon icon={client.icon} size="1.15em" />}
-          <div className={styles.clientMeta}>
+          <span className={styles.clientMeta}>
             <strong>{client.label}</strong>
             {status && <StatusPill tone={status.tone}>{status.label}</StatusPill>}
-          </div>
+          </span>
+        </button>
+        <div className={styles.switchWrap} title={isLastEnabled ? t("至少需要保留一个显示的接入客户端") : undefined}>
+          {isLastEnabled && <small className={styles.lockHint}>{t("至少需要保留一个显示的接入客户端")}</small>}
+          <Switch
+            checked={enabled}
+            disabled={saving || isLastEnabled}
+            label={client.label}
+            onChange={(next) => void toggleClient(client.id, next)}
+          />
         </div>
-        <Switch
-          checked={enabled}
-          disabled={saving || (enabled && visibleIds.length <= 1)}
-          label={client.label}
-          onChange={(next) => void toggleClient(client.id, next)}
-        />
       </div>;
     })}
   </TitledCard>;

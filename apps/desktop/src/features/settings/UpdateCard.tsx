@@ -224,13 +224,15 @@ export function UpdateCard() {
     return progress === null ? t("下载中…") : t("下载中 {percent}%", { percent: progress });
   };
 
+  const displayVersion = version === "unknown" ? t("开发预览") : version;
+
   return <TitledCard
     title={t("软件更新")}
     action={<Button size="small" variant="primary" disabled={busy || portable === null} onClick={() => void checkForUpdate()}>{checking ? t("检查中…") : t("检查更新")}</Button>}
   >
     <div className={styles.runtimeRow}>
       <strong>{t("当前版本")}</strong>
-      <small title={versionError ?? undefined}>{version ?? (versionError ? t("读取失败") : t("读取中…"))}</small>
+      <small title={versionError ?? undefined}>{version ? displayVersion : (versionError ? t("读取失败") : t("读取中…"))}</small>
     </div>
     {portable && <div className={styles.statusRow}>
       <strong>{t("绿色免安装版")}</strong>

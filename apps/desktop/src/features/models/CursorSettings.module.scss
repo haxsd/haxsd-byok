@@ -979,3 +979,45 @@
     grid-column: auto;
   }
 }
+
+.caGateInline {
+  margin-top: var(--oa-space-3);
+}
+
+.confirmDelete {
+  display: grid;
+  gap: var(--oa-space-2);
+
+  p { margin: 0; }
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--oa-surface-raised) 94%, transparent);
+  border: 1px solid var(--oa-border-strong);
+  border-radius: var(--oa-radius-md);
+  box-shadow: var(--oa-shadow-raised);
+
+  > span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.saveActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
