@@ -62,6 +62,7 @@ impl SearchPlan {
     /// "disabled" wording when no engine is enabled/eligible — callers return it without
     /// constructing an HTTP client.
     pub(crate) fn from_settings(settings: &WebSearchSettings) -> Result<Self, SearchError> {
+        let entries = catalog::entries();
         let eligible = settings.eligible_ids();
         if eligible.is_empty() {
             if settings.enabled.is_empty() {
@@ -74,7 +75,7 @@ impl SearchPlan {
                 .iter()
                 .map(String::as_str)
                 .filter(|id| {
-                    catalog::entries()
+                    entries
                         .iter()
                         .any(|e| e.id == *id && e.auth == super::AuthKind::Required)
                 })
@@ -87,7 +88,7 @@ impl SearchPlan {
         let chosen: Vec<&'static str> = match settings.strategy {
             SearchStrategy::Multiple => eligible
                 .into_iter()
-                .filter(|id| catalog_entries().iter().any(|entry| entry.id == *id))
+                .filter(|id| entries.iter().any(|entry| entry.id == *id))
                 .collect(),
             SearchStrategy::Single => {
                 // Preferred engine if it is enabled and eligible; otherwise the first
@@ -95,7 +96,7 @@ impl SearchPlan {
                 let preferred = settings
                     .single_provider
                     .as_deref()
-                    .and_then(|id| catalog_entries().into_iter().find(|entry| entry.id == id))
+                    .and_then(|id| entries.iter().find(|entry| entry.id == id))
                     .map(|entry| entry.id)
                     .filter(|id| eligible.contains(id));
                 vec![preferred.unwrap_or(eligible[0])]

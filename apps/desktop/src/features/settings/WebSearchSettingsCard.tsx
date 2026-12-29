@@ -39,22 +39,31 @@ import styles from "./WebSearchSettingsCard.module.scss";
  * 分组文案表。调用处给出静态的字面量 `t()`，静态本地化扫描器（plugins/static-i18n-plugin.ts）
  * 才能提取词条；`webSearchView.ts` 只负责分组与源文案键。
  */
-const GROUP_LABELS: Record<ProviderGroup, string> = {
-  general: t("通用网页搜索"),
-  structured: t("结构化与垂直来源"),
-  commercial: t("商业搜索 API"),
-};
-const GROUP_DESCRIPTIONS: Record<ProviderGroup, string> = {
-  general: t("直接抓取搜索引擎结果页；部分站点会返回人机校验，被跳过时不算失败。"),
-  structured: t("JSON API 或专门的站点，稳定但只覆盖对应领域（百科、代码、软件包、论文）。"),
-  commercial: t("需要自备 API Key 的服务（AnySearch 可匿名使用但额度很低）。测试按钮会发起一次真实搜索，按其计费规则可能收费。"),
-};
-const KEY_BADGES: Record<string, string> = {
-  "无需 Key": t("无需 Key"),
-  "Key 已保存": t("Key 已保存"),
-  "需要 API Key": t("需要 API Key"),
-  "可匿名使用": t("可匿名使用"),
-};
+function groupLabel(group: ProviderGroup): string {
+  switch (group) {
+    case "general": return t("通用网页搜索");
+    case "structured": return t("结构化与垂直来源");
+    case "commercial": return t("商业搜索 API");
+  }
+}
+
+function groupDescription(group: ProviderGroup): string {
+  switch (group) {
+    case "general": return t("直接抓取搜索引擎结果页；部分站点会返回人机校验，被跳过时不算失败。");
+    case "structured": return t("JSON API 或专门的站点，稳定但只覆盖对应领域（百科、代码、软件包、论文）。");
+    case "commercial": return t("需要自备 API Key 的服务（AnySearch 可匿名使用但额度很低）。测试按钮会发起一次真实搜索，按其计费规则可能收费。");
+  }
+}
+
+function keyBadgeLabel(key: string): string {
+  switch (key) {
+    case "无需 Key": return t("无需 Key");
+    case "Key 已保存": return t("Key 已保存");
+    case "需要 API Key": return t("需要 API Key");
+    case "可匿名使用": return t("可匿名使用");
+    default: return key;
+  }
+}
 
 export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   const message = useMessage();
@@ -129,7 +138,6 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
       setSaved(value);
       savedRef.current = value;
       setDraft(draftFromSaved(value));
-      setKeyInputs({});
       message(t("Web 搜索设置已保存"));
     } catch (cause) {
       message.error(cause);
@@ -169,11 +177,26 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
     setBusyProvider(provider.id);
     try {
       const current = draft ?? draftFromSaved(saved!);
-      const input = buildSettingsInput({ ...current, keys: {}, clear_keys: [provider.id] });
+      const clearSingle = current.single_provider === provider.id && !provider.keyless_allowed;
+      const input = buildSettingsInput({
+        ...current,
+        single_provider: clearSingle ? null : current.single_provider,
+        keys: {},
+        clear_keys: [provider.id],
+      });
       const value = await api.setWebSearchSettings(input);
       setSaved(value);
       savedRef.current = value;
-      setDraft(current => current ? { ...current, keys: {}, clear_keys: [] } : draftFromSaved(value));
+      setDraft(prev => prev
+        ? {
+            ...prev,
+            keys: {},
+            clear_keys: [],
+            single_provider: prev.single_provider === provider.id && !provider.keyless_allowed
+              ? null
+              : prev.single_provider,
+          }
+        : draftFromSaved(value));
       message(t("已清除 {name} 的 API Key", { name: providerDisplayName(provider) }));
     } catch (cause) {
       message.error(cause);
@@ -272,10 +295,10 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
           {t("已开启的引擎都需要 API Key 或当前不可用，保存后搜索会提示缺少可用引擎。")}
         </div>}
 
-        {groups.map(group => <section key={group.id} className={styles.group} aria-label={GROUP_LABELS[group.id]}>
+        {groups.map(group => <section key={group.id} className={styles.group} aria-label={groupLabel(group.id)}>
           <div className={styles.groupHeader}>
-            <strong>{GROUP_LABELS[group.id]}</strong>
-            <small>{GROUP_DESCRIPTIONS[group.id]}</small>
+            <strong>{groupLabel(group.id)}</strong>
+            <small>{groupDescription(group.id)}</small>
           </div>
           <ul className={styles.rows}>
             {group.providers.map(provider => <li key={provider.id} className={styles.provider} data-enabled={draft.enabled.includes(provider.id) || undefined}>
@@ -288,7 +311,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
                 />
                 <div className={styles.providerTitle}>
                   <strong>{providerDisplayName(provider)}</strong>
-                  <small>{provider.kind === "api" ? "API" : provider.kind === "json" ? t("JSON 接口") : t("网页抓取")} · {KEY_BADGES[keyBadgeKey(provider).text]}</small>
+                  <small>{provider.kind === "api" ? "API" : provider.kind === "json" ? t("JSON 接口") : t("网页抓取")} · {keyBadgeLabel(keyBadgeKey(provider).text)}</small>
                 </div>
                 {provider.accepts_key && <div className={styles.keyArea}>
                   <div className={styles.keyRow}>
@@ -314,7 +337,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
                     >{t("清除")}</Button>}
                     <Button
                       size="small"
-                      disabled={testing === provider.id || busyProvider === provider.id || (!provider.key_configured && !(keyInputs[provider.id] ?? "").trim())}
+                      disabled={testing === provider.id || busyProvider === provider.id || (!provider.keyless_allowed && !provider.key_configured && !(keyInputs[provider.id] ?? "").trim())}
                       onClick={() => void test(provider)}
                     >{testing === provider.id ? t("测试中…") : t("测试")}</Button>
                   </div>

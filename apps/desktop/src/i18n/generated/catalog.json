@@ -1439,7 +1439,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 300,
+          "line": 323,
           "column": 62
         }
       ]
@@ -1502,7 +1502,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 319,
+          "line": 342,
           "column": 49
         }
       ]
@@ -1769,7 +1769,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 230,
+          "line": 253,
           "column": 17
         }
       ]
@@ -1807,7 +1807,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 324,
+          "line": 347,
           "column": 86
         }
       ]
@@ -1939,7 +1939,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 177,
+          "line": 200,
           "column": 15
         }
       ]
@@ -2478,12 +2478,12 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 245,
+          "line": 268,
           "column": 22
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 251,
+          "line": 274,
           "column": 24
         }
       ]
@@ -3594,7 +3594,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 213,
+          "line": 236,
           "column": 12
         }
       ]
@@ -4077,8 +4077,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 50,
-          "column": 15
+          "line": 54,
+          "column": 31
         }
       ]
     },
@@ -5527,7 +5527,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 264,
+          "line": 287,
           "column": 83
         }
       ]
@@ -5606,7 +5606,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 248,
+          "line": 271,
           "column": 17
         }
       ]
@@ -6030,7 +6030,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 160,
+          "line": 168,
           "column": 15
         }
       ]
@@ -6247,8 +6247,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 49,
-          "column": 15
+          "line": 53,
+          "column": 31
         }
       ]
     },
@@ -7453,8 +7453,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 55,
-          "column": 17
+          "line": 62,
+          "column": 31
         }
       ]
     },
@@ -7479,7 +7479,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 247,
+          "line": 270,
           "column": 17
         }
       ]
@@ -8554,7 +8554,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 323,
+          "line": 346,
           "column": 25
         }
       ]
@@ -8662,7 +8662,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 335,
+          "line": 358,
           "column": 42
         }
       ]
@@ -9291,7 +9291,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 269,
+          "line": 292,
           "column": 12
         }
       ]
@@ -10015,12 +10015,12 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 227,
+          "line": 250,
           "column": 22
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 234,
+          "line": 257,
           "column": 24
         }
       ]
@@ -10373,7 +10373,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 262,
+          "line": 285,
           "column": 43
         }
       ]
@@ -11315,7 +11315,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 319,
+          "line": 342,
           "column": 61
         }
       ]
@@ -11538,7 +11538,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 336,
+          "line": 359,
           "column": 21
         }
       ]
@@ -11632,7 +11632,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 237,
+          "line": 260,
           "column": 59
         }
       ]
@@ -11692,7 +11692,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 229,
+          "line": 252,
           "column": 17
         }
       ]
@@ -11771,7 +11771,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 286,
+          "line": 309,
           "column": 26
         }
       ]
@@ -12191,7 +12191,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 291,
+          "line": 314,
           "column": 103
         }
       ]
@@ -12203,8 +12203,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 44,
-          "column": 15
+          "line": 45,
+          "column": 31
         }
       ]
     },
@@ -12495,7 +12495,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 214,
+          "line": 237,
           "column": 18
         }
       ]
@@ -13438,7 +13438,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 144,
+          "line": 152,
           "column": 13
         }
       ]
@@ -14033,7 +14033,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 291,
+          "line": 314,
           "column": 88
         }
       ]
@@ -14071,8 +14071,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 54,
-          "column": 14
+          "line": 61,
+          "column": 28
         }
       ]
     },
@@ -14181,7 +14181,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 334,
+          "line": 357,
           "column": 41
         }
       ]
@@ -14318,7 +14318,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 236,
+          "line": 259,
           "column": 61
         }
       ]
@@ -14510,8 +14510,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 43,
-          "column": 12
+          "line": 44,
+          "column": 28
         }
       ]
     },
@@ -15232,7 +15232,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 265,
+          "line": 288,
           "column": 82
         }
       ]
@@ -15749,7 +15749,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 205,
+          "line": 228,
           "column": 73
         }
       ]
@@ -16155,7 +16155,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 222,
+          "line": 245,
           "column": 17
         }
       ]
@@ -16336,8 +16336,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 48,
-          "column": 12
+          "line": 52,
+          "column": 28
         }
       ]
     },
@@ -16676,7 +16676,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 207,
+          "line": 230,
           "column": 31
         },
         {
@@ -17413,7 +17413,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 272,
+          "line": 295,
           "column": 12
         }
       ]
@@ -17512,7 +17512,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 326,
+          "line": 349,
           "column": 112
         }
       ]
@@ -19037,7 +19037,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 223,
+          "line": 246,
           "column": 76
         },
         {
@@ -19455,7 +19455,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 314,
+          "line": 337,
           "column": 23
         }
       ]
@@ -20452,8 +20452,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 56,
-          "column": 12
+          "line": 63,
+          "column": 26
         }
       ]
     },
@@ -20512,7 +20512,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 309,
+          "line": 332,
           "column": 66
         }
       ]
@@ -20930,7 +20930,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 300,
+          "line": 323,
           "column": 87
         }
       ]
@@ -21469,7 +21469,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 299,
+          "line": 322,
           "column": 35
         }
       ]
@@ -21644,7 +21644,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 133,
+          "line": 141,
           "column": 15
         }
       ]
@@ -22359,7 +22359,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 323,
+          "line": 346,
           "column": 191
         }
       ]
@@ -23338,7 +23338,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 324,
+          "line": 347,
           "column": 25
         }
       ]
@@ -24082,7 +24082,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 254,
+          "line": 277,
           "column": 35
         }
       ]
@@ -24272,8 +24272,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 53,
-          "column": 13
+          "line": 60,
+          "column": 27
         }
       ]
     },
@@ -24463,8 +24463,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 45,
-          "column": 15
+          "line": 46,
+          "column": 31
         }
       ]
     },
@@ -26155,12 +26155,12 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 207,
+          "line": 230,
           "column": 19
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 309,
+          "line": 332,
           "column": 54
         }
       ]

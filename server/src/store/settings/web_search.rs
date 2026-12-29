@@ -23,7 +23,7 @@ const WEB_SEARCH_SETTINGS_KEY: &str = "web_search";
 /// Persisted form. `keys` holds plaintext provider credentials and stays server-side:
 /// `web_search_settings()` keeps it in `WebSearchSettings` for the search path, while
 /// the control API only ever returns `WebSearchSettingsView` (booleans per provider).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebSearchSettings {
     #[serde(default)]
     pub strategy: SearchStrategy,
@@ -37,6 +37,17 @@ pub struct WebSearchSettings {
     /// Provider id → API key. Only providers that accept a key have entries here.
     #[serde(default)]
     pub keys: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for WebSearchSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebSearchSettings")
+            .field("strategy", &self.strategy)
+            .field("enabled", &self.enabled)
+            .field("single_provider", &self.single_provider)
+            .field("key_providers", &self.keys.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 impl WebSearchSettings {

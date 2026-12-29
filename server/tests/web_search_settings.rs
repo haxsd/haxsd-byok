@@ -791,18 +791,52 @@ async fn provider_default_urls_point_at_the_documented_endpoints() {
         let config = cursor_server::search::api_config(id).expect(id);
         assert_eq!(config.url, url, "{id}");
     }
-    // The built-in keyless view includes the anonymous AnySearch row but no keyed row.
+    // Store-less built-in engines contain only HTML/JSON scrapers; commercial API rows
+    // (including anonymous AnySearch) stay opt-in via saved settings.
     let ids: Vec<&str> = cursor_server::search::engines()
         .iter()
         .map(|engine| engine_id(engine))
         .collect();
-    assert!(ids.contains(&"anysearch"));
-    for id in ["tinyfish", "firecrawl", "parallel", "opencode"] {
+    for id in ["tinyfish", "anysearch", "firecrawl", "parallel", "opencode"] {
         assert!(
             !ids.contains(&id),
-            "keyed provider {id} must not appear keyless"
+            "commercial API provider {id} must not appear in store-less built-in engines"
         );
     }
+}
+
+#[tokio::test]
+async fn debug_output_redacts_api_credentials() {
+    let engine = build_api_engine("firecrawl", "http://127.0.0.1:1", Some("fc-secret-key-123"))
+        .expect("firecrawl engine");
+    assert_eq!(engine_id(&engine), "firecrawl");
+    let debug_engine = format!("{engine:?}");
+    assert!(debug_engine.contains("[REDACTED]"), "{debug_engine}");
+    assert!(
+        !debug_engine.contains("fc-secret-key-123"),
+        "{debug_engine}"
+    );
+
+    let (_dir, store) = test_store().await;
+    store
+        .set_web_search_settings(WebSearchSettingsInput {
+            strategy: SearchStrategy::Multiple,
+            enabled: vec!["firecrawl".into()],
+            single_provider: None,
+            keys: [("firecrawl".into(), "fc-secret-key-456".into())]
+                .into_iter()
+                .collect(),
+            clear_keys: Vec::new(),
+        })
+        .await
+        .unwrap();
+    let settings = store.web_search_settings().await.unwrap();
+    let debug_settings = format!("{settings:?}");
+    assert!(debug_settings.contains("firecrawl"), "{debug_settings}");
+    assert!(
+        !debug_settings.contains("fc-secret-key-456"),
+        "{debug_settings}"
+    );
 }
 
 fn engine_id(engine: &cursor_server::search::SearchEngine) -> &'static str {

@@ -89,7 +89,7 @@ pub enum ApiBody {
 
 /// A hosted search API. `header`/`prefix` describe where the credential goes;
 /// `items`/`title`/`link`/`snippet` are JSON pointers into one result item.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ApiEngine {
     pub(crate) id: &'static str,
     url: String,
@@ -103,6 +103,27 @@ pub struct ApiEngine {
     title: &'static str,
     link: &'static str,
     snippet: &'static str,
+}
+
+impl std::fmt::Debug for ApiEngine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApiEngine")
+            .field("id", &self.id)
+            .field("url", &self.url)
+            .field("auth", &self.auth)
+            .field("header", &self.header)
+            .field("prefix", &self.prefix)
+            .field("body", &self.body)
+            .field(
+                "credential",
+                &self.credential.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("items", &self.items)
+            .field("title", &self.title)
+            .field("link", &self.link)
+            .field("snippet", &self.snippet)
+            .finish()
+    }
 }
 
 /// Static request shape of a hosted search API row. Data, not behaviour, so the catalog

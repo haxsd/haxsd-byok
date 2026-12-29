@@ -631,13 +631,13 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
 }
 
 /// Every row the runtime can run when no per-provider credential is available:
-/// HTML and JSON scrapers, plus API providers that work anonymously. This is what
-/// `WebSearch::built_in()` exposes (tests and store-less callers) — keyed providers
-/// are skipped rather than issued without a key.
+/// HTML and JSON scrapers only. Commercial API rows (including anonymous ones)
+/// stay opt-in via saved settings and must never be reached by store-less
+/// `WebSearch::built_in()` calls.
 pub fn engines() -> Vec<SearchEngine> {
     entries()
         .into_iter()
-        .filter(|entry| entry.eligible(false))
+        .filter(|entry| entry.kind != "api" && entry.eligible(false))
         .filter_map(|entry| engine(entry.id, None))
         .collect()
 }

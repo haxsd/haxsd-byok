@@ -49,7 +49,7 @@
   flex-wrap: wrap;
   gap: var(--oa-space-2);
   padding-top: var(--oa-space-2);
-  border-top: 1px solid var(--oa-border-subtle, rgba(127, 127, 127, 0.22));
+  border-top: 1px solid var(--oa-border);
 }
 
 .toolbarActions {
@@ -65,7 +65,7 @@
 .emptyHint {
   padding: 8px 10px;
   border-radius: var(--oa-radius-sm, 6px);
-  background: color-mix(in srgb, var(--vscode-warningForeground, #d9a441) 12%, transparent);
+  background: var(--oa-warn-soft);
   font-size: type.$font-size-xs;
   line-height: 1.45;
 }
@@ -97,7 +97,7 @@
 .provider {
   padding: 6px 2px;
   border-radius: var(--oa-radius-sm, 6px);
-  border-bottom: 1px solid var(--oa-border-subtle, rgba(127, 127, 127, 0.16));
+  border-bottom: 1px solid var(--oa-border);
 
   &[data-enabled] .providerTitle strong {
     color: var(--vscode-foreground);
@@ -184,11 +184,11 @@
 }
 
 .testOk {
-  color: var(--vscode-testing-iconPassed, #3fb950);
+  color: var(--oa-ok);
 }
 
 .testFail {
-  color: var(--vscode-errorForeground, #f14c4c);
+  color: var(--oa-bad);
 }
 
 .footnote {
