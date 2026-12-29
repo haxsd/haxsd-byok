@@ -144,9 +144,6 @@ jobs:
           - platform: windows-x86_64
             os: windows-latest
             args: "--bundles nsis -- --locked"
-            # 手动触发的验证构建不发布，也不需要更新签名密钥：跳过 updater 签名，
-            # 否则没有 TAURI_SIGNING_PRIVATE_KEY 的仓库会在安装包生成后失败。
-            manual_args: "--bundles nsis --no-sign -- --locked"
             target: ""
 
     runs-on: ${{ matrix.os }}
@@ -201,7 +198,10 @@ jobs:
       - name: Build without publishing (manual run)
         if: needs.prepare.outputs.should_publish != 'true'
         working-directory: apps/desktop
-        run: npm run tauri:build -- ${{ matrix.manual_args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri:build -- ${{ matrix.args }}
 
       # 绿色版与安装版共用同一次 cargo 构建产物；打包脚本同时做条目自校验。
       - name: Package portable archive
@@ -216,8 +216,8 @@ jobs:
         with:
           name: manual-build-windows
           # Cargo builds this workspace into the workspace-level target, so the
-          # bundle lands there, not under apps/desktop/src-tauri. 手动验证构建
-          # 跳过了 updater 签名，因此只产出安装包与便携 zip，不含 .sig。
+          # bundle lands there, not under apps/desktop/src-tauri. The .sig files
+          # travel with the installer because the updater verifies them.
           path: |
             target/release/bundle/nsis/*.exe
             target/release/bundle/nsis/*.sig
