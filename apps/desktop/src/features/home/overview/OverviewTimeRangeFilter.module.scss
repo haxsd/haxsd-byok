@@ -105,6 +105,54 @@
   font-weight: type.$font-weight-semibold;
 }
 
+.popoverSection {
+  display: grid;
+  gap: var(--oa-space-2);
+  min-width: 0;
+}
+
+.sectionDivider {
+  height: 1px;
+  background: var(--oa-border);
+}
+
+.sectionHint {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+}
+
+.applyRangeRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--oa-space-2);
+}
+
+.clearOutside {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--oa-radius-md);
+  font: inherit;
+  font-size: type.$font-size-2xs;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--oa-transition-fast), background var(--oa-transition-fast);
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
 .quickPresets {
   display: flex;
   gap: 6px;

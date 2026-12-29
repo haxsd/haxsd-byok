@@ -19,6 +19,16 @@
 
 /* 同一张卡片里"按钮为什么点不了"的一行说明：跟着它解释的控件走，用次要字号。 */
 .reason { display: block; margin: 0 16px 16px; color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
+.emptyModels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 16px 16px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
 .addActions { display: flex; align-items: center; gap: 8px; }
 
 /* A model row: the direct model selector and its actions. */

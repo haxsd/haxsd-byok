@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../i18n/store";
 import { useAppStoreSelector } from "../shared/store/appStore";
-import { selectCalls, selectModels, selectTheme } from "../shared/store/selectors";
+import { selectCalls, selectModels, selectPlugins, selectTheme } from "../shared/store/selectors";
 import { useUiPreferences } from "../shared/store/uiPreferences";
 import { visibleHarnessClients } from "../features/harness/harnessClients";
 import { Icon } from "../shared/ui/Icon";
@@ -33,6 +33,7 @@ export const CommandPalette = memo(function CommandPalette() {
   // 三个字段分别订阅：命令表只在这三者变化时重建，别的一次写入（busy、error、某个页面的
   // 状态）都不该惊动这个常驻组件。
   const models = useAppStoreSelector(selectModels);
+  const plugins = useAppStoreSelector(selectPlugins);
   const calls = useAppStoreSelector(selectCalls);
   const theme = useAppStoreSelector(selectTheme);
   const visibleHarnessClientIds = useUiPreferences().visibleHarnessClients;
@@ -105,12 +106,13 @@ export const CommandPalette = memo(function CommandPalette() {
   const commands = useMemo<Command[]>(() => commandPaletteCommands({
     calls,
     models,
+    plugins,
     locale,
     theme,
     visibleClients,
     navigate: (path) => void navigate(path),
     close: () => setOpen(false),
-  }), [calls, locale, models, navigate, theme, visibleClients]);
+  }), [calls, locale, models, navigate, plugins, theme, visibleClients]);
 
   const matches = useMemo(() => paletteMatches(commands, query), [commands, query]);
   const { groups, ordered } = useMemo(() => groupPaletteMatches(matches), [matches]);

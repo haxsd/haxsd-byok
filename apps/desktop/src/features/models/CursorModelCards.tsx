@@ -179,7 +179,7 @@ function ModelListRow({ model, disabled, testing, result, onTest, onProbe, onEdi
         <Icon icon={playIcon} size="1em" />{testing ? t("取消测试") : t("测试")}
       </button>
       <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={onEdit}>{t("编辑")}</button>
-      <ActionMenu label={t("更多")} disabled={disabled} items={rowActions({ onProbe, onEdit, onDuplicate, onDelete })} />
+      <ActionMenu label={t("更多")} disabled={disabled} items={rowActions({ onProbe, onDuplicate, onDelete }, true)} />
     </div>
   </div>;
 }
@@ -211,15 +211,13 @@ function PluginModelRow({ model, disabled, testing, result, onTest, onSettings }
   </div>;
 }
 
-function rowActions({ onProbe, onEdit, onDuplicate, onDelete }: {
+function rowActions({ onProbe, onDuplicate, onDelete }: {
   onProbe: () => void;
-  onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-}): ActionMenuItem[] {
+}, includeProbe: boolean): ActionMenuItem[] {
   return [
-    { id: "probe", label: t("能力体检"), onSelect: onProbe },
-    { id: "edit", label: t("编辑"), onSelect: onEdit },
+    ...(includeProbe ? [{ id: "probe", label: t("能力体检"), onSelect: onProbe }] : []),
     { id: "duplicate", label: t("复制"), onSelect: onDuplicate },
     { id: "delete", label: t("删除"), tone: "danger", onSelect: onDelete },
   ];
@@ -308,10 +306,9 @@ function ModelGrid({
             </div>
             <ActionMenu icon={dotsIcon} quiet label={t("更多")} disabled={disabled} items={rowActions({
               onProbe: () => onProbe(model),
-              onEdit: () => onEdit(model),
               onDuplicate: () => onDuplicate(model),
               onDelete: () => onDelete(model),
-            })} />
+            }, false)} />
           </div>
           <div className={styles.modelCardMeta}>
             <span className={styles.providerBadge}>
@@ -329,7 +326,7 @@ function ModelGrid({
               <Icon icon={playIcon} size="1em" />{testing ? t("取消测试") : t("测试")}
             </button>
             <button type="button" className={styles.secondaryAction} disabled={disabled} onClick={() => onEdit(model)}>{t("编辑")}</button>
-            <button type="button" className={styles.ghostAction} disabled={disabled} onClick={() => onProbe(model)}>{t("体检")}</button>
+            <button type="button" className={styles.ghostAction} disabled={disabled} onClick={() => onProbe(model)}>{t("能力体检")}</button>
             {model.group_name && <span className={styles.groupTag} title={t("分组名称")}>{model.group_name}</span>}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { copyIcon } from "../../shared/ui/icons";
+import { desktopPlatform } from "../../shared/native/platform";
 import { writeFailureText } from "../harness/harnessErrorText";
 import { DeveloperSettings } from "../harness/SettingsLayers";
 import { ClaudeConflictList } from "./ClaudeConflictList";
@@ -73,7 +74,6 @@ export function ClaudeDesktopTab({
   });
 
   return <div className={styles.tab}>
-    <div className={styles.desktopLabel}>Claude Desktop</div>
     <dl className={styles.summaryFacts}>
       <div>
         <dt>{t("安装状态")}</dt>
@@ -93,7 +93,7 @@ export function ClaudeDesktopTab({
       </div>
     </dl>
 
-    <DeveloperSettings title={t("技术详情")} forceVisible={developerMode} className={styles.settingsAdvanced}>
+    <DeveloperSettings title={t("技术详情")} className={styles.settingsAdvanced}>
       <dl className={styles.factList}>
         <div>
           <dt>{t("profile 路径")}</dt>
@@ -120,7 +120,9 @@ export function ClaudeDesktopTab({
 
     {needsExit && <section className={styles.blocker} role="alert">
       <strong>{t("先完全退出 Claude Desktop")}</strong>
-      <small>{t("Claude Desktop 正在运行，请先完全退出。")} {t("它正在运行，配置文件可能被占用。请从托盘或任务管理器完全退出（不是只关窗口），再回到这里应用。")}</small>
+      <small>{desktopPlatform() === "macos"
+        ? t("Claude Desktop 正在运行，配置文件可能被占用。请从菜单栏退出或按 ⌘Q 完全退出（不是只关窗口），再回到这里应用。")
+        : t("Claude Desktop 正在运行，配置文件可能被占用。请从系统托盘或任务管理器完全退出（不是只关窗口），再回到这里应用。")}</small>
     </section>}
 
     {!running && !gate.apply && gate.applyBlockedReason && <p className={styles.note}>{gate.applyBlockedReason}</p>}
@@ -129,7 +131,7 @@ export function ClaudeDesktopTab({
       ? <section className={styles.section} aria-label={t("手工配置引导")}>
         <div className={styles.sectionHeading}>
           <strong>{t("在 Claude Desktop 里手工配置")}</strong>
-          <small>{t("打开 Developer → Configure Third-Party Inference，按下面的值逐项填写。这条路径由客户端自己管理，本应用不写 profile。")}</small>
+          <small>{t("打开 Developer → Configure Third-Party Inference，按下面的值逐项填写。这条路径由客户端自己管理，本应用不会改写客户端配置。")}</small>
         </div>
         <ol className={styles.guideList}>
           {guideItems.map((item, index) => <li key={item.key} className={styles.guideItem}>
@@ -153,7 +155,7 @@ export function ClaudeDesktopTab({
         {gate.undo && <>
           <div className={styles.sectionHeading}>
             <strong>{t("撤销会移除本应用写入的内容")}</strong>
-            <small>{t("撤销移除本应用写入的 profile 与 configLibrary 条目，并还原原来的 appliedId；你之后改过 profile 时会保留并报告，不会静默删除。")}</small>
+            <small>{t("撤销会移除本应用写入的 Claude Desktop 接入配置并还原原来的配置；你之后改过配置时会保留并报告，不会静默删除。")}</small>
           </div>
         </>}
       </section>

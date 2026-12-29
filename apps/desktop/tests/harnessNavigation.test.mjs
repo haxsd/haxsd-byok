@@ -179,3 +179,63 @@ test("visible harness client selection filters entry status and falls back to de
   assert.equal(subsetStatus.label, "1/2 已接入");
   assert.equal(subsetStatus.tone, "idle");
 });
+
+test("disabled non-active clients do not show pending status badges or global Devin banners", async () => {
+  const {
+    harnessClientSettingsStatus,
+    harnessClients,
+    isHarnessClientVisible,
+  } = await loader.load("/src/features/harness/harnessClients.ts");
+  const { shouldShowDevinTakeoverBanner } = await loader.load("/src/features/devin/devinConnectionView.ts");
+
+  assert.equal(isHarnessClientVisible("cursor", null), true);
+  assert.equal(isHarnessClientVisible("codex", null), true);
+  assert.equal(isHarnessClientVisible("devin", null), false);
+  assert.equal(isHarnessClientVisible("claude", null), false);
+  assert.equal(isHarnessClientVisible("devin", ["cursor", "codex", "devin"]), true);
+
+  const devinEntry = harnessClients.find((client) => client.id === "devin").entry(state({
+    devinStatus: { enabled: true, listening: true, ready: true },
+    devinHostStatus: { configured: false, extension: { compatible: true, patched: true } },
+  }));
+  assert.equal(devinEntry.active, false);
+  assert.equal(harnessClientSettingsStatus(false, devinEntry), null, "disabled non-active client hides pending badge");
+  assert.notEqual(harnessClientSettingsStatus(true, devinEntry), null, "enabled client keeps its status badge");
+
+  const activeDevinEntry = harnessClients.find((client) => client.id === "devin").entry(state(connectedDevin));
+  assert.equal(activeDevinEntry.active, true);
+  assert.equal(harnessClientSettingsStatus(false, activeDevinEntry)?.label, "已接管", "disabled but still active client keeps taken-over badge");
+
+  const staleDevinStatus = {
+    enabled: true,
+    listening: true,
+    ready: true,
+    bound_ports: { api: 44110, inference: 44111, local_api: 44112 },
+  };
+  const staleHost = {
+    configured: true,
+    ports: { api_port: 44110, inference_port: 44111 },
+    extension: { compatible: true, patched: false },
+  };
+  assert.equal(shouldShowDevinTakeoverBanner({
+    offline: false,
+    devinVisible: false,
+    pathname: "/",
+    devinStatus: staleDevinStatus,
+    host: staleHost,
+  }), false, "hidden Devin module never shows global repair banner");
+  assert.equal(shouldShowDevinTakeoverBanner({
+    offline: false,
+    devinVisible: true,
+    pathname: "/",
+    devinStatus: staleDevinStatus,
+    host: staleHost,
+  }), true, "visible Devin module still shows repair banner when patch is lost");
+  assert.equal(shouldShowDevinTakeoverBanner({
+    offline: false,
+    devinVisible: true,
+    pathname: "/harness/devin",
+    devinStatus: staleDevinStatus,
+    host: staleHost,
+  }), false, "Devin page shows conflict inline without global banner");
+});

@@ -77,6 +77,7 @@ export function ModelDiscoveryPicker({ models, existing, busy, onClose, onConfir
       })}
       {visible.length === 0 && <p className={styles.discoveryEmpty}>{t("没有匹配的模型")}</p>}
     </div>
+    {models.length > 1 && <small className={styles.discoveryCount}>{t("请先勾选并批量添加，或点「收起」后再单独保存当前表单。")}</small>}
     <div className={styles.discoveryActions}>
       <button
         type="button"

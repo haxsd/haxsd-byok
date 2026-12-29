@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type CallDetail } from "../../shared/api";
+import { syncPreferencesFromServer } from "../../shared/store/bootstrapPreferences";
+import { MessageProvider } from "../../shared/ui/MessageProvider";
 import { CallDetails } from "./CallDetails";
 import { Button } from "../../shared/ui/Button";
 import { EmptyState } from "../../shared/ui/EmptyState";
@@ -44,6 +46,20 @@ export function CallDetailsPage() {
     };
   }, [callId, attempt]);
 
+  useEffect(() => {
+    const sync = () => {
+      void syncPreferencesFromServer().then(
+        () => undefined,
+        () => {
+          // 服务暂时不可达或网络波动时保留当前主题与语言，下次聚焦再试。
+        },
+      );
+    };
+    sync();
+    window.addEventListener("focus", sync);
+    return () => window.removeEventListener("focus", sync);
+  }, []);
+
   const call = detail?.call;
   const tokens = call ? call.total_tokens ?? (call.input_tokens ?? 0) + (call.output_tokens ?? 0) : 0;
   // 独立窗口里没有上一页可回；浏览器/同窗打开时提供返回调用列表的入口。
@@ -51,6 +67,7 @@ export function CallDetailsPage() {
   const canReturn = !inDesktopShell || window.history.length > 1;
 
   return <main className={styles.root}>
+    <MessageProvider />
     <ScrollableContent className={styles.scroller} contentClassName={styles.content}>
       <header className={styles.header}>
         {canReturn && <Button size="small" variant="ghost" className={styles.backButton} onClick={() => void navigate("/calls")}>
@@ -64,7 +81,7 @@ export function CallDetailsPage() {
         {call && <div className={styles.meta}>
           <span>{Number.isFinite(call.created_at_ms) ? new Date(call.created_at_ms).toLocaleString() : "-"}</span>
           <span>{formatDuration(call.duration_ms)}</span>
-          <span>TTFB {formatDuration(call.ttfb_ms)}</span>
+          <span title={t("发出请求到收到第一个字的时间")}>{t("首字耗时")} {formatDuration(call.ttfb_ms)}</span>
           <span>{t("{tokens} 个 Token", { tokens: formatCompactInteger(tokens) })}</span>
           {call.display_name && call.display_name !== call.model_id && <span className={styles.modelId}>{call.model_id}</span>}
         </div>}

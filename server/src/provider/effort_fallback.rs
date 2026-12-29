@@ -80,12 +80,15 @@ pub(crate) struct EffortFallback {
     active: bool,
     explicit_off: bool,
     adaptive_handled: bool,
+    thinking_replay_handled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AdjustmentKind {
     Effort,
     AdaptiveThinking { budget: Option<u64> },
+    AnthropicThinkingReplay,
+    DeepSeekMissingReasoning,
 }
 
 pub(crate) struct Adjustment {
@@ -126,6 +129,7 @@ impl EffortFallback {
             active,
             explicit_off,
             adaptive_handled: false,
+            thinking_replay_handled: false,
         }
     }
 
@@ -153,6 +157,53 @@ impl EffortFallback {
                 rejected: "adaptive".into(),
                 adjusted: None,
                 kind: AdjustmentKind::AdaptiveThinking { budget },
+            });
+        }
+        if self.field == EffortField::Anthropic
+            && !self.thinking_replay_handled
+            && matches!(
+                body.pointer("/thinking/type").and_then(Value::as_str),
+                Some("enabled" | "adaptive")
+            )
+            && anthropic_thinking_replay_rejection(raw)
+        {
+            self.thinking_replay_handled = true;
+            strip_anthropic_thinking(body)?;
+            return Some(Adjustment {
+                rejected: "thinking".into(),
+                adjusted: None,
+                kind: AdjustmentKind::AnthropicThinkingReplay,
+            });
+        }
+        if self.field == EffortField::Responses
+            && !self.thinking_replay_handled
+            && body.pointer("/reasoning/effort").and_then(Value::as_str) != Some("none")
+            && deepseek_missing_reasoning_rejection(raw)
+        {
+            self.thinking_replay_handled = true;
+            let object = body.as_object_mut()?;
+            object.insert("reasoning".into(), json!({ "effort": "none" }));
+            if let Some(Value::Array(items)) = object.get_mut("input") {
+                items.retain(|item| {
+                    let Some(map) = item.as_object() else {
+                        return true;
+                    };
+                    let is_reasoning = map.get("type").and_then(Value::as_str) == Some("reasoning");
+                    let has_id = map
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|value| !value.is_empty());
+                    let has_encrypted = map
+                        .get("encrypted_content")
+                        .and_then(Value::as_str)
+                        .is_some_and(|value| !value.is_empty());
+                    !(is_reasoning && !has_id && !has_encrypted)
+                });
+            }
+            return Some(Adjustment {
+                rejected: "reasoning".into(),
+                adjusted: Some("none"),
+                kind: AdjustmentKind::DeepSeekMissingReasoning,
             });
         }
         if !self.active {
@@ -396,6 +447,90 @@ pub(crate) fn rewrite_adaptive_thinking(body: &mut Value) -> Option<AdaptiveRewr
     Some(outcome)
 }
 
+fn strip_anthropic_thinking(body: &mut Value) -> Option<()> {
+    let object = body.as_object_mut()?;
+    object.remove("thinking");
+    let drop_output_config = match object
+        .get_mut("output_config")
+        .and_then(Value::as_object_mut)
+    {
+        Some(config) => {
+            config.remove("effort");
+            config.is_empty()
+        }
+        None => false,
+    };
+    if drop_output_config {
+        object.remove("output_config");
+    }
+    Some(())
+}
+
+fn anthropic_thinking_replay_rejection(raw: &str) -> bool {
+    let parsed = serde_json::from_str::<Value>(raw).ok();
+    let error = parsed
+        .as_ref()
+        .and_then(|value| value.get("error"))
+        .or(parsed.as_ref());
+    let message = error
+        .and_then(|value| value.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or(raw);
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("budget_tokens") {
+        return false;
+    }
+    let pair = |left: &str, right: &str| lower.contains(left) && lower.contains(right);
+    pair("expected `thinking`", "redacted_thinking")
+        || pair("expected thinking", "redacted_thinking")
+        || lower.contains("must start with a thinking block")
+        || lower.contains("must start with a `thinking`")
+        || (lower.contains("thinking block")
+            && (lower.contains("cannot be modified")
+                || lower.contains("preceding")
+                || lower.contains("preceeding")
+                || lower.contains("missing")
+                || lower.contains("required")
+                || lower.contains("expected")))
+        || (lower.contains("signature")
+            && (lower.contains("thinking") || lower.contains("redacted_thinking"))
+            && (lower.contains("invalid")
+                || lower.contains("missing")
+                || lower.contains("required")
+                || lower.contains("mismatch")
+                || lower.contains("verify")
+                || lower.contains("expected")))
+        || message.contains("思考签名")
+        || message.contains("缺少思考")
+}
+
+fn deepseek_missing_reasoning_rejection(raw: &str) -> bool {
+    let parsed = serde_json::from_str::<Value>(raw).ok();
+    let error = parsed
+        .as_ref()
+        .and_then(|value| value.get("error"))
+        .or(parsed.as_ref());
+    let message = error
+        .and_then(|value| value.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or(raw);
+    let lower = message.to_ascii_lowercase();
+    let mentions_reasoning = lower.contains("reasoning_text")
+        || lower.contains("reasoning_content")
+        || message.contains("推理内容")
+        || message.contains("思考内容");
+    let requires_replay = lower.contains("must be passed back")
+        || lower.contains("missing")
+        || lower.contains("required")
+        || lower.contains("cannot be empty")
+        || lower.contains("must not be empty")
+        || lower.contains("must provide")
+        || message.contains("必须回传")
+        || message.contains("未回放")
+        || message.contains("不能为空");
+    mentions_reasoning && requires_replay
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct CapabilityKey {
     origin: String,
@@ -407,6 +542,7 @@ struct CapabilityKey {
 struct CapabilityEntry {
     unsupported_prompt_cache_key: bool,
     unsupported_adaptive_thinking: bool,
+    strict_anthropic_thinking_replay: bool,
     effort_map: HashMap<String, Option<String>>,
     updated_at: Option<Instant>,
 }
@@ -457,6 +593,7 @@ pub(crate) struct CapabilityAdjustments {
     pub prompt_cache_key_removed: bool,
     pub effort_adjusted: Option<(String, Option<String>)>,
     pub adaptive_thinking: Option<AdaptiveRewrite>,
+    pub missing_replay_signature: bool,
 }
 
 impl CapabilityAdjustments {
@@ -464,6 +601,7 @@ impl CapabilityAdjustments {
         self.prompt_cache_key_removed
             || self.effort_adjusted.is_some()
             || self.adaptive_thinking.is_some()
+            || self.missing_replay_signature
     }
 }
 
@@ -520,6 +658,17 @@ impl UpstreamCapabilities {
                 applied.adaptive_thinking = Some(rewrite);
             }
         }
+        if self.key.field == EffortField::Anthropic
+            && entry.strict_anthropic_thinking_replay
+            && body.pointer("/thinking/type").and_then(Value::as_str) == Some("enabled")
+            && body
+                .get("messages")
+                .and_then(Value::as_array)
+                .is_some_and(|messages| !crate::provider::trailing_turn_supports_thinking(messages))
+            && strip_anthropic_thinking(body).is_some()
+        {
+            applied.missing_replay_signature = true;
+        }
         if let Some(original) = self.key.field.value(body).map(str::to_owned) {
             let lookup = original.trim().to_ascii_lowercase();
             if let Some(mapped) = follow_effort_map(&entry.effort_map, &lookup) {
@@ -546,6 +695,10 @@ impl UpstreamCapabilities {
 
     pub(crate) fn record_adaptive_thinking_unsupported(&self) {
         self.update(|entry| entry.unsupported_adaptive_thinking = true);
+    }
+
+    pub(crate) fn record_strict_anthropic_thinking_replay(&self) {
+        self.update(|entry| entry.strict_anthropic_thinking_replay = true);
     }
 
     pub(crate) fn record_effort(&self, rejected: &str, adjusted: Option<&str>) {
@@ -821,6 +974,139 @@ mod tests {
         assert!(adaptive_rejection(
             r#"{"error":{"param":"thinking.type","message":"Input should be 'enabled' or 'disabled'"}}"#
         ));
+    }
+
+    #[test]
+    fn anthropic_thinking_replay_rejection_strips_thinking_and_ignores_unrelated_errors() {
+        let mut body = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "xhigh", "format": {"type": "text"}},
+            "messages": []
+        });
+        let mut state = EffortFallback::new(&body, EffortField::Anthropic);
+        let change = state
+            .adjust(
+                &mut body,
+                400,
+                r#"{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Expected `thinking` or `redacted_thinking`, but found `tool_use`"}}"#,
+            )
+            .unwrap();
+        assert_eq!(change.kind, AdjustmentKind::AnthropicThinkingReplay);
+        assert!(body.get("thinking").is_none());
+        assert_eq!(body["output_config"], json!({"format": {"type": "text"}}));
+        assert!(state
+            .adjust(&mut body, 400, "Expected `thinking` or `redacted_thinking`")
+            .is_none());
+
+        let mut clean =
+            json!({"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}});
+        let mut state = EffortFallback::new(&clean, EffortField::Anthropic);
+        assert!(state
+            .adjust(
+                &mut clean,
+                400,
+                r#"{"error":{"message":"invalid output_config"}}"#
+            )
+            .is_none());
+        assert!(clean.get("thinking").is_some());
+    }
+
+    #[test]
+    fn deepseek_missing_reasoning_rejection_switches_to_effort_none_and_prunes_only_synthetic_items(
+    ) {
+        let mut body = json!({
+            "reasoning": {"effort": "max"},
+            "input": [
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+                {"type": "reasoning", "content": [{"type": "reasoning_text", "text": "synthetic"}]},
+                {"type": "reasoning", "id": "rs_1", "encrypted_content": "enc-1"},
+                {"type": "function_call", "call_id": "fc_1", "name": "run_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "fc_1", "output": "ok"}
+            ]
+        });
+        let mut state = EffortFallback::new(&body, EffortField::Responses);
+        let change = state
+            .adjust(
+                &mut body,
+                400,
+                r#"{"error":{"message":"The `reasoning_text` in the thinking mode must be passed back to the API."}}"#,
+            )
+            .unwrap();
+        assert_eq!(change.kind, AdjustmentKind::DeepSeekMissingReasoning);
+        assert_eq!(body["reasoning"], json!({"effort": "none"}));
+        let input = body["input"].as_array().unwrap();
+        assert!(!input
+            .iter()
+            .any(|item| item["type"] == "reasoning" && item.get("id").is_none()));
+        assert!(input
+            .iter()
+            .any(|item| item["type"] == "reasoning" && item["id"] == "rs_1"));
+        assert!(state
+            .adjust(
+                &mut body,
+                400,
+                "The reasoning_text in the thinking mode must be passed back"
+            )
+            .is_none());
+
+        let mut chat = json!({"reasoning_effort": "max"});
+        let mut chat_state = EffortFallback::new(&chat, EffortField::Chat);
+        assert!(chat_state
+            .adjust(
+                &mut chat,
+                400,
+                "The reasoning_text in the thinking mode must be passed back"
+            )
+            .is_none());
+        assert_eq!(chat["reasoning_effort"], "max");
+    }
+
+    #[test]
+    fn strict_anthropic_thinking_replay_cache_only_strips_enabled_and_resets_on_new_user_turn() {
+        let caps = UpstreamCapabilities::load(
+            "http://127.0.0.1:54324/v1/messages",
+            "cache-test-strict-replay-model",
+            EffortField::Anthropic,
+        );
+        caps.record_strict_anthropic_thinking_replay();
+
+        let mut adaptive = json!({
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "ok"}]}
+            ]
+        });
+        let applied = caps.apply(&mut adaptive);
+        assert!(!applied.missing_replay_signature);
+        assert!(adaptive.get("thinking").is_some());
+
+        let mut enabled = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "ok"}]}
+            ]
+        });
+        let applied = caps.apply(&mut enabled);
+        assert!(applied.missing_replay_signature);
+        assert!(enabled.get("thinking").is_none());
+        assert!(enabled.get("output_config").is_none());
+
+        let mut new_turn = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "ok"}]},
+                {"role": "user", "content": [{"type": "text", "text": "new question"}]}
+            ]
+        });
+        let applied = caps.apply(&mut new_turn);
+        assert!(!applied.missing_replay_signature);
+        assert_eq!(new_turn["thinking"]["type"], "enabled");
     }
 
     #[test]

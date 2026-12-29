@@ -17,6 +17,7 @@ import styles from "./CursorSettings.module.scss";
 import { PageContent } from "../../shell/layout/PageContent";
 import { PageActions } from "../../shell/PageActions";
 import { Card } from "../../shared/ui/Card";
+import { ActionMenu } from "../../shared/ui/ActionMenu";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { FormField, SecretTextInput, TextInput } from "../../shared/ui/FormControls";
@@ -34,6 +35,20 @@ import { runBatchedWrites } from "../../shared/utils/batchWrite";
 import { runModelTestBatch } from "./batchTestRunner";
 import toolbar from "../../shared/ui/Toolbar.module.scss";
 
+function discoverErrorText(cause: unknown): string {
+  const text = cause instanceof Error ? cause.message : String(cause ?? "");
+  if (/401|403|unauthori[sz]ed|invalid api key/i.test(text)) {
+    return t("鉴权失败（401/403），请检查 API Key 是否正确或与当前套餐匹配。");
+  }
+  if (/\b404\b/.test(text)) {
+    return t("该服务商不支持自动拉取模型列表（404），请直接手动输入模型名称。");
+  }
+  if (/http error|error sending request|timed out|dns|connection refused|\b50[024]\b/i.test(text)) {
+    return t("连接模型服务失败，请检查服务器地址、网络或出网代理设置。");
+  }
+  return clientErrorText(cause);
+}
+
 /**
  * The model library every harness draws from.
  *
@@ -43,7 +58,7 @@ import toolbar from "../../shared/ui/Toolbar.module.scss";
  * the call statistics, nowhere else.
  */
 export function ModelLibraryPage() {
-  const { models, cursorBusy, plugins, offline } = useAppStore();
+  const { models, cursorBusy, plugins, offline, claudeStatus } = useAppStore();
   const navigate = useNavigate();
   const message = useMessage();
   const [draft, setDraft] = useState<CursorModelDraft | null>(null);
@@ -85,6 +100,7 @@ export function ModelLibraryPage() {
   const batchRun = useRef<{ cancelled: boolean } | null>(null);
 
   const pluginModels = configuredPluginModels(plugins);
+  const hasLibraryItems = models.length > 0 || pluginModels.length > 0;
   /** 同一个 hash 只留一次:插件模型与会话模型共用一个列表,重复目标会把真实调用翻倍。 */
   const testTargets = (() => {
     const seen = new Set<string>();
@@ -141,7 +157,7 @@ export function ModelLibraryPage() {
     const active = activeProbe.current;
     if (active) {
       active.controller.abort();
-      void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+      void api.cancelModelTest(active.modelHash, active.testId).catch((cause) => { console.warn("failed to cancel model probe", cause); });
       activeProbe.current = null;
     }
   }, []);
@@ -217,7 +233,7 @@ export function ModelLibraryPage() {
       message(t("没有发现可添加的模型"));
       return false;
     } catch (cause) {
-      message.error(cause);
+      message.error(discoverErrorText(cause));
       return false;
     } finally {
       setDiscovering(false);
@@ -307,11 +323,13 @@ export function ModelLibraryPage() {
   };
   const save = async () => {
     try {
+      const wasEditing = editing !== null;
       if (await persist()) {
         setDraft(null);
         setEditing(null);
         setFieldErrors({});
         setDiscoveryModels([]);
+        message(wasEditing ? t("模型已保存") : t("模型已添加"));
       }
     } catch (cause) {
       message.error(cause);
@@ -325,7 +343,7 @@ export function ModelLibraryPage() {
     try {
       await api.cancelModelTest(modelHash, active.testId);
     } catch (cause) {
-      message(t("取消测试失败：{error}", { error: errorText(cause) }), { duration: 5000 });
+      message.error(t("取消测试失败：{error}", { error: errorText(cause) }));
     }
   };
   const cancelAllModelTests = async () => {
@@ -364,7 +382,7 @@ export function ModelLibraryPage() {
       }
       const error = end.reason;
       setModelTestResults((current) => new Map(current).set(model.model_hash, { status: "error", error }));
-      if (notify) message(t("连通性测试失败：{error}", { error }), { duration: 5000 });
+      if (notify) message.error(t("连通性测试失败：{error}", { error }), { duration: 5000 });
       return "failure";
     } finally {
       if (activeModelTests.current.get(model.model_hash) === active) activeModelTests.current.delete(model.model_hash);
@@ -379,7 +397,7 @@ export function ModelLibraryPage() {
     const previous = activeProbe.current;
     if (previous) {
       previous.controller.abort();
-      void api.cancelModelTest(previous.modelHash, previous.testId).catch(() => undefined);
+      void api.cancelModelTest(previous.modelHash, previous.testId).catch((cause) => { console.warn("failed to cancel previous model probe", cause); });
     }
     const active = { modelHash: target.model_hash, testId: crypto.randomUUID(), controller: new AbortController() };
     activeProbe.current = active;
@@ -418,14 +436,14 @@ export function ModelLibraryPage() {
     activeProbe.current = null;
     active.controller.abort();
     setProbeState({ status: "cancelled" });
-    void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+    void api.cancelModelTest(active.modelHash, active.testId).catch((cause) => { console.warn("failed to cancel model probe", cause); });
   };
   const closeProbe = () => {
     const active = activeProbe.current;
     if (active) {
       activeProbe.current = null;
       active.controller.abort();
-      void api.cancelModelTest(active.modelHash, active.testId).catch(() => undefined);
+      void api.cancelModelTest(active.modelHash, active.testId).catch((cause) => { console.warn("failed to cancel model probe", cause); });
     }
     setProbeTarget(null);
   };
@@ -469,12 +487,13 @@ export function ModelLibraryPage() {
       const successful = results.filter((result) => result === "success").length;
       const failed = results.filter((result) => result === "failure").length;
       const cancelled = results.filter((result) => result === "cancelled").length + skipped.length;
-      message(cancelled > 0
+      const summaryText = cancelled > 0
         ? t("连通性测试已取消：成功 {successful}，失败 {failed}，未开始 {skipped}", { successful, failed, skipped: skipped.length })
         : failed === 0
           ? t("全部 {count} 个模型连通性测试成功", { count: testTargets.length })
-          : t("连通性测试完成：成功 {successful}，失败 {failed}", { successful, failed }),
-      { duration: failed === 0 && cancelled === 0 ? 2400 : 5000 });
+          : t("连通性测试完成：成功 {successful}，失败 {failed}", { successful, failed });
+      if (failed > 0) message.error(summaryText, { duration: 5000 });
+      else message(summaryText, { duration: cancelled > 0 ? 5000 : 2400 });
     } finally {
       batchRun.current = null;
       setBatchTesting(false);
@@ -533,6 +552,7 @@ export function ModelLibraryPage() {
         }), { duration: 8_000 });
         return;
       }
+      message(t("分组设置已保存"));
       setSettingsGroup(null);
     } catch (cause) {
       message.error(cause);
@@ -542,9 +562,27 @@ export function ModelLibraryPage() {
   };
   const reorderModels = useCallback(async (modelHashes: string[]) => {
     if (!await appStore.reorderCursorModels(modelHashes)) {
-      message(appStore.getSnapshot().error || t("排序失败"));
+      // 失败原因已写入 appStore.error 并由 AppLayout 统一提示，仅在无全局错误时兜底。
+      if (!appStore.getSnapshot().error) message.error(t("排序失败"));
     }
   }, [message]);
+
+  const confirmDeleteModel = async () => {
+    if (!deleting) return;
+    const deletedHash = deleting.model_hash;
+    setDeleting(null);
+    if (activeModelTests.current.has(deletedHash)) {
+      await cancelModelTest(deletedHash);
+    }
+    setModelTestResults((current) => {
+      if (!current.has(deletedHash)) return current;
+      const next = new Map(current);
+      next.delete(deletedHash);
+      return next;
+    });
+    await appStore.deleteModel(deletedHash);
+    if (appStore.getSnapshot().error === null) message(t("模型已删除"));
+  };
 
   const estimatedListViewport = grouping === "flat" ? Math.ceil(models.length / 3) * 210 + 260 : 420;
 
@@ -567,7 +605,7 @@ export function ModelLibraryPage() {
           description={t("添加一个模型后，Grok Build、Devin、Codex 和 Claude 都能用它；也可以从本机旧版配置里导入。")}
           steps={[
             { title: t("填服务器地址与 API Key"), detail: t("任何 OpenAI 兼容或 Anthropic 兼容的接口都可以。") },
-            { title: t("点「发现模型」拉取模型 ID"), detail: t("也可以手动填写模型 ID。") },
+            { title: t("点「获取模型」拉取模型 ID"), detail: t("也可以手动填写模型 ID。") },
             { title: t("保存并测试连通性"), detail: t("测试通过后，模型立刻可以给所有接入模块使用。") },
           ]}
           actions={<>
@@ -596,7 +634,7 @@ export function ModelLibraryPage() {
         />;
 
     const content = <div className={styles.page}>
-      <Card className={styles.libraryToolbar}>
+      {hasLibraryItems && <Card className={styles.libraryToolbar}>
         {facts.length > 0 && <div className={styles.libraryFacts}>
           <div className={`${toolbar.facts} ${styles.facts}`}>
             {facts.map((kind) => kind === "models"
@@ -618,7 +656,7 @@ export function ModelLibraryPage() {
             ariaLabel={t("搜索模型")}
             placeholder={t("搜模型名称、ID 或地址…")}
           />
-          <Segmented
+          {(canGroupByProvider || canGroupByType) && <Segmented
             ariaLabel={t("模型分组方式")}
             value={grouping}
             options={[
@@ -627,12 +665,12 @@ export function ModelLibraryPage() {
               ...(canGroupByType ? [{ value: "type" as CursorModelGrouping, label: t("按类型") }] : []),
             ]}
             onChange={setGrouping}
-          />
+          />}
           <span className={toolbar.spacer} />
           <button
             type="button"
             className={styles.batchTest}
-            disabled={cursorBusy || (!batchTesting && testingModelHashes.size > 0)}
+            disabled={cursorBusy || testTargets.length === 0 || (!batchTesting && testingModelHashes.size > 0)}
             onClick={() => void (batchTesting ? cancelAllModelTests() : testAllModels())}
           >
             <Icon icon={playIcon} size="1.05em" />
@@ -642,16 +680,26 @@ export function ModelLibraryPage() {
                 : t("取消全部测试"))
               : t("一键测试")}
           </button>
+          <ActionMenu
+            label={t("更多操作")}
+            disabled={cursorBusy || importingLegacyModels}
+            items={[{
+              id: "import-legacy",
+              label: previewing ? t("读取中…") : t("导入旧版配置"),
+              disabled: importingLegacyModels,
+              onSelect: open,
+            }]}
+          />
         </div>
-      </Card>
+      </Card>}
       {list}
     </div>;
 
     return <>
       <PageActions>
-        <button type="button" className={styles.importLegacy} disabled={cursorBusy || importingLegacyModels} onClick={open}>
+        {!hasLibraryItems && <button type="button" className={styles.importLegacy} disabled={cursorBusy || importingLegacyModels} onClick={open}>
           {previewing ? t("读取中…") : t("导入旧版配置")}
-        </button>
+        </button>}
         <button type="button" className={styles.addModel} disabled={cursorBusy} onClick={openNew}>
           <Icon icon={addIcon} size="1.05em" />{t("添加模型")}
         </button>
@@ -686,19 +734,15 @@ export function ModelLibraryPage() {
           </FormField>
         </div>}
       </Modal>
-      <ConfirmDialog open={deleting !== null} destructive title={t("删除模型")} cancelLabel={t("取消")} confirmLabel={t("删除")} onCancel={() => setDeleting(null)} onConfirm={() => {
-        if (deleting) {
-          const deletedHash = deleting.model_hash;
-          setModelTestResults((current) => {
-            if (!current.has(deletedHash)) return current;
-            const next = new Map(current);
-            next.delete(deletedHash);
-            return next;
-          });
-          void appStore.deleteModel(deletedHash);
-        }
-        setDeleting(null);
-      }}><p>{t("确定删除模型「{name}」吗？", { name: deleting?.display_name ?? "" })}</p></ConfirmDialog>
+      <ConfirmDialog open={deleting !== null} destructive title={t("删除模型")} cancelLabel={t("取消")} confirmLabel={t("删除")} onCancel={() => setDeleting(null)} onConfirm={() => void confirmDeleteModel()}>
+        <div className={styles.confirmDelete}>
+          <p>{t("确定删除模型「{name}」吗？", { name: deleting?.display_name ?? "" })}</p>
+          {claudeStatus?.enabled && claudeStatus.default_model_hash === deleting?.model_hash && (
+            <small>{t("Claude 网关当前正将「{name}」设为默认模型；删除后需要重新选择默认模型。", { name: deleting?.display_name ?? "" })}</small>
+          )}
+          <small>{t("删除后，正在使用该模型的接入客户端需要重新选择模型。")}</small>
+        </div>
+      </ConfirmDialog>
       <ModelCapabilityProbeModal
         open={probeTarget !== null}
         modelName={probeTarget?.display_name ?? ""}

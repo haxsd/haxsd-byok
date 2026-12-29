@@ -244,6 +244,24 @@
   }
 }
 
+.flowDiagram {
+  display: grid;
+  gap: var(--oa-space-3);
+  padding: var(--oa-card-padding);
+
+  p {
+    margin: 0;
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    line-height: type.$line-height-normal;
+  }
+}
+
+.flowFootnote {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+}
+
 /* ---------- 常见问题 ---------- */
 
 .faq {

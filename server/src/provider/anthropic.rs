@@ -110,12 +110,7 @@ impl Provider for AnthropicProvider {
             if !request.model.stop_sequences.is_empty() {
                 body["stop_sequences"] = json!(request.model.stop_sequences);
             }
-            let thinking_degraded = apply_model(&mut body, &request.model, max_tokens)?;
-            if thinking_degraded {
-                if let Some(recorder) = &recorder {
-                    recorder.record_thinking_degraded("missing_replay_signature");
-                }
-            }
+            apply_model(&mut body, &request.model, max_tokens)?;
             apply_client_options(&mut body, &request.model.client);
             merge_extra_params(&mut body, &request.model.extra_params)?;
             let beta = request.model.client.anthropic_beta.clone();
@@ -709,19 +704,11 @@ fn apply_client_options(body: &mut Value, client: &crate::model::ClientRequestOp
     }
 }
 
-fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u64) -> Result<bool> {
-    // 末轮是"没有签名 thinking 的工具续轮"时不能开 thinking:上游会直接 400,而 4xx
-    // 不可重试,这条历史又一直留在会话里,后续每个请求都会重复同一个 400。
-    // 同一条规则在 codex/bridge/request.rs 里已经守着 Codex 那条路。
-    let supports_thinking = match body.get("messages").and_then(Value::as_array) {
-        Some(messages) => trailing_turn_supports_thinking(messages),
-        None => true,
-    };
-    let thinking_disabled_for_history = model.reasoning.is_enabled() && !supports_thinking;
+fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u64) -> Result<()> {
     let object = body
         .as_object_mut()
         .ok_or_else(|| Error::Provider("Anthropic request body is not an object".into()))?;
-    if model.reasoning.is_enabled() && supports_thinking {
+    if model.reasoning.is_enabled() {
         object.insert(
             "thinking".into(),
             thinking_config(&model.reasoning, max_tokens),
@@ -730,12 +717,12 @@ fn apply_model(body: &mut Value, model: &crate::model::ModelSpec, max_tokens: u6
     // 决定不开 thinking 时,思考强度的 output_config 也得一起去掉:留着它等于
     // "说了不算",上游可以据此判定请求自相矛盾。用 `enabled + budget_tokens` 形态时同理:
     // `effort` 只属于 adaptive thinking,两种形态一起发就是两个互相冲突的强度。
-    if supports_thinking && model.reasoning.thinking_budget_tokens.is_none() {
+    if model.reasoning.is_enabled() && model.reasoning.thinking_budget_tokens.is_none() {
         if let Some(effort) = &model.reasoning.effort {
             object.insert("output_config".into(), json!({"effort":effort}));
         }
     }
-    Ok(thinking_disabled_for_history)
+    Ok(())
 }
 
 /// 思考配置。界面上的"思考预算 Token"有值时发 `{"type":"enabled","budget_tokens":N}`——
@@ -751,15 +738,35 @@ fn thinking_config(reasoning: &crate::model::ReasoningSpec, max_tokens: u64) -> 
     }
 }
 
-/// 末条 assistant 带 `tool_use` 却没有 `thinking` / `redacted_thinking` 块时,
-/// Anthropic 不接受这一轮继续开 thinking:工具续轮必须回放上一条助手消息的签名 thinking。
-/// 这种历史是正常的——上一轮可能由 OpenAI 模型产出,或者签名不是本仓库的 envelope。
+/// 末条 assistant 带 `tool_use` 且之后**尚未进入新的用户文本/媒体回合**，却缺少
+/// `thinking` / `redacted_thinking` 块时，严格 Anthropic 上游不接受这一轮继续开 thinking：
+/// 工具续轮必须回放上一条助手消息的签名 thinking。若末条 assistant 之后已出现新的用户
+/// 文本/图片/文档消息（与 tool_result 合并在同一 user 消息里也算），说明已进入全新回合，
+/// 不再受上一轮无签名工具续轮约束。
 pub(crate) fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
-    let Some(blocks) = messages
+    let Some(assistant_index) = messages
         .iter()
-        .rev()
-        .find(|message| message.get("role").and_then(Value::as_str) == Some("assistant"))
-        .and_then(|message| message.get("content"))
+        .rposition(|message| message.get("role").and_then(Value::as_str) == Some("assistant"))
+    else {
+        return true;
+    };
+    let started_new_user_turn = messages[assistant_index + 1..].iter().any(|message| {
+        if message.get("role").and_then(Value::as_str) != Some("user") {
+            return false;
+        }
+        match message.get("content") {
+            Some(Value::String(text)) => !text.is_empty(),
+            Some(Value::Array(blocks)) => blocks
+                .iter()
+                .any(|block| block.get("type").and_then(Value::as_str) != Some("tool_result")),
+            _ => false,
+        }
+    });
+    if started_new_user_turn {
+        return true;
+    }
+    let Some(blocks) = messages[assistant_index]
+        .get("content")
         .and_then(Value::as_array)
     else {
         return true;
@@ -1778,7 +1785,7 @@ mod tests {
 
     /// 工具续轮没有签名 thinking 时不能开 thinking,否则上游 400 且不可重试。
     #[test]
-    fn thinking_is_dropped_when_the_trailing_tool_turn_has_no_signed_thinking() {
+    fn thinking_replay_guard_resets_on_new_user_turn_and_apply_model_keeps_thinking() {
         let mut model = ModelSpec::new("claude-sonnet-4");
         model.reasoning = ReasoningSpec {
             enabled: Some(true),
@@ -1787,44 +1794,73 @@ mod tests {
             prefer_effort: false,
         };
 
-        // 末条 assistant 只有 tool_use(上一轮可能由别的协议产出)。
-        let mut body = serde_json::json!({"messages": [{
-            "role": "assistant",
-            "content": [{"type": "tool_use", "id": "call-1", "name": "shell", "input": {}}],
-        }]});
-        apply_model(&mut body, &model, MAX_TOKENS).unwrap();
-        assert!(body.get("thinking").is_none(), "不能开 thinking");
-        assert!(body.get("output_config").is_none(), "思考强度也要一起去掉");
+        // 末条 assistant 只有 tool_use 且仍在工具续轮内：守卫判 false。
+        let unsigned_tool_loop = serde_json::json!({
+            "messages": [
+                {"role": "user", "content": "run"},
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "call-1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-1", "content": "ok"}]}
+            ]
+        });
+        assert!(!trailing_turn_supports_thinking(
+            unsigned_tool_loop["messages"].as_array().unwrap()
+        ));
 
-        // 带签名 thinking 的续轮照旧开。
-        let mut body = serde_json::json!({"messages": [{
+        // 同一 user 消息合并了新用户文本（tool_result + text）：视为进入新回合。
+        let merged_new_user = serde_json::json!({
+            "messages": [
+                {"role": "user", "content": "run"},
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "call-1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "call-1", "content": "ok"},
+                    {"type": "text", "text": "new question"}
+                ]}
+            ]
+        });
+        assert!(trailing_turn_supports_thinking(
+            merged_new_user["messages"].as_array().unwrap()
+        ));
+
+        // 独立的 next user 文本消息：同样进入新回合。
+        let mut next_turn = unsigned_tool_loop.clone();
+        next_turn["messages"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "role": "user",
+                "content": [{"type": "text", "text": "continue"}]
+            }));
+        assert!(trailing_turn_supports_thinking(
+            next_turn["messages"].as_array().unwrap()
+        ));
+
+        // 不先验关闭 adaptive thinking：第三方无签名或 Claude 4.6 adaptive 跳过单步时不锁死整轮。
+        let mut body = unsigned_tool_loop.clone();
+        apply_model(&mut body, &model, MAX_TOKENS).unwrap();
+        assert_eq!(body["thinking"]["type"], "adaptive");
+        assert_eq!(body["output_config"]["effort"], "xhigh");
+
+        // 带签名 thinking 或 redacted_thinking 的续轮照旧开。
+        let mut signed_body = serde_json::json!({"messages": [{
             "role": "assistant",
             "content": [
                 {"type": "thinking", "thinking": "…", "signature": "sig"},
                 {"type": "tool_use", "id": "call-1", "name": "shell", "input": {}},
             ],
         }]});
-        apply_model(&mut body, &model, MAX_TOKENS).unwrap();
-        assert_eq!(body["thinking"]["type"], "adaptive");
-        assert_eq!(body["output_config"]["effort"], "xhigh");
+        apply_model(&mut signed_body, &model, MAX_TOKENS).unwrap();
+        assert_eq!(signed_body["thinking"]["type"], "adaptive");
+        assert_eq!(signed_body["output_config"]["effort"], "xhigh");
 
-        // 上一条是 redacted_thinking 也算可续轮。
-        let mut body = serde_json::json!({"messages": [{
+        let mut redacted_body = serde_json::json!({"messages": [{
             "role": "assistant",
             "content": [
                 {"type": "redacted_thinking", "data": "…"},
                 {"type": "tool_use", "id": "call-1", "name": "shell", "input": {}},
             ],
         }]});
-        apply_model(&mut body, &model, MAX_TOKENS).unwrap();
-        assert_eq!(body["thinking"]["type"], "adaptive");
-
-        // 末轮不是工具轮(普通回复 / 首轮没有助手消息)照旧开。
-        let mut body = serde_json::json!({"messages": [
-            {"role": "user", "content": [{"type": "text", "text": "你好"}]},
-        ]});
-        apply_model(&mut body, &model, MAX_TOKENS).unwrap();
-        assert_eq!(body["thinking"]["type"], "adaptive");
+        apply_model(&mut redacted_body, &model, MAX_TOKENS).unwrap();
+        assert_eq!(redacted_body["thinking"]["type"], "adaptive");
     }
 
     #[test]

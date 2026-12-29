@@ -47,6 +47,6 @@ test("TAB drafts are trimmed and an empty custom address is refused before the r
   );
   assert.throws(
     () => normalizeTabDraft({ mode: "custom", address: "   " }),
-    /TAB 服务地址不能为空/,
+    /Tab 服务地址不能为空/,
   );
 });

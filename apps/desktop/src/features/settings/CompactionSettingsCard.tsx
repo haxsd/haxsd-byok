@@ -6,6 +6,7 @@ import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { ModelSelect, type ModelSelectOption } from "../../shared/ui/ModelSelect";
 import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
+import { useMessage } from "../../shared/ui/message";
 import { claudeIcon, openAiIcon } from "../../shared/ui/icons";
 import { modelProviderName } from "../../shared/utils/modelProvider";
 import { loadWhenVisible } from "../../shared/utils/visibleLoad";
@@ -125,9 +126,9 @@ export function CompactionSettingsRows({ settings, models }: { settings: Compact
   return <>
     <div className={styles.portValue}><strong>{t("自动压缩")}</strong><span>{settings.auto ? t("已开启") : t("已关闭")}</span></div>
     <div className={styles.portValue}><strong>{t("摘要模型")}</strong><span>{compactionSummaryModelLabel(settings, models)}</span></div>
-    <div className={styles.portValue}><strong>{t("摘要输出上限")}</strong><span>{settings.summary_output_tokens === null ? t("默认 {tokens}", { tokens: COMPACTION_SUMMARY_OUTPUT_TOKENS_DEFAULT }) : `${settings.summary_output_tokens} tokens`}</span></div>
+    <div className={styles.portValue}><strong>{t("摘要输出上限")}</strong><span>{settings.summary_output_tokens === null ? t("默认 {tokens} Token", { tokens: COMPACTION_SUMMARY_OUTPUT_TOKENS_DEFAULT }) : `${settings.summary_output_tokens} Token`}</span></div>
     <div className={styles.portValue}><strong>{t("预留 / 保留")}</strong><span>{settings.reserve_percent ?? COMPACTION_RESERVE_PERCENT_DEFAULT}% / {settings.retention_percent ?? COMPACTION_RETENTION_PERCENT_DEFAULT}%</span></div>
-    <div className={styles.portValue}><strong>{t("保留上限")}</strong><span>{settings.max_retained_tokens === null ? t("未设置") : `${settings.max_retained_tokens} tokens`}</span></div>
+    <div className={styles.portValue}><strong>{t("保留上限")}</strong><span>{settings.max_retained_tokens === null ? t("未设置") : `${settings.max_retained_tokens} Token`}</span></div>
   </>;
 }
 
@@ -145,16 +146,16 @@ export function CompactionSettingsFields({ draft, models, disabled, onChange }: 
       <Switch checked={draft.auto} disabled={disabled} label={t("自动压缩")} onChange={value => update({ auto: value })} />
     </div>
     <div className={styles.portFields}>
-      <FormField label={t("预留比例（%）")} hint={t("留空使用默认 {percent}%。", { percent: COMPACTION_RESERVE_PERCENT_DEFAULT })}>
+      <FormField label={t("预留比例（%）")} hint={t("为下一次回复预留的上下文比例，留空使用默认 {percent}%。", { percent: COMPACTION_RESERVE_PERCENT_DEFAULT })}>
         <TextInput type="number" min={1} max={COMPACTION_PERCENT_MAX} value={draft.reserve_percent} disabled={disabled} onChange={event => update({ reserve_percent: event.target.value })} />
       </FormField>
-      <FormField label={t("保留比例（%）")} hint={t("留空使用默认 {percent}%。", { percent: COMPACTION_RETENTION_PERCENT_DEFAULT })}>
+      <FormField label={t("保留比例（%）")} hint={t("压缩时原样保留最近对话的比例，留空使用默认 {percent}%。", { percent: COMPACTION_RETENTION_PERCENT_DEFAULT })}>
         <TextInput type="number" min={1} max={COMPACTION_PERCENT_MAX} value={draft.retention_percent} disabled={disabled} onChange={event => update({ retention_percent: event.target.value })} />
       </FormField>
-      <FormField label={t("保留上限（tokens）")} hint={t("留空表示只按比例；填写后限制逐字保留的绝对上限。")}>
+      <FormField label={t("保留上限（Token）")} hint={t("留空表示只按比例；填写后限制逐字保留的绝对上限。")}>
         <TextInput type="number" min={1} max={COMPACTION_MAX_RETAINED_TOKENS_MAX} value={draft.max_retained_tokens} disabled={disabled} onChange={event => update({ max_retained_tokens: event.target.value })} />
       </FormField>
-      <FormField label={t("摘要输出上限（tokens）")} hint={t("留空使用默认 {tokens}，并受摘要模型自身上限约束；这是上限，不是目标长度。自动压缩会按历史规模要求完整交接，明显过短时重试一次。", { tokens: COMPACTION_SUMMARY_OUTPUT_TOKENS_DEFAULT })}>
+      <FormField label={t("摘要输出上限（Token）")} hint={t("留空使用默认 {tokens}，并受摘要模型自身上限约束；这是上限，不是目标长度。自动压缩会按历史规模要求完整交接，明显过短时重试一次。", { tokens: COMPACTION_SUMMARY_OUTPUT_TOKENS_DEFAULT })}>
         <TextInput type="number" min={1} max={COMPACTION_SUMMARY_OUTPUT_TOKENS_MAX} value={draft.summary_output_tokens} disabled={disabled} onChange={event => update({ summary_output_tokens: event.target.value })} />
       </FormField>
     </div>
@@ -174,12 +175,12 @@ export function CompactionSettingsFields({ draft, models, disabled, onChange }: 
 
 /** Context-compaction policy: proactive trigger, retention budgets, summary model. */
 export function CompactionSettingsCard({ visible }: { visible: boolean }) {
+  const message = useMessage();
   const { models } = useAppStore();
   const [settings, setSettings] = useState<CompactionSettings | null>(null);
   const [draft, setDraft] = useState<CompactionDraft | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editingRef = useRef(false);
   useEffect(() => { editingRef.current = editing; }, [editing]);
@@ -204,7 +205,6 @@ export function CompactionSettingsCard({ visible }: { visible: boolean }) {
     if (!settings) return;
     setDraft(compactionDraft(settings));
     setEditing(true);
-    setStatus(null);
     setError(null);
   };
   const cancel = () => {
@@ -221,7 +221,7 @@ export function CompactionSettingsCard({ visible }: { visible: boolean }) {
       setSettings(saved);
       setDraft(compactionDraft(saved));
       setEditing(false);
-      setStatus(t("上下文压缩设置已保存"));
+      message(t("上下文压缩设置已保存"));
     } catch (cause) {
       setError(String(cause instanceof Error ? cause.message : cause));
     } finally {
@@ -246,7 +246,6 @@ export function CompactionSettingsCard({ visible }: { visible: boolean }) {
         : settings
           ? <CompactionSettingsRows settings={settings} models={models} />
           : <small>{t("读取中…")}</small>}
-      {status && <small role="status">{status}</small>}
       {error && <small role="alert">{error}</small>}
     </div>
   </TitledCard>;

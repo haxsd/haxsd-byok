@@ -53,7 +53,7 @@ export interface CallTablePagination {
   onPageSizeChange: (size: number) => void;
 }
 
-export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters, pagination }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void; onClearFilters?: () => void; pagination?: CallTablePagination }) {
+export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters, onGoModels, onGoHarness, pagination }: { calls: LlmCall[]; noCallsYet?: boolean; onDetails: (call: LlmCall) => void; onClearFilters?: () => void; onGoModels?: () => void; onGoHarness?: () => void; pagination?: CallTablePagination }) {
   const { locale } = useI18n();
   const theme = useAppStoreSelector((state) => state.theme);
   const palette = useMemo(() => chartPalette(), [theme]);
@@ -90,7 +90,12 @@ export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters
       icon={activityIcon}
       title={copy.title}
       description={copy.description}
-      actions={!noCallsYet && onClearFilters ? <Button size="small" onClick={onClearFilters}>{t("清除筛选")}</Button> : undefined}
+      actions={noCallsYet
+        ? (onGoModels || onGoHarness) ? <>
+          {onGoModels && <Button size="small" variant="primary" onClick={onGoModels}>{t("前往模型库")}</Button>}
+          {onGoHarness && <Button size="small" onClick={onGoHarness}>{t("去接入客户端")}</Button>}
+        </> : undefined
+        : onClearFilters ? <Button size="small" onClick={onClearFilters}>{t("清除筛选")}</Button> : undefined}
     />;
   }
 
@@ -114,7 +119,7 @@ export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters
           <button type="button" role="columnheader" className={styles.sortable} aria-sort={sort.key === "duration" ? (sort.descending ? "descending" : "ascending") : "none"} onClick={() => toggleSort("duration")}>
             {t("耗时")}<span className={styles.sortMark} data-active={sort.key === "duration" || undefined}>{sort.key === "duration" && !sort.descending ? "↑" : "↓"}</span>
           </button>
-          <span role="columnheader">TTFB</span>
+          <span role="columnheader" title={t("发出请求到收到第一个字的时间")}>{t("首字耗时")}</span>
           <button type="button" role="columnheader" className={styles.sortable} aria-sort={sort.key === "tokens" ? (sort.descending ? "descending" : "ascending") : "none"} onClick={() => toggleSort("tokens")}>
             Token<span className={styles.sortMark} data-active={sort.key === "tokens" || undefined}>{sort.key === "tokens" && !sort.descending ? "↑" : "↓"}</span>
           </button>
@@ -182,7 +187,12 @@ export function CallTable({ calls, noCallsYet = false, onDetails, onClearFilters
                 </TooltipTrigger>
               </span>
             </div>
-            {isOpen && <div className={styles.expansion}><CallFacts call={call} /></div>}
+            {isOpen && <div className={styles.expansion}>
+              <div className={styles.expansionHeader}>
+                <Button size="small" onClick={() => onDetails(call)}>{t("查看完整详情")}</Button>
+              </div>
+              <CallFacts call={call} />
+            </div>}
           </div>;
         })}
       </div>

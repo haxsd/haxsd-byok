@@ -1,4 +1,5 @@
 import type { CapabilityCheck, ModelCapabilityProbeResult } from "../../shared/api";
+import { useAppStoreSelector } from "../../shared/store/appStore";
 import { Button } from "../../shared/ui/Button";
 import controls from "../../shared/ui/Controls.module.scss";
 import { Icon } from "../../shared/ui/Icon";
@@ -70,6 +71,14 @@ function metaString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function providerTypeLabel(providerType: string): string {
+  switch (providerType) {
+    case "openai": return "OpenAI";
+    case "anthropic": return "Anthropic";
+    default: return providerType;
+  }
+}
+
 function checkSummary(check: CapabilityCheck): string {
   const meta = (check.meta ?? {}) as Record<string, unknown>;
   const tokens = metaNumber(meta.tokens);
@@ -79,19 +88,19 @@ function checkSummary(check: CapabilityCheck): string {
   const read = metaNumber(meta.cache_read_tokens);
   switch (check.code) {
     case "anthropic_max_output_fallback":
-      return tokens == null ? check.summary : t("未配置 Anthropic max_output_tokens，将使用兜底值 {tokens}", { tokens });
+      return tokens == null ? check.summary : t("未单独设置输出上限，将使用兜底值 {tokens}", { tokens });
     case "anthropic_output_limit_low":
-      return tokens == null ? check.summary : t("Anthropic 输出上限 {tokens} 低于 8192", { tokens });
+      return tokens == null ? check.summary : t("输出上限 {tokens} 偏低（建议至少 8192）", { tokens });
     case "anthropic_output_limit_pass":
-      return tokens == null ? check.summary : t("生效 Anthropic max_output_tokens={tokens}", { tokens });
+      return tokens == null ? check.summary : t("当前生效输出上限为 {tokens}", { tokens });
     case "output_limit_low":
-      return tokens == null ? check.summary : t("输出上限 {tokens} 低于 4096", { tokens });
+      return tokens == null ? check.summary : t("输出上限 {tokens} 偏低（建议至少 4096）", { tokens });
     case "output_limit_configured":
-      return tokens == null ? check.summary : t("使用输出上限 {tokens}", { tokens });
+      return tokens == null ? check.summary : t("当前生效输出上限为 {tokens}", { tokens });
     case "output_limit_provider_default":
-      return t("未配置显式输出上限（使用 provider 默认）");
+      return t("未单独设置输出上限，将使用服务商默认值");
     case "thinking_skipped":
-      return t("未配置思考/推理参数，跳过思考能力探测");
+      return t("未设置思考参数，已跳过思考能力检测");
     case "thinking_probe_failed":
       return errorText == null ? check.summary : t("思考能力探测失败：{error}", { error: errorText });
     case "thinking_degraded":
@@ -99,7 +108,7 @@ function checkSummary(check: CapabilityCheck): string {
     case "thinking_observed":
       return t("已观测到思考输出");
     case "thinking_not_observed":
-      return t("请求成功但未观测到思考内容或 reasoning_tokens");
+      return t("请求成功，但本次未返回思考内容");
     case "tools_probe_failed":
       return errorText == null ? check.summary : t("工具调用探测失败：{error}", { error: errorText });
     case "tools_parallel_pass":
@@ -113,15 +122,15 @@ function checkSummary(check: CapabilityCheck): string {
     case "cache_second_probe_failed":
       return errorText == null ? check.summary : t("提示缓存第 2 轮探测失败：{error}", { error: errorText });
     case "cache_hit":
-      return read == null ? check.summary : t("第 2 轮命中提示缓存（cache_read_tokens={read}）", { read });
+      return read == null ? check.summary : t("第 2 轮命中提示缓存（读取 {read} Token）", { read });
     case "cache_miss":
-      return t("第 2 轮未观测到 cache_read_tokens");
+      return t("第 2 轮未命中提示缓存");
     default:
       return check.summary;
   }
 }
 
-function CheckRow({ check }: { check: CapabilityCheck }) {
+function CheckRow({ check, developerMode }: { check: CapabilityCheck; developerMode: boolean }) {
   return <li className={styles.checkRow}>
     <div className={styles.checkHeader}>
       <span className={styles.checkTitle}>{checkTitle(check.id)}</span>
@@ -129,7 +138,7 @@ function CheckRow({ check }: { check: CapabilityCheck }) {
       <span className={styles.checkDuration}>{formatDurationMs(check.duration_ms)}</span>
     </div>
     <p className={styles.checkSummary}>{checkSummary(check)}</p>
-    {check.detail && <p className={styles.checkDetail}>{check.detail}</p>}
+    {developerMode && check.detail && <p className={styles.checkDetail}>{check.detail}</p>}
   </li>;
 }
 
@@ -148,6 +157,7 @@ export function ModelCapabilityProbeModal({
   onCancel: () => void;
   onClose: () => void;
 }) {
+  const developerMode = useAppStoreSelector((state) => state.developerMode);
   return <Modal
     open={open}
     title={t("能力体检 · {model}", { model: modelName })}
@@ -186,7 +196,7 @@ export function ModelCapabilityProbeModal({
         </div>
         <div className={styles.summaryItem}>
           <span className={styles.metaLabel}>{t("协议类型")}</span>
-          <span className={styles.metaValue}>{state.result.provider_type}</span>
+          <span className={styles.metaValue}>{providerTypeLabel(state.result.provider_type)}</span>
         </div>
         <div className={styles.summaryItem}>
           <span className={styles.metaLabel}>{t("总耗时")}</span>
@@ -207,7 +217,7 @@ export function ModelCapabilityProbeModal({
           : t("未配置输出上限，当前使用兜底值 {tokens}", { tokens: state.result.effective_max_output_tokens.toLocaleString() })}
       </p>}
       <ul className={styles.checkList}>
-        {state.result.checks.map((check) => <CheckRow key={check.id} check={check} />)}
+        {state.result.checks.map((check) => <CheckRow key={check.id} check={check} developerMode={developerMode} />)}
       </ul>
     </div>}
   </Modal>;

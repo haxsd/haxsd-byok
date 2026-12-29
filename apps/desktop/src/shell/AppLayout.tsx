@@ -181,18 +181,35 @@ export function AppLayout() {
           调用次数不属于这里：它是一个要按范围读的统计结果（首页的「LLM 调用」卡片
           与「调用」页），常驻状态条里的那个累计值既与页面范围口径不一致，也读不出趋势。 */}
       <div className={styles.systemStatus} aria-label={t("运行状态")}>
-        <TooltipTrigger label={t("本地管理服务")}>
-          <StatusPill tone={service.tone}>{service.label}</StatusPill>
+        <TooltipTrigger label={offline ? t("本地管理服务未连接，点击重试") : t("本地管理服务已连接，点击查看诊断")} placement="bottom">
+          <button
+            type="button"
+            className={styles.statusAction}
+            aria-label={offline ? t("本地管理服务未连接，点击重试") : t("本地管理服务已连接，点击查看诊断")}
+            onClick={() => {
+              if (offline) void appStore.refresh();
+              else void navigate("/settings?section=advanced");
+            }}
+          >
+            <StatusPill tone={service.tone}>{service.label}</StatusPill>
+          </button>
         </TooltipTrigger>
         <span className={`${styles.statusDivider} ${styles.statusFactDivider}`} aria-hidden="true" />
-        <TooltipTrigger label={t("模型库里可用的模型")}>
-          <span className={styles.statusFact}><strong>{models.length + configuredPluginModels(plugins).length}</strong>{t("个模型")}</span>
+        <TooltipTrigger label={t("模型库里可用的模型，点击进入模型库")} placement="bottom">
+          <button
+            type="button"
+            className={`${styles.statusAction} ${styles.statusFact}`}
+            aria-label={t("模型库里可用的模型：{count} 个，点击进入模型库", { count: models.length + configuredPluginModels(plugins).length })}
+            onClick={() => void navigate("/models")}
+          >
+            <strong>{models.length + configuredPluginModels(plugins).length}</strong>{t("个模型")}
+          </button>
         </TooltipTrigger>
         {/* 启动时静默检查发现的更新：只留一个小标记，点进设置页的更新卡片。
             不是弹窗、也没有自动下载——是否安装由用户在更新卡片上决定。 */}
         {availableUpdate && <>
           <span className={styles.statusDivider} aria-hidden="true" />
-          <TooltipTrigger label={t("有新版本 {version} 可以安装", { version: availableUpdate.version })}>
+          <TooltipTrigger label={t("有新版本 {version} 可以安装", { version: availableUpdate.version })} placement="bottom">
             <button
               type="button"
               className={styles.updateMarker}
@@ -203,7 +220,7 @@ export function AppLayout() {
         </>}
         <span className={styles.statusDivider} aria-hidden="true" />
         {/* A keyboard shortcut nobody can see is a shortcut nobody uses. */}
-        <TooltipTrigger label={t("搜索或执行命令")}>
+        <TooltipTrigger label={t("搜索或执行命令")} placement="bottom">
           <button
             type="button"
             className={styles.commandButton}

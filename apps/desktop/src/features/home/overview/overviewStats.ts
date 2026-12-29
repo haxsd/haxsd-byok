@@ -104,6 +104,13 @@ export function modelUsage(series: OverviewTokenUsageBucket[]): ModelUsageRow[] 
     .sort((left, right) => right.tokens - left.tokens);
 }
 
+/** 模型用量行对应调用页 `model` 筛选参数的键（estimate 行带 model:/unknown: 前缀）。 */
+export function modelUsageFilterKey(row: { key: string }): string {
+  if (row.key.startsWith("model:")) return row.key.slice("model:".length);
+  if (row.key.startsWith("unknown:")) return row.key.slice("unknown:".length);
+  return row.key;
+}
+
 /** 范围内用量最高的一天，用来在图表的副标题里说清峰值落在哪。 */
 export function peakDay(stats: BucketStat[]): BucketStat | null {
   return stats.reduce<BucketStat | null>((peak, stat) => stat.totalTokens > (peak?.totalTokens ?? 0) ? stat : peak, null);

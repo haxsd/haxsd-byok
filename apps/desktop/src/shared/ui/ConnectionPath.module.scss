@@ -21,6 +21,27 @@
   text-align: center;
 }
 
+.nodeClickable {
+  padding: 4px 6px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--oa-radius-sm);
+  cursor: pointer;
+  transition: background var(--oa-transition-fast), border-color var(--oa-transition-fast);
+
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+    border-color: var(--oa-border);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
 /* The point. Its box is a fixed 26px so the wire can be aligned to its centre
    without measuring text. */
 .dot {
@@ -116,6 +137,7 @@
   }
 
   .node {
+    width: 100%;
     justify-items: start;
     grid-template-columns: 26px 1fr;
     gap: 2px 10px;

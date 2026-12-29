@@ -3,10 +3,11 @@ import { api, type TabSettings } from "../../shared/api";
 import { CommitSettingsCard } from "./CommitSettingsCard";
 import { TabSettingsCard } from "./TabSettingsCard";
 import { useMessage } from "../../shared/ui/message";
+import { clientErrorText } from "../harness/harnessErrorText";
 
 /** 自定义模式的地址是必填的：TAB 接口路径会追加到它后面。保存前统一去掉首尾空格。 */
 export function normalizeTabDraft(draft: TabSettings): TabSettings {
-  if (draft.mode === "custom" && !draft.address.trim()) throw new Error(t("TAB 服务地址不能为空"));
+  if (draft.mode === "custom" && !draft.address.trim()) throw new Error(t("Tab 服务地址不能为空"));
   return { mode: draft.mode, address: draft.address.trim() };
 }
 
@@ -32,7 +33,7 @@ export function CursorToolsSettings() {
       setDraft(loaded);
       setError(null);
     } catch (cause) {
-      setError(errorText(cause));
+      setError(clientErrorText(cause));
     }
   }, []);
 
@@ -59,7 +60,7 @@ export function CursorToolsSettings() {
       setEditing(false);
       message(t("TAB 设置已保存"));
     } catch (cause) {
-      message.error(cause);
+      message.error(clientErrorText(cause));
     } finally {
       setSaving(false);
     }
@@ -80,8 +81,4 @@ export function CursorToolsSettings() {
     />
     <CommitSettingsCard />
   </>;
-}
-
-function errorText(cause: unknown) {
-  return cause instanceof Error ? cause.message : String(cause);
 }

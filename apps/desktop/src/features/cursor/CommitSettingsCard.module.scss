@@ -46,8 +46,13 @@
   color: var(--vscode-textLink-foreground);
   background: transparent;
   border: 0;
+  border-radius: var(--oa-radius-xs);
+  font-size: type.$font-size-xs;
+  font-weight: type.$font-weight-medium;
+  cursor: pointer;
 
   &:hover { color: var(--vscode-textLink-activeForeground); }
+  &:focus-visible { outline: none; box-shadow: var(--oa-focus-ring); }
   &:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 
@@ -100,5 +105,18 @@
 }
 
 @media (max-width: 680px) {
-  .select { width: 68%; }
+  .row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--oa-space-2);
+  }
+
+  .select {
+    width: 100%;
+  }
+
+  .value {
+    max-width: none;
+    text-align: left;
+  }
 }

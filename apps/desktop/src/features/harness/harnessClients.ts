@@ -113,6 +113,20 @@ export function visibleHarnessClients(ids?: readonly HarnessClientId[] | null): 
   return harnessClients.filter((client) => idSet.has(client.id));
 }
 
+/** 判断某个接入客户端是否开启在顶栏与切换栏中。 */
+export function isHarnessClientVisible(id: HarnessClientId, ids?: readonly HarnessClientId[] | null): boolean {
+  return visibleHarnessClients(ids).some((client) => client.id === id);
+}
+
+/**
+ * 设置页「接入客户端」行显示的状态徽章。
+ * 未开启入口且未处于接管态时不显示待完成/待配置等告警；仅实际仍在接管时保留。
+ */
+export function harnessClientSettingsStatus(enabled: boolean, entry: HarnessClientEntry): HarnessClientEntry["status"] {
+  if (enabled || entry.active) return entry.status;
+  return null;
+}
+
 /**
  * 顶部「接入」入口的状态：文案只用计数，单个客户端的细节放在页面内的切换项里。
  *

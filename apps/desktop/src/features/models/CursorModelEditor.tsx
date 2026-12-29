@@ -221,7 +221,7 @@ export function CursorModelEditor({ draft, modelOptions, discovering, hasStoredK
           </> : <>
             <FormField label={t("最大输出 Token")} error={errors?.max_output_tokens} hint={t("留空时使用默认值。")}> <TextInput data-field="max_output_tokens" aria-invalid={errors?.max_output_tokens ? true : undefined} type="number" min={1} step={1} placeholder={t("留空使用默认值")} value={draft.model.anthropic_max_tokens ?? ""} onChange={(event) => { onClearError?.("max_output_tokens"); setModel({ anthropic_max_tokens: numberValue(event.target.value) }); }} /></FormField>
             <FormField label={t("思考强度")}> <Select ariaLabel={t("思考强度")} value={draft.model.anthropic_thinking_effort ?? "xhigh"} options={effortOptions(false)} onChange={(anthropic_thinking_effort) => setModel({ anthropic_thinking_effort })} /></FormField>
-            <FormField label={t("思考预算 Token")} error={errors?.thinking_budget_tokens} hint={t("留空时使用 adaptive thinking。")}> <TextInput data-field="thinking_budget_tokens" aria-invalid={errors?.thinking_budget_tokens ? true : undefined} type="number" min={1} step={1} placeholder={t("留空使用 adaptive thinking")} value={draft.model.thinking_budget_tokens ?? ""} onChange={(event) => { onClearError?.("thinking_budget_tokens"); setModel({ thinking_budget_tokens: numberValue(event.target.value) }); }} /></FormField>
+            <FormField label={t("思考预算 Token")} error={errors?.thinking_budget_tokens} hint={t("留空自动决定思考预算。")}> <TextInput data-field="thinking_budget_tokens" aria-invalid={errors?.thinking_budget_tokens ? true : undefined} type="number" min={1} step={1} placeholder={t("留空自动决定思考预算")} value={draft.model.thinking_budget_tokens ?? ""} onChange={(event) => { onClearError?.("thinking_budget_tokens"); setModel({ thinking_budget_tokens: numberValue(event.target.value) }); }} /></FormField>
           </>}
 
           <ToggleJsonField
@@ -304,10 +304,10 @@ function ToggleJsonField({ field, label, enabled, text, error, onEnabledChange, 
 function effortOptions(optional: boolean) {
   return [
     ...(optional ? [{ value: "", label: t("不设置") }] : []),
-    { value: "low", label: "Low" },
-    { value: "medium", label: "Medium" },
-    { value: "high", label: "High" },
-    { value: "xhigh", label: "Extra High" },
-    { value: "max", label: "Max" },
+    { value: "low", label: t("低") },
+    { value: "medium", label: t("中") },
+    { value: "high", label: t("高") },
+    { value: "xhigh", label: t("极高") },
+    { value: "max", label: t("最高") },
   ];
 }

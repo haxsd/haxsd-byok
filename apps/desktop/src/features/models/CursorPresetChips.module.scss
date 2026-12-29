@@ -9,7 +9,7 @@
 
 .label {
   font-size: type.$font-size-2xs;
-  color: var(--vscode-descriptionForeground, rgba(255, 255, 255, 0.7));
+  color: var(--vscode-descriptionForeground);
 }
 
 .chips {
@@ -24,7 +24,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border: 1px solid var(--vscode-editorWidget-border, rgba(255, 255, 255, 0.16));
+  border: 1px solid var(--oa-border);
   border-radius: 999px;
   background: transparent;
   color: inherit;
@@ -32,12 +32,12 @@
   cursor: pointer;
 
   &:hover {
-    border-color: var(--vscode-focusBorder, #49b0ff);
+    border-color: var(--oa-accent);
   }
 
   &.active {
-    border-color: var(--vscode-focusBorder, #49b0ff);
-    color: var(--vscode-focusBorder, #49b0ff);
+    border-color: var(--oa-accent);
+    color: var(--oa-accent);
   }
 }
 
@@ -55,7 +55,7 @@
   padding: 3px 10px;
   color: var(--vscode-descriptionForeground);
   background: transparent;
-  border: 1px dashed var(--vscode-editorWidget-border, rgba(255, 255, 255, 0.16));
+  border: 1px dashed var(--oa-border);
   border-radius: 999px;
   font: inherit;
   font-size: type.$font-size-2xs;
@@ -63,7 +63,7 @@
 
   &:hover {
     color: var(--vscode-foreground);
-    border-color: var(--vscode-focusBorder, #49b0ff);
+    border-color: var(--oa-accent);
   }
 
   &:focus-visible {
@@ -73,5 +73,5 @@
 }
 
 .matched {
-  color: var(--vscode-focusBorder, #49b0ff);
+  color: var(--oa-accent);
 }

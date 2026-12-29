@@ -1,9 +1,11 @@
 import type { CodexMode, CodexSettings, Model, PluginModelDescriptor } from "../../shared/api";
+import { useNavigate } from "react-router-dom";
+import { Button } from "../../shared/ui/Button";
 import { FormField, TextInput } from "../../shared/ui/FormControls";
 import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { Segmented } from "../../shared/ui/Segmented";
 import { portInputValue } from "../../shared/utils/portInput";
-import { DeveloperSettings } from "../harness/SettingsLayers";
+import { AdvancedSettings } from "../harness/SettingsLayers";
 import { codexModelAvailability } from "./codexModelOptions";
 import styles from "./CodexSettingsPage.module.scss";
 
@@ -36,6 +38,7 @@ export function CodexSettingsForm({ draft, models, pluginModels, locked, lockRea
   onChange: (settings: CodexSettings) => void;
 }) {
   const availability = codexModelAvailability(models, pluginModels, draft.model_hashes);
+  const navigate = useNavigate();
   const selected = availability.options.filter(option => draft.model_hashes.includes(option.value));
   const blockedContextNames = availability.blockedContextModels
     .filter(model => availability.blockedContextSelections.includes(model.model_hash))
@@ -76,22 +79,23 @@ export function CodexSettingsForm({ draft, models, pluginModels, locked, lockRea
         {availability.blockedPluginSelections.length > 0 && <small className={styles.fieldNote}>
           {t("请取消插件模型：Codex 无法使用它。")}
         </small>}
-        {blockedContextNames.length > 0 && <small className={styles.fieldError} role="alert">
-          {t("这些模型缺少上下文窗口：{models}。请在模型库编辑它们，在“高级 → 上下文窗口 Token”填写模型文档中的真实上限后再保存。", { models: blockedContextNames.join("、") })}
-        </small>}
+        {blockedContextNames.length > 0 && <div className={styles.fieldError} role="alert">
+          <span>{t("这些模型缺少上下文窗口：{models}。请在模型库编辑它们，在“高级 → 上下文窗口 Token”填写模型文档中的真实上限后再保存。", { models: blockedContextNames.join("、") })}</span>
+          <Button size="small" onClick={() => void navigate("/models")}>{t("前往模型库")}</Button>
+        </div>}
         {availableBlockedContextCount > 0 && <small className={styles.fieldNote}>
           {t("{count} 个模型因缺少上下文窗口不可选", { count: availableBlockedContextCount })}
         </small>}
       </FormField>
       <FormField label={t("默认模型")}><ModelSelect mode="single" label={t("选择 Codex 默认模型")} options={selected} value={draft.default_model_hash ?? ""} disabled={locked || applied || selected.length === 0} onChange={default_model_hash => onChange({ ...draft, default_model_hash })} /></FormField>
     </div>
-    <DeveloperSettings title={t("高级配置")} description={t("配置目录与网关端口")}>
+    <AdvancedSettings title={t("高级配置")} description={t("配置目录与网关端口")}>
       <div className={styles.fields}>
         <FormField label={t("Codex 配置目录")} hint={t("留空自动检测 .codex")}>
           <TextInput aria-label={t("Codex 配置目录")} disabled={locked || applied} value={draft.home} placeholder={t("自动检测配置目录")} onChange={event => onChange({ ...draft, home: event.target.value })} />
         </FormField>
         <FormField label={t("Codex 网关端口")}><TextInput aria-label={t("Codex 网关端口")} disabled={locked || applied} type="number" min={1} max={65535} value={draft.port} onChange={event => onChange({ ...draft, port: portInputValue(event.target.value) })} /></FormField>
       </div>
-    </DeveloperSettings>
+    </AdvancedSettings>
   </div>;
 }

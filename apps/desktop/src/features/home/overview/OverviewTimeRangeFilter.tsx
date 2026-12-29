@@ -15,7 +15,7 @@ import styles from "./OverviewTimeRangeFilter.module.scss";
 export type OverviewRangePreset = "ten-minutes" | "hour" | "today" | "week" | "month" | "custom";
 export type QuickPreset = "four-hours" | "twenty-four-hours";
 
-export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart, customEnd, modelOptions, selectedModels, selectedClient, busy, onSelect, onQuickSelect, onCustomOpenChange, onCustomStartChange, onCustomEndChange, onSelectedModelsChange, onSelectedClientChange, onCustomApply, onRefresh }: {
+export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart, customEnd, modelOptions, selectedModels, selectedClient, busy, onSelect, onQuickSelect, onCustomOpenChange, onCustomStartChange, onCustomEndChange, onSelectedModelsChange, onSelectedClientChange, onCustomApply, onRefresh, onClearFilters }: {
   value: OverviewRangePreset;
   quick: QuickPreset | null;
   customOpen: boolean;
@@ -35,6 +35,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   onSelectedClientChange: (value: string) => void;
   onCustomApply: () => void;
   onRefresh: () => void;
+  onClearFilters?: () => void;
 }) {
   const presets: Array<{ value: Exclude<OverviewRangePreset, "custom">; label: string }> = [
     { value: "ten-minutes", label: t("10 分钟") },
@@ -105,6 +106,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
   const problem = timeRangeProblem(customStart, customEnd);
   const customValid = problem === null;
   const activeFilterCount = (selectedClient !== "all" ? 1 : 0) + selectedModels.length;
+  const clearActive = activeFilterCount > 0 || value === "custom";
   return <div className={styles.root} aria-label={t("概览时间范围")}>
     <Segmented<OverviewRangePreset>
       ariaLabel={t("概览时间范围")}
@@ -119,9 +121,10 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       aria-haspopup="dialog"
       aria-controls={customOpen ? popoverId : undefined}
       aria-expanded={customOpen}
-      aria-pressed={value === "custom"}
+      aria-pressed={value === "custom" || activeFilterCount > 0}
       onClick={() => onCustomOpenChange(!customOpen)}
-    >{t("自定义")}{activeFilterCount > 0 && <span className={styles.filterBadge} aria-label={t("已启用 {count} 个筛选", { count: activeFilterCount })}>{activeFilterCount}</span>}</button>
+    >{t("筛选")}{activeFilterCount > 0 && <span className={styles.filterBadge} aria-label={t("已启用 {count} 个筛选", { count: activeFilterCount })}>{activeFilterCount}</span>}</button>
+    {clearActive && onClearFilters && <button type="button" className={styles.clearOutside} onClick={onClearFilters}>{t("清除筛选")}</button>}
     <TooltipTrigger label={t("刷新")}><button className={controls.iconButton} aria-label={t("刷新")} disabled={busy} onClick={onRefresh}>
       <Icon className={busy ? controls.spin : ""} icon={refreshIcon} size="1.1em" />
     </button></TooltipTrigger>
@@ -130,7 +133,7 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
       ref={popover}
       className={styles.popover}
       role="dialog"
-      aria-label={t("自定义概览筛选")}
+      aria-label={t("时间范围与筛选")}
       style={{ ...position, visibility: positioned ? undefined : "hidden" }}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
@@ -141,38 +144,50 @@ export function OverviewTimeRangeFilter({ value, quick, customOpen, customStart,
         }
       }}
     >
-      <div className={styles.popoverTitle}>{t("自定义时间范围")}</div>
-      <div className={styles.quickPresets} aria-label={t("快捷时间范围")}>
-        {quickPresets.map((preset) => <button
-          key={preset.value}
-          type="button"
-          aria-pressed={quick === preset.value}
-          onClick={() => onQuickSelect(preset.value === "four-hours" ? 4 * 60 * 60_000 : 24 * 60 * 60_000)}
-        >{preset.label}</button>)}
+      <div className={styles.popoverSection}>
+        <div className={styles.popoverTitle}>{t("时间范围")}</div>
+        <div className={styles.quickPresets} aria-label={t("快捷时间范围")}>
+          {quickPresets.map((preset) => <button
+            key={preset.value}
+            type="button"
+            aria-pressed={quick === preset.value}
+            onClick={() => onQuickSelect(preset.value === "four-hours" ? 4 * 60 * 60_000 : 24 * 60 * 60_000)}
+          >{preset.label}</button>)}
+        </div>
+        <label><span>{t("开始时间")}</span><input type="text" placeholder={t("如：2026-08-23 09:00、1小时前")} value={customStart} onChange={(event) => onCustomStartChange(event.target.value)} /></label>
+        <label><span>{t("结束时间")}</span><input type="text" placeholder={t("如：现在、2026-08-23 18:00")} value={customEnd} onChange={(event) => onCustomEndChange(event.target.value)} /></label>
+        {problem && (customStart.trim() !== "" || customEnd.trim() !== "") && <small className={styles.rangeProblem} role="alert">
+          {problem === "order"
+            ? t("开始时间必须早于结束时间。")
+            : t("时间格式无法识别：请填 2026-08-23 09:00 这样的时间，或用「现在」「1小时前」。")}
+        </small>}
+        <div className={styles.applyRangeRow}>
+          <button type="button" className={controls.primary} disabled={!customValid} onClick={onCustomApply}>{t("应用时间范围")}</button>
+        </div>
       </div>
-      <label><span>{t("开始时间")}</span><input type="text" placeholder={t("如：2026-08-23 09:00、1小时前")} value={customStart} onChange={(event) => onCustomStartChange(event.target.value)} /></label>
-      <label><span>{t("结束时间")}</span><input type="text" placeholder={t("如：现在、2026-08-23 18:00")} value={customEnd} onChange={(event) => onCustomEndChange(event.target.value)} /></label>
-      {problem && (customStart.trim() !== "" || customEnd.trim() !== "") && <small className={styles.rangeProblem} role="alert">
-        {problem === "order"
-          ? t("开始时间必须早于结束时间。")
-          : t("时间格式无法识别：请填 2026-08-23 09:00 这样的时间，或用「现在」「1小时前」。")}
-      </small>}
-      <div className={styles.filterRow}><label>
-        <span>{t("客户端")}</span>
-        <Select
-          ariaLabel={t("客户端来源")}
-          value={selectedClient}
-          options={[
-            { value: "all", label: t("全部客户端") },
-            ...callClientSources.map((source) => ({ value: source, label: callClientLabel(source) })),
-          ]}
-          onChange={onSelectedClientChange}
-        />
-      </label></div>
-      <div className={styles.filterRow}><ModelSelect mode="multiple" placement="top-start" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
+      <div className={styles.sectionDivider} />
+      <div className={styles.popoverSection}>
+        <div className={styles.popoverTitle}>{t("按客户端与模型筛选")}</div>
+        <small className={styles.sectionHint}>{t("更改后立即生效。")}</small>
+        <div className={styles.filterRow}><label>
+          <span>{t("客户端")}</span>
+          <Select
+            ariaLabel={t("客户端来源")}
+            value={selectedClient}
+            options={[
+              { value: "all", label: t("全部客户端") },
+              ...callClientSources.map((source) => ({ value: source, label: callClientLabel(source) })),
+            ]}
+            onChange={onSelectedClientChange}
+          />
+        </label></div>
+        <div className={styles.filterRow}><ModelSelect mode="multiple" placement="top-start" label={t("模型")} value={selectedModels} options={modelOptions} onChange={onSelectedModelsChange} /></div>
+        {activeFilterCount > 0 && onClearFilters && <div className={styles.applyRangeRow}>
+          <button type="button" className={controls.secondary} onClick={onClearFilters}>{t("清除筛选")}</button>
+        </div>}
+      </div>
       <div className={styles.popoverActions}>
         <button type="button" className={controls.secondary} onClick={() => onCustomOpenChange(false)}>{t("关闭")}</button>
-        <button type="button" className={controls.primary} disabled={!customValid} onClick={onCustomApply}>{t("应用")}</button>
       </div>
     </div>, document.body)}
   </div>;

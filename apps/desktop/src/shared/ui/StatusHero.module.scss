@@ -68,6 +68,7 @@
 .action {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oa-space-2);
 }

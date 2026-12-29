@@ -89,3 +89,9 @@
   color: var(--vscode-foreground);
   font-size: type.$font-size-2xs;
 }
+
+.exampleButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
