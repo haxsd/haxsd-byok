@@ -22,8 +22,10 @@ use super::{
 };
 
 const MAX_AUTO_CONTINUES: u32 = 2;
+const MAX_STOP_AUTO_CONTINUES: u32 = 1;
 const AUTO_CONTINUE_MAX_CONTEXT_PERCENT: u64 = 80;
 const AUTO_CONTINUE_PROMPT: &str = "Your previous response stopped at the output token limit while reasoning. Continue directly from your prior reasoning and provide your response or next tool call.";
+const AUTO_CONTINUE_STOP_PROMPT: &str = "Your previous response ended after reasoning without producing an answer or tool call. Continue directly from your prior reasoning and provide your response or next tool call.";
 
 pub struct RunEngine {
     store: Store,
@@ -527,6 +529,7 @@ impl RunEngine {
         let mut manual_summary_detail_retry = false;
         let mut manual_short_summary: Option<String> = None;
         let mut auto_continues = 0_u32;
+        let mut stop_auto_continues = 0_u32;
         let mut tool_pruned_since_success = false;
         'model: loop {
             if cancellation.is_cancelled() {
@@ -1324,6 +1327,9 @@ impl RunEngine {
                 }
             };
             auto_continues = 0;
+            if !cycle.text.trim().is_empty() || !cycle.calls.is_empty() {
+                stop_auto_continues = 0;
+            }
             if let Some(cycle_usage) = cycle.usage {
                 update_context_usage_anchor(
                     &mut context_usage_anchor,
@@ -1513,6 +1519,44 @@ impl RunEngine {
             }
 
             if cycle.calls.is_empty() {
+                if pending_insertions.is_empty()
+                    && Self::can_auto_continue_pure_reasoning_stop(
+                        &prepared.action,
+                        stop_auto_continues,
+                        &cycle,
+                        compaction_run.model.context_window_tokens,
+                        estimated_input_tokens,
+                    )
+                    && !self.has_background_work(prepared).await
+                {
+                    stop_auto_continues += 1;
+                    tracing::warn!(
+                        run_id = %prepared.run_id,
+                        provider_call_index,
+                        stop_auto_continues,
+                        max_stop_auto_continues = MAX_STOP_AUTO_CONTINUES,
+                        "model returned pure reasoning with Stop finish reason; persisting reasoning and auto-continuing once"
+                    );
+                    checkpoint = match self
+                        .persist_auto_continue_parts(
+                            prepared,
+                            checkpoint,
+                            client,
+                            cancellation,
+                            &cycle.text,
+                            &cycle.reasoning,
+                            &cycle.replay_state,
+                            AUTO_CONTINUE_STOP_PROMPT,
+                            provider_call_index,
+                            Vec::new(),
+                        )
+                        .await
+                    {
+                        Ok(next) => next,
+                        Err(outcome) => return (outcome, usage),
+                    };
+                    continue 'model;
+                }
                 let assistant = CanonicalMessage {
                     message_id: format!("{}:assistant:{provider_call_index}", prepared.run_id),
                     role: Role::Assistant,
@@ -1736,6 +1780,50 @@ impl RunEngine {
         true
     }
 
+    fn can_auto_continue_pure_reasoning_stop(
+        action: &RunAction,
+        stop_auto_continues: u32,
+        cycle: &ModelCycleResult,
+        context_window_tokens: Option<u64>,
+        estimated_input_tokens: u64,
+    ) -> bool {
+        if matches!(action, RunAction::Compact)
+            || stop_auto_continues >= MAX_STOP_AUTO_CONTINUES
+            || cycle.finish_reason != FinishReason::Stop
+            || cycle.reasoning.trim().is_empty()
+            || !cycle.text.trim().is_empty()
+            || !cycle.calls.is_empty()
+        {
+            return false;
+        }
+        let Some(replay_state) = cycle.replay_state.as_ref() else {
+            return false;
+        };
+        if replay_state.provider_kind == "openai_chat" {
+            return false;
+        }
+        if let Some(window) = context_window_tokens.filter(|window| *window > 0) {
+            let input_used = cycle
+                .usage
+                .as_ref()
+                .and_then(|usage| usage.context_input_tokens.or(usage.input_tokens))
+                .unwrap_or(estimated_input_tokens);
+            let generated_used = cycle.usage.as_ref().map_or(0, |usage| {
+                usage
+                    .output_tokens
+                    .unwrap_or(0)
+                    .max(usage.reasoning_tokens.unwrap_or(0))
+            });
+            let total_used = input_used.saturating_add(generated_used);
+            if total_used.saturating_mul(100)
+                >= window.saturating_mul(AUTO_CONTINUE_MAX_CONTEXT_PERCENT)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn persist_auto_continue_turn(
         &self,
@@ -1747,15 +1835,44 @@ impl RunEngine {
         provider_call_index: u64,
         pending_insertions: Vec<MessageBatch>,
     ) -> Result<crate::model::CheckpointId, RunOutcome> {
+        self.persist_auto_continue_parts(
+            prepared,
+            checkpoint,
+            client,
+            cancellation,
+            &cycle_failure.partial_text,
+            &cycle_failure.partial_reasoning,
+            &cycle_failure.replay_state,
+            AUTO_CONTINUE_PROMPT,
+            provider_call_index,
+            pending_insertions,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn persist_auto_continue_parts(
+        &self,
+        prepared: &PreparedRun,
+        checkpoint: crate::model::CheckpointId,
+        client: &mut RunPort,
+        cancellation: &CancellationToken,
+        text: &str,
+        reasoning: &str,
+        replay_state: &Option<crate::model::ProviderReplayState>,
+        prompt_text: &str,
+        provider_call_index: u64,
+        pending_insertions: Vec<MessageBatch>,
+    ) -> Result<crate::model::CheckpointId, RunOutcome> {
         let assistant = CanonicalMessage {
             message_id: format!("{}:assistant:{provider_call_index}", prepared.run_id),
             role: Role::Assistant,
             origin: Origin::Assistant,
             content: MessageContent::Assistant {
-                text: cycle_failure.partial_text.clone(),
-                thinking: cycle_failure.partial_reasoning.clone(),
+                text: text.to_owned(),
+                thinking: reasoning.to_owned(),
                 tool_round_id: None,
-                replay_state: cycle_failure.replay_state.clone(),
+                replay_state: replay_state.clone(),
                 tool_calls: Vec::new(),
             },
             runtime_event_id: None,
@@ -1765,7 +1882,7 @@ impl RunEngine {
             format!("runtime:{event_id}"),
             Role::User,
             Origin::Runtime,
-            AUTO_CONTINUE_PROMPT,
+            prompt_text,
         );
         prompt.runtime_event_id = Some(event_id);
         let mut checkpoint = self
@@ -3366,6 +3483,204 @@ mod tests {
             0,
             &make_failure(Some("anthropic"), "", None),
             false,
+            Some(100_000),
+            80_000,
+        ));
+    }
+
+    #[test]
+    fn pure_reasoning_stop_auto_continue_enforces_all_safety_guards() {
+        let replay = crate::model::ProviderReplayState {
+            provider_kind: "openai_responses".into(),
+            value: serde_json::json!({"items": [{"type": "reasoning"}]}),
+        };
+        let make_cycle = |provider_kind: Option<&str>,
+                          reasoning: &str,
+                          text: &str,
+                          finish_reason: FinishReason,
+                          input_tokens: Option<u64>| {
+            ModelCycleResult {
+                model_call_id: "m1".into(),
+                text: text.into(),
+                reasoning: reasoning.into(),
+                replay_state: provider_kind.map(|kind| crate::model::ProviderReplayState {
+                    provider_kind: kind.into(),
+                    value: replay.value.clone(),
+                }),
+                calls: Vec::new(),
+                usage: input_tokens.map(|tokens| Usage {
+                    input_tokens: Some(tokens),
+                    context_input_tokens: Some(tokens),
+                    ..Default::default()
+                }),
+                finish_reason,
+            }
+        };
+
+        // 正常触发：纯思考 + Stop + 非 openai_chat replay_state + 上下文 < 80%
+        assert!(RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(79_999),
+            ),
+            Some(100_000),
+            0,
+        ));
+        assert!(RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("anthropic"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                None
+            ),
+            None,
+            0,
+        ));
+        // 最多 1 次：已触发过即拒绝，避免死循环
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            1,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        // 空思考/空响应拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "   ",
+                "",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        // 有正文拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "answer",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        // 有工具调用拒绝
+        let mut with_call = make_cycle(
+            Some("openai_responses"),
+            "thinking...",
+            "",
+            FinishReason::ToolUse,
+            Some(10_000),
+        );
+        with_call.calls.push(crate::model::ToolCall {
+            index: 0,
+            call_id: "call-1".into(),
+            model_call_id: "m1".into(),
+            name: "Shell".into(),
+            arguments_text: "{}".into(),
+            arguments: serde_json::json!({}),
+            argument_error: None,
+        });
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &with_call,
+            Some(100_000),
+            0,
+        ));
+        // 非 Stop 拒绝（Length 走原有 auto-continue）
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "",
+                FinishReason::Length,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        // openai_chat / 缺失 replay_state / Compact / >= 80% 上下文均拒绝
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_chat"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(None, "thinking...", "", FinishReason::Stop, Some(10_000)),
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Compact,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("openai_responses"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(80_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("anthropic"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                None
+            ),
             Some(100_000),
             80_000,
         ));

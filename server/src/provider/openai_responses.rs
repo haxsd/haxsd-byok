@@ -124,6 +124,7 @@ impl Provider for OpenAiResponsesProvider {
             let mut reasoning_items = Vec::new();
             let mut saw_tool = false;
             let mut saw_completed_item = false;
+            let mut saw_message_done = false;
             let mut terminal = false;
             loop {
                 let event = tokio::select! {
@@ -175,6 +176,7 @@ impl Provider for OpenAiResponsesProvider {
                                 reasoning_items.push(item.clone());
                             }
                             Some("message") => {
+                                saw_message_done = true;
                                 saw_completed_item = true;
                                 if let Some(final_text) = response_item_text(item) {
                                     for event in reconcile_response_text(&mut text_open, &mut text, &final_text) { yield event; }
@@ -192,7 +194,13 @@ impl Provider for OpenAiResponsesProvider {
                                     .map_or(ResponseToolArguments::None, ResponseToolArguments::Snapshot);
                                 for event in update_response_tool(index, item, arguments, true, &mut tools)? { yield event; }
                             }
-                            _ => {}
+                            other => {
+                                tracing::warn!(
+                                    item_type = other.unwrap_or("<missing>"),
+                                    model = %request.model.model_id,
+                                    "OpenAI Responses emitted unhandled output_item.done type"
+                                );
+                            }
                         }
                     }
                     "response.function_call_arguments.delta" => {
@@ -226,6 +234,48 @@ impl Provider for OpenAiResponsesProvider {
                     "response.completed" => {
                         if let Some(usage) = value.pointer("/response/usage") { yield ModelEvent::Usage(responses_usage(usage)); }
                         if thinking_open { thinking_open = false; yield ModelEvent::ThinkingEnd; }
+                        if let Some(items) = value.pointer("/response/output").and_then(Value::as_array) {
+                            if !saw_message_done && text.is_empty() {
+                                for item in items.iter().filter(|item| item.get("type").and_then(Value::as_str) == Some("message")) {
+                                    if let Some(final_text) = response_item_text(item).filter(|text| !text.trim().is_empty()) {
+                                        for event in reconcile_response_text(&mut text_open, &mut text, &final_text) { yield event; }
+                                        if text_open { text_open = false; yield ModelEvent::TextEnd; }
+                                        text.clear();
+                                        saw_message_done = true;
+                                        saw_completed_item = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if tools.is_empty() {
+                                for (output_index, item) in items.iter().enumerate() {
+                                    if item.get("type").and_then(Value::as_str) != Some("function_call") { continue; }
+                                    let has_call_id = item.get("call_id").and_then(Value::as_str).is_some();
+                                    let has_name = item.get("name").and_then(Value::as_str).is_some();
+                                    if !has_call_id || !has_name { continue; }
+                                    if text_open { text_open = false; yield ModelEvent::TextEnd; }
+                                    saw_tool = true;
+                                    saw_completed_item = true;
+                                    let arguments = item
+                                        .get("arguments")
+                                        .and_then(Value::as_str)
+                                        .map_or(ResponseToolArguments::None, ResponseToolArguments::Snapshot);
+                                    for event in update_response_tool(output_index, item, arguments, true, &mut tools)? { yield event; }
+                                }
+                            }
+                            if !saw_completed_item && text.is_empty() && !saw_tool {
+                                for item in items {
+                                    let item_type = item.get("type").and_then(Value::as_str).unwrap_or("<missing>");
+                                    if !matches!(item_type, "reasoning" | "message" | "function_call") {
+                                        tracing::warn!(
+                                            item_type,
+                                            model = %request.model.model_id,
+                                            "OpenAI Responses response.completed contained unhandled output item type"
+                                        );
+                                    }
+                                }
+                            }
+                        }
                         if text_open { text_open = false; yield ModelEvent::TextEnd; }
                         for (index, tool) in tools.iter_mut().filter(|(_, tool)| tool.started && !tool.ended) {
                             tool.ended = true;
@@ -1606,5 +1656,116 @@ mod tests {
         let input = responses_input_with(&zero_reasoning_turn, &json!({}), true).unwrap();
         assert!(!input.iter().any(|item| item["type"] == json!("reasoning")));
         validate_deepseek_input(&input, false).unwrap();
+    }
+
+    #[tokio::test]
+    async fn response_completed_backfills_unstreamed_message_and_function_call() {
+        let url = testing::sse_upstream(
+            "/v1/responses",
+            vec![json!({
+                "type": "response.completed",
+                "response": {
+                    "output": [
+                        {
+                            "type": "message",
+                            "role": "assistant",
+                            "content": [{"type": "output_text", "text": "backfilled answer"}]
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_1",
+                            "name": "Shell",
+                            "arguments": "{\"cmd\":\"ls\"}"
+                        }
+                    ],
+                    "usage": {"input_tokens": 10, "output_tokens": 5}
+                }
+            })],
+        )
+        .await;
+        let provider = OpenAiResponsesProvider::new(
+            crate::network::OutboundClient::fixed(reqwest::Client::new()),
+            testing::provider_config(crate::config::ProviderKind::OpenAiResponses, url),
+        );
+        let events = testing::drain(provider.stream(
+            testing::invocation("deepseek-flash"),
+            tokio_util::sync::CancellationToken::new(),
+        ))
+        .await
+        .expect("completed response with unstreamed output should backfill");
+        assert_eq!(testing::text_of(&events), "backfilled answer");
+        assert!(events.iter().any(|event| matches!(
+            event,
+            ModelEvent::ToolCallStart { call_id, name, .. } if call_id == "call_1" && name == "Shell"
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            ModelEvent::ToolCallArgumentsDelta { delta, .. } if delta == "{\"cmd\":\"ls\"}"
+        )));
+        assert_eq!(testing::finish_of(&events), Some(FinishReason::ToolUse));
+    }
+
+    #[tokio::test]
+    async fn response_completed_does_not_duplicate_already_streamed_message_or_tool() {
+        let url = testing::sse_upstream(
+            "/v1/responses",
+            vec![
+                json!({
+                    "type": "response.output_item.done",
+                    "output_index": 0,
+                    "item": {
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [{"type": "output_text", "text": "streamed once"}]
+                    }
+                }),
+                json!({
+                    "type": "response.output_item.added",
+                    "output_index": 1,
+                    "item": {"type": "function_call", "call_id": "call_1", "name": "Shell"}
+                }),
+                json!({
+                    "type": "response.function_call_arguments.done",
+                    "output_index": 1,
+                    "arguments": "{\"cmd\":\"pwd\"}"
+                }),
+                json!({
+                    "type": "response.completed",
+                    "response": {
+                        "output": [
+                            {
+                                "type": "message",
+                                "role": "assistant",
+                                "content": [{"type": "output_text", "text": "streamed once"}]
+                            },
+                            {
+                                "type": "function_call",
+                                "call_id": "call_1",
+                                "name": "Shell",
+                                "arguments": "{\"cmd\":\"pwd\"}"
+                            }
+                        ]
+                    }
+                }),
+            ],
+        )
+        .await;
+        let provider = OpenAiResponsesProvider::new(
+            crate::network::OutboundClient::fixed(reqwest::Client::new()),
+            testing::provider_config(crate::config::ProviderKind::OpenAiResponses, url),
+        );
+        let events = testing::drain(provider.stream(
+            testing::invocation("deepseek-flash"),
+            tokio_util::sync::CancellationToken::new(),
+        ))
+        .await
+        .expect("already streamed message and tool must not duplicate");
+        assert_eq!(testing::text_of(&events), "streamed once");
+        let tool_starts = events
+            .iter()
+            .filter(|event| matches!(event, ModelEvent::ToolCallStart { .. }))
+            .count();
+        assert_eq!(tool_starts, 1, "{events:?}");
+        assert_eq!(testing::finish_of(&events), Some(FinishReason::ToolUse));
     }
 }
