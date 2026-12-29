@@ -107,8 +107,10 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
 
   const groups = useMemo(() => groupProviders(saved?.providers ?? []), [saved]);
   const candidates = useMemo(() => (saved && draft ? singleCandidates(saved.providers, draft) : []), [saved, draft]);
+  const writeBusy = saving || busyProvider !== null;
 
   const toggle = (id: string, enabled: boolean) => {
+    if (writeBusy) return;
     setDraft(current => {
       if (!current) return current;
       const next = new Set(current.enabled);
@@ -121,6 +123,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   };
 
   const setAll = (enabled: boolean) => {
+    if (writeBusy) return;
     setDraft(current => {
       if (!current || !saved) return current;
       const ids = enabled
@@ -131,7 +134,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   };
 
   const save = async () => {
-    if (!draft) return;
+    if (!draft || writeBusy) return;
     setSaving(true);
     try {
       const value = await api.setWebSearchSettings(buildSettingsInput(draft));
@@ -147,7 +150,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   };
 
   const reset = () => {
-    if (!saved) return;
+    if (!saved || writeBusy) return;
     setDraft(draftFromSaved(saved));
     message(t("已放弃未保存的修改"));
   };
@@ -155,7 +158,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   /** 保存单个提供方的 Key：走整份 PUT，enabled/strategy 用当前草稿（未保存的开关也一并生效）。 */
   const saveKey = async (provider: WebSearchProvider) => {
     const typed = keyInputs[provider.id]?.trim();
-    if (!typed) return;
+    if (!typed || writeBusy) return;
     setBusyProvider(provider.id);
     try {
       const current = draft ?? draftFromSaved(saved!);
@@ -165,6 +168,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
       savedRef.current = value;
       setDraft(current => current ? { ...current, keys: {} } : draftFromSaved(value));
       setKeyInputs(current => ({ ...current, [provider.id]: "" }));
+      setTestResults(current => { const next = { ...current }; delete next[provider.id]; return next; });
       message(t("已保存 {name} 的 API Key", { name: providerDisplayName(provider) }));
     } catch (cause) {
       message.error(cause);
@@ -174,6 +178,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   };
 
   const clearKey = async (provider: WebSearchProvider) => {
+    if (writeBusy) return;
     setBusyProvider(provider.id);
     try {
       const current = draft ?? draftFromSaved(saved!);
@@ -197,6 +202,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
               : prev.single_provider,
           }
         : draftFromSaved(value));
+      setTestResults(current => { const next = { ...current }; delete next[provider.id]; return next; });
       message(t("已清除 {name} 的 API Key", { name: providerDisplayName(provider) }));
     } catch (cause) {
       message.error(cause);
@@ -206,6 +212,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   };
 
   const test = async (provider: WebSearchProvider) => {
+    if (writeBusy || testing !== null) return;
     setTesting(provider.id);
     setTestResults(current => { const next = { ...current }; delete next[provider.id]; return next; });
     try {
@@ -225,8 +232,8 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
   const dirty = saved !== null && draft !== null && isDraftDirty(saved, draft);
   const action = saved && draft ? (
     <div className={styles.actions}>
-      <Button size="small" disabled={saving || !dirty} onClick={reset}>{t("放弃修改")}</Button>
-      <Button size="small" variant="primary" disabled={saving || !dirty} onClick={() => void save()}>
+      <Button size="small" disabled={writeBusy || !dirty} onClick={reset}>{t("放弃修改")}</Button>
+      <Button size="small" variant="primary" disabled={writeBusy || !dirty} onClick={() => void save()}>
         {saving ? t("保存中…") : t("保存")}
       </Button>
     </div>
@@ -284,14 +291,14 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
         <div className={styles.toolbar}>
           <span className={styles.count}>{t("已开启 {enabled} / {total} 个引擎", { enabled: draft.enabled.length, total: saved.providers.length })}</span>
           <div className={styles.toolbarActions}>
-            <Button size="small" disabled={saving} onClick={() => setAll(false)}>{t("全部关闭")}</Button>
-            <Button size="small" disabled={saving} onClick={() => setAll(true)}>{t("全部开启可用项")}</Button>
+            <Button size="small" disabled={writeBusy} onClick={() => setAll(false)}>{t("全部关闭")}</Button>
+            <Button size="small" disabled={writeBusy} onClick={() => setAll(true)}>{t("全部开启可用项")}</Button>
           </div>
         </div>
         {draft.enabled.length === 0 && <div className={styles.emptyHint} role="status">
           {t("已关闭全部本机搜索。保存后，WebSearch 工具不会发出任何搜索请求。")}
         </div>}
-        {draft.enabled.length > 0 && candidates.length === 0 && draft.strategy === "single" && <div className={styles.emptyHint} role="alert">
+        {draft.enabled.length > 0 && candidates.length === 0 && <div className={styles.emptyHint} role="alert">
           {t("已开启的引擎都需要 API Key 或当前不可用，保存后搜索会提示缺少可用引擎。")}
         </div>}
 
@@ -305,7 +312,7 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
               <div className={styles.providerHead}>
                 <Switch
                   checked={draft.enabled.includes(provider.id)}
-                  disabled={saving}
+                  disabled={writeBusy}
                   label={t("启用 {name}", { name: providerDisplayName(provider) })}
                   onChange={checked => toggle(provider.id, checked)}
                 />
@@ -322,22 +329,22 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
                       aria-label={t("{name} 的 API Key", { name: providerDisplayName(provider) })}
                       placeholder={provider.key_configured ? t("已保存 · 输入新 Key 以替换") : t("输入 API Key")}
                       value={keyInputs[provider.id] ?? ""}
-                      disabled={saving || busyProvider === provider.id || testing === provider.id}
+                      disabled={writeBusy || testing !== null}
                       onChange={event => setKeyInputs(current => ({ ...current, [provider.id]: event.target.value }))}
                     />
                     <Button
                       size="small"
-                      disabled={saving || busyProvider === provider.id || testing === provider.id || !(keyInputs[provider.id] ?? "").trim()}
+                      disabled={writeBusy || testing !== null || !(keyInputs[provider.id] ?? "").trim()}
                       onClick={() => void saveKey(provider)}
                     >{busyProvider === provider.id ? t("保存中…") : t("保存 Key")}</Button>
                     {provider.key_configured && <Button
                       size="small"
-                      disabled={saving || busyProvider === provider.id || testing === provider.id}
+                      disabled={writeBusy || testing !== null}
                       onClick={() => void clearKey(provider)}
                     >{t("清除")}</Button>}
                     <Button
                       size="small"
-                      disabled={testing === provider.id || busyProvider === provider.id || (!provider.keyless_allowed && !provider.key_configured && !(keyInputs[provider.id] ?? "").trim())}
+                      disabled={writeBusy || testing !== null || (!provider.keyless_allowed && !provider.key_configured && !(keyInputs[provider.id] ?? "").trim())}
                       onClick={() => void test(provider)}
                     >{testing === provider.id ? t("测试中…") : t("测试")}</Button>
                   </div>

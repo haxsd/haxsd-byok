@@ -70,16 +70,32 @@ impl SearchPlan {
                     "local web search is disabled in Settings → Network → Web search. Use another available search tool (an MCP search tool, or the provider's built-in web search), or answer without web results.".to_owned(),
                 ));
             }
-            let missing: Vec<&str> = settings
+            let known: Vec<&str> = settings
                 .enabled
                 .iter()
                 .map(String::as_str)
+                .filter(|id| entries.iter().any(|e| e.id == *id))
+                .collect();
+            if known.is_empty() {
+                return Err(SearchError(
+                    "no eligible local search engine: all enabled engine ids are unknown"
+                        .to_owned(),
+                ));
+            }
+            let missing: Vec<&str> = known
+                .iter()
+                .copied()
                 .filter(|id| {
                     entries
                         .iter()
                         .any(|e| e.id == *id && e.auth == super::AuthKind::Required)
                 })
                 .collect();
+            if missing.is_empty() {
+                return Err(SearchError(
+                    "no eligible local search engine: enabled engines are unavailable".to_owned(),
+                ));
+            }
             return Err(SearchError(format!(
                 "no eligible local search engine: every enabled API provider needs an API key (missing: {})",
                 missing.join(", ")
@@ -407,6 +423,7 @@ pub fn resolve_plan_ids(settings: &WebSearchSettings) -> Result<Vec<&'static str
 }
 
 /// Build a catalog API engine pointed at `origin` (tests: loopback stub) with `key`.
+/// Preserves any query template from the catalog URL when `origin` has no query string.
 /// `id` must be one of the `api` rows in the catalog.
 pub fn build_api_engine(id: &str, origin: &str, key: Option<&str>) -> Option<SearchEngine> {
     let config = catalog::api_config(id)?;

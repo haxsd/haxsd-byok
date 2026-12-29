@@ -85,7 +85,7 @@ impl WebSearchSettings {
         }
         // An engine that never takes a key must not accumulate one.
         self.keys.retain(|id, key| {
-            !key.is_empty() && entries.iter().any(|e| e.id == id && e.accepts_key)
+            !key.trim().is_empty() && entries.iter().any(|e| e.id == id && e.accepts_key)
         });
         self.enabled.sort();
         self.enabled.dedup();
@@ -95,7 +95,10 @@ impl WebSearchSettings {
     /// Stored plaintext credential for one provider. Server-side callers only; never
     /// expose in a view or log.
     pub fn key(&self, id: &str) -> Option<&str> {
-        self.keys.get(id).map(String::as_str)
+        self.keys
+            .get(id)
+            .map(|key| key.trim())
+            .filter(|key| !key.is_empty())
     }
 
     /// Enabled and eligible engines, in catalog order.
@@ -119,7 +122,11 @@ impl WebSearchSettings {
                 .filter(|entry| self.enabled.iter().any(|id| id == entry.id))
                 .map(|entry| entry.id.to_owned())
                 .collect(),
-            single_provider: self.single_provider.clone(),
+            single_provider: self
+                .single_provider
+                .as_deref()
+                .filter(|id| entries.iter().any(|entry| entry.id == *id))
+                .map(str::to_owned),
             providers: entries
                 .into_iter()
                 .map(|entry| WebSearchProviderView {
@@ -189,6 +196,7 @@ impl Store {
         &self,
         input: WebSearchSettingsInput,
     ) -> Result<WebSearchSettingsView> {
+        let _write = self.writes.lock().await;
         let existing = self.web_search_settings().await?;
         let mut keys = existing.keys.clone();
         for id in &input.clear_keys {
@@ -215,7 +223,6 @@ impl Store {
         }
         .validated()?;
         let json = serde_json::to_string(&PersistedWebSearch::from(&settings))?;
-        let _write = self.writes.lock().await;
         sqlx::query(
             "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) \
              ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",

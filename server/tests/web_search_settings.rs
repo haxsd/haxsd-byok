@@ -693,10 +693,10 @@ async fn firecrawl_parallel_tinyfish_shapes_and_missing_key_guard() {
     assert_eq!(hits[0].chunk, "tiny snippet");
     let seen = stub.take();
     assert_eq!(seen[0].x_api_key, "tf-key");
-    // TinyFish is a GET with the query in the URL string (the stub origin is pre-stripped
-    // of TinyFish's own `/?query={query}` suffix), so `/` is the only path observable here;
-    // auth header on the GET is the shape contract this asserts.
-    assert_eq!(seen[0].path, "/");
+    assert_eq!(
+        seen[0].path, "/?query=tiny+query",
+        "GET TinyFish must preserve its query parameter template"
+    );
     assert!(
         seen[0].body.is_empty(),
         "GET TinyFish must not send a request body"
@@ -854,6 +854,7 @@ async fn mainstream_api_providers_send_documented_shapes_and_parse_results() {
     assert_eq!(hits[0].chunk, "brave desc");
     let seen = stub.take();
     assert_eq!(seen[0].x_subscription_token, "brave-key");
+    assert_eq!(seen[0].path, "/?q=brave+api&count=10");
     assert!(seen[0].body.is_empty(), "GET Brave API sends no body");
 
     *stub.respond.lock().unwrap() = serde_json::json!({"type": "search"})
@@ -1094,6 +1095,39 @@ async fn debug_output_redacts_api_credentials() {
         !debug_settings.contains("fc-secret-key-456"),
         "{debug_settings}"
     );
+}
+
+#[tokio::test]
+async fn persisted_dirty_settings_sanitize_blank_keys_and_unknown_single_provider() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", directory.path().join("test.db").display());
+    let store = Store::connect(&url).await.unwrap();
+    let dirty = serde_json::json!({
+        "strategy": "single",
+        "enabled": ["firecrawl", "removed-engine"],
+        "single_provider": "removed-engine",
+        "keys": { "firecrawl": "   " }
+    });
+    let raw_pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::query(
+        "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES ('web_search', ?, 0)",
+    )
+    .bind(dirty.to_string())
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+    raw_pool.close().await;
+    let settings = store.web_search_settings().await.unwrap();
+    assert_eq!(settings.key("firecrawl"), None);
+    let view = store.web_search_settings_view().await.unwrap();
+    assert_eq!(view.single_provider, None);
+    assert_eq!(view.enabled, vec!["firecrawl"]);
+    let firecrawl = view
+        .providers
+        .iter()
+        .find(|provider| provider.id == "firecrawl")
+        .unwrap();
+    assert!(!firecrawl.key_configured);
 }
 
 fn engine_id(engine: &cursor_server::search::SearchEngine) -> &'static str {

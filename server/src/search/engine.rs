@@ -191,11 +191,19 @@ impl ApiEngine {
     }
 
     /// Build from catalog data; `endpoint` overrides the URL's origin+path (tests point
-    /// a row at a loopback stub; production passes `None`).
+    /// a row at a loopback stub; production passes `None`). When `endpoint` has no query
+    /// string and the catalog URL carries a query template, preserve that template.
     pub fn from_config(config: &ApiConfig, endpoint: Option<&str>, key: Option<&str>) -> Self {
+        let url = match endpoint {
+            Some(base) => match (base.contains('?'), config.url.split_once('?')) {
+                (false, Some((_, query))) => format!("{base}?{query}"),
+                _ => base.to_owned(),
+            },
+            None => config.url.to_owned(),
+        };
         let mut engine = Self::new(
             config.id,
-            endpoint.unwrap_or(config.url),
+            url,
             config.auth,
             config.header,
             config.prefix,

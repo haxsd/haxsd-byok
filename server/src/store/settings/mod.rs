@@ -70,7 +70,7 @@ pub struct WebSearchSettingsView {
 }
 
 /// Request body for `PUT /api/settings/web-search`.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WebSearchSettingsInput {
     #[serde(default)]
@@ -85,6 +85,18 @@ pub struct WebSearchSettingsInput {
     /// Provider ids whose stored credential should be removed.
     #[serde(default)]
     pub clear_keys: Vec<String>,
+}
+
+impl std::fmt::Debug for WebSearchSettingsInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WebSearchSettingsInput")
+            .field("strategy", &self.strategy)
+            .field("enabled", &self.enabled)
+            .field("single_provider", &self.single_provider)
+            .field("key_providers", &self.keys.keys().collect::<Vec<_>>())
+            .field("clear_keys", &self.clear_keys)
+            .finish()
+    }
 }
 
 /// Outcome of the "test this provider" button. Never echoes keys.
