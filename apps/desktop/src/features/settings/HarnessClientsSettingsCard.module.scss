@@ -10,11 +10,43 @@
   }
 }
 
-.clientInfo {
+.clientLink {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--oa-radius-sm);
+  cursor: pointer;
+  transition: background var(--oa-transition-fast), border-color var(--oa-transition-fast);
+
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+    border-color: var(--oa-border);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--oa-focus-ring);
+  }
+}
+
+.switchWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.lockHint {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.78rem;
 }
 
 .clientMeta {

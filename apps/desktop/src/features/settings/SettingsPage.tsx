@@ -13,6 +13,7 @@ import { SearchInput } from "../../shared/ui/SearchInput";
 import { Select } from "../../shared/ui/Select";
 import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
+import { useMessage } from "../../shared/ui/message";
 import { searchIcon } from "../../shared/ui/icons";
 import { ScrollableContent } from "../../shared/virtual/ScrollableContent";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
@@ -32,12 +33,12 @@ import { settingsDestinations, settingsSections, visibleSettingsItems, visibleSe
 import styles from "./SettingsPage.module.scss";
 
 export function SettingsPage() {
+  const message = useMessage();
   const { detailed, developerMode, theme } = useAppStore();
   const { preference } = useI18n();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [saving, setSaving] = useState<"recording" | "developer" | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const sections = settingsSections(developerMode);
   const selected = sections.find(section => section.id === params.get("section"))?.id ?? "general";
   const query = params.get("q") ?? "";
@@ -48,11 +49,15 @@ export function SettingsPage() {
   const updateRecording = async (enabled: boolean) => {
     setSaving("recording");
     await appStore.updateDetailed(enabled);
+    const next = appStore.getSnapshot();
     setSaving(null);
+    if (next.detailed === enabled && !next.error) message(enabled ? t("已开启保存请求与响应") : t("已关闭保存请求与响应"));
+    else message.error(next.error ?? t("保存失败"));
   };
   const updateDeveloper = async (enabled: boolean) => {
     setSaving("developer");
-    if (await appStore.updateDeveloperMode(enabled)) setStatus(t("已保存，日志级别修改需重启软件。"));
+    if (await appStore.updateDeveloperMode(enabled)) message(t("已保存，日志级别修改需重启软件。"));
+    else message.error(appStore.getSnapshot().error ?? t("保存失败"));
     setSaving(null);
   };
   const items: Record<SettingsItemId, ReactNode> = {
@@ -91,7 +96,6 @@ export function SettingsPage() {
         <div><strong>{t("显示开发者信息")}</strong><small>{t("显示内部标识、协议字段和端口设置；详细日志需重启后生效。")}</small></div>
         <Switch checked={developerMode} disabled={saving !== null} label={t("开发者模式")} onChange={value => void updateDeveloper(value)} />
       </div>
-      {status && <div className={styles.inlineStatus} role="status">{status}</div>}
     </TitledCard>,
     "harness-health": <HarnessHealthCard visible={visibleItems.has("harness-health")} />,
     ports: <PortSettingsCard />,

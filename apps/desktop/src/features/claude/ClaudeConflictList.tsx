@@ -35,7 +35,6 @@ export function ClaudeConflictList({ conflicts, stale = false }: { conflicts: Cl
           {conflict.message}
         </li>)}
       </ul>
-      <small>{t("以上条目原样来自服务端；处理完再应用接管。")}</small>
     </section>}
 
     {hints.length > 0 && <section className={styles.hint} aria-label={t("提示")}>

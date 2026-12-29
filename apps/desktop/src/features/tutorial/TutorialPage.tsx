@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, type DevinHostStatus } from "../../shared/api";
+import { api, configuredPluginModels, type DevinHostStatus } from "../../shared/api";
 import { PageContent } from "../../shell/layout/PageContent";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { useUiPreferences } from "../../shared/store/uiPreferences";
 import { Button } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
+import { ConnectionPath } from "../../shared/ui/ConnectionPath";
 import { Icon } from "../../shared/ui/Icon";
 import { Meter } from "../../shared/ui/ProgressRing";
 import { PageTitle } from "../../shared/ui/PageTitle";
-import { StatusHero } from "../../shared/ui/StatusHero";
 import { StatusPill } from "../../shared/ui/StatusPill";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { arrowRightIcon, checkCircleIcon, refreshIcon } from "../../shared/ui/icons";
 import { navCallsIcon, navDevinIcon, navModelsIcon, navSettingsIcon } from "../../shared/ui/navIcons";
 import { buildOnboarding, type OnboardingClient } from "./onboarding";
+import { DEFAULT_VISIBLE_HARNESS_CLIENTS, normalizeVisibleHarnessClientIds } from "../harness/harnessClients";
 import styles from "./TutorialPage.module.scss";
 
 /**
@@ -39,8 +40,8 @@ const onboardingClients: Array<{ id: OnboardingClient; label: string }> = [
  * 那一条进入清单与进度，其余三条不会被当成欠下的待办。选择只存在于页面状态里。
  */
 export function TutorialPage() {
-  const { models, cursorHarness, devinStatus, codexStatus, claudeStatus, claudeTakeover, calls } = useAppStore();
-  const { devinHostPath, devinInstallRoot } = useUiPreferences();
+  const { models, plugins, cursorHarness, devinStatus, codexStatus, claudeStatus, claudeTakeover, calls } = useAppStore();
+  const { devinHostPath, devinInstallRoot, visibleHarnessClients } = useUiPreferences();
   const navigate = useNavigate();
   const [hostStatus, setHostStatus] = useState<DevinHostStatus | null>(null);
   // 读取过程单独记一份：读不到和「确实没写入」必须分开，否则清单会把读失败
@@ -54,14 +55,14 @@ export function TutorialPage() {
     if (devinStatus?.enabled && devinStatus.ready && hostReady) return "devin";
     if (codexStatus?.enabled && codexStatus.listening && codexStatus.configured) return "codex";
     if (claudeStatus?.enabled && claudeStatus.listening && claudeTakeover?.desktop.state === "applied") return "claude";
-    return "cursor";
+    return normalizeVisibleHarnessClientIds(visibleHarnessClients)?.[0] ?? DEFAULT_VISIBLE_HARNESS_CLIENTS[0] ?? "cursor";
   };
   const [client, setClient] = useState<OnboardingClient>(() => pickDefaultClient());
 
   useEffect(() => {
     if (!userPickedRef.current) setClient(pickDefaultClient());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cursorHarness, devinStatus, hostReady, codexStatus, claudeStatus, claudeTakeover]);
+  }, [cursorHarness, devinStatus, hostReady, codexStatus, claudeStatus, claudeTakeover, visibleHarnessClients]);
 
   // 计数由「刷新状态」按钮推进，让 Devin 设置状态跟着重读；卸载守卫保持原样。
   useEffect(() => {
@@ -89,7 +90,7 @@ export function TutorialPage() {
   }
   const { steps, completed, total } = buildOnboarding({
     client,
-    modelCount: models.length,
+    modelCount: models.length + configuredPluginModels(plugins).length,
     cursor: cursorHarness ? {
       caReady: cursorHarness.ca === "ready",
       settingsApplied: cursorHarness.settings_applied,
@@ -164,15 +165,13 @@ export function TutorialPage() {
         <p>{t("这些客户端默认只使用厂商模型。本应用在本机接住模型请求，用你配置的模型回答；登录、账号、遥测这些请求原样转发，厂商登录照常可用。四个接入模块各自独立，共用同一份模型库与统计数据。")}</p>
       </div>
       <div className={styles.heroProgress}>
-        {client === null ? <span className={styles.heroPrompt}>{t("先选择接入模块")}</span> : <>
-          <span className={styles.heroCount}>{completed}<small>/{total}</small></span>
-          <span className={styles.heroCountLabel}>{t("已完成的上手步骤")}</span>
-          <Meter
-            height={6}
-            ariaLabel={t("上手进度 {done}/{total}", { done: completed, total })}
-            segments={[{ value: completed, color: "var(--oa-ok)", label: t("已完成") }, { value: total - completed, color: "color-mix(in srgb, var(--vscode-foreground) 12%, transparent)", label: t("待完成") }]}
-          />
-        </>}
+        <span className={styles.heroCount}>{completed}<small>/{total}</small></span>
+        <span className={styles.heroCountLabel}>{t("已完成的上手步骤")}</span>
+        <Meter
+          height={6}
+          ariaLabel={t("上手进度 {done}/{total}", { done: completed, total })}
+          segments={[{ value: completed, color: "var(--oa-ok)", label: t("已完成") }, { value: total - completed, color: "color-mix(in srgb, var(--vscode-foreground) 12%, transparent)", label: t("待完成") }]}
+        />
       </div>
     </Card>
 
@@ -215,18 +214,17 @@ export function TutorialPage() {
     </TitledCard>
 
     <TitledCard title={t("请求怎么走")} description={t("只有模型请求被本地处理，其余原样转发。")}>
-      <StatusHero
-        connected
-        title={t("一次请求的三段路")}
-        description={t("客户端把请求发给本机网关，网关按你的配置调用模型服务，再把结果原样流回客户端。")}
-        stages={[
-          { key: "client", label: t("客户端"), detail: "Grok Build / Devin / Codex / Claude", state: "up" },
-          { key: "gateway", label: t("本机网关"), detail: t("改写模型与鉴权，其余透传"), state: "up" },
-          { key: "model", label: t("你的模型"), detail: t("模型库里配置的服务"), state: "up" },
-        ]}
-        steps={[]}
-        footnotes={t("网关固定监听 127.0.0.1，不对外网开放。")}
-      />
+      <div className={styles.flowDiagram}>
+        <p>{t("客户端把请求发给本机网关，网关按你的配置调用模型服务，再把结果原样流回客户端。")}</p>
+        <ConnectionPath
+          stages={[
+            { key: "client", label: t("客户端"), detail: "Grok Build / Devin / Codex / Claude", state: "unknown" },
+            { key: "gateway", label: t("本机网关"), detail: t("改写模型与鉴权，其余透传"), state: "unknown" },
+            { key: "model", label: t("你的模型"), detail: t("模型库里配置的服务"), state: "unknown" },
+          ]}
+        />
+        <small className={styles.flowFootnote}>{t("网关固定监听 127.0.0.1，不对外网开放。")}</small>
+      </div>
     </TitledCard>
 
     <TitledCard title={t("常见问题")} description={t("按出现频率排序，点开看答案。")}>
@@ -251,7 +249,7 @@ export function TutorialPage() {
       <ul className={styles.helpList}>
         <li>
           <Icon icon={navCallsIcon} size="1.1em" />
-          <span>{t("调用页能看到每次调用的完整字段：错误信息、HTTP 状态、TTFB 与 Token 构成。在「系统设置 → 记录与用量 → 保存请求与响应」打开后，还能看到请求与响应原文。")}</span>
+          <span>{t("调用页能看到每次调用的完整字段：错误信息、HTTP 状态、首字耗时与 Token 构成。在「系统设置 → 记录与用量 → 保存请求与响应」打开后，还能看到请求与响应原文。")}</span>
         </li>
         <li>
           <Icon icon={navSettingsIcon} size="1.1em" />
@@ -276,7 +274,7 @@ export function TutorialPage() {
   return <PageContent
     title={<PageTitle
       title={t("使用教程")}
-      status={client === null ? undefined : <StatusPill tone={completed === total ? "ok" : "idle"}>{t("上手进度 {done}/{total}", { done: completed, total })}</StatusPill>}
+      status={<StatusPill tone={completed === total ? "ok" : "idle"}>{t("上手进度 {done}/{total}", { done: completed, total })}</StatusPill>}
       meta={t("从零到第一条调用记录的完整流程，含常见问题与术语")}
     />}
     sections={[{ key: "tutorial", estimatedHeight: 1400, content }]}

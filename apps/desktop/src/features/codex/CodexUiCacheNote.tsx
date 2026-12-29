@@ -19,6 +19,7 @@ export function CodexUiCacheNote({ status, busy, error, onRepair }: {
   onRepair: () => void;
 }) {
   if (!status && !error) return null;
+  if (status?.state === "ready" && !error) return null;
   const canRepair = status?.state === "restorable" || status?.state === "blocked";
   const blocked = status?.state === "blocked";
   const badge = error
@@ -37,7 +38,7 @@ export function CodexUiCacheNote({ status, busy, error, onRepair }: {
     defaultExpanded={canRepair || Boolean(error)}
   >
     <div className={styles.cacheNote}>
-      <p>{t("Codex 的侧栏、语言和 Work/聊天布局由官方 Statsig 开关决定。国内网络下，如果 Codex 启动时连不上官方服务、本机又没有可用缓存，就会回退到旧版界面：没有左侧图标栏、显示英文、进入聊天模式。")}</p>
+      <p>{t("Codex 的侧栏、语言和 Work/聊天布局由官方界面配置开关决定。国内网络下，如果 Codex 启动时连不上官方服务、本机又没有可用缓存，就会回退到旧版界面：没有左侧图标栏、显示英文、进入聊天模式。")}</p>
       <p>{t("本产品会在正常界面出现后备份 Codex 的本地缓存，并在 Codex 完全退出时恢复。首次安装或升级后，请先在代理可用的情况下启动一次 Codex；看到正常界面后再退出，之后代理晚开也能优先使用缓存。")}</p>
       {status && <p className={styles.cacheState}>{cacheStateText(status)}</p>}
       {error ? <p className={styles.error}>{clientErrorText(error)}</p> : null}

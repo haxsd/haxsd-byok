@@ -116,7 +116,10 @@ export function CodexSettingsPage() {
   const action = async (operation: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await runCodexAction(operation, setError); }
-    catch (cause) { setError(cause); }
+    catch (cause) {
+      setError(cause);
+      message.error(clientErrorText(cause));
+    }
     finally { setBusy(false); }
   };
   const repairUiCache = () => action(async () => {
@@ -160,8 +163,17 @@ export function CodexSettingsPage() {
   });
   const primary = (() => {
     if (!draft || !saved) return { label: t("读取中…"), disabled: true, run: () => undefined };
-    if (!draft.model_hashes.length) {
+    const selectableCount = modelAvailability
+      ? modelAvailability.options.length
+        - modelAvailability.blockedPluginSelections.length
+        - modelAvailability.blockedContextSelections.length
+        - modelAvailability.missingSelections.length
+      : models.length;
+    if (models.length === 0 || selectableCount <= 0) {
       return { label: t("管理模型"), disabled: false, run: () => void navigate("/models") };
+    }
+    if (!draft.model_hashes.length) {
+      return { label: t("请先选择模型"), disabled: true, run: () => undefined };
     }
     if (!applied) {
       return { label: t("应用到 Codex"), disabled: busy || locked || modelSelectionBlocked, run: requestApply };
@@ -182,12 +194,11 @@ export function CodexSettingsPage() {
         stages={[
           { key: "codex", label: "Codex", detail: clientStage.detail, state: clientStage.state },
           { key: "gateway", label: t("本机网关"), detail: !codexStatus ? t("读取中…") : codexStatus.listening ? t("运行中") : t("未监听"), state: !codexStatus ? "unknown" : codexStatus.listening ? "up" : view.state === "disabled" ? "unknown" : "down" },
-          { key: "models", label: t("模型库"), detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("未选择模型"), state: modelCount ? "up" : "unknown" },
+          { key: "models", label: t("模型库"), detail: modelCount ? t("{count} 个模型", { count: modelCount }) : t("未选择模型"), state: modelCount ? "up" : "unknown", onClick: () => void navigate("/models") },
         ]}
         steps={[]}
         action={<>
           {gate.restore && <Button size="small" disabled={busy} onClick={() => setConfirmRestore(true)}>{t("撤销接管")}</Button>}
-          {applied && gate.apply && !dirty && <Button size="small" disabled={busy} onClick={requestApply}>{t("应用到 Codex")}</Button>}
           <Button size="small" variant="primary" disabled={primary.disabled} onClick={primary.run}>{primary.label}</Button>
         </>}
         aside={<div className={styles.aside}>
@@ -196,7 +207,7 @@ export function CodexSettingsPage() {
         footnotes={<div className={styles.facts}>
           <span>{t("接入模式")}：{codexStatus?.mode === "hybrid" ? t("混合模式") : t("本地模式")}</span>
           {developerMode && <span className={styles.home} title={codexStatus?.home}>{t("配置目录")}：{codexStatus?.home ?? t("读取中…")}</span>}
-          {codexStatus && <span title={t("cloud/enterprise 策略未在本地核对")}>{t("受管要求：仅本地系统")}</span>}
+          {developerMode && codexStatus && <span title={t("cloud/enterprise 策略未在本地核对")}>{t("受管要求：仅本地系统")}</span>}
         </div>}
       />
       {alertCause && <CodexErrorAlert cause={alertCause} />}
@@ -212,7 +223,7 @@ export function CodexSettingsPage() {
     </TitledCard>
     <HarnessCapabilities client="codex" collapsible />
     {dirty && !locked && <Card className={styles.saveBar}>
-      <span>{t("有未保存的更改")}</span>
+      <span>{t("有未保存的改动")}</span>
       <div className={styles.saveBarActions}>
         <Button size="small" disabled={busy} onClick={() => { if (saved) setDraft(saved); }}>{t("放弃改动")}</Button>
         <Button size="small" variant="primary" disabled={busy || modelSelectionBlocked} onClick={() => void save()}>{t("保存")}</Button>
@@ -242,7 +253,7 @@ export function CodexSettingsPage() {
       onCancel={() => setConfirmForce(false)}
       onConfirm={() => { setConfirmForce(false); void forceApply(); }}
     >
-      <p>{t("这会覆盖 Codex 当前的 provider 与模型路由，并保留一份可恢复基线；撤销接管时会还原。现有 Codex 进程不会被结束。")}</p>
+      <p>{t("这会覆盖 Codex 当前的模型服务配置与路由，并保留一份可恢复基线；撤销接管时会还原。现有 Codex 进程不会被结束。")}</p>
     </ConfirmDialog>
     <ConfirmDialog
       open={confirmApply}

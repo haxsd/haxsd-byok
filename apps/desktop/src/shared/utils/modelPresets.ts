@@ -90,7 +90,7 @@ export const modelPresets: ModelPreset[] = [
     key: "deepseek",
     name: () => "DeepSeek",
     icon: deepseekIcon,
-    keyHint: () => "platform.deepseek.com → API Keys",
+    keyHint: () => t("获取密钥：platform.deepseek.com → API Keys"),
     endpoints: {
       anthropic: anthropic("https://api.deepseek.com/anthropic"),
       openai: openaiChat("https://api.deepseek.com"),
@@ -129,7 +129,7 @@ export const modelPresets: ModelPreset[] = [
     key: "opencode",
     name: () => "OpenCode Zen",
     icon: opencodeIcon,
-    keyHint: () => "opencode.ai/console → API Keys (pay-as-you-go; free models included)",
+    keyHint: () => t("opencode.ai/console → API Keys（按量付费，含免费模型）"),
     endpoints: {
       anthropic: anthropic("https://opencode.ai/inference/anthropic"),
       openai: openaiChat("https://opencode.ai/inference/openai"),

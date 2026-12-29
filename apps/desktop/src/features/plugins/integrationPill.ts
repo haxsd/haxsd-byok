@@ -106,7 +106,7 @@ export function integrationStatusSummary(state: IntegrationHostState | null): In
 export function integrationModelSummary(state: IntegrationHostState | null): string | null {
   if (!state) return null;
   if (state.hasResidualConfig && !state.enabled) {
-    return t("检测到 ~/.gemini/config/config.json 残留自定义配置");
+    return t("检测到 Antigravity 配置文件残留自定义配置");
   }
   if (state.executorModelLabel) {
     return t("执行模型：{model}", { model: state.executorModelLabel });

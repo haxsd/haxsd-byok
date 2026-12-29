@@ -2,7 +2,7 @@
 //! 服务端报告的监听状态。表单草稿只决定编辑与保存（`pendingChanges`），不得
 //! 让一个还没保存的开关看起来已经生效。
 
-import type { DevinHostPorts, DevinHostStatus, DevinSettings, Model } from "../../shared/api";
+import type { DevinHostPorts, DevinHostStatus, DevinSettings, DevinStatus, Model } from "../../shared/api";
 import type { PathStage, PathState } from "../../shared/ui/ConnectionPath";
 import type { StatusTone } from "../../shared/ui/StatusPill";
 import { effectiveBindingModelHash } from "./devinBindingEdits";
@@ -73,6 +73,32 @@ export function devinPointsAtGateway(host: DevinHostStatus | null, ports: DevinH
 }
 
 /**
+ * 全局 Devin 接管修复横幅只在 Devin 板块已开启、网关已就绪、宿主机已写入旧配置且未在 Devin 页内时显示。
+ * 未开启 Devin 板块时不打扰用户。
+ */
+export function shouldShowDevinTakeoverBanner(input: {
+  offline: boolean;
+  devinVisible: boolean;
+  pathname: string;
+  devinStatus: DevinStatus | null;
+  host: DevinHostStatus | null;
+}): boolean {
+  const { offline, devinVisible, pathname, devinStatus, host } = input;
+  if (offline || !devinVisible || !devinStatus?.enabled || !devinStatus.ready || !host?.configured) {
+    return false;
+  }
+  if (pathname === "/harness/devin") return false;
+  const ports: DevinHostPorts | null = devinStatus.bound_ports
+    ? {
+        api_port: devinStatus.bound_ports.api,
+        inference_port: devinStatus.bound_ports.inference,
+        local_api_port: devinStatus.bound_ports.local_api,
+      }
+    : null;
+  return Boolean(ports && !devinPointsAtGateway(host, ports));
+}
+
+/**
  * 设置已经指向本机、但扩展补丁不完整时，可以只重打扩展，不用重写设置。
  * 兼容的 clean/patched 和 gate-only patched 都可修；未知结构（clean 但不兼容）
  * 不应假装能修，交给页面说明需要更新应用。
@@ -110,6 +136,7 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
   const settingsConfigured = hostStatus?.configured ?? false;
   const extensionPatched = Boolean(hostStatus?.extension.compatible && hostStatus.extension.patched);
   const devinPointsHere = devinPointsAtGateway(hostStatus, saved);
+  const allStagesUp = savedEnabled && devinPointsHere && gatewayReady && Boolean(activeModel);
   const devinState: "here" | "settings-only" | "patch-only" | "elsewhere" | "clean" | "unknown" = !savedEnabled
     ? "unknown"
     : devinPointsHere
@@ -125,8 +152,8 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
               : "unknown";
   const devinLabel = {
     here: t("已指向本机网关"),
-    "settings-only": t("设置已写入，缺兼容补丁"),
-    "patch-only": t("兼容补丁已写入，缺服务地址"),
+    "settings-only": t("设置已写入，接入组件未生效"),
+    "patch-only": t("接入组件已写入，缺服务地址"),
     elsewhere: t("已指向其他网关"),
     clean: t("尚未接管"),
     unknown: t("未知"),
@@ -199,7 +226,7 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
     },
     {
       key: "verify",
-      done: lastCallSuccess === true,
+      done: lastCallSuccess === true || (lastCallSuccess === null && allStagesUp),
       label: t("在 Devin 里跑一次对话"),
       hint: devinCalls === null
         ? t("无法读取调用记录")
@@ -207,7 +234,7 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
           ? t("最近一次调用成功（共 {count} 条）", { count: devinCalls })
           : devinCalls > 0
             ? t("最近一次调用未成功，请检查模型或重新测试")
-          : t("还没有 Devin 调用记录"),
+            : t("还没有 Devin 调用记录（不影响接管）"),
     },
   ];
 
@@ -227,7 +254,7 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
         ? activeModel.display_name
         : defaultUid
           ? defaultBinding
-            ? t("模型已删除或哈希无效")
+            ? t("模型已从模型库删除，请重新选择")
             : t("默认模型已删除或已停用")
           : standard.length
             ? t("未选择默认模型")
@@ -237,11 +264,11 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
   ];
 
   const outstanding = steps.filter((step) => !step.done);
-  const connected = stages.every((stage) => stage.state === "up") && lastCallSuccess === true;
+  const connected = allStagesUp && lastCallSuccess !== false;
   const summary = {
     tone: connected ? "ok" as const : gateway.tone === "ok" ? "warn" as const : gateway.tone,
     label: connected
-      ? t("已连接")
+      ? t("已接管")
       : !savedEnabled
         ? gatewayListening === true
           ? t("已关闭（仍在监听，重启后停止）")
@@ -250,6 +277,13 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
           ? t("检查中…")
           : t("待完成"),
   };
+  const heroDescription = connected
+    ? lastCallSuccess === true
+      ? t("模型请求已走本机网关。")
+      : devinCalls === 0
+        ? t("配置与网关已就绪，现在可以在 Devin 里发起对话验证。")
+        : t("模型请求已走本机网关。")
+    : outstanding[0]?.label ?? t("检查中…");
   return {
     pendingChanges: JSON.stringify(draft) !== JSON.stringify(saved),
     summary,
@@ -261,9 +295,7 @@ export function devinConnectionView(input: DevinConnectionInput): DevinConnectio
         : outstanding.length
           ? t("还差 {count} 步", { count: outstanding.length })
           : t("正在检查连接…"),
-      description: connected
-        ? t("模型请求已走本机网关。")
-        : outstanding[0]?.label ?? t("检查中…"),
+      description: heroDescription,
       stages,
       steps: outstanding.map(({ key, label, hint }) => ({ key, label, hint })),
     },

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { api, ServiceUnreachableError, type ModelTokenPricing, type ClaudeStatus, type ClaudeTakeover, type CodexStatus, type CursorHarnessStatus, type CursorMode, type DevinHostStatus, type DevinStatus, type LlmCall, type Model, type ModelInput, type Overview, type PluginDescriptor, type PluginRuntimeStatus, type PortSettings, type TokenPricingSettings } from "../api";
 import { applyTheme, defaultThemeId, type ThemeId } from "../theme/theme";
 import { getUiPreferences, saveUiPreferences } from "./uiPreferences";
+import { broadcastWindowSync } from "./windowSync";
 
 /** Missing rules are unpriced; no supplier's rates become a global default. */
 export const DEFAULT_TOKEN_PRICING: TokenPricingSettings = { models: {} };
@@ -535,6 +536,7 @@ export const appStore = {
       const saved = await api.setDesktopSettings({ developer_mode: enabled });
       markSettingsWritten("developerMode");
       update({ developerMode: saved.developer_mode });
+      broadcastWindowSync({ kind: "developerMode", enabled: saved.developer_mode });
       return true;
     } catch (cause) {
       update({ error: cause instanceof Error ? cause.message : String(cause) });
@@ -580,6 +582,7 @@ export const appStore = {
   selectTheme(theme: ThemeId) {
     applyTheme(theme);
     update({ theme });
+    broadcastWindowSync({ kind: "theme", theme });
     // 落到服务端（不再写 localStorage：那份值绑在管理端口 origin 上，端口一变就丢）。
     // 写失败要说出来：否则用户下次启动发现主题变回去了，却不知道为什么。
     void saveUiPreferences({ theme }).then((saved) => {
@@ -589,9 +592,14 @@ export const appStore = {
 };
 
 /** 启动时采用服务端记下的主题：只应用，不写回（那是自己写给自己的 PUT）。 */
-export function applyThemePreference(theme: ThemeId) {
-  applyTheme(theme);
+export function applyThemePreference(theme: ThemeId, options?: { persistPreview?: boolean; broadcast?: boolean }) {
+  applyTheme(theme, { persistPreview: options?.persistPreview ?? true });
   update({ theme });
+  if (options?.broadcast) broadcastWindowSync({ kind: "theme", theme });
+}
+
+export function applyRemoteDeveloperMode(enabled: boolean) {
+  update({ developerMode: enabled });
 }
 
 /**

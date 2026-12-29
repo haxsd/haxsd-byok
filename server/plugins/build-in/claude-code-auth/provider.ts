@@ -205,7 +205,21 @@ function normalizeEffort(value: string | null): "low" | "medium" | "high" | "xhi
  * 不能为了“支持 thinking”而让整个请求 400。
  */
 function trailingTurnSupportsThinking(messages: WireMessage[]): boolean {
-  const assistant = [...messages].reverse().find((message) => message.role === "assistant");
+  let assistantIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === "assistant") {
+      assistantIndex = index;
+      break;
+    }
+  }
+  if (assistantIndex < 0) return true;
+  const startedNewUserTurn = messages.slice(assistantIndex + 1).some(
+    (message) =>
+      message.role === "user" &&
+      message.content.some((block) => block.type !== "tool_result"),
+  );
+  if (startedNewUserTurn) return true;
+  const assistant = messages[assistantIndex];
   if (!assistant) return true;
   if (!assistant.content.some((block) => block.type === "tool_use")) return true;
   return assistant.content.some(

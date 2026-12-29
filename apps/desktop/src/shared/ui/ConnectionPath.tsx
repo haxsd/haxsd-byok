@@ -10,6 +10,8 @@ export type PathStage = {
   /** The fact that makes this node up or down, e.g. "已指向本机网关". */
   detail: string;
   state: PathState;
+  /** 可选的直达动作（例如模型库节点点击进入模型库）。 */
+  onClick?: () => void;
 };
 
 /**
@@ -30,13 +32,16 @@ export function ConnectionPath({ stages }: { stages: PathStage[] }) {
       // A hop can only carry traffic if both of its ends can, which is what makes a
       // single dark segment readable as "the break is here".
       const lit = previous !== undefined && previous.state === "up" && stage.state === "up";
+      const content = <>
+        <span className={styles.dot} aria-hidden="true" />
+        <span className={styles.name}>{stage.label}</span>
+        <span className={styles.detail}>{stage.detail}</span>
+      </>;
       return <Fragment key={stage.key}>
         {previous !== undefined && <div className={styles.link} data-lit={lit || undefined} aria-hidden="true" />}
-        <div className={styles.node} data-state={stage.state}>
-          <span className={styles.dot} aria-hidden="true" />
-          <span className={styles.name}>{stage.label}</span>
-          <span className={styles.detail}>{stage.detail}</span>
-        </div>
+        {stage.onClick
+          ? <button type="button" className={`${styles.node} ${styles.nodeClickable}`} data-state={stage.state} onClick={stage.onClick}>{content}</button>
+          : <div className={styles.node} data-state={stage.state}>{content}</div>}
       </Fragment>;
     })}
   </div>;

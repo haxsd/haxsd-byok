@@ -1,6 +1,7 @@
+import { api } from "../api";
 import { applyRemoteLocalePreference } from "../../i18n/store";
-import { applyThemePreference } from "./appStore";
-import { loadUiPreferences } from "./uiPreferences";
+import { applyRemoteDeveloperMode, applyThemePreference } from "./appStore";
+import { loadUiPreferences, preferencesFromSettings } from "./uiPreferences";
 
 /**
  * 启动时把界面偏好从服务端读回来，并接到各自的落点上。
@@ -13,6 +14,15 @@ import { loadUiPreferences } from "./uiPreferences";
  */
 export async function bootstrapUiPreferences() {
   const preferences = await loadUiPreferences();
-  if (preferences.theme) applyThemePreference(preferences.theme);
+  if (preferences.theme) applyThemePreference(preferences.theme, { persistPreview: true });
   if (preferences.locale) applyRemoteLocalePreference(preferences.locale);
+}
+
+/** 独立窗口回到前台时轻量对齐服务端偏好，不写回也不覆盖用户未保存的草稿。 */
+export async function syncPreferencesFromServer() {
+  const settings = await api.desktopSettings();
+  const preferences = preferencesFromSettings(settings);
+  if (preferences.theme) applyThemePreference(preferences.theme, { persistPreview: true });
+  if (preferences.locale) applyRemoteLocalePreference(preferences.locale);
+  if (typeof settings?.developer_mode === "boolean") applyRemoteDeveloperMode(settings.developer_mode);
 }

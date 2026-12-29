@@ -1,6 +1,5 @@
-import { cloneElement, useCallback, useEffect, useId, useState, type FocusEventHandler, type PointerEventHandler, type ReactElement } from "react";
-import { useTooltip, type TooltipAnchor } from "./Tooltip";
-
+import { cloneElement, useCallback, useEffect, useId, useRef, useState, type FocusEventHandler, type PointerEventHandler, type ReactElement } from "react";
+import { useTooltip, type TooltipAnchor, type TooltipPlacement } from "./Tooltip";
 
 function anchorFor(element: HTMLElement): TooltipAnchor {
   return { contextElement: element, getBoundingClientRect: () => element.getBoundingClientRect() };
@@ -8,6 +7,7 @@ function anchorFor(element: HTMLElement): TooltipAnchor {
 
 type TriggerProps = {
   "aria-describedby"?: string;
+  onPointerEnter?: PointerEventHandler<HTMLElement>;
   onPointerMove?: PointerEventHandler<HTMLElement>;
   onPointerLeave?: PointerEventHandler<HTMLElement>;
   onPointerDown?: PointerEventHandler<HTMLElement>;
@@ -15,15 +15,25 @@ type TriggerProps = {
   onBlur?: FocusEventHandler<HTMLElement>;
 };
 
-export function TooltipTrigger({ label, children }: { label: string; children: ReactElement<TriggerProps> }) {
+export function TooltipTrigger({ label, placement = "top", children }: { label: string; placement?: TooltipPlacement; children: ReactElement<TriggerProps> }) {
   const { show: showTooltip, hide: hideTooltip } = useTooltip();
   const [anchor, setAnchor] = useState<TooltipAnchor | null>(null);
+  const anchorRef = useRef<TooltipAnchor | null>(null);
   const tooltipId = useId();
 
   const hide = useCallback(() => {
+    anchorRef.current = null;
     setAnchor(null);
     hideTooltip();
   }, [hideTooltip]);
+
+  const showFor = (element: HTMLElement) => {
+    if (anchorRef.current) return;
+    const nextAnchor = anchorFor(element);
+    anchorRef.current = nextAnchor;
+    setAnchor(nextAnchor);
+    showTooltip(nextAnchor, tooltipId, label, placement);
+  };
 
   useEffect(() => {
     if (!anchor) return;
@@ -34,12 +44,16 @@ export function TooltipTrigger({ label, children }: { label: string; children: R
 
   const trigger = cloneElement(children, {
     "aria-describedby": [children.props["aria-describedby"], anchor ? tooltipId : null].filter(Boolean).join(" ") || undefined,
+    onPointerEnter: (event) => {
+      children.props.onPointerEnter?.(event);
+      if (event.pointerType !== "touch" && event.buttons === 0) {
+        showFor(event.currentTarget);
+      }
+    },
     onPointerMove: (event) => {
       children.props.onPointerMove?.(event);
-      if (event.pointerType !== "touch" && event.buttons === 0 && !anchor) {
-        const nextAnchor = anchorFor(event.currentTarget);
-        setAnchor(nextAnchor);
-        showTooltip(nextAnchor, tooltipId, label);
+      if (event.pointerType !== "touch" && event.buttons === 0) {
+        showFor(event.currentTarget);
       }
     },
     onPointerLeave: (event) => {
@@ -53,10 +67,9 @@ export function TooltipTrigger({ label, children }: { label: string; children: R
     onFocus: (event) => {
       children.props.onFocus?.(event);
       if (event.currentTarget.matches(":focus-visible")) {
-        const nextAnchor = anchorFor(event.currentTarget);
-        setAnchor(nextAnchor);
-        showTooltip(nextAnchor, tooltipId, label);
+        showFor(event.currentTarget);
       } else {
+        anchorRef.current = null;
         setAnchor(null);
       }
     },
@@ -68,4 +81,3 @@ export function TooltipTrigger({ label, children }: { label: string; children: R
 
   return trigger;
 }
-

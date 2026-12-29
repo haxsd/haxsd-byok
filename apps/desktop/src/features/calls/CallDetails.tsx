@@ -4,6 +4,7 @@ import type { CallDetail, LlmCall } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { JsonEditor } from "../../shared/ui/JsonEditor";
+import { useAppStoreSelector } from "../../shared/store/appStore";
 import { Tabs, type TabItem } from "../../shared/ui/Tabs";
 import { informationOutlineIcon } from "../../shared/ui/icons";
 import { formatBytes } from "../settings/storageHint";
@@ -20,7 +21,7 @@ function protocolValue(value: unknown): string {
   try { return JSON.stringify(value); } catch { return String(value); }
 }
 
-function ProtocolSummary({ call, body }: { call: LlmCall; body: unknown }) {
+function ProtocolSummary({ call, body, developerMode }: { call: LlmCall; body: unknown; developerMode: boolean }) {
   const object = body !== null && typeof body === "object" ? body as Record<string, unknown> : {};
   const reasoning = object.reasoning !== null && typeof object.reasoning === "object"
     ? object.reasoning as Record<string, unknown>
@@ -30,9 +31,9 @@ function ProtocolSummary({ call, body }: { call: LlmCall; body: unknown }) {
     <h4>{t("请求协议")}</h4>
     <dl>
       <div><dt>{t("思考强度")}</dt><dd><code>{protocolValue(reasoning.effort ?? call.reasoning_effort)}</code></dd></div>
-      <div><dt>reasoning.summary</dt><dd><code>{protocolValue(reasoning.summary)}</code></dd></div>
-      <div><dt>tool_choice</dt><dd><code>{protocolValue(object.tool_choice)}</code></dd></div>
-      <div><dt>parallel_tool_calls</dt><dd><code>{protocolValue(object.parallel_tool_calls)}</code></dd></div>
+      {developerMode && <div><dt>reasoning.summary</dt><dd><code>{protocolValue(reasoning.summary)}</code></dd></div>}
+      {developerMode && <div><dt>tool_choice</dt><dd><code>{protocolValue(object.tool_choice)}</code></dd></div>}
+      {developerMode && <div><dt>parallel_tool_calls</dt><dd><code>{protocolValue(object.parallel_tool_calls)}</code></dd></div>}
       <div><dt>{t("消息 / 工具数")}</dt><dd>{call.message_count} / {tools}</dd></div>
     </dl>
   </div>;
@@ -56,6 +57,7 @@ function LazyJsonEditor({ ariaLabel, source, detail }: { ariaLabel: string; sour
 
 export function CallDetails({ detail, embedded = false }: { detail: CallDetail; embedded?: boolean }) {
   const { call, request, cursor_trace: cursorTrace } = detail;
+  const developerMode = useAppStoreSelector((state) => state.developerMode);
   const chunks = detail.response_chunks ?? [];
   const [showAllResponse, setShowAllResponse] = useState(false);
   const navigate = useNavigate();
@@ -90,8 +92,8 @@ export function CallDetails({ detail, embedded = false }: { detail: CallDetail; 
       </div>}
     </section> },
     { value: "request", label: t("请求"), content: <section className={styles.section}>
-      <ProtocolSummary call={call} body={request?.body} />
       {request ? <>
+        <ProtocolSummary call={call} body={request.body} developerMode={developerMode} />
         <div className={styles.meta}>{t("字节数")}：{request.byte_count}</div>
         <h4>{t("请求头")}</h4><LazyJsonEditor ariaLabel={t("请求头")} source={request.headers} />
         <h4>{t("请求体")}</h4><LazyJsonEditor ariaLabel={t("请求体")} source={request.body} detail />

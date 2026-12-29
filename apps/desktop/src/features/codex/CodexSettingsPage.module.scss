@@ -135,18 +135,24 @@
 
 /* 配置目录只做背景信息：单行截断，完整路径放 title。 */
 .home {
-  max-width: 52ch;
+  max-width: min(52ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
+  background: color-mix(in srgb, var(--oa-surface-raised) 94%, transparent);
+  border-color: var(--oa-border-strong);
+  box-shadow: var(--oa-shadow-raised);
 }
 
 .saveBarActions {

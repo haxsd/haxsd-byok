@@ -9,7 +9,7 @@ import { TitledCard } from "../../shared/ui/TitledCard";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
 import { alertCircleIcon, copyIcon, keyIcon, providerIcon, terminalIcon } from "../../shared/ui/icons";
 import { clientErrorText, writeFailureText } from "../harness/harnessErrorText";
-import { DeveloperSettings, SettingsGroup } from "../harness/SettingsLayers";
+import { AdvancedSettings, SettingsGroup } from "../harness/SettingsLayers";
 import { claudeAliasOptions } from "./claudeTakeoverPlan";
 import styles from "./ClaudeSettingsPage.module.scss";
 
@@ -74,7 +74,7 @@ export function ClaudeGatewayCard({
 
       {children}
 
-      <DeveloperSettings
+      <AdvancedSettings
         title={t("高级配置")}
         description={t("端口、连接信息与模型别名")}
         className={styles.gatewayAdvanced}
@@ -105,21 +105,21 @@ export function ClaudeGatewayCard({
                 <strong>{t("访问令牌")}</strong>
                 <span className={styles.copyValue}>
                   <code>{status?.token || t("读取中…")}</code>
-                  <TooltipTrigger label={t("复制 token")}>
+                  <TooltipTrigger label={t("复制访问令牌")}>
                     <button
                       type="button"
                       className={styles.copyButton}
-                      aria-label={t("复制 token")}
+                      aria-label={t("复制访问令牌")}
                       disabled={!status?.token}
-                      onClick={() => onCopy(status?.token ?? "", t("token 已复制"))}
+                      onClick={() => onCopy(status?.token ?? "", t("访问令牌已复制"))}
                     ><Icon icon={copyIcon} size="1em" /></button>
                   </TooltipTrigger>
                   <Button
                     size="small"
                     disabled={!status?.token || rotating || busy || rotateBlockedReason !== null}
-                    title={rotateBlockedReason ?? undefined}
+                    title={rotateBlockedReason ?? t("重新生成访问令牌")}
                     onClick={onRotate}
-                  >{rotating ? t("轮换中…") : t("重新生成")}</Button>
+                  >{rotating ? t("轮换中…") : t("重新生成访问令牌")}</Button>
                 </span>
                 {rotateBlockedReason && <small className={styles.rotateHint}>{rotateBlockedReason}</small>}
               </div>
@@ -174,7 +174,7 @@ export function ClaudeGatewayCard({
             </FormField>
           </div>
         </SettingsGroup>
-      </DeveloperSettings>
+      </AdvancedSettings>
 
       {status?.last_error && <div className={styles.errorBanner} role="alert">
         <Icon icon={alertCircleIcon} size="1.05em" />

@@ -309,8 +309,8 @@ test("settings alone do not claim the host is connected before the gate patch", 
   assert.equal(view.hero.connected, false);
   assert.match(
     view.hero.stages.find((stage) => stage.key === "devin").detail,
-    /缺兼容补丁/,
-    "写入设置但没打补丁时，Devin 仍会忽略端点",
+    /未生效/,
+    "写入设置但没打扩展补丁时，Devin 仍会忽略端点",
   );
   assert.ok(view.hero.steps.some((step) => step.key === "connect"));
 });
@@ -422,6 +422,34 @@ test("a failed latest call is not counted as a verified connection", async () =>
   assert.equal(view.summary.label, "待完成");
 });
 
+test("a running gateway with zero calls is taken over without pending verification", async () => {
+  const devinConnectionView = await loadView();
+  const saved = enabledWithBinding();
+
+  const view = devinConnectionView(viewInput({
+    draft: saved,
+    saved,
+    models: [model()],
+    hostStatus: hostStatus({
+      unconfigured: false,
+      configured: true,
+      parts: { api: true, inference: true },
+      ports: { api_port: saved.api_port, inference_port: saved.inference_port },
+      extension: extensionStatus({ clean: false, patched: true }),
+    }),
+    gateway: gateway({ listening: true, ready: true }),
+    devinCalls: 0,
+    lastCallSuccess: null,
+  }));
+
+  assert.equal(view.hero.connected, true);
+  assert.equal(view.hero.title, "已接管");
+  assert.equal(view.summary.tone, "ok");
+  assert.equal(view.summary.label, "已接管");
+  assert.deepEqual(view.hero.steps, []);
+  assert.match(view.hero.description, /发起对话验证/);
+});
+
 test("a deleted model keeps the model step outstanding", async () => {
   const devinConnectionView = await loadView();
   const saved = enabledWithBinding({ model_hash: "hash-deleted" });
@@ -444,7 +472,7 @@ test("a deleted model keeps the model step outstanding", async () => {
   assert.deepEqual(view.hero.steps.map((step) => step.key), ["model"]);
   assert.equal(view.hero.steps[0].hint, "模型已删除或不可用");
   assert.equal(view.hero.stages.find((stage) => stage.key === "model").state, "down");
-  assert.equal(view.hero.stages.find((stage) => stage.key === "model").detail, "模型已删除或哈希无效");
+  assert.equal(view.hero.stages.find((stage) => stage.key === "model").detail, "模型已从模型库删除，请重新选择");
 });
 
 test("an unread gateway state says it is checking instead of claiming zero steps", async () => {

@@ -199,15 +199,21 @@ where
                 "cached upstream capability: rewriting unsupported adaptive thinking before the first attempt"
             );
         }
+        if applied.missing_replay_signature {
+            tracing::warn!(
+                model = call.model,
+                "cached upstream capability: omitting thinking for unsigned trailing tool turn before the first attempt"
+            );
+        }
         if let Some(recorder) = recorder {
-            if applied.prompt_cache_key_removed {
-                recorder.record_thinking_degraded("cached_prompt_cache_key_removed");
-            }
             if applied.effort_adjusted.is_some() {
                 recorder.record_thinking_degraded("cached_effort_fallback");
             }
             if applied.adaptive_thinking.is_some() {
                 recorder.record_thinking_degraded("cached_adaptive_thinking_fallback");
+            }
+            if applied.missing_replay_signature {
+                recorder.record_thinking_degraded("missing_replay_signature");
             }
             if let Err(error) = recorder
                 .adjusted_request(request.body, request.effort.value(request.body))
@@ -219,6 +225,7 @@ where
     }
     let initial_effort = request.effort.value(request.body).map(str::to_owned);
     let mut effort_changed = false;
+    let mut strict_anthropic_replay = false;
     let mut efforts =
         crate::provider::effort_fallback::EffortFallback::new(request.body, request.effort);
     loop {
@@ -239,6 +246,9 @@ where
                     if let Some(initial) = initial_effort.as_deref() {
                         capabilities.record_effort(initial, request.effort.value(request.body));
                     }
+                }
+                if strict_anthropic_replay {
+                    capabilities.record_strict_anthropic_thinking_replay();
                 }
                 return Ok(Some(response));
             }
@@ -298,10 +308,25 @@ where
                                 "upstream rejected adaptive thinking; retrying with an explicit thinking budget"
                             );
                         }
-                    }
-                } else if cache_rejected {
-                    if let Some(recorder) = recorder {
-                        recorder.record_thinking_degraded("prompt_cache_key_removed");
+                        AdjustmentKind::AnthropicThinkingReplay => {
+                            strict_anthropic_replay = true;
+                            if let Some(recorder) = recorder {
+                                recorder.record_thinking_degraded("missing_replay_signature");
+                            }
+                            tracing::warn!(
+                                model = call.model, status,
+                                "upstream rejected thinking replay without signature; retrying without thinking"
+                            );
+                        }
+                        AdjustmentKind::DeepSeekMissingReasoning => {
+                            if let Some(recorder) = recorder {
+                                recorder.record_thinking_degraded("deepseek_no_reasoning_turn");
+                            }
+                            tracing::warn!(
+                                model = call.model, status,
+                                "upstream rejected missing reasoning_text in thinking mode; retrying with effort none"
+                            );
+                        }
                     }
                 }
                 if cache_rejected || change.is_some() {
@@ -1617,6 +1642,344 @@ mod tests {
         assert_eq!(rows[0].http_status, Some(200));
         assert_eq!(rows[0].reasoning_effort.as_deref(), Some("max"));
         assert_eq!(seen.lock().await.len(), 2);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn anthropic_missing_replay_signature_retries_once_and_caches_strict_replay() {
+        use crate::provider::effort_fallback::EffortField;
+        use axum::{response::IntoResponse, routing::post, Json, Router};
+        let model_id = "claude-stub-replay-cache-model";
+        let seen = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        let router = Router::new().route(
+            "/v1/messages",
+            post(move |Json(body): Json<serde_json::Value>| {
+                let captured = captured.clone();
+                async move {
+                    captured.lock().await.push(body.clone());
+                    let has_new_user_text = body["messages"]
+                        .as_array()
+                        .and_then(|messages| messages.last())
+                        .and_then(|message| message["content"].as_array())
+                        .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "text"));
+                    if body.get("thinking").is_some() && !has_new_user_text {
+                        (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Json(json!({
+                                "type": "error",
+                                "error": {
+                                    "type": "invalid_request_error",
+                                    "message": "messages.1.content.0: Expected `thinking` or `redacted_thinking`, but found `tool_use`"
+                                }
+                            })),
+                        )
+                            .into_response()
+                    } else {
+                        Json(json!({"ok": true})).into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/messages", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+
+        let (_directory, store, recorder) = test_recorder("anthropic-replay-fallback").await;
+        recorder
+            .request(json!({"x-test": "kept"}), &json!({}))
+            .await
+            .unwrap();
+        let mut body = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c1", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c1", "content": "ok"}]}
+            ]
+        });
+        let response = send_json(
+            &UpstreamCall {
+                label: "Anthropic",
+                model: model_id,
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut body,
+                effort: EffortField::Anthropic,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            Some(&recorder),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(response.status().is_success());
+        recorder.completed(FinishReason::Stop).await.unwrap();
+        let rows = store.llm_calls(10).await.unwrap();
+        assert!(rows[0]
+            .thinking_degraded
+            .as_deref()
+            .unwrap_or_default()
+            .contains("missing_replay_signature"));
+        assert_eq!(rows[0].effort_fallback_retries, 0);
+        assert_eq!(seen.lock().await.len(), 2);
+
+        let mut second = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c2", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c2", "content": "ok"}]}
+            ]
+        });
+        let response = send_json(
+            &UpstreamCall {
+                label: "Anthropic",
+                model: model_id,
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut second,
+                effort: EffortField::Anthropic,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(response.status().is_success());
+        assert_eq!(
+            seen.lock().await.len(),
+            3,
+            "cache hit must not repeat the 400 round trip"
+        );
+        assert!(second.get("thinking").is_none());
+
+        let mut fresh_turn = json!({
+            "thinking": {"type": "enabled", "budget_tokens": 4096},
+            "output_config": {"effort": "high"},
+            "messages": [
+                {"role": "assistant", "content": [{"type": "tool_use", "id": "c2", "name": "shell", "input": {}}]},
+                {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "c2", "content": "ok"}]},
+                {"role": "user", "content": [{"type": "text", "text": "new question"}]}
+            ]
+        });
+        let response = send_json(
+            &UpstreamCall {
+                label: "Anthropic",
+                model: model_id,
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut fresh_turn,
+                effort: EffortField::Anthropic,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(response.status().is_success());
+        assert_eq!(fresh_turn["thinking"]["type"], "enabled");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn deepseek_missing_reasoning_400_switches_to_effort_none_without_poisoning_next_request()
+    {
+        use crate::provider::effort_fallback::EffortField;
+        use axum::{response::IntoResponse, routing::post, Json, Router};
+        let model_id = "deepseek-stub-strict-model";
+        let seen = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        let router = Router::new().route(
+            "/v1/responses",
+            post(move |Json(body): Json<serde_json::Value>| {
+                let captured = captured.clone();
+                async move {
+                    let mut requests = captured.lock().await;
+                    let index = requests.len();
+                    requests.push(body.clone());
+                    // 仅第一次请求（脏历史）返回 400；验证降级重试后，后续正常请求不会
+                    // 被全局缓存事前关掉思考。
+                    if index == 0
+                        && body
+                            .pointer("/reasoning/effort")
+                            .and_then(serde_json::Value::as_str)
+                            != Some("none")
+                    {
+                        (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Json(json!({
+                                "error": {"message": "The reasoning_text in the thinking mode must be passed back to the API."}
+                            })),
+                        )
+                            .into_response()
+                    } else {
+                        Json(json!({"ok": true})).into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/responses", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+        let (_directory, store, recorder) = test_recorder("deepseek-reasoning-fallback").await;
+        recorder.request(json!({}), &json!({})).await.unwrap();
+        let mut body = json!({
+            "reasoning": {"effort": "max"},
+            "input": [
+                {"type": "reasoning", "content": [{"type": "reasoning_text", "text": "synthetic"}]},
+                {"type": "function_call", "call_id": "fc_1", "name": "run_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "fc_1", "output": "ok"}
+            ]
+        });
+        let response = send_json(
+            &UpstreamCall {
+                label: "OpenAI Responses",
+                model: model_id,
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut body,
+                effort: EffortField::Responses,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            Some(&recorder),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(response.status().is_success());
+        recorder.completed(FinishReason::Stop).await.unwrap();
+        let rows = store.llm_calls(10).await.unwrap();
+        assert!(rows[0]
+            .thinking_degraded
+            .as_deref()
+            .unwrap_or_default()
+            .contains("deepseek_no_reasoning_turn"));
+        assert_eq!(rows[0].effort_fallback_retries, 0);
+
+        let mut next = json!({
+            "reasoning": {"effort": "max"},
+            "input": [
+                {"type": "function_call", "call_id": "fc_2", "name": "run_command", "arguments": "{}"},
+                {"type": "function_call_output", "call_id": "fc_2", "output": "ok"}
+            ]
+        });
+        let next_response = send_json(
+            &UpstreamCall {
+                label: "OpenAI Responses",
+                model: model_id,
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut next,
+                effort: EffortField::Responses,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(next_response.status().is_success());
+        let requests = seen.lock().await;
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[1]["reasoning"], json!({"effort": "none"}));
+        assert!(!requests[1]["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["type"] == "reasoning"));
+        assert_eq!(requests[2]["reasoning"], json!({"effort": "max"}));
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn prompt_cache_key_removal_does_not_pollute_thinking_degraded() {
+        use crate::provider::effort_fallback::EffortField;
+        use axum::{response::IntoResponse, routing::post, Json, Router};
+        let seen = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        let router = Router::new().route(
+            "/model",
+            post(move |Json(body): Json<serde_json::Value>| {
+                let captured = captured.clone();
+                async move {
+                    captured.lock().await.push(body.clone());
+                    if body.get("prompt_cache_key").is_some() {
+                        (
+                            axum::http::StatusCode::BAD_REQUEST,
+                            Json(json!({"error":{"param":"prompt_cache_key","message":"Unknown parameter: prompt_cache_key"}})),
+                        )
+                            .into_response()
+                    } else {
+                        Json(json!({"ok": true})).into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+        let (_directory, store, recorder) = test_recorder("cache-key-fallback").await;
+        recorder.request(json!({}), &json!({})).await.unwrap();
+        let mut body = json!({
+            "model": "stub-cache-key-model",
+            "prompt_cache_key": "haxsd-test",
+            "messages": []
+        });
+        let response = send_json(
+            &UpstreamCall {
+                label: "OpenAI Chat",
+                model: "stub-cache-key-model",
+                url: &url,
+            },
+            &fixed_outbound(),
+            JsonRequest {
+                body: &mut body,
+                effort: EffortField::Chat,
+                timeout: Duration::from_secs(5),
+            },
+            |client, body| client.post(&url).json(body),
+            &CancellationToken::new(),
+            Some(&recorder),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(response.status().is_success());
+        recorder.completed(FinishReason::Stop).await.unwrap();
+        let rows = store.llm_calls(10).await.unwrap();
+        assert_eq!(rows[0].thinking_degraded, None);
+        assert_eq!(rows[0].effort_fallback_retries, 0);
+        assert_eq!(seen.lock().await.len(), 2);
+        assert!(body.get("prompt_cache_key").is_none());
         task.abort();
     }
 

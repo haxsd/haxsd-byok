@@ -10,6 +10,7 @@ import { useI18n } from "../../i18n/store";
 import { PageContent } from "../../shell/layout/PageContent";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { Card } from "../../shared/ui/Card";
+import { Button } from "../../shared/ui/Button";
 import { EmptyState } from "../../shared/ui/EmptyState";
 import { Modal } from "../../shared/ui/Modal";
 import { PageTitle } from "../../shared/ui/PageTitle";
@@ -60,7 +61,11 @@ export function PluginManagementPage() {
     let active = true;
     void api.antigravityExecutorStatus().then((next) => {
       if (active) setExecutorStatus(next);
-    }).catch(() => undefined);
+    }).catch((cause) => {
+      if (!active) return;
+      setExecutorStatus(null);
+      console.warn("failed to read antigravity executor status", cause);
+    });
     return () => {
       active = false;
     };
@@ -179,6 +184,7 @@ export function PluginManagementPage() {
   const configuredAccounts = accountConfiguredCount(sections.accounts);
   const searching = Boolean(query);
   const nothingVisible = visibleAccounts.length === 0 && visibleIntegrations.length === 0;
+  const matchedCount = visibleAccounts.length + visibleIntegrations.length;
 
   const renderIntegrationSection = (items: typeof sections.integrations) => items.length > 0 ? (
     <section className={styles.pluginSection} aria-labelledby="plugin-integrations-heading">
@@ -236,7 +242,7 @@ export function PluginManagementPage() {
               placeholder={sections.integrations.length > 0 ? t("搜插件名称、账号或扩展…") : t("搜插件名称或账号…")}
             />
             <span className={toolbar.spacer} />
-            <span className={toolbar.count}>{t("共 {count} 个插件", { count: plugins.length })}</span>
+            {searching && <span className={toolbar.count}>{t("匹配 {shown} / {total} 个插件", { shown: matchedCount, total: plugins.length })}</span>}
           </div>
         </Card>
         {nothingVisible
@@ -244,6 +250,7 @@ export function PluginManagementPage() {
             icon={puzzleIcon}
             title={searching ? t("没有匹配的插件") : t("还没有插件")}
             description={searching ? t("换个关键词，或清空搜索框。") : undefined}
+            actions={searching ? <Button size="small" onClick={() => setSearch("")}>{t("清除筛选")}</Button> : undefined}
           />
           : <>
             {visibleAccounts.length > 0 && <section className={styles.pluginSection} aria-labelledby="plugin-accounts-heading">
@@ -320,8 +327,7 @@ export function PluginManagementPage() {
         ? t("{name} 账号管理", { name: selectedPlugin?.name ?? "" })
         : t("添加 {name} 账号", { name: selectedPlugin?.name ?? "" })}
       onClose={() => setSelected(null)}
-      onSubmit={() => setSelected(null)}
-      submitLabel={t("确定")}
+      closeLabel={t("完成")}
     >
       {selected?.mode === "add" && selectedPlugin && <PluginAddPanel plugin={selectedPlugin} onConfigured={() => setSelected(null)} />}
       {selected?.mode === "settings" && selectedPlugin && <PluginSettingsPanel plugin={selectedPlugin} />}

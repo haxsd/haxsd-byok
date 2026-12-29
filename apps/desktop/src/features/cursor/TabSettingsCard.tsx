@@ -72,12 +72,12 @@ export function TabSettingsCard({
       {editing ? <>
         <div className={styles.row}>
           <div className={styles.description}>
-            <strong>{t("TAB 选择")}</strong>
-            <small>{t("控制 Grok Build TAB 相关接口的连接方式。")}</small>
+            <strong>{t("Tab 选择")}</strong>
+            <small>{t("控制 Grok Build Tab 相关接口的连接方式。")}</small>
           </div>
           <div className={styles.control}><Select
             value={draft.mode}
-            ariaLabel={t("TAB 选择")}
+            ariaLabel={t("Tab 选择")}
             options={[
               { value: "direct", label: t("官方") },
               { value: "custom", label: t("自定义") },
@@ -87,29 +87,29 @@ export function TabSettingsCard({
         </div>
         {draft.mode === "custom" && <div className={styles.row}>
           <div className={styles.description}>
-            <strong>{t("TAB 服务地址")}</strong>
+            <strong>{t("Tab 服务地址")}</strong>
             <small>{t("原接口路径会追加到此服务地址。")}</small>
           </div>
           <div className={styles.control}><TextInput
             value={draft.address}
             placeholder="https://tab.example.com"
-            aria-label={t("TAB 服务地址")}
+            aria-label={t("Tab 服务地址")}
             onChange={(event) => onDraftChange({ ...draft, address: event.target.value })}
             onKeyDown={(event) => { if (event.key === "Enter") onSave(); }}
           /></div>
         </div>}
       </> : <>
         <div className={styles.row}>
-          <strong>{t("TAB 选择")}</strong>
+          <strong>{t("Tab 选择")}</strong>
           <span className={styles.value}>{settings ? modeLabel(settings.mode) : error ? t("读取失败") : t("加载中…")}</span>
         </div>
         {settings?.mode === "custom" && <div className={styles.row}>
-          <strong>{t("TAB 服务地址")}</strong>
+          <strong>{t("Tab 服务地址")}</strong>
           <span className={styles.value}>{settings.address}</span>
         </div>}
       </>}
       {error && <div className={styles.error} role="alert">
-        <span>{t("读取 TAB 设置失败：{error}", { error })}</span>
+        <span>{t("读取 Tab 设置失败：{error}", { error })}</span>
         <Button size="small" onClick={onRetry}>{t("重试")}</Button>
       </div>}
     </div>

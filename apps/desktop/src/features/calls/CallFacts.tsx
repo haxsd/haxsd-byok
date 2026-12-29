@@ -3,6 +3,7 @@ import { api, type LlmCall } from "../../shared/api";
 import { Button } from "../../shared/ui/Button";
 import { Icon } from "../../shared/ui/Icon";
 import { TooltipTrigger } from "../../shared/ui/TooltipTrigger";
+import { useMessage } from "../../shared/ui/message";
 import { checkIcon, copyIcon } from "../../shared/ui/icons";
 import { callClientLabel } from "../../shared/utils/callStatus";
 import { useAppStoreSelector } from "../../shared/store/appStore";
@@ -45,7 +46,7 @@ export function CallFacts({ call }: { call: LlmCall }) {
   ] : [];
   const timing: Array<[string, string]> = developerMode ? [
     [t("客户端来源"), callClientLabel(call.client_source)],
-    ["TTFB", formatDuration(call.ttfb_ms)],
+    [t("首字耗时 (TTFB)"), formatDuration(call.ttfb_ms)],
     ["TTFR", formatDuration(call.ttfr_ms)],
     ["TTFT", formatDuration(call.ttft_ms)],
     [t("总耗时"), formatDuration(call.duration_ms)],
@@ -54,6 +55,7 @@ export function CallFacts({ call }: { call: LlmCall }) {
   ] : [
     [t("客户端来源"), callClientLabel(call.client_source)],
     [t("总耗时"), formatDuration(call.duration_ms)],
+    [t("首字耗时"), formatDuration(call.ttfb_ms)],
   ];
   const usage: Array<[string, string]> = [
     [t("输入 Token"), numberText(call.input_tokens)],
@@ -223,6 +225,7 @@ const COPYABLE_FACT_LABELS = new Set([
 
 function CopyFactButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
+  const showMessage = useMessage();
 
   useEffect(() => {
     if (!copied) return;
@@ -236,7 +239,7 @@ function CopyFactButton({ value }: { value: string }) {
       type="button"
       className={styles.copyButton}
       aria-label={copied ? t("已复制") : t("复制")}
-      onClick={() => void api.copyCursorText(value).then(() => setCopied(true)).catch(() => undefined)}
+      onClick={() => void api.copyCursorText(value).then(() => setCopied(true)).catch((cause) => { showMessage.error(cause); })}
     >
       <Icon icon={copied ? checkIcon : copyIcon} size="0.95em" />
     </button>
