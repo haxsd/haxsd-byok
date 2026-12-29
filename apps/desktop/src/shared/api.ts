@@ -662,6 +662,48 @@ export interface ExternalApiSettings {
   api_key: string;
 }
 
+/** 本机内置 WebSearch 工具的搜索策略。只影响内置引擎，不影响 MCP 搜索或模型服务商自带联网。 */
+export type SearchStrategy = "multiple" | "single";
+
+/** 设置面板里的一行搜索源。凭据只以 `key_configured` 布尔值表示，明文永不回传。 */
+export interface WebSearchProvider {
+  id: string;
+  name: string;
+  kind: "html" | "json" | "api" | string;
+  requires_key: boolean;
+  keyless_allowed: boolean;
+  accepts_key: boolean;
+  key_configured: boolean;
+  enabled: boolean;
+  docs_url: string;
+  default_enabled: boolean;
+}
+
+export interface WebSearchSettingsView {
+  strategy: SearchStrategy;
+  enabled: string[];
+  single_provider: string | null;
+  providers: WebSearchProvider[];
+}
+
+/** PUT /settings/web-search：keys 里空串表示沿用已保存的凭据；clear_keys 显式删除。 */
+export interface WebSearchSettingsInput {
+  strategy: SearchStrategy;
+  enabled: string[];
+  single_provider: string | null;
+  keys?: Record<string, string>;
+  clear_keys?: string[];
+}
+
+/** "测试"按钮的结果：一次真实最小搜索。带 Key 的提供方测试会按其计费规则收费。 */
+export interface WebSearchTestResult {
+  ok: boolean;
+  hits: number;
+  duration_ms: number;
+  first_title: string | null;
+  error: string | null;
+}
+
 export interface CommitSettingsView extends CommitSettings {
   default_prompt: string;
 }
@@ -1963,6 +2005,9 @@ export const api = {
   setVisionSettings: (settings: VisionSettings) => request<VisionSettings>("/settings/vision", { method: "PUT", body: JSON.stringify(settings) }),
   externalApiSettings: (signal?: AbortSignal) => request<ExternalApiSettings>("/settings/external-api", { signal }),
   setExternalApiSettings: (settings: ExternalApiSettings) => request<ExternalApiSettings>("/settings/external-api", { method: "PUT", body: JSON.stringify(settings) }),
+  webSearchSettings: (signal?: AbortSignal) => request<WebSearchSettingsView>("/settings/web-search", { signal }),
+  setWebSearchSettings: (settings: WebSearchSettingsInput) => request<WebSearchSettingsView>("/settings/web-search", { method: "PUT", body: JSON.stringify(settings) }),
+  testWebSearchProvider: (id: string, key?: string) => request<WebSearchTestResult>("/settings/web-search/test", { method: "POST", body: JSON.stringify({ id, key }) }),
   pricingSettings: (signal?: AbortSignal) => request<TokenPricingSettings>("/settings/pricing", { signal }).then(usablePricing),
   setModelPricing: (modelHash: string, pricing: ModelTokenPricing) => request<TokenPricingSettings>(`/settings/pricing/${encodeURIComponent(modelHash)}`, { method: "PUT", body: JSON.stringify(pricing) }).then(usablePricing),
   removeModelPricing: (modelHash: string) => request<TokenPricingSettings>(`/settings/pricing/${encodeURIComponent(modelHash)}`, { method: "DELETE" }).then(usablePricing),

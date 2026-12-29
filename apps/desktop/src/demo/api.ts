@@ -19,6 +19,11 @@ import type {
   DevinHostStatus,
   DevinSettings,
   ExternalApiSettings,
+  SearchStrategy,
+  WebSearchProvider,
+  WebSearchSettingsInput,
+  WebSearchSettingsView,
+  WebSearchTestResult,
   LlmCall,
   Model,
   ModelTokenPricing,
@@ -263,6 +268,58 @@ let compactionSettings: CompactionSettings = {
 };
 let visionSettings: VisionSettings = { mode: "disabled" };
 let externalApiSettings: ExternalApiSettings = { enabled: false, api_key: "" };
+
+// 与 server/src/search/catalog.rs 的默认值保持一致（演示模式不连服务端，状态只在本页内存里）。
+function demoWebSearchProviders(): WebSearchProvider[] {
+  const row = (id: string, kind: string, requires_key: boolean, keyless_allowed: boolean, accepts_key: boolean, default_enabled: boolean): WebSearchProvider => ({
+    id, name: id, kind, requires_key, keyless_allowed, accepts_key, key_configured: false, enabled: default_enabled, docs_url: "https://example.com", default_enabled,
+  });
+  return [
+    row("google", "html", false, true, false, false),
+    row("bing", "html", false, true, false, true),
+    row("brave", "html", false, true, false, false),
+    row("duckduckgo", "html", false, true, false, false),
+    row("duckduckgo_lite", "html", false, true, false, false),
+    row("startpage", "html", false, true, false, false),
+    row("yahoo", "html", false, true, false, true),
+    row("mojeek", "html", false, true, false, true),
+    row("qwant", "html", false, true, false, false),
+    row("ecosia", "html", false, true, false, false),
+    row("yandex", "html", false, true, false, false),
+    row("baidu", "html", false, true, false, false),
+    row("sogou", "html", false, true, false, false),
+    row("so360", "html", false, true, false, false),
+    row("naver", "html", false, true, false, false),
+    row("seznam", "html", false, true, false, false),
+    row("wikipedia", "json", false, true, false, true),
+    row("github", "html", false, true, false, true),
+    row("stackoverflow", "json", false, true, false, true),
+    row("crates_io", "json", false, true, false, true),
+    row("npm", "json", false, true, false, true),
+    row("pypi", "html", false, true, false, true),
+    row("arxiv", "html", false, true, false, true),
+    row("crossref", "json", false, true, false, true),
+    row("tinyfish", "api", true, false, true, false),
+    row("anysearch", "api", false, true, true, false),
+    row("firecrawl", "api", true, false, true, false),
+    row("parallel", "api", true, false, true, false),
+    row("opencode", "api", true, false, true, false),
+  ];
+}
+let demoWebSearchKeys = new Set<string>();
+const demoWebSearchBase = demoWebSearchProviders();
+let webSearchSettings: WebSearchSettingsView = {
+  strategy: "multiple",
+  enabled: demoWebSearchBase.filter(p => p.default_enabled).map(p => p.id),
+  single_provider: null,
+  providers: demoWebSearchBase,
+};
+function demoWebSearchView(): WebSearchSettingsView {
+  return {
+    ...webSearchSettings,
+    providers: webSearchSettings.providers.map(p => ({ ...p, key_configured: demoWebSearchKeys.has(p.id) })),
+  };
+}
 // 演示数据：数据库文件大，但大头是已删除数据留下的空闲页；有效数据、调用明细、对话内容、
 // 抓取缓存与大工具结果各自单列，正好演示每项该用哪个动作。
 // `conversation_retention_days` 与真实服务端的回收常量一致（见 server/src/store/retention.rs）。
@@ -574,6 +631,31 @@ export function installDemoApi() {
     if (path === "/settings/vision" && method === "PUT") {
       visionSettings = body as VisionSettings;
       return json(visionSettings);
+    }
+    if (path === "/settings/web-search" && method === "GET") return json(demoWebSearchView());
+    if (path === "/settings/web-search" && method === "PUT") {
+      const next = (body ?? {}) as WebSearchSettingsInput;
+      for (const id of next.clear_keys ?? []) demoWebSearchKeys.delete(id);
+      for (const [id, key] of Object.entries(next.keys ?? {})) {
+        if (key.trim()) demoWebSearchKeys.add(id);
+      }
+      const current = demoWebSearchView();
+      const enabled = new Set(next.enabled ?? []);
+      webSearchSettings = {
+        strategy: (next.strategy ?? "multiple") as SearchStrategy,
+        enabled: current.providers.filter(p => enabled.has(p.id)).map(p => p.id),
+        single_provider: next.single_provider ?? null,
+        providers: current.providers.map(p => ({ ...p, key_configured: demoWebSearchKeys.has(p.id), enabled: enabled.has(p.id) })),
+      };
+      return json(demoWebSearchView());
+    }
+    if (path === "/settings/web-search/test" && method === "POST") {
+      const next = (body ?? {}) as { id?: string; key?: string };
+      const provider = demoWebSearchView().providers.find(p => p.id === next.id);
+      const result: WebSearchTestResult = !provider || provider.requires_key && !provider.key_configured && !next.key
+        ? { ok: false, hits: 0, duration_ms: 12, first_title: null, error: "demo: 缺少 API Key" }
+        : { ok: true, hits: 3, duration_ms: 128, first_title: "Demo search result", error: null };
+      return json(result);
     }
     if (path === "/settings/external-api" && method === "GET") return json(externalApiSettings);
     if (path === "/settings/external-api" && method === "PUT") {

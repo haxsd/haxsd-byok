@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use crate::store::{
     CommitPromptLocale, CommitSettings, CompactionSettings, DesktopSettings, DesktopSettingsPatch,
     ModelTokenPricing, PortSettings, ProxySettings, ProxySettingsInput, StatisticsStorage,
-    StatisticsStorageScope, TabSettings, TokenPricingSettings,
+    StatisticsStorageScope, TabSettings, TokenPricingSettings, WebSearchSettingsInput,
+    WebSearchSettingsView, WebSearchTestResult,
 };
 
 use super::{ControlService, ObservabilitySettings};
@@ -222,6 +223,43 @@ fn requested_commit_locale(headers: &HeaderMap) -> Option<CommitPromptLocale> {
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
         .map(CommitPromptLocale::from_language_tag)
+}
+
+/// Web search settings view: strategy, enabled engine ids, and per-provider rows.
+/// Credentials are never returned — only `key_configured` booleans.
+pub async fn get_web_search(
+    State(service): State<ControlService>,
+) -> Result<Json<WebSearchSettingsView>> {
+    Ok(Json(service.web_search_settings_view().await?))
+}
+
+pub async fn update_web_search(
+    State(service): State<ControlService>,
+    Json(input): Json<WebSearchSettingsInput>,
+) -> Result<Json<WebSearchSettingsView>> {
+    Ok(Json(service.set_web_search_settings(input).await?))
+}
+
+/// JSON body for the "test this provider" button: `{ id, key? }`.
+#[derive(Deserialize)]
+pub struct WebSearchTestInput {
+    pub id: String,
+    /// Optional unsaved key typed in the panel; when absent the stored key is used.
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+/// One real search with the named provider. The UI copy states keyed tests are
+/// billable; this endpoint never echoes the key.
+pub async fn test_web_search(
+    State(service): State<ControlService>,
+    Json(input): Json<WebSearchTestInput>,
+) -> Result<Json<WebSearchTestResult>> {
+    Ok(Json(
+        service
+            .test_web_search_provider(&input.id, input.key.as_deref())
+            .await,
+    ))
 }
 
 #[cfg(test)]

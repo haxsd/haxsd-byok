@@ -146,6 +146,44 @@ impl ControlService {
         self.store.set_external_api_settings(&settings).await
     }
 
+    pub async fn web_search_settings_view(&self) -> Result<crate::store::WebSearchSettingsView> {
+        self.store.web_search_settings_view().await
+    }
+
+    pub async fn set_web_search_settings(
+        &self,
+        input: crate::store::WebSearchSettingsInput,
+    ) -> Result<crate::store::WebSearchSettingsView> {
+        self.store.set_web_search_settings(input).await
+    }
+
+    /// Test one API provider with a real minimal search (billable on keyed providers).
+    /// Always returns a structured outcome; HTTP failures inside the provider call are
+    /// reported in `error`, not as a 500.
+    pub async fn test_web_search_provider(
+        &self,
+        id: &str,
+        key: Option<&str>,
+    ) -> crate::store::WebSearchTestResult {
+        let started = std::time::Instant::now();
+        match crate::search::test_provider(&self.store, id, key).await {
+            Ok((hits, first_title, duration_ms)) => crate::store::WebSearchTestResult {
+                ok: true,
+                hits,
+                duration_ms,
+                first_title,
+                error: None,
+            },
+            Err(error) => crate::store::WebSearchTestResult {
+                ok: false,
+                hits: 0,
+                duration_ms: started.elapsed().as_millis() as u64,
+                first_title: None,
+                error: Some(error),
+            },
+        }
+    }
+
     pub async fn pricing_settings(&self) -> Result<TokenPricingSettings> {
         self.store.pricing_settings().await
     }

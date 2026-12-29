@@ -297,7 +297,7 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 220,
+          "line": 246,
           "column": 14
         },
         {
@@ -547,7 +547,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 186,
+          "line": 212,
           "column": 19
         }
       ]
@@ -878,7 +878,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 192,
+          "line": 218,
           "column": 14
         }
       ]
@@ -1142,7 +1142,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 46,
+          "line": 47,
           "column": 14
         }
       ]
@@ -1316,7 +1316,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 26,
+          "line": 27,
           "column": 31
         },
         {
@@ -1432,6 +1432,18 @@
         }
       ]
     },
+    "0fad30977b01cb65": {
+      "source": "已保存 · 输入新 Key 以替换",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 323,
+          "column": 62
+        }
+      ]
+    },
     "0fbc24eea3fbdce6": {
       "source": "网关地址",
       "kind": "text",
@@ -1487,6 +1499,11 @@
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 22,
           "column": 95
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 342,
+          "column": 49
         }
       ]
     },
@@ -1497,7 +1514,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 28,
+          "line": 29,
           "column": 30
         }
       ]
@@ -1704,7 +1721,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 36,
+          "line": 37,
           "column": 27
         }
       ]
@@ -1745,6 +1762,18 @@
         }
       ]
     },
+    "13761438c3b8d09b": {
+      "source": "同时调用所有已开启且可用的引擎，按多源一致程度合并并排序（多引擎）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 253,
+          "column": 17
+        }
+      ]
+    },
     "13801f7c0c43f142": {
       "source": "应用接管？",
       "kind": "text",
@@ -1768,6 +1797,18 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 196,
           "column": 8
+        }
+      ]
+    },
+    "13a46616e16fe5e6": {
+      "source": "未知错误",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 347,
+          "column": 86
         }
       ]
     },
@@ -1886,6 +1927,20 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 259,
           "column": 17
+        }
+      ]
+    },
+    "149c8f5f30d0b302": {
+      "source": "已清除 {name} 的 API Key",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 200,
+          "column": 15
         }
       ]
     },
@@ -2283,7 +2338,7 @@
       "refs": [
         {
           "file": "shell/DevinTakeoverBanner.tsx",
-          "line": 73,
+          "line": 77,
           "column": 21
         }
       ]
@@ -2324,7 +2379,7 @@
       "refs": [
         {
           "file": "shell/DevinTakeoverBanner.tsx",
-          "line": 70,
+          "line": 74,
           "column": 11
         }
       ]
@@ -2416,6 +2471,23 @@
         }
       ]
     },
+    "1a7bb80c95cb5548": {
+      "source": "优先引擎",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 268,
+          "column": 22
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 274,
+          "column": 24
+        }
+      ]
+    },
     "1a8f38445409f419": {
       "source": "检测到正在运行的 Grok Build 使用的端口或模式与当前配置不一致，请完全退出并重新打开 Grok Build。",
       "kind": "text",
@@ -2471,7 +2543,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 221,
+          "line": 247,
           "column": 31
         }
       ]
@@ -2992,7 +3064,7 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 153,
+          "line": 179,
           "column": 13
         },
         {
@@ -3094,7 +3166,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 181,
+          "line": 207,
           "column": 15
         }
       ]
@@ -3178,12 +3250,12 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 148,
+          "line": 174,
           "column": 11
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 248,
+          "line": 274,
           "column": 13
         },
         {
@@ -3241,7 +3313,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 67,
+          "line": 68,
           "column": 37
         }
       ]
@@ -3469,7 +3541,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 132,
+          "line": 158,
           "column": 12
         }
       ]
@@ -3481,7 +3553,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 231,
+          "line": 257,
           "column": 15
         }
       ]
@@ -3507,6 +3579,23 @@
           "file": "features/models/LegacyModelImport.tsx",
           "line": 77,
           "column": 33
+        }
+      ]
+    },
+    "24e3410f67b76c26": {
+      "source": "Web 搜索",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/settingsNavigation.ts",
+          "line": 21,
+          "column": 34
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 236,
+          "column": 12
         }
       ]
     },
@@ -3868,7 +3957,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 127,
+          "line": 129,
           "column": 82
         }
       ]
@@ -3928,7 +4017,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 175,
+          "line": 201,
           "column": 14
         }
       ]
@@ -3978,6 +4067,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 211,
           "column": 85
+        }
+      ]
+    },
+    "29a728cf4ac18dc0": {
+      "source": "需要自备 API Key 的服务（AnySearch 可匿名使用但额度很低）。测试按钮会发起一次真实搜索，按其计费规则可能收费。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 54,
+          "column": 31
         }
       ]
     },
@@ -4419,7 +4520,7 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 132,
+          "line": 146,
           "column": 38
         }
       ]
@@ -5419,6 +5520,18 @@
         }
       ]
     },
+    "34f7336d39831fca": {
+      "source": "全部关闭",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 287,
+          "column": 83
+        }
+      ]
+    },
     "34f86fa662f46403": {
       "source": "安装命令已复制",
       "kind": "text",
@@ -5483,6 +5596,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 546,
           "column": 168
+        }
+      ]
+    },
+    "35c4282d66e35534": {
+      "source": "只从已开启且可用的引擎里选；未选时按列表顺序取第一个。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 271,
+          "column": 17
         }
       ]
     },
@@ -5554,7 +5679,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 199,
+          "line": 225,
           "column": 15
         }
       ]
@@ -5896,6 +6021,20 @@
         }
       ]
     },
+    "39452f2047ffb1e2": {
+      "source": "已保存 {name} 的 API Key",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 168,
+          "column": 15
+        }
+      ]
+    },
     "395d68b3fb24b1fb": {
       "source": "三件事：初始化本地 CA 并把证书装进系统信任库（用来读取 Grok Build 的 HTTPS 请求）、在 Grok Build 页选择模型来源（本地只用自己的模型，混合还能同时用官方模型）、再重启一次 Grok Build。",
       "kind": "text",
@@ -5915,7 +6054,7 @@
       "refs": [
         {
           "file": "shell/DevinTakeoverBanner.tsx",
-          "line": 69,
+          "line": 73,
           "column": 11
         }
       ]
@@ -6098,6 +6237,18 @@
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 169,
           "column": 11
+        }
+      ]
+    },
+    "3ae3ff96305bc5ac": {
+      "source": "JSON API 或专门的站点，稳定但只覆盖对应领域（百科、代码、软件包、论文）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 53,
+          "column": 31
         }
       ]
     },
@@ -6353,12 +6504,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 65,
+          "line": 66,
           "column": 18
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 66,
+          "line": 67,
           "column": 87
         }
       ]
@@ -6698,7 +6849,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 34,
+          "line": 35,
           "column": 35
         }
       ]
@@ -6710,7 +6861,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 75,
           "column": 116
         },
         {
@@ -7295,6 +7446,18 @@
         }
       ]
     },
+    "46e0c0c8939fd081": {
+      "source": "需要 API Key",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 62,
+          "column": 31
+        }
+      ]
+    },
     "470049252e54de6a": {
       "source": "成功占比：{rate}",
       "kind": "template",
@@ -7306,6 +7469,18 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 138,
           "column": 5
+        }
+      ]
+    },
+    "47006a94bb548130": {
+      "source": "当前没有已开启且可用的引擎。请先启用或填写 Key。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 270,
+          "column": 17
         }
       ]
     },
@@ -8009,7 +8184,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 165,
+          "line": 191,
           "column": 16
         }
       ]
@@ -8191,7 +8366,7 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 133,
+          "line": 159,
           "column": 14
         }
       ]
@@ -8225,12 +8400,12 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 23,
+          "line": 24,
           "column": 33
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 83,
+          "line": 85,
           "column": 35
         },
         {
@@ -8259,7 +8434,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 198,
+          "line": 224,
           "column": 15
         }
       ]
@@ -8368,6 +8543,22 @@
         }
       ]
     },
+    "4ed27147f96fff9b": {
+      "source": "可用：{hits} 条结果，耗时 {ms} ms{title}",
+      "kind": "template",
+      "placeholders": [
+        "hits",
+        "ms",
+        "title"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 346,
+          "column": 25
+        }
+      ]
+    },
     "4f1977fca3a7129f": {
       "source": "在 Grok Build、Devin、Codex 或 Claude 中选择本机网关。",
       "kind": "text",
@@ -8464,6 +8655,18 @@
         }
       ]
     },
+    "500f63567de83d92": {
+      "source": "带 Key 的「测试」会发出一次真实搜索，可能按服务商的计费规则收费；测试不改变已保存的设置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 358,
+          "column": 42
+        }
+      ]
+    },
     "50228675fc3ee4c7": {
       "source": "第 {page} 页（共 {count} 条），已暂停自动刷新",
       "kind": "template",
@@ -8515,7 +8718,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 194,
+          "line": 220,
           "column": 11
         }
       ]
@@ -8739,12 +8942,12 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 245,
+          "line": 271,
           "column": 9
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 268,
+          "line": 294,
           "column": 11
         },
         {
@@ -8842,7 +9045,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 117,
+          "line": 119,
           "column": 178
         }
       ]
@@ -8923,7 +9126,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 32,
+          "line": 33,
           "column": 40
         },
         {
@@ -9081,6 +9284,18 @@
         }
       ]
     },
+    "5697c16aacef4d25": {
+      "source": "已关闭全部本机搜索。保存后，WebSearch 工具不会发出任何搜索请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 292,
+          "column": 12
+        }
+      ]
+    },
     "56b20cbe6a0d47f4": {
       "source": "没有可用的恢复记录：设置不是通过本应用写入的，或记录已被改动。文件保持原样。",
       "kind": "text",
@@ -9158,7 +9373,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 78,
+          "line": 79,
           "column": 33
         }
       ]
@@ -9244,7 +9459,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 53,
+          "line": 54,
           "column": 69
         }
       ]
@@ -9793,6 +10008,23 @@
         }
       ]
     },
+    "60b92f20fa09149e": {
+      "source": "搜索策略",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 250,
+          "column": 22
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 257,
+          "column": 24
+        }
+      ]
+    },
     "60bb93751dfaa900": {
       "source": "接管不会退出或替换登录；模型请求仍走本机网关",
       "kind": "text",
@@ -9929,7 +10161,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 258,
+          "line": 284,
           "column": 11
         }
       ]
@@ -9941,12 +10173,12 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 155,
+          "line": 181,
           "column": 15
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 167,
+          "line": 193,
           "column": 13
         },
         {
@@ -10067,37 +10299,37 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 54,
+          "line": 55,
           "column": 38
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 59,
+          "line": 60,
           "column": 56
         },
         {
           "file": "shared/api.ts",
-          "line": 1194,
+          "line": 1236,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1362,
+          "line": 1404,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1387,
+          "line": 1429,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1423,
+          "line": 1465,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1566,
+          "line": 1608,
           "column": 29
         }
       ]
@@ -10128,6 +10360,21 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 102,
           "column": 51
+        }
+      ]
+    },
+    "63ab1d3b92ec9305": {
+      "source": "已开启 {enabled} / {total} 个引擎",
+      "kind": "template",
+      "placeholders": [
+        "enabled",
+        "total"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 285,
+          "column": 43
         }
       ]
     },
@@ -10319,7 +10566,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 37,
+          "line": 38,
           "column": 30
         },
         {
@@ -10434,7 +10681,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 122,
+          "line": 124,
           "column": 108
         }
       ]
@@ -10611,7 +10858,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 149,
+          "line": 175,
           "column": 11
         },
         {
@@ -10747,7 +10994,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 128,
+          "line": 130,
           "column": 49
         },
         {
@@ -11009,27 +11256,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1202,
+          "line": 1244,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1362,
+          "line": 1404,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1387,
+          "line": 1429,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1423,
+          "line": 1465,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1566,
+          "line": 1608,
           "column": 41
         }
       ]
@@ -11065,6 +11312,11 @@
           "file": "features/models/CursorModelCards.tsx",
           "line": 326,
           "column": 73
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 342,
+          "column": 61
         }
       ]
     },
@@ -11279,6 +11531,18 @@
         }
       ]
     },
+    "6d03094f9432515b": {
+      "source": "正在读取 Web 搜索设置…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 359,
+          "column": 21
+        }
+      ]
+    },
     "6d14288c58d3357a": {
       "source": "确定清空调用历史吗？",
       "kind": "text",
@@ -11356,8 +11620,20 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1866,
+          "line": 1908,
           "column": 23
+        }
+      ]
+    },
+    "6db8c2dddc18b313": {
+      "source": "单引擎",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 260,
+          "column": 59
         }
       ]
     },
@@ -11409,6 +11685,18 @@
         }
       ]
     },
+    "6e4c63a089b0972a": {
+      "source": "只调用一个引擎（单引擎），失败会直接报错，便于判断哪个源可用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 252,
+          "column": 17
+        }
+      ]
+    },
     "6e65c93bf705e215": {
       "source": "默认模型已删除或已停用",
       "kind": "text",
@@ -11416,12 +11704,12 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 183,
+          "line": 209,
           "column": 17
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 232,
+          "line": 258,
           "column": 15
         }
       ]
@@ -11471,6 +11759,20 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 63,
           "column": 43
+        }
+      ]
+    },
+    "6ef70ab095562e98": {
+      "source": "启用 {name}",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 309,
+          "column": 26
         }
       ]
     },
@@ -11654,7 +11956,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 156,
+          "line": 182,
           "column": 15
         }
       ]
@@ -11879,6 +12181,30 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 636,
           "column": 11
+        }
+      ]
+    },
+    "754a8d8eb4997ec5": {
+      "source": "网页抓取",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 314,
+          "column": 103
+        }
+      ]
+    },
+    "757e3bb74914951d": {
+      "source": "结构化与垂直来源",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 45,
+          "column": 31
         }
       ]
     },
@@ -12157,7 +12483,19 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 71,
+          "line": 72,
+          "column": 18
+        }
+      ]
+    },
+    "78c4950e119cf0a6": {
+      "source": "管理本机 WebSearch 工具使用的搜索引擎与 API Key。关闭全部只停用本机内置搜索；客户端提供的 MCP 搜索工具和模型服务商自带的联网搜索不受影响。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 237,
           "column": 18
         }
       ]
@@ -12174,7 +12512,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 31,
+          "line": 32,
           "column": 49
         }
       ]
@@ -12198,7 +12536,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 204,
+          "line": 230,
           "column": 14
         }
       ]
@@ -12246,7 +12584,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 271,
+          "line": 297,
           "column": 13
         }
       ]
@@ -12258,7 +12596,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1853,
+          "line": 1895,
           "column": 43
         }
       ]
@@ -12472,7 +12810,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 53,
+          "line": 54,
           "column": 87
         }
       ]
@@ -12668,7 +13006,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 58,
+          "line": 59,
           "column": 62
         }
       ]
@@ -12815,7 +13153,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 252,
+          "line": 278,
           "column": 13
         },
         {
@@ -12984,7 +13322,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1115,
+          "line": 1157,
           "column": 11
         },
         {
@@ -13090,6 +13428,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 164,
           "column": 14
+        }
+      ]
+    },
+    "82931f8b0cf51457": {
+      "source": "已放弃未保存的修改",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 152,
+          "column": 13
         }
       ]
     },
@@ -13206,7 +13556,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 24,
+          "line": 25,
           "column": 31
         },
         {
@@ -13527,7 +13877,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 179,
+          "line": 205,
           "column": 13
         }
       ]
@@ -13676,6 +14026,18 @@
         }
       ]
     },
+    "879ac13e0ad127ba": {
+      "source": "JSON 接口",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 314,
+          "column": 88
+        }
+      ]
+    },
     "87ae2f00d88ec2f5": {
       "source": "有效数据 {size}",
       "kind": "template",
@@ -13699,6 +14061,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 173,
           "column": 51
+        }
+      ]
+    },
+    "87bfc76fa679e564": {
+      "source": "Key 已保存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 61,
+          "column": 28
         }
       ]
     },
@@ -13797,6 +14171,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 63,
           "column": 69
+        }
+      ]
+    },
+    "89668eb64cc645b8": {
+      "source": "提示：关闭全部本机引擎后，可在同一会话里改用客户端接入的 MCP 搜索工具，或模型服务商自带的联网搜索（若该服务支持）。单引擎/多引擎策略只影响本机 WebSearch 的引擎选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 357,
+          "column": 41
         }
       ]
     },
@@ -13925,6 +14311,18 @@
         }
       ]
     },
+    "8ac948f399f572c4": {
+      "source": "多引擎",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 259,
+          "column": 61
+        }
+      ]
+    },
     "8b6cea211dc856e1": {
       "source": "清理详细记录",
       "kind": "text",
@@ -13992,7 +14390,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1799,
+          "line": 1841,
           "column": 23
         }
       ]
@@ -14105,6 +14503,18 @@
         }
       ]
     },
+    "8db26b2bc33fb7be": {
+      "source": "通用网页搜索",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 44,
+          "column": 28
+        }
+      ]
+    },
     "8db734884f7fdcd1": {
       "source": "可执行文件",
       "kind": "text",
@@ -14129,7 +14539,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 94,
+          "line": 96,
           "column": 53
         }
       ]
@@ -14489,7 +14899,7 @@
       "refs": [
         {
           "file": "shell/DevinTakeoverBanner.tsx",
-          "line": 67,
+          "line": 71,
           "column": 16
         }
       ]
@@ -14812,6 +15222,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 337,
           "column": 20
+        }
+      ]
+    },
+    "95621cc03d8f943b": {
+      "source": "全部开启可用项",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 288,
+          "column": 82
         }
       ]
     },
@@ -15243,7 +15665,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1128,
+          "line": 1170,
           "column": 11
         }
       ]
@@ -15317,6 +15739,18 @@
           "file": "features/codex/CodexSettingsPage.tsx",
           "line": 209,
           "column": 86
+        }
+      ]
+    },
+    "9b7824cefa1e8b16": {
+      "source": "放弃修改",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 228,
+          "column": 73
         }
       ]
     },
@@ -15488,7 +15922,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 22,
+          "line": 23,
           "column": 27
         },
         {
@@ -15517,7 +15951,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 120,
+          "line": 122,
           "column": 16
         }
       ]
@@ -15590,7 +16024,7 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 226,
+          "line": 252,
           "column": 14
         },
         {
@@ -15711,6 +16145,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 74,
           "column": 57
+        }
+      ]
+    },
+    "9e2fe2d4cfb756e3": {
+      "source": "读取 Web 搜索设置失败",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 245,
+          "column": 17
         }
       ]
     },
@@ -15880,6 +16326,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 360,
           "column": 47
+        }
+      ]
+    },
+    "9f4542d2cb0e3fd5": {
+      "source": "直接抓取搜索引擎结果页；部分站点会返回人机校验，被跳过时不算失败。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 52,
+          "column": 28
         }
       ]
     },
@@ -16217,6 +16675,11 @@
           "column": 112
         },
         {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 230,
+          "column": 31
+        },
+        {
           "file": "shared/ui/Modal.tsx",
           "line": 46,
           "column": 223
@@ -16304,7 +16767,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 128,
+          "line": 154,
           "column": 11
         }
       ]
@@ -16705,7 +17168,7 @@
         },
         {
           "file": "shell/DevinTakeoverBanner.tsx",
-          "line": 73,
+          "line": 77,
           "column": 32
         }
       ]
@@ -16943,6 +17406,18 @@
         }
       ]
     },
+    "a975e35fae485607": {
+      "source": "已开启的引擎都需要 API Key 或当前不可用，保存后搜索会提示缺少可用引擎。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 295,
+          "column": 12
+        }
+      ]
+    },
     "a9798e45ccf5575d": {
       "source": "受管要求：仅本地系统",
       "kind": "text",
@@ -17027,6 +17502,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 269,
           "column": 22
+        }
+      ]
+    },
+    "a9b3ea282d6345ee": {
+      "source": "保存 Key 后才会生效；未填 Key 时该服务会被跳过。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 349,
+          "column": 112
         }
       ]
     },
@@ -17282,7 +17769,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 89,
+          "line": 90,
           "column": 18
         }
       ]
@@ -17617,7 +18104,7 @@
       "refs": [
         {
           "file": "features/harness/harnessClients.ts",
-          "line": 132,
+          "line": 146,
           "column": 27
         }
       ]
@@ -17665,7 +18152,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 234,
+          "line": 260,
           "column": 15
         }
       ]
@@ -17869,12 +18356,12 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 256,
+          "line": 282,
           "column": 9
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 259,
+          "line": 285,
           "column": 11
         }
       ]
@@ -18048,7 +18535,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 75,
           "column": 68
         },
         {
@@ -18211,7 +18698,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 185,
+          "line": 211,
           "column": 19
         }
       ]
@@ -18259,7 +18746,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 121,
+          "line": 123,
           "column": 22
         }
       ]
@@ -18422,7 +18909,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 196,
+          "line": 222,
           "column": 13
         }
       ]
@@ -18546,6 +19033,11 @@
         {
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 112,
+          "column": 76
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 246,
           "column": 76
         },
         {
@@ -18716,7 +19208,7 @@
         },
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 91,
+          "line": 92,
           "column": 8
         }
       ]
@@ -18776,7 +19268,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 177,
+          "line": 203,
           "column": 11
         }
       ]
@@ -18839,7 +19331,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 74,
+          "line": 75,
           "column": 104
         },
         {
@@ -18910,7 +19402,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 208,
+          "line": 234,
           "column": 13
         }
       ]
@@ -18934,7 +19426,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1877,
+          "line": 1919,
           "column": 43
         }
       ]
@@ -18953,6 +19445,18 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 253,
           "column": 47
+        }
+      ]
+    },
+    "bce2377283c2455a": {
+      "source": "清除",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 337,
+          "column": 23
         }
       ]
     },
@@ -19017,12 +19521,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 85,
+          "line": 87,
           "column": 23
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 86,
+          "line": 88,
           "column": 70
         },
         {
@@ -19123,7 +19627,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 25,
+          "line": 26,
           "column": 34
         }
       ]
@@ -19576,7 +20080,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 206,
+          "line": 232,
           "column": 11
         }
       ]
@@ -19739,7 +20243,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 270,
+          "line": 296,
           "column": 13
         }
       ]
@@ -19936,8 +20440,20 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 85,
+          "line": 87,
           "column": 53
+        }
+      ]
+    },
+    "c4da6b5470525733": {
+      "source": "可匿名使用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 63,
+          "column": 26
         }
       ]
     },
@@ -19986,6 +20502,18 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 103,
           "column": 18
+        }
+      ]
+    },
+    "c5abb65d538fd948": {
+      "source": "保存 Key",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 332,
+          "column": 66
         }
       ]
     },
@@ -20082,7 +20610,7 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 48,
+          "line": 49,
           "column": 14
         }
       ]
@@ -20395,6 +20923,18 @@
         }
       ]
     },
+    "ca478c91d3839a44": {
+      "source": "输入 API Key",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 323,
+          "column": 87
+        }
+      ]
+    },
     "ca7937514d6b01b4": {
       "source": "未检测到 Antigravity Hub",
       "kind": "text",
@@ -20667,7 +21207,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 129,
+          "line": 155,
           "column": 22
         }
       ]
@@ -20715,7 +21255,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 130,
+          "line": 156,
           "column": 19
         }
       ]
@@ -20905,18 +21445,32 @@
       "refs": [
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 29,
+          "line": 30,
           "column": 33
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 92,
+          "line": 94,
           "column": 35
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 95,
+          "line": 97,
           "column": 75
+        }
+      ]
+    },
+    "cf06464492787230": {
+      "source": "{name} 的 API Key",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 322,
+          "column": 35
         }
       ]
     },
@@ -21080,6 +21634,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 131,
           "column": 81
+        }
+      ]
+    },
+    "d0e89eddbebe3de0": {
+      "source": "Web 搜索设置已保存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 141,
+          "column": 15
         }
       ]
     },
@@ -21558,7 +22124,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 63,
+          "line": 64,
           "column": 36
         },
         {
@@ -21781,6 +22347,20 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 59,
           "column": 61
+        }
+      ]
+    },
+    "d90525a412f93660": {
+      "source": "，首条：{title}",
+      "kind": "template",
+      "placeholders": [
+        "title"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 346,
+          "column": 191
         }
       ]
     },
@@ -22451,7 +23031,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 106,
+          "line": 108,
           "column": 52
         }
       ]
@@ -22521,7 +23101,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 235,
+          "line": 261,
           "column": 15
         }
       ]
@@ -22703,7 +23283,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 210,
+          "line": 236,
           "column": 15
         }
       ]
@@ -22755,6 +23335,11 @@
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 55,
           "column": 7
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 347,
+          "column": 25
         }
       ]
     },
@@ -23490,6 +24075,18 @@
         }
       ]
     },
+    "e9aadaee006b69e0": {
+      "source": "自动（列表第一个可用）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 277,
+          "column": 35
+        }
+      ]
+    },
     "e9cb527f0aee7cf0": {
       "source": "思考请求发生自动降级",
       "kind": "text",
@@ -23665,6 +24262,18 @@
           "file": "features/devin/DevinSettingsPage.tsx",
           "line": 518,
           "column": 14
+        }
+      ]
+    },
+    "eb3d22196fb4b103": {
+      "source": "无需 Key",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 60,
+          "column": 27
         }
       ]
     },
@@ -23847,6 +24456,18 @@
         }
       ]
     },
+    "ed2d5843804cf8f0": {
+      "source": "商业搜索 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 46,
+          "column": 31
+        }
+      ]
+    },
     "ed31fbb483ee1b0a": {
       "source": "操作",
       "kind": "text",
@@ -23878,7 +24499,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 168,
+          "line": 194,
           "column": 13
         }
       ]
@@ -24033,7 +24654,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 131,
+          "line": 157,
           "column": 16
         }
       ]
@@ -24045,7 +24666,7 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 211,
+          "line": 237,
           "column": 15
         }
       ]
@@ -24369,7 +24990,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 127,
+          "line": 129,
           "column": 106
         }
       ]
@@ -24528,7 +25149,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 63,
+          "line": 64,
           "column": 33
         }
       ]
@@ -24778,7 +25399,7 @@
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 249,
+          "line": 275,
           "column": 13
         },
         {
@@ -24819,7 +25440,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 94,
+          "line": 96,
           "column": 23
         }
       ]
@@ -25010,17 +25631,17 @@
       "refs": [
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 151,
+          "line": 177,
           "column": 11
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 251,
+          "line": 277,
           "column": 13
         },
         {
           "file": "features/devin/devinConnectionView.ts",
-          "line": 260,
+          "line": 286,
           "column": 32
         },
         {
@@ -25223,7 +25844,7 @@
         },
         {
           "file": "features/settings/settingsNavigation.ts",
-          "line": 47,
+          "line": 48,
           "column": 14
         }
       ]
@@ -25300,12 +25921,12 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 112,
+          "line": 113,
           "column": 67
         },
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 113,
+          "line": 114,
           "column": 65
         }
       ]
@@ -25365,7 +25986,7 @@
       "refs": [
         {
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
-          "line": 88,
+          "line": 89,
           "column": 12
         },
         {
@@ -25531,6 +26152,16 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 93,
           "column": 100
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 230,
+          "column": 19
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 332,
+          "column": 54
         }
       ]
     }

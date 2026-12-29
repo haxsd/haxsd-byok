@@ -51,7 +51,7 @@
 
 ## 安全与合规
 
-- **本地存储**：Key、设置与调用记录默认存于 `%USERPROFILE%\.haxsd-byok-devin-v3`（绿色版为程序旁 `data\`）；本地 CA 私钥仅留本机。切勿将 Key、私钥或数据库上传到 Issue。
+- **本地存储**：Key、设置与调用记录默认存于 `%USERPROFILE%\.haxsd-byok-devin-v3`（绿色版为程序旁 `data\`）；本地 CA 私钥仅留本机。搜索服务商（TinyFish、AnySearch、Firecrawl、Parallel、OpenCode）的 API Key 同样只保存在本机数据库，仅发送给对应搜索服务；关闭全部本机搜索引擎不会删除这些已保存的 Key，也不影响 MCP 搜索工具或模型服务商自带的联网搜索。切勿将 Key、私钥或数据库上传到 Issue。
 - **请求去向**：自配模型请求发往你填写的服务商；官方模型与账号请求仍发往官方。Grok Build 官方模式不写接管配置，也不记录官方调用。
 - **Claude 订阅风险**：订阅 OAuth 接入（[说明](./docs/claude-account.md)）可能违反 Anthropic 条款并触发限流或封号，优先使用 Anthropic API Key。
 - **免责**：本项目与 Grok Build、Devin、OpenAI、Anthropic 无隶属关系，使用前请自行确认并遵守相关条款。
