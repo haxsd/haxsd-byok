@@ -1,12 +1,12 @@
 import type { WebSearchProvider } from "../../shared/api";
 
-/** 分组是纯展示：面板按种类的性质把 29 行分成三组，免得把 12 个 scraper 和 5 个付费 API 混排。 */
+/** 分组是纯展示：面板按种类的性质把 36 行分成三组，免得把 24 个免费源和 12 个商业 API 混排。 */
 export type ProviderGroup = "general" | "structured" | "commercial";
 
 export type ProviderGroupMeta = { id: ProviderGroup; labelKey: "通用网页搜索" | "结构化与垂直来源" | "商业搜索 API"; descriptionKey: string };
 
 /**
- * 分组是纯展示：面板按种类的性质把 29 行分成三组，免得把 12 个 scraper 和 5 个付费 API 混排。
+ * 分组是纯展示：面板按种类的性质把 36 行分成三组，免得把 24 个免费源和 12 个商业 API 混排。
  * 这里只给出 i18n 的源文案（与 t() 的字面量一致），翻译在组件里用字面量 t() 完成。
  */
 export const PROVIDER_GROUPS: ProviderGroupMeta[] = [
@@ -40,10 +40,17 @@ const GROUP_BY_ID: Record<string, ProviderGroup> = {
   pypi: "structured",
   arxiv: "structured",
   crossref: "structured",
-  tinyfish: "commercial",
-  anysearch: "commercial",
+  deepseek: "commercial",
+  tavily: "commercial",
+  brave_api: "commercial",
+  exa: "commercial",
+  serper: "commercial",
+  bocha: "commercial",
+  zhipu: "commercial",
   firecrawl: "commercial",
   parallel: "commercial",
+  tinyfish: "commercial",
+  anysearch: "commercial",
   opencode: "commercial",
 };
 
@@ -77,10 +84,17 @@ const DISPLAY_NAMES: Record<string, string> = {
   pypi: "PyPI",
   arxiv: "arXiv",
   crossref: "Crossref",
-  tinyfish: "TinyFish Search",
-  anysearch: "AnySearch",
+  deepseek: "DeepSeek Search",
+  tavily: "Tavily",
+  brave_api: "Brave Search API",
+  exa: "Exa",
+  serper: "Serper",
+  bocha: "Bocha",
+  zhipu: "Zhipu BigModel",
   firecrawl: "Firecrawl",
   parallel: "Parallel Search",
+  tinyfish: "TinyFish Search",
+  anysearch: "AnySearch",
   opencode: "OpenCode Web Search",
 };
 

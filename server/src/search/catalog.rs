@@ -277,11 +277,24 @@ pub fn entries() -> Vec<CatalogEntry> {
             "https://api.crossref.org/",
         ),
         // ── Commercial search APIs (bring your own key) ──────────────────
-        api_row(&TINYFISH, true, "https://docs.tinyfish.ai/search-api"),
+        api_row(&DEEPSEEK, true, "https://api-docs.deepseek.com/"),
         api_row(
-            &ANYSEARCH,
+            &TAVILY,
             true,
-            "https://www.anysearch.com/docs/api-endpoints/v1-search",
+            "https://docs.tavily.com/documentation/api-reference/endpoint/search",
+        ),
+        api_row(
+            &BRAVE_API,
+            true,
+            "https://api-dashboard.search.brave.com/app/documentation/web-search/get-started",
+        ),
+        api_row(&EXA, true, "https://docs.exa.ai/reference/search"),
+        api_row(&SERPER, true, "https://serper.dev/"),
+        api_row(&BOCHA, true, "https://open.bochaai.com/"),
+        api_row(
+            &ZHIPU,
+            true,
+            "https://docs.bigmodel.cn/cn/guide/tools/web-search",
         ),
         api_row(
             &FIRECRAWL,
@@ -292,6 +305,12 @@ pub fn entries() -> Vec<CatalogEntry> {
             &PARALLEL,
             true,
             "https://docs.parallel.ai/search/search-quickstart",
+        ),
+        api_row(&TINYFISH, true, "https://docs.tinyfish.ai/search-api"),
+        api_row(
+            &ANYSEARCH,
+            true,
+            "https://www.anysearch.com/docs/api-endpoints/v1-search",
         ),
         api_row(
             &OPENCODE,
@@ -321,7 +340,119 @@ const fn row(
 }
 
 // ── Hosted search API request shapes (verified against provider docs) ─────────────
-//
+
+// DeepSeek Search: POST https://api.deepseek.com/v1/tools/search; Authorization: Bearer.
+// Response: { type: "text", results: [{ title, url, snippet, summary }] }.
+const DEEPSEEK: ApiConfig = ApiConfig {
+    id: "deepseek",
+    url: "https://api.deepseek.com/v1/tools/search",
+    auth: AuthKind::Required,
+    header: "authorization",
+    prefix: "Bearer ",
+    body: ApiBody::DeepSeek,
+    items: "/results",
+    title: "/title",
+    link: "/url",
+    snippet: "/summary",
+    snippet_fallback: Some("/snippet"),
+};
+
+// Tavily Search: POST https://api.tavily.com/search; Authorization: Bearer.
+// Response: { results: [{ title, url, content }] }.
+const TAVILY: ApiConfig = ApiConfig {
+    id: "tavily",
+    url: "https://api.tavily.com/search",
+    auth: AuthKind::Required,
+    header: "authorization",
+    prefix: "Bearer ",
+    body: ApiBody::Tavily,
+    items: "/results",
+    title: "/title",
+    link: "/url",
+    snippet: "/content",
+    snippet_fallback: None,
+};
+
+// Brave Search API: GET https://api.search.brave.com/res/v1/web/search?q=…&count=10;
+// X-Subscription-Token required. Response: { type: "search", web: { results: [{ title, url, description }] } }.
+const BRAVE_API: ApiConfig = ApiConfig {
+    id: "brave_api",
+    url: "https://api.search.brave.com/res/v1/web/search?q={query}&count=10",
+    auth: AuthKind::Required,
+    header: "x-subscription-token",
+    prefix: "",
+    body: ApiBody::None,
+    items: "/web/results",
+    title: "/title",
+    link: "/url",
+    snippet: "/description",
+    snippet_fallback: None,
+};
+
+// Exa Search: POST https://api.exa.ai/search; x-api-key required.
+// Response: { results: [{ title, url, highlights: [...], text }] }.
+const EXA: ApiConfig = ApiConfig {
+    id: "exa",
+    url: "https://api.exa.ai/search",
+    auth: AuthKind::Required,
+    header: "x-api-key",
+    prefix: "",
+    body: ApiBody::Exa,
+    items: "/results",
+    title: "/title",
+    link: "/url",
+    snippet: "/highlights",
+    snippet_fallback: Some("/text"),
+};
+
+// Serper: POST https://google.serper.dev/search; X-API-KEY required.
+// Response: { searchParameters, organic: [{ title, link, snippet }] }.
+const SERPER: ApiConfig = ApiConfig {
+    id: "serper",
+    url: "https://google.serper.dev/search",
+    auth: AuthKind::Required,
+    header: "x-api-key",
+    prefix: "",
+    body: ApiBody::Serper,
+    items: "/organic",
+    title: "/title",
+    link: "/link",
+    snippet: "/snippet",
+    snippet_fallback: None,
+};
+
+// Bocha Web Search: POST https://api.bocha.cn/v1/web-search; Authorization: Bearer.
+// Response: { code: 200, data: { webPages: { value: [{ name, url, summary, snippet }] } } }.
+const BOCHA: ApiConfig = ApiConfig {
+    id: "bocha",
+    url: "https://api.bocha.cn/v1/web-search",
+    auth: AuthKind::Required,
+    header: "authorization",
+    prefix: "Bearer ",
+    body: ApiBody::Bocha,
+    items: "/data/webPages/value",
+    title: "/name",
+    link: "/url",
+    snippet: "/summary",
+    snippet_fallback: Some("/snippet"),
+};
+
+// Zhipu BigModel Web Search: POST https://open.bigmodel.cn/api/paas/v4/web_search;
+// Authorization: Bearer. Response: { id, search_result: [{ title, link, content }] }.
+const ZHIPU: ApiConfig = ApiConfig {
+    id: "zhipu",
+    url: "https://open.bigmodel.cn/api/paas/v4/web_search",
+    auth: AuthKind::Required,
+    header: "authorization",
+    prefix: "Bearer ",
+    body: ApiBody::Zhipu,
+    items: "/search_result",
+    title: "/title",
+    link: "/link",
+    snippet: "/content",
+    snippet_fallback: None,
+};
+
 // TinyFish Search: GET https://api.search.tinyfish.ai/?query=… ; X-API-Key required;
 // free daily allowance on Hobby, then 429. Response: { results: [{ title, url, snippet }] }.
 const TINYFISH: ApiConfig = ApiConfig {
@@ -335,6 +466,7 @@ const TINYFISH: ApiConfig = ApiConfig {
     title: "/title",
     link: "/url",
     snippet: "/snippet",
+    snippet_fallback: None,
 };
 
 // AnySearch /v1/search: POST JSON {query, max_results}; Authorization: Bearer only when a
@@ -350,6 +482,7 @@ const ANYSEARCH: ApiConfig = ApiConfig {
     title: "/title",
     link: "/url",
     snippet: "/snippet",
+    snippet_fallback: None,
 };
 
 // Firecrawl /v2/search: POST JSON {query, limit}; Authorization: Bearer required.
@@ -365,6 +498,7 @@ const FIRECRAWL: ApiConfig = ApiConfig {
     title: "/title",
     link: "/url",
     snippet: "/description",
+    snippet_fallback: None,
 };
 
 // Parallel Search v1: POST JSON {objective, search_queries, mode, advanced_settings.max_results};
@@ -380,6 +514,7 @@ const PARALLEL: ApiConfig = ApiConfig {
     title: "/title",
     link: "/url",
     snippet: "/excerpts",
+    snippet_fallback: None,
 };
 
 // OpenCode Console Web Search HTTP API: POST JSON {query}; Authorization: Bearer oc_sk_… required.
@@ -395,6 +530,7 @@ const OPENCODE: ApiConfig = ApiConfig {
     title: "/title",
     link: "/url",
     snippet: "/content",
+    snippet_fallback: None,
 };
 
 fn api_row(config: &'static ApiConfig, accepts_key: bool, docs_url: &'static str) -> CatalogEntry {
@@ -621,11 +757,10 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
         // A keyed row without a credential still builds: eligibility is decided by the
         // plan, and letting `test_provider` reach `ApiEngine::search` returns the clear
         // "requires an API key" error instead of "unknown engine".
-        "tinyfish" | "anysearch" | "firecrawl" | "parallel" | "opencode" => {
+        _ => {
             let config = api_config(id)?;
             SearchEngine::Api(ApiEngine::from_config(&config, None, key))
         }
-        _ => return None,
     };
     Some(engine)
 }

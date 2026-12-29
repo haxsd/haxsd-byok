@@ -18,7 +18,7 @@ export function settingsSections(developerMode: boolean): SettingsSection[] {
     { id: "network", label: t("网络"), items: [
       { id: "proxy", label: t("出网代理"), keywords: "网络 代理 proxy network address auth 认证 прокси сеть авторизация" },
       { id: "external-api", label: t("外部 API"), keywords: "外部 api openai anthropic 接口 api key 密钥 external внешний ключ" },
-      { id: "web-search", label: t("Web 搜索"), keywords: "web 搜索 搜索引擎 联网 网页 search websearch engine search_term api key 密钥 provider tinyfish anysearch firecrawl parallel opencode duckduckgo lite bing mcp poisk поиск" },
+      { id: "web-search", label: t("Web 搜索"), keywords: "web 搜索 搜索引擎 联网 网页 search websearch engine search_term api key 密钥 provider deepseek tavily brave exa serper bocha 博查 zhipu 智谱 tinyfish anysearch firecrawl parallel opencode duckduckgo lite bing mcp poisk поиск" },
     ] },
     { id: "usage", label: t("记录与用量"), items: [
       { id: "recording", label: t("调用记录"), keywords: "详细 请求 响应 隐私 detailed recording request response подробности запрос ответ" },

@@ -243,6 +243,13 @@ mod tests {
         );
         // Keyed commercial providers and fragile scrapers are off at first boot.
         for id in [
+            "deepseek",
+            "tavily",
+            "brave_api",
+            "exa",
+            "serper",
+            "bocha",
+            "zhipu",
             "tinyfish",
             "opencode",
             "anysearch",

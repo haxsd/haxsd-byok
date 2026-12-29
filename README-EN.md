@@ -53,7 +53,7 @@ Managed settings, port changes, and setup details are in the [user guide](./docs
 
 ## Security and compliance
 
-- **Local storage**: keys, settings, and call logs live in `%USERPROFILE%\.haxsd-byok-devin-v3` (portable: `data\` next to the app); the local CA private key never leaves this machine. API keys for search providers (TinyFish, AnySearch, Firecrawl, Parallel, OpenCode) are stored the same way and sent only to the matching search service; turning off all local search engines keeps those keys and does not affect MCP search tools or a model provider's built-in web search. Never upload keys, private keys, or the database to issues.
+- **Local storage**: keys, settings, and call logs live in `%USERPROFILE%\.haxsd-byok-devin-v3` (portable: `data\` next to the app); the local CA private key never leaves this machine. API keys for search providers (DeepSeek Search, Tavily, Brave Search API, Exa, Serper, Bocha, Zhipu BigModel, Firecrawl, Parallel, TinyFish, AnySearch, OpenCode) are stored the same way and sent only to the matching search service; turning off all local search engines keeps those keys and does not affect MCP search tools or a model provider's built-in web search. Never upload keys, private keys, or the database to issues.
 - **Traffic routing**: custom-model requests go to your configured providers; official/account requests go to the vendors. Grok Build official mode writes no takeover config and logs no official calls.
 - **Claude subscription warning**: subscription OAuth ([notes](./docs/claude-account.md)) may violate Anthropic's terms and trigger limits or bans; prefer an Anthropic API key.
 - **Disclaimer**: not affiliated with Grok Build, Devin, OpenAI, or Anthropic. Follow each client's and provider's terms.

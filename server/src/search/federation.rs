@@ -460,11 +460,8 @@ pub async fn test_provider(
         .await
         .map_err(|error| error.to_string())?;
     let started = Instant::now();
-    let result = tokio::time::timeout(
-        Duration::from_secs(12),
-        engine.search(&client, "haxsd byok connectivity test"),
-    )
-    .await;
+    let result =
+        tokio::time::timeout(Duration::from_secs(12), engine.search(&client, "Wikipedia")).await;
     let elapsed = started.elapsed().as_millis() as u64;
     match result {
         Ok(Ok(hits)) => Ok((

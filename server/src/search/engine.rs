@@ -85,6 +85,18 @@ pub enum ApiBody {
     /// Parallel Search v1: goal sentence + keyword query + fast mode; `max_results`
     /// lives inside `advanced_settings` on v1 (top-level is rejected with 422).
     Parallel,
+    /// DeepSeek Search `/v1/tools/search`: `{"query": q, "count": 10}`.
+    DeepSeek,
+    /// Tavily `/search`: `{"query": q, "max_results": 10, "search_depth": "basic"}`.
+    Tavily,
+    /// Exa `/search`: `{"query": q, "type": "auto", "numResults": 10, "contents": {"highlights": true}}`.
+    Exa,
+    /// Serper `/search`: `{"q": q, "num": 10}`.
+    Serper,
+    /// Bocha `/v1/web-search`: `{"query": q, "summary": true, "count": 10}`.
+    Bocha,
+    /// Zhipu BigModel `/api/paas/v4/web_search`: `{"search_query": q, "search_engine": "search_std", "count": 10}`.
+    Zhipu,
 }
 
 /// A hosted search API. `header`/`prefix` describe where the credential goes;
@@ -103,6 +115,7 @@ pub struct ApiEngine {
     title: &'static str,
     link: &'static str,
     snippet: &'static str,
+    snippet_fallback: Option<&'static str>,
 }
 
 impl std::fmt::Debug for ApiEngine {
@@ -122,6 +135,7 @@ impl std::fmt::Debug for ApiEngine {
             .field("title", &self.title)
             .field("link", &self.link)
             .field("snippet", &self.snippet)
+            .field("snippet_fallback", &self.snippet_fallback)
             .finish()
     }
 }
@@ -143,6 +157,7 @@ pub struct ApiConfig {
     pub title: &'static str,
     pub link: &'static str,
     pub snippet: &'static str,
+    pub snippet_fallback: Option<&'static str>,
 }
 
 impl ApiEngine {
@@ -171,6 +186,7 @@ impl ApiEngine {
             title,
             link,
             snippet,
+            snippet_fallback: None,
         }
     }
 
@@ -189,6 +205,7 @@ impl ApiEngine {
             config.link,
             config.snippet,
         );
+        engine.snippet_fallback = config.snippet_fallback;
         engine.set_key(key.map(str::to_owned));
         engine
     }
@@ -215,6 +232,29 @@ impl ApiEngine {
                 "search_queries": [query],
                 "mode": "fast",
                 "advanced_settings": { "max_results": 10 }
+            }),
+            ApiBody::DeepSeek => serde_json::json!({ "query": query, "count": 10 }),
+            ApiBody::Tavily => serde_json::json!({
+                "query": query,
+                "max_results": 10,
+                "search_depth": "basic"
+            }),
+            ApiBody::Exa => serde_json::json!({
+                "query": query,
+                "type": "auto",
+                "numResults": 10,
+                "contents": { "highlights": true }
+            }),
+            ApiBody::Serper => serde_json::json!({ "q": query, "num": 10 }),
+            ApiBody::Bocha => serde_json::json!({
+                "query": query,
+                "summary": true,
+                "count": 10
+            }),
+            ApiBody::Zhipu => serde_json::json!({
+                "search_query": query,
+                "search_engine": "search_std",
+                "count": 10
             }),
         }
     }
@@ -268,10 +308,12 @@ impl ApiEngine {
         let value = serde_json::from_slice::<Value>(&body)
             .map_err(|error| format!("response failed: {error}"))?;
         self.check_envelope(&value)?;
-        let items = value
-            .pointer(self.items)
-            .and_then(Value::as_array)
-            .ok_or_else(|| format!("missing result array: {}", self.items))?;
+        let Some(items) = value.pointer(self.items).and_then(Value::as_array) else {
+            if self.is_valid_empty_envelope(&value) {
+                return Ok(Vec::new());
+            }
+            return Err(format!("missing result array: {}", self.items));
+        };
         Ok(items
             .iter()
             .filter_map(|item| self.parse_item(item))
@@ -302,12 +344,39 @@ impl ApiEngine {
                     value.get("code").and_then(Value::as_i64).unwrap_or(0)
                 ));
             }
+            "bocha"
+                if value
+                    .get("code")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|code| code != 200) =>
+            {
+                return Err(format!(
+                    "provider returned code {}",
+                    value.get("code").and_then(Value::as_i64).unwrap_or(0)
+                ));
+            }
             "firecrawl" if value.get("success").and_then(Value::as_bool) == Some(false) => {
                 return Err("provider reported success=false".into());
             }
             _ => {}
         }
+        if value.get("error").is_some_and(|error| !error.is_null()) {
+            return Err("provider returned an error response".into());
+        }
         Ok(())
+    }
+
+    /// Some providers omit the nested result array on a legitimate zero-hit response
+    /// (e.g. Brave without `web`, Serper without `organic`, Bocha with `webPages: null`).
+    fn is_valid_empty_envelope(&self, value: &Value) -> bool {
+        match self.id {
+            "brave_api" => value.get("type").and_then(Value::as_str) == Some("search"),
+            "serper" => value.get("searchParameters").is_some(),
+            "bocha" => value.get("code").and_then(Value::as_i64) == Some(200),
+            "firecrawl" => value.get("success").and_then(Value::as_bool) == Some(true),
+            "zhipu" => value.get("id").is_some(),
+            _ => false,
+        }
     }
 
     fn parse_item(&self, item: &Value) -> Option<SearchHit> {
@@ -324,6 +393,14 @@ impl ApiEngine {
             .pointer(self.snippet)
             .map(json_value_text)
             .map(|value| collapse_whitespace(&value))
+            .filter(|chunk| !chunk.is_empty())
+            .or_else(|| {
+                self.snippet_fallback
+                    .and_then(|pointer| item.pointer(pointer))
+                    .map(json_value_text)
+                    .map(|value| collapse_whitespace(&value))
+                    .filter(|chunk| !chunk.is_empty())
+            })
             .unwrap_or_default();
         Some(SearchHit::new(title, url, chunk, vec![self.id]))
     }

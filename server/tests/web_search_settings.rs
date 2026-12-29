@@ -58,6 +58,7 @@ struct Seen {
     path: String,
     authorization: String,
     x_api_key: String,
+    x_subscription_token: String,
     body: String,
 }
 
@@ -105,6 +106,7 @@ async fn echo(
         path: uri.to_string(),
         authorization: header_text("authorization"),
         x_api_key: header_text("x-api-key"),
+        x_subscription_token: header_text("x-subscription-token"),
         body: String::from_utf8_lossy(&body).into_owned(),
     });
     let json = stub.respond.lock().unwrap().clone();
@@ -132,12 +134,19 @@ fn input(strategy: SearchStrategy, enabled: &[&str]) -> WebSearchSettingsInput {
 fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
     let entries = catalog_entries();
     let ids: Vec<&str> = entries.iter().map(|entry| entry.id).collect();
-    assert_eq!(ids.len(), 29, "{ids:?}");
+    assert_eq!(ids.len(), 36, "{ids:?}");
     let mut unique = ids.clone();
     unique.sort();
     unique.dedup();
     assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
     for id in [
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
         "tinyfish",
         "anysearch",
         "firecrawl",
@@ -148,15 +157,36 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
         assert!(ids.contains(&id), "missing {id}");
     }
     let by_id = |id: &str| entries.iter().find(|entry| entry.id == id).unwrap();
-    assert!(!by_id("tinyfish").eligible(false) && by_id("tinyfish").eligible(true));
+    for id in [
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
+        "tinyfish",
+        "firecrawl",
+        "parallel",
+        "opencode",
+    ] {
+        assert!(
+            !by_id(id).eligible(false) && by_id(id).eligible(true),
+            "{id} requires a key"
+        );
+    }
     assert!(by_id("anysearch").eligible(false) && by_id("anysearch").eligible(true));
-    assert!(!by_id("firecrawl").eligible(false));
-    assert!(!by_id("parallel").eligible(false));
-    assert!(!by_id("opencode").eligible(false));
     assert!(by_id("bing").eligible(false));
     // Keyed commercial providers and fragile general scrapers are off at first boot;
     // the durable JSON scrapers are on.
     for id in [
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
         "tinyfish",
         "anysearch",
         "firecrawl",
@@ -173,7 +203,7 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
     }
     assert!(by_id("bing").default_enabled);
     assert!(by_id("wikipedia").default_enabled);
-    // Only the five API rows carry an ApiConfig, with the documented auth header.
+    // Twelve commercial API rows carry an ApiConfig, with mainstream providers first.
     let apis: Vec<&str> = entries
         .iter()
         .filter(|entry| entry.api.is_some())
@@ -181,48 +211,35 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
         .collect();
     assert_eq!(
         apis,
-        vec!["tinyfish", "anysearch", "firecrawl", "parallel", "opencode"]
+        vec![
+            "deepseek",
+            "tavily",
+            "brave_api",
+            "exa",
+            "serper",
+            "bocha",
+            "zhipu",
+            "firecrawl",
+            "parallel",
+            "tinyfish",
+            "anysearch",
+            "opencode",
+        ]
     );
     assert_eq!(
-        entries
-            .iter()
-            .find(|e| e.id == "tinyfish")
-            .unwrap()
-            .api
-            .unwrap()
-            .header,
-        "x-api-key"
+        by_id("brave_api").api.unwrap().header,
+        "x-subscription-token"
     );
-    assert_eq!(
-        entries
-            .iter()
-            .find(|e| e.id == "parallel")
-            .unwrap()
-            .api
-            .unwrap()
-            .header,
-        "x-api-key"
-    );
-    assert_eq!(
-        entries
-            .iter()
-            .find(|e| e.id == "opencode")
-            .unwrap()
-            .api
-            .unwrap()
-            .header,
-        "authorization"
-    );
-    assert_eq!(
-        entries
-            .iter()
-            .find(|e| e.id == "opencode")
-            .unwrap()
-            .api
-            .unwrap()
-            .prefix,
-        "Bearer "
-    );
+    assert_eq!(by_id("exa").api.unwrap().header, "x-api-key");
+    assert_eq!(by_id("serper").api.unwrap().header, "x-api-key");
+    assert_eq!(by_id("tinyfish").api.unwrap().header, "x-api-key");
+    assert_eq!(by_id("parallel").api.unwrap().header, "x-api-key");
+    assert_eq!(by_id("deepseek").api.unwrap().header, "authorization");
+    assert_eq!(by_id("tavily").api.unwrap().header, "authorization");
+    assert_eq!(by_id("bocha").api.unwrap().header, "authorization");
+    assert_eq!(by_id("zhipu").api.unwrap().header, "authorization");
+    assert_eq!(by_id("opencode").api.unwrap().header, "authorization");
+    assert_eq!(by_id("opencode").api.unwrap().prefix, "Bearer ");
 }
 
 #[tokio::test]
@@ -779,8 +796,235 @@ async fn malformed_or_wrong_envelope_responses_are_errors_not_panics() {
 }
 
 #[tokio::test]
+async fn mainstream_api_providers_send_documented_shapes_and_parse_results() {
+    let client = reqwest::Client::new();
+
+    // DeepSeek Search: POST /v1/tools/search, Authorization: Bearer, summary preferred with snippet fallback.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "type": "text",
+        "results": [
+            {"title": "DS Full", "url": "https://example.com/ds1", "summary": "ds summary", "snippet": "ds short"},
+            {"title": "DS Fallback", "url": "https://example.com/ds2", "summary": "", "snippet": "ds fallback snippet"}
+        ]
+    }))
+    .await;
+    let hits = build_api_engine("deepseek", &origin, Some("ds-key"))
+        .unwrap()
+        .search(&client, "deepseek v4")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].title, "DS Full");
+    assert_eq!(hits[0].chunk, "ds summary");
+    assert_eq!(hits[1].chunk, "ds fallback snippet");
+    let seen = stub.take();
+    assert_eq!(seen[0].authorization, "Bearer ds-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"], "deepseek v4");
+    assert_eq!(body["count"], 10);
+
+    // Tavily: POST /search, Authorization: Bearer, results[].content.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "results": [{"title": "Tavily Hit", "url": "https://example.com/tv", "content": "tavily text"}]
+    }))
+    .await;
+    let hits = build_api_engine("tavily", &origin, Some("tvly-key"))
+        .unwrap()
+        .search(&client, "rust async")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].chunk, "tavily text");
+    let seen = stub.take();
+    assert_eq!(seen[0].authorization, "Bearer tvly-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"], "rust async");
+    assert_eq!(body["max_results"], 10);
+    assert_eq!(body["search_depth"], "basic");
+
+    // Brave Search API: GET /res/v1/web/search, X-Subscription-Token, empty web omits results cleanly.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "type": "search",
+        "web": {"results": [{"title": "Brave Hit", "url": "https://example.com/br", "description": "brave desc"}]}
+    }))
+    .await;
+    let hits = build_api_engine("brave_api", &origin, Some("brave-key"))
+        .unwrap()
+        .search(&client, "brave api")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].chunk, "brave desc");
+    let seen = stub.take();
+    assert_eq!(seen[0].x_subscription_token, "brave-key");
+    assert!(seen[0].body.is_empty(), "GET Brave API sends no body");
+
+    *stub.respond.lock().unwrap() = serde_json::json!({"type": "search"})
+        .to_string()
+        .into_bytes();
+    let empty = build_api_engine("brave_api", &origin, Some("brave-key"))
+        .unwrap()
+        .search(&client, "empty")
+        .await
+        .unwrap();
+    assert!(
+        empty.is_empty(),
+        "Brave zero-hit response without `web` is empty, not an error"
+    );
+
+    // Exa: POST /search, x-api-key, highlights array with text fallback.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "results": [
+            {"title": "Exa One", "url": "https://example.com/ex1", "highlights": ["part a", "part b"]},
+            {"title": "Exa Fallback", "url": "https://example.com/ex2", "highlights": [], "text": "full page text"}
+        ]
+    }))
+    .await;
+    let hits = build_api_engine("exa", &origin, Some("exa-key"))
+        .unwrap()
+        .search(&client, "neural search")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].chunk, "part a part b");
+    assert_eq!(hits[1].chunk, "full page text");
+    let seen = stub.take();
+    assert_eq!(seen[0].x_api_key, "exa-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"], "neural search");
+    assert_eq!(body["numResults"], 10);
+    assert_eq!(body["contents"]["highlights"], true);
+
+    // Serper: POST /search, X-API-KEY, organic array; empty searchParameters response is valid empty.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "searchParameters": {"q": "serper test"},
+        "organic": [{"title": "Serper Hit", "link": "https://example.com/sp", "snippet": "serper snip"}]
+    }))
+    .await;
+    let hits = build_api_engine("serper", &origin, Some("serper-key"))
+        .unwrap()
+        .search(&client, "serper test")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].url, "https://example.com/sp");
+    assert_eq!(hits[0].chunk, "serper snip");
+    let seen = stub.take();
+    assert_eq!(seen[0].x_api_key, "serper-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["q"], "serper test");
+    assert_eq!(body["num"], 10);
+
+    *stub.respond.lock().unwrap() = serde_json::json!({"searchParameters": {"q": "empty"}})
+        .to_string()
+        .into_bytes();
+    let empty = build_api_engine("serper", &origin, Some("serper-key"))
+        .unwrap()
+        .search(&client, "empty")
+        .await
+        .unwrap();
+    assert!(
+        empty.is_empty(),
+        "Serper zero-hit response without `organic` is empty"
+    );
+
+    // Bocha: POST /v1/web-search, Authorization: Bearer, data.webPages.value, summary -> snippet fallback.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "code": 200,
+        "data": {"webPages": {"value": [
+            {"name": "Bocha Hit", "url": "https://example.com/bc1", "summary": "bocha summary", "snippet": "short"},
+            {"name": "Bocha Fallback", "url": "https://example.com/bc2", "summary": null, "snippet": "bocha snip"}
+        ]}}
+    }))
+    .await;
+    let hits = build_api_engine("bocha", &origin, Some("bocha-key"))
+        .unwrap()
+        .search(&client, "bocha test")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].title, "Bocha Hit");
+    assert_eq!(hits[0].chunk, "bocha summary");
+    assert_eq!(hits[1].chunk, "bocha snip");
+    let seen = stub.take();
+    assert_eq!(seen[0].authorization, "Bearer bocha-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"], "bocha test");
+    assert_eq!(body["summary"], true);
+    assert_eq!(body["count"], 10);
+
+    // Bocha with code=200 and webPages=null is empty; code != 200 is an error.
+    *stub.respond.lock().unwrap() = serde_json::json!({"code": 200, "data": {"webPages": null}})
+        .to_string()
+        .into_bytes();
+    let empty = build_api_engine("bocha", &origin, Some("bocha-key"))
+        .unwrap()
+        .search(&client, "empty")
+        .await
+        .unwrap();
+    assert!(empty.is_empty());
+    *stub.respond.lock().unwrap() = serde_json::json!({"code": 401, "msg": "unauthorized"})
+        .to_string()
+        .into_bytes();
+    let err = build_api_engine("bocha", &origin, Some("bocha-key"))
+        .unwrap()
+        .search(&client, "err")
+        .await
+        .unwrap_err();
+    assert!(err.contains("provider returned code 401"), "{err}");
+
+    // Zhipu BigModel: POST /api/paas/v4/web_search, Authorization: Bearer, search_result.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "id": "req-1",
+        "search_result": [{"title": "Zhipu Hit", "link": "https://example.com/zp", "content": "zhipu content"}]
+    }))
+    .await;
+    let hits = build_api_engine("zhipu", &origin, Some("zp-key"))
+        .unwrap()
+        .search(&client, "zhipu search")
+        .await
+        .unwrap();
+    assert_eq!(hits[0].url, "https://example.com/zp");
+    assert_eq!(hits[0].chunk, "zhipu content");
+    let seen = stub.take();
+    assert_eq!(seen[0].authorization, "Bearer zp-key");
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["search_query"], "zhipu search");
+    assert_eq!(body["search_engine"], "search_std");
+    assert_eq!(body["count"], 10);
+
+    *stub.respond.lock().unwrap() = serde_json::json!({"id": "req-empty"})
+        .to_string()
+        .into_bytes();
+    let empty = build_api_engine("zhipu", &origin, Some("zp-key"))
+        .unwrap()
+        .search(&client, "empty")
+        .await
+        .unwrap();
+    assert!(
+        empty.is_empty(),
+        "Zhipu zero-hit response without `search_result` is empty"
+    );
+
+    // Generic non-null `error` field in an HTTP 200 body must fail without echoing details.
+    *stub.respond.lock().unwrap() = serde_json::json!({"error": {"message": "secret detail"}})
+        .to_string()
+        .into_bytes();
+    let err = build_api_engine("zhipu", &origin, Some("zp-key"))
+        .unwrap()
+        .search(&client, "error")
+        .await
+        .unwrap_err();
+    assert_eq!(err, "provider returned an error response", "{err}");
+}
+
+#[tokio::test]
 async fn provider_default_urls_point_at_the_documented_endpoints() {
     let cases = [
+        ("deepseek", "https://api.deepseek.com/v1/tools/search"),
+        ("tavily", "https://api.tavily.com/search"),
+        (
+            "brave_api",
+            "https://api.search.brave.com/res/v1/web/search?q={query}&count=10",
+        ),
+        ("exa", "https://api.exa.ai/search"),
+        ("serper", "https://google.serper.dev/search"),
+        ("bocha", "https://api.bocha.cn/v1/web-search"),
+        ("zhipu", "https://open.bigmodel.cn/api/paas/v4/web_search"),
         ("tinyfish", "https://api.search.tinyfish.ai/?query={query}"),
         ("anysearch", "https://api.anysearch.com/v1/search"),
         ("firecrawl", "https://api.firecrawl.dev/v2/search"),
@@ -797,7 +1041,20 @@ async fn provider_default_urls_point_at_the_documented_endpoints() {
         .iter()
         .map(|engine| engine_id(engine))
         .collect();
-    for id in ["tinyfish", "anysearch", "firecrawl", "parallel", "opencode"] {
+    for id in [
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
+        "tinyfish",
+        "anysearch",
+        "firecrawl",
+        "parallel",
+        "opencode",
+    ] {
         assert!(
             !ids.contains(&id),
             "commercial API provider {id} must not appear in store-less built-in engines"
@@ -870,6 +1127,13 @@ fn engine_id(engine: &cursor_server::search::SearchEngine) -> &'static str {
         "pypi" => "pypi",
         "arxiv" => "arxiv",
         "crossref" => "crossref",
+        "deepseek" => "deepseek",
+        "tavily" => "tavily",
+        "brave_api" => "brave_api",
+        "exa" => "exa",
+        "serper" => "serper",
+        "bocha" => "bocha",
+        "zhipu" => "zhipu",
         "tinyfish" => "tinyfish",
         "anysearch" => "anysearch",
         "firecrawl" => "firecrawl",
