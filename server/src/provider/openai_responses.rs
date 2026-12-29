@@ -72,9 +72,8 @@ impl Provider for OpenAiResponsesProvider {
         Box::pin(try_stream! {
             let ModelInvocation { call_id, conversation_id, request, .. } = invocation;
             let deepseek = is_deepseek_model(&request.model, &config.request_url);
-            let preserve_reasoning =
-                !deepseek || deepseek_preserves_reasoning(&request.history, &owner);
-            let input = responses_input_with(&request.history, &owner, deepseek && preserve_reasoning)?;
+            let deepseek_thinking = deepseek && request.model.reasoning.enabled != Some(false);
+            let input = responses_input_with(&request.history, &owner, deepseek_thinking)?;
             let mut body = json!({
                 "model": request.model.model_id, "input": input, "stream": true,
                 "instructions": request.prompt.instructions,
@@ -86,14 +85,9 @@ impl Provider for OpenAiResponsesProvider {
             apply_model(&mut body, &request.model, config.max_output_tokens)?;
             apply_client_options(&mut body, &request.model.client);
             merge_extra_params(&mut body, &request.model.extra_params)?;
-            // 必须排在 `merge_extra_params` 之后：用参数里写了 `reasoning.effort` 时，
-            // 会把刚关掉的思考模式重新打开，整轮被上游 400 拒绝。
-            apply_deepseek_reasoning(&mut body, deepseek, preserve_reasoning);
-            if deepseek && !preserve_reasoning && request.model.reasoning.enabled != Some(false) {
-                if let Some(recorder) = &recorder {
-                    recorder.record_thinking_degraded("deepseek_no_reasoning_turn");
-                }
-            }
+            // 必须排在 `merge_extra_params` 之后：仅当未指定 `reasoning` 时补 `effort: none`，
+            // 避免 DeepSeek 省略 `reasoning` 默认开启思考。
+            apply_deepseek_reasoning(&mut body, deepseek);
             apply_service_tier(&mut body, &request.model);
             apply_openai_prompt_cache_key(&mut body, &conversation_id, &config.request_url)?;
             let request_headers = recorded_headers(&config, &[("content-type", "application/json")]);
@@ -241,6 +235,16 @@ impl Provider for OpenAiResponsesProvider {
                             Err(Error::Provider("OpenAI Responses completed with incomplete tool metadata".into()))?;
                         }
                         terminal = true;
+                        if reasoning_items.is_empty() {
+                            if let Some(items) = value.pointer("/response/output").and_then(Value::as_array) {
+                                reasoning_items.extend(
+                                    items
+                                        .iter()
+                                        .filter(|item| item.get("type").and_then(Value::as_str) == Some("reasoning"))
+                                        .cloned(),
+                                );
+                            }
+                        }
                         if !reasoning_items.is_empty() {
                             yield ModelEvent::ProviderReplayState(
                                 crate::model::ProviderReplayState {
@@ -487,20 +491,15 @@ fn apply_model(
     Ok(())
 }
 
-/// DeepSeek 的 Responses API 省略 `reasoning` 时默认开启思考。
+/// DeepSeek 的 Responses API 省略 `reasoning` 时默认开启思考，
+/// 因此关闭思考必须显式发 `effort: none`。
 ///
-/// 因此关闭思考必须显式发 `effort: none`；当前轮任何 assistant 步骤（含纯文本回复与
-/// tool 调用）拿不到 reasoning_text 时，也只能把本轮降级为不思考，否则整轮被上游 400 拒绝。
-fn apply_deepseek_reasoning(body: &mut Value, deepseek: bool, preserve: bool) {
-    if !deepseek {
-        return;
-    }
-    if !preserve {
-        tracing::warn!(
-            "deepseek current-turn assistant step has no reasoning text; disabling thinking for this request"
-        );
-        body["reasoning"] = json!({ "effort": "none" });
-    } else if body.get("reasoning").is_none() {
+/// 不再因为当前轮某步缺少 `reasoning_text` 就事前关闭思考：真实 DeepSeek 上游允许
+/// 模型自主输出 `reasoning_tokens=0` 的工具步骤并在下一步继续思考；若个别脏历史
+/// 确实触发上游 400 `reasoning_text in the thinking mode`，交由 `upstream::send_json`
+/// 在当前请求内降级为 `effort: none` 并重试。
+fn apply_deepseek_reasoning(body: &mut Value, deepseek: bool) {
+    if deepseek && body.get("reasoning").is_none() {
         body["reasoning"] = json!({ "effort": "none" });
     }
 }
@@ -681,39 +680,6 @@ fn current_turn_start(messages: &[ProjectedMessage]) -> usize {
         })
         .map(|index| index + 1)
         .unwrap_or(0)
-}
-
-/// DeepSeek 思考模式只校验当前轮：任何 assistant 步骤（纯文本或 tool call）都必须回传非空 `reasoning_text`。
-///
-/// 以前这里放行了 `calls.is_empty()`：上一轮若结束在一条未思考（或被省略）的纯文本 assistant
-/// 回复，续跑首调因为尾部补了 `"Continue from where you left off."` 成为最后用户消息而通过，
-/// 下一调工具结果进来后那条纯文本回复就露到当前轮里面，上游以
-/// `The reasoning_text in the thinking mode must be passed back` 连续 400 卡死整段会话。
-fn deepseek_preserves_reasoning(messages: &[ProjectedMessage], owner: &Value) -> bool {
-    let start = current_turn_start(messages);
-    messages[start..]
-        .iter()
-        .all(|message| match &message.content {
-            // 有可回放的推理密文时不需要思考文本，上游能自己验回来。
-            ProjectedContent::Assistant {
-                text,
-                thinking,
-                calls,
-                replay_state,
-                ..
-            } => {
-                (text.is_empty() && calls.is_empty())
-                    || !thinking.is_empty()
-                    || replayed_reasoning_present(replay_state, owner)
-            }
-            ProjectedContent::Parts(parts) if message.role == Role::Assistant => {
-                parts.iter().all(|part| match part {
-                    ContentPart::Text { text } => text.is_empty(),
-                    _ => false,
-                })
-            }
-            _ => true,
-        })
 }
 
 /// 回放状态里是否有本轮上游/模型可用的推理项。
@@ -1338,19 +1304,15 @@ mod tests {
     #[test]
     fn deepseek_requests_always_state_thinking_mode() {
         let mut body = json!({});
-        apply_deepseek_reasoning(&mut body, true, true);
+        apply_deepseek_reasoning(&mut body, true);
         assert_eq!(body["reasoning"], json!({"effort": "none"}));
 
         let mut body = json!({"reasoning": {"effort": "high"}});
-        apply_deepseek_reasoning(&mut body, true, true);
+        apply_deepseek_reasoning(&mut body, true);
         assert_eq!(body["reasoning"]["effort"], json!("high"));
 
-        let mut body = json!({"reasoning": {"effort": "high"}});
-        apply_deepseek_reasoning(&mut body, true, false);
-        assert_eq!(body["reasoning"], json!({"effort": "none"}));
-
         let mut body = json!({});
-        apply_deepseek_reasoning(&mut body, false, true);
+        apply_deepseek_reasoning(&mut body, false);
         assert!(body.get("reasoning").is_none());
     }
 
@@ -1467,14 +1429,21 @@ mod tests {
             .collect();
         assert_eq!(reasoning.len(), 1, "{input:?}");
         assert_eq!(reasoning[0]["encrypted_content"], json!("enc-1"));
-        assert!(deepseek_preserves_reasoning(&messages, &owner));
 
-        // 另一个上游的密文不算数：会被丢掉，所以不能算“有推理”——但那一轮仍带着
-        // 思考文本，于是可以再合成一条 reasoning_text。
+        // 另一个上游的密文会被丢掉；但那一轮仍带着思考文本，于是再合成一条 reasoning_text。
         let other = json!({ "upstream": "https://example.test", "model": "deepseek-v4" });
-        assert!(deepseek_preserves_reasoning(&messages, &other));
+        let fallback_input = responses_input_with(&messages, &other, true).unwrap();
+        let fallback_reasoning: Vec<&Value> = fallback_input
+            .iter()
+            .filter(|item| item["type"] == json!("reasoning"))
+            .collect();
+        assert_eq!(fallback_reasoning.len(), 1, "{fallback_input:?}");
+        assert_eq!(
+            fallback_reasoning[0]["content"][0]["text"],
+            json!("需要执行命令")
+        );
 
-        // 既没有本上游密文、也没有思考文本时才算丢了推理。
+        // 既没有本上游密文、也没有思考文本时，不合成空 reasoning 项，保留思考开启交给上游。
         let mut anonymous = projected_assistant("", "", &[("fc_1", "run_command")]);
         if let ProjectedContent::Assistant { replay_state, .. } = &mut anonymous.content {
             *replay_state = Some(crate::model::ProviderReplayState {
@@ -1486,77 +1455,10 @@ mod tests {
             });
         }
         let anonymous = vec![projected_user("hi"), anonymous, projected_tool("fc_1")];
-        assert!(!deepseek_preserves_reasoning(&anonymous, &owner));
-    }
-
-    #[test]
-    fn deepseek_disables_thinking_after_user_extra_params() {
-        // 用参数里写了 `reasoning.effort`：先合并、再降级，否则思考模式被重新打开，
-        // 当前轮 tool 步骤缺少 reasoning_text 时整轮被上游 400 拒。
-        let mut body = json!({});
-        merge_extra_params(&mut body, &json!({ "reasoning": { "effort": "high" } })).unwrap();
-        apply_deepseek_reasoning(&mut body, true, false);
-        assert_eq!(body["reasoning"], json!({ "effort": "none" }));
-    }
-
-    #[test]
-    fn deepseek_reasoning_is_only_required_on_the_current_turn() {
-        let messages = vec![
-            projected_user("turn 1"),
-            projected_assistant("", "", &[("fc_old", "run_command")]),
-            projected_tool("fc_old"),
-            projected_user("turn 2"),
-        ];
-        assert!(deepseek_preserves_reasoning(&messages, &json!({})));
-    }
-
-    #[test]
-    fn deepseek_disables_thinking_when_current_turn_tool_step_lost_its_reasoning() {
-        let messages = vec![
-            projected_user("turn 1"),
-            projected_assistant("", "", &[("fc_1", "run_command")]),
-            projected_tool("fc_1"),
-        ];
-        assert!(!deepseek_preserves_reasoning(&messages, &json!({})));
-    }
-
-    #[test]
-    fn deepseek_disables_thinking_when_current_turn_text_reply_lost_its_reasoning() {
-        // 复现真实续跑卡死场景：tool 返回后上一条无推理的纯文本 assistant 露出到当前轮里，
-        // 若不关闭思考，上游就会持续以 400 `reasoning_text in the thinking mode` 拒绝整轮。
-        let owner = json!({ "upstream": "https://api.deepseek.com", "model": "deepseek-flash" });
-        let messages = vec![
-            projected_user("turn 1"),
-            projected_assistant_with_replay(
-                "",
-                "first reasoning",
-                &[("fc_1", "Shell")],
-                &owner,
-                &[json!({
-                    "type": "reasoning",
-                    "content": [{ "type": "reasoning_text", "text": "first reasoning" }],
-                    "encrypted_content": "enc-1"
-                })],
-            ),
-            projected_tool("fc_1"),
-            projected_assistant("summary without reasoning", "", &[]),
-            projected_assistant_with_replay(
-                "checking again",
-                "second reasoning",
-                &[("fc_2", "Write")],
-                &owner,
-                &[json!({
-                    "type": "reasoning",
-                    "content": [{ "type": "reasoning_text", "text": "second reasoning" }],
-                    "encrypted_content": "enc-2"
-                })],
-            ),
-            projected_tool("fc_2"),
-        ];
-        assert!(!deepseek_preserves_reasoning(&messages, &owner));
-        let mut body = json!({ "reasoning": { "effort": "max" } });
-        apply_deepseek_reasoning(&mut body, true, false);
-        assert_eq!(body["reasoning"], json!({ "effort": "none" }));
+        let anonymous_input = responses_input_with(&anonymous, &owner, true).unwrap();
+        assert!(!anonymous_input
+            .iter()
+            .any(|item| item["type"] == json!("reasoning")));
     }
 
     #[test]
@@ -1568,7 +1470,6 @@ mod tests {
             projected_assistant("tool step", "tool step thinking", &[("fc_1", "Shell")]),
             projected_tool("fc_1"),
         ];
-        assert!(deepseek_preserves_reasoning(&messages, &owner));
         let input = responses_input_with(&messages, &owner, true).unwrap();
         validate_deepseek_input(&input, true).unwrap();
     }
@@ -1668,23 +1569,6 @@ mod tests {
                 ],
             ),
             (
-                "current-turn tool call without reasoning degrades to thinking off",
-                vec![
-                    projected_user("hi"),
-                    projected_assistant("", "", &[("fc_2", "run_command")]),
-                    projected_tool("fc_2"),
-                ],
-            ),
-            (
-                "current-turn text-only assistant without reasoning degrades to thinking off",
-                vec![
-                    projected_user("hi"),
-                    projected_assistant("summary without reasoning", "", &[]),
-                    projected_assistant("", "next thinking", &[("fc_2", "run_command")]),
-                    projected_tool("fc_2"),
-                ],
-            ),
-            (
                 "historical tool call needs no reasoning",
                 vec![
                     projected_user("turn 1"),
@@ -1706,11 +1590,21 @@ mod tests {
         ];
         for (name, mut history) in histories {
             crate::model::drop_dangling_tool_history(&mut history);
-            let preserve = deepseek_preserves_reasoning(&history, &json!({}));
-            let input = responses_input_with(&history, &json!({}), preserve)
+            let input = responses_input_with(&history, &json!({}), true)
                 .unwrap_or_else(|error| panic!("{name}: input projection failed: {error}"));
-            validate_deepseek_input(&input, preserve)
+            validate_deepseek_input(&input, true)
                 .unwrap_or_else(|error| panic!("{name}: strict validation failed: {error}"));
         }
+
+        // 当前轮缺少 thinking（如模型自主返回 reasoning_tokens=0）时不合成空 reasoning 项，
+        // 也不事前关闭思考；若上游确实 400 拒绝，由 upstream::send_json 按需降级重试。
+        let zero_reasoning_turn = vec![
+            projected_user("hi"),
+            projected_assistant("", "", &[("fc_2", "run_command")]),
+            projected_tool("fc_2"),
+        ];
+        let input = responses_input_with(&zero_reasoning_turn, &json!({}), true).unwrap();
+        assert!(!input.iter().any(|item| item["type"] == json!("reasoning")));
+        validate_deepseek_input(&input, false).unwrap();
     }
 }

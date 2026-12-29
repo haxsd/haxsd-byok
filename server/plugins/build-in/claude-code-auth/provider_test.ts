@@ -339,6 +339,41 @@ Deno.test("omits thinking when a trailing tool call has no signed thinking block
   assert(!("output_config" in body), "effort must not be sent when thinking is omitted");
 });
 
+Deno.test("re-enables thinking once a new user message starts a fresh turn", () => {
+  const base = request();
+  const body = buildRequestBody({
+    model: { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5" },
+    resource: snapshot(account("mock-access-token")),
+    request: {
+      ...base,
+      messages: [
+        base.messages[0],
+        {
+          role: "assistant",
+          text: "",
+          thinking: "",
+          replayState: null,
+          toolCalls: [{ index: 0, callId: "toolu_2", name: "read_file", arguments: {} }],
+        },
+        {
+          role: "tool",
+          callId: "toolu_2",
+          name: "read_file",
+          content: "contents",
+          isError: false,
+          parts: [],
+        },
+        {
+          role: "user",
+          content: [{ type: "text", text: "next question" }],
+        },
+      ],
+    },
+  });
+
+  assertEquals(body.thinking, { type: "adaptive", display: "summarized" });
+});
+
 Deno.test("a 401 refreshes the token and retries the request once", async () => {
   const streamHeaders: Array<Record<string, string>> = [];
   let streams = 0;

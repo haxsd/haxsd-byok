@@ -149,9 +149,11 @@ async fn forward_inner(
     let thinking_disabled_by_budget =
         clamp_thinking_budget(&mut outgoing_value, effective_max_tokens);
 
-    clean_cross_protocol_redacted_thinking(&mut outgoing_value);
+    let stripped_cross_protocol_thinking =
+        clean_cross_protocol_redacted_thinking(&mut outgoing_value);
     normalize_mid_system_messages(&mut outgoing_value);
-    let missing_replay_signature = suppress_thinking_without_replay_signature(&mut outgoing_value);
+    let missing_replay_signature = stripped_cross_protocol_thinking
+        && suppress_thinking_without_replay_signature(&mut outgoing_value);
 
     let call_id = format!("claude-{}", uuid::Uuid::new_v4());
     let conversation_id = outgoing_value
@@ -733,11 +735,29 @@ fn suppress_thinking_without_replay_signature(body: &mut Value) -> bool {
     true
 }
 
-fn clean_cross_protocol_redacted_thinking(body: &mut Value) {
+fn clean_cross_protocol_redacted_thinking(body: &mut Value) -> bool {
     let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) else {
-        return;
+        return false;
     };
-    for message in messages {
+    let trailing_assistant_in_tool_loop = messages
+        .iter()
+        .rposition(|message| message.get("role").and_then(Value::as_str) == Some("assistant"))
+        .filter(|&assistant_index| {
+            !messages[assistant_index + 1..].iter().any(|message| {
+                if message.get("role").and_then(Value::as_str) != Some("user") {
+                    return false;
+                }
+                match message.get("content") {
+                    Some(Value::String(text)) => !text.is_empty(),
+                    Some(Value::Array(blocks)) => blocks.iter().any(|block| {
+                        block.get("type").and_then(Value::as_str) != Some("tool_result")
+                    }),
+                    _ => false,
+                }
+            })
+        });
+    let mut stripped_trailing = false;
+    for (index, message) in messages.iter_mut().enumerate() {
         let Some(content) = message.get_mut("content").and_then(Value::as_array_mut) else {
             continue;
         };
@@ -746,16 +766,21 @@ fn clean_cross_protocol_redacted_thinking(body: &mut Value) {
             if block.get("type").and_then(Value::as_str) != Some("redacted_thinking") {
                 return true;
             }
-            block
+            let remove = block
                 .get("data")
                 .and_then(Value::as_str)
-                .is_none_or(|data| !is_cross_protocol_redacted_thinking(data))
+                .is_some_and(is_cross_protocol_redacted_thinking);
+            if remove && trailing_assistant_in_tool_loop == Some(index) {
+                stripped_trailing = true;
+            }
+            !remove
         });
         // 整条 assistant 只剩被清掉的 redacted_thinking 时不能留空数组：上游会拒绝空 content。
         if before > 0 && content.is_empty() {
             content.push(json!({"type": "text", "text": "(thinking omitted)"}));
         }
     }
+    stripped_trailing
 }
 
 fn text_blocks_of(content: Option<&Value>) -> Vec<Value> {

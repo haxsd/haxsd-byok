@@ -1183,7 +1183,10 @@ fn thinking_and_effort_config(
     {
         return (None, None);
     }
-    if !trailing_turn_supports_thinking(messages) {
+    if messages
+        .as_array()
+        .is_some_and(|messages| !crate::provider::trailing_turn_supports_thinking(messages))
+    {
         return (None, None);
     }
     if let Some(configured) = thinking_budget_tokens {
@@ -1208,31 +1211,6 @@ fn thinking_and_effort_config(
         Some(json!({"type": "adaptive", "display": "summarized"})),
         effort.map(|effort| json!({"effort": effort})),
     )
-}
-
-/// Anthropic 要求工具续轮里回放上一条 assistant 的签名 thinking；
-/// 只有可见摘要（没有签名）时不能继续 thinking，否则上游直接 400。
-fn trailing_turn_supports_thinking(messages: &Value) -> bool {
-    let Some(messages) = messages.as_array() else {
-        return true;
-    };
-    let Some(blocks) = messages
-        .iter()
-        .rev()
-        .find(|message| message["role"] == "assistant")
-        .and_then(|message| message["content"].as_array())
-    else {
-        return true;
-    };
-    if !blocks.iter().any(|block| block["type"] == "tool_use") {
-        return true;
-    }
-    blocks.iter().any(|block| {
-        matches!(
-            block["type"].as_str(),
-            Some("thinking" | "redacted_thinking")
-        )
-    })
 }
 
 // ===================== 推理回放 =====================
