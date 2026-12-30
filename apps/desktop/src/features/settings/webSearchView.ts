@@ -50,6 +50,7 @@ const GROUP_BY_ID: Record<string, ProviderGroup> = {
   firecrawl: "commercial",
   parallel: "commercial",
   tinyfish: "commercial",
+  keenable: "commercial",
   anysearch: "commercial",
   opencode: "commercial",
 };
@@ -94,6 +95,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   firecrawl: "Firecrawl",
   parallel: "Parallel Search",
   tinyfish: "TinyFish Search",
+  keenable: "Keenable",
   anysearch: "AnySearch",
   opencode: "OpenCode Web Search",
 };

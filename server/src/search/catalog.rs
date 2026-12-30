@@ -308,6 +308,11 @@ pub fn entries() -> Vec<CatalogEntry> {
         ),
         api_row(&TINYFISH, true, "https://docs.tinyfish.ai/search-api"),
         api_row(
+            &KEENABLE,
+            true,
+            "https://docs.keenable.ai/api-reference/search",
+        ),
+        api_row(
             &ANYSEARCH,
             true,
             "https://www.anysearch.com/docs/api-endpoints/v1-search",
@@ -462,6 +467,22 @@ const TINYFISH: ApiConfig = ApiConfig {
     header: "x-api-key",
     prefix: "",
     body: ApiBody::None,
+    items: "/results",
+    title: "/title",
+    link: "/url",
+    snippet: "/snippet",
+    snippet_fallback: None,
+};
+
+// Keenable Search: POST https://api.keenable.ai/v1/search; X-API-Key required.
+// Body: { query, max_results }. Response: { query, mode, results: [{ title, url, snippet }] }.
+const KEENABLE: ApiConfig = ApiConfig {
+    id: "keenable",
+    url: "https://api.keenable.ai/v1/search",
+    auth: AuthKind::Required,
+    header: "x-api-key",
+    prefix: "",
+    body: ApiBody::Keenable,
     items: "/results",
     title: "/title",
     link: "/url",

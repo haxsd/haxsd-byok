@@ -134,7 +134,7 @@ fn input(strategy: SearchStrategy, enabled: &[&str]) -> WebSearchSettingsInput {
 fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
     let entries = catalog_entries();
     let ids: Vec<&str> = entries.iter().map(|entry| entry.id).collect();
-    assert_eq!(ids.len(), 36, "{ids:?}");
+    assert_eq!(ids.len(), 37, "{ids:?}");
     let mut unique = ids.clone();
     unique.sort();
     unique.dedup();
@@ -222,6 +222,7 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
             "firecrawl",
             "parallel",
             "tinyfish",
+            "keenable",
             "anysearch",
             "opencode",
         ]

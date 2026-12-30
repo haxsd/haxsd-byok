@@ -89,6 +89,8 @@ pub enum ApiBody {
     OpenCode,
     /// AnySearch `/v1/search`: `{"query": q, "max_results": 10}`.
     AnySearch,
+    /// Keenable `/v1/search`: `{"query": q, "max_results": 10}`.
+    Keenable,
     /// Firecrawl `/v2/search`: `{"query": q, "limit": 10}`.
     Firecrawl,
     /// Parallel Search v1: goal sentence + keyword query + fast mode; `max_results`
@@ -243,6 +245,7 @@ impl ApiEngine {
             ApiBody::None => Value::Null,
             ApiBody::OpenCode => serde_json::json!({ "query": clamp_query(query, 500) }),
             ApiBody::AnySearch => serde_json::json!({ "query": query, "max_results": 10 }),
+            ApiBody::Keenable => serde_json::json!({ "query": query, "max_results": 10 }),
             ApiBody::Firecrawl => serde_json::json!({ "query": query, "limit": 10 }),
             ApiBody::Parallel => serde_json::json!({
                 "objective": format!("Find information about: {query}"),
