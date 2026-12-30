@@ -356,16 +356,21 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         ));
     }
     {
+        let mut coverage = McpCatalogCoverage::default();
         let servers = context
             .mcp_meta_tool_options
             .as_ref()
             .into_iter()
             .flat_map(|options| &options.mcp_descriptors)
-            .filter_map(compile_mcp_descriptor)
+            .filter_map(|server| compile_mcp_descriptor(server, context, &mut coverage))
             .collect::<Vec<_>>();
         if !servers.is_empty() {
+            // Cursor 会把同一批 MCP 同时放进 context.tools 和 mcp_descriptors。
+            // tools 已经作为函数定义发给模型时，目录里再写一遍 description/schema
+            // 只会把开场上下文抬高一倍。
+            let intro = mcp_meta_tools_intro(coverage);
             sections.push(format!(
-                "<mcp_meta_tools>\nThe following MCP tools are available. Call a listed tool directly with CallMcpTool without calling GetMcpTools first. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate.\n<mcp_meta_tool_servers>\n{}\n</mcp_meta_tool_servers>\n</mcp_meta_tools>",
+                "<mcp_meta_tools>\n{intro}\n<mcp_meta_tool_servers>\n{}\n</mcp_meta_tool_servers>\n</mcp_meta_tools>",
                 servers.join("\n")
             ));
         }
@@ -373,7 +378,42 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
     sections.join("\n\n")
 }
 
-fn compile_mcp_descriptor(server: &pb::McpDescriptor) -> Option<String> {
+#[derive(Clone, Copy, Debug, Default)]
+struct McpCatalogCoverage {
+    exposed_as_function: bool,
+    unexposed_with_schema: bool,
+    unexposed_without_schema: bool,
+}
+
+fn mcp_meta_tools_intro(coverage: McpCatalogCoverage) -> &'static str {
+    match (
+        coverage.exposed_as_function,
+        coverage.unexposed_with_schema,
+        coverage.unexposed_without_schema,
+    ) {
+        (true, false, false) => {
+            "The following MCP tools are available as callable functions. Prefer the matching function tool. Use CallMcpTool with the server identifier and tool name only when the function tool is unavailable. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate."
+        }
+        (true, _, _) => {
+            "The following MCP tools are available. When a matching function tool is available, prefer calling it directly. Otherwise call the tool with CallMcpTool using the server identifier and tool name (directly when <input_schema> is present, or after calling GetMcpTools when it is omitted). If a call returns an error, use it to correct the arguments or authentication and retry when appropriate."
+        }
+        (false, true, false) => {
+            "The following MCP tools are available. Call a listed tool directly with CallMcpTool without calling GetMcpTools first. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate."
+        }
+        (false, true, true) | (false, false, true) => {
+            "The following MCP tools are available. Call a listed tool with CallMcpTool; if its entry includes <input_schema>, call it directly without calling GetMcpTools first, otherwise call GetMcpTools first to inspect its schema. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate."
+        }
+        (false, false, false) => {
+            "The following MCP tools are available. Call a listed tool directly with CallMcpTool without calling GetMcpTools first. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate."
+        }
+    }
+}
+
+fn compile_mcp_descriptor(
+    server: &pb::McpDescriptor,
+    context: &pb::RequestContext,
+    coverage: &mut McpCatalogCoverage,
+) -> Option<String> {
     if server.server_identifier.trim().is_empty() {
         return None;
     }
@@ -390,15 +430,27 @@ fn compile_mcp_descriptor(server: &pb::McpDescriptor) -> Option<String> {
             {
                 lines.push(format!("<definition_path>{}</definition_path>", xml(path)));
             }
-            if let Some(description) = tool
-                .description
-                .as_deref()
-                .filter(|value| !value.trim().is_empty())
-            {
-                lines.push(format!("<description>{}</description>", xml(description)));
+            let exposed = find_exposed_mcp_function(context, server, &tool.tool_name);
+            let keep_description = match exposed {
+                Some(function) => function.description.trim().is_empty(),
+                None => true,
+            };
+            if keep_description {
+                if let Some(description) = tool
+                    .description
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    lines.push(format!("<description>{}</description>", xml(description)));
+                }
             }
-            if let Some(schema) = mcp_input_schema(tool) {
+            if exposed.is_some() {
+                coverage.exposed_as_function = true;
+            } else if let Some(schema) = mcp_input_schema(tool) {
+                coverage.unexposed_with_schema = true;
                 lines.push(format!("<input_schema>{}</input_schema>", xml(&schema)));
+            } else {
+                coverage.unexposed_without_schema = true;
             }
             lines.push("</mcp_tool>".into());
             lines.join("\n")
@@ -417,6 +469,50 @@ fn compile_mcp_descriptor(server: &pb::McpDescriptor) -> Option<String> {
         xml(&server.server_identifier),
         tools.join("\n"),
     ))
+}
+
+fn has_mcp_input_schema(tool: &pb::McpToolDefinition) -> bool {
+    tool.input_schema_json
+        .as_deref()
+        .is_some_and(|value| !value.trim().is_empty())
+        || tool.input_schema.is_some()
+}
+
+fn find_exposed_mcp_function<'a>(
+    context: &'a pb::RequestContext,
+    server: &pb::McpDescriptor,
+    tool_name: &str,
+) -> Option<&'a pb::McpToolDefinition> {
+    let tool_name = tool_name.trim();
+    let server_id = server.server_identifier.trim();
+    let server_name = server.server_name.trim();
+    if tool_name.is_empty() || server_id.is_empty() {
+        return None;
+    }
+    let expected_id = normalize_tool_name(&format!("{server_id}-{tool_name}"));
+    let expected_name = (!server_name.is_empty() && server_name != server_id)
+        .then(|| normalize_tool_name(&format!("{server_name}-{tool_name}")));
+    context.tools.iter().find(|tool| {
+        let wire_name = tool.name.trim();
+        if wire_name.is_empty() || !has_mcp_input_schema(tool) {
+            return false;
+        }
+        let normalized_name = normalize_tool_name(wire_name);
+        if normalized_name == expected_id
+            || expected_name
+                .as_deref()
+                .is_some_and(|expected| normalized_name == expected)
+        {
+            return true;
+        }
+        let wire_tool = tool.tool_name.trim();
+        if wire_tool.is_empty() || wire_tool != tool_name {
+            return false;
+        }
+        let provider = tool.provider_identifier.trim();
+        !provider.is_empty()
+            && (provider == server_id || (!server_name.is_empty() && provider == server_name))
+    })
 }
 
 fn mcp_input_schema(tool: &pb::McpToolDescriptor) -> Option<String> {
@@ -842,6 +938,169 @@ mod tests {
             content: content.into(),
             ..Default::default()
         }
+    }
+
+    fn mcp_descriptor(server: &str, tool: &str, schema: &str) -> pb::McpDescriptor {
+        pb::McpDescriptor {
+            server_name: server.into(),
+            server_identifier: server.into(),
+            tools: vec![pb::McpToolDescriptor {
+                tool_name: tool.into(),
+                description: Some(format!("Describe {tool}")),
+                input_schema_json: Some(schema.into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn mcp_meta_tools_dedup_covers_exposed_unexposed_mixed_schemaless_and_suffix_boundaries() {
+        let schema = r#"{"type":"object","properties":{"q":{"type":"string"}}}"#;
+        let wire_tool = |name: &str, description: &str| pb::McpToolDefinition {
+            name: name.into(),
+            provider_identifier: "demo".into(),
+            tool_name: name.strip_prefix("demo-").unwrap_or(name).into(),
+            description: description.into(),
+            input_schema_json: Some(schema.into()),
+            ..Default::default()
+        };
+
+        // 1. 全部暴露为函数工具：省略 description 与 input_schema，引导语指向函数工具。
+        let all_exposed = pb::RequestContext {
+            tools: vec![wire_tool("demo-search", "Search demo docs")],
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                enabled: true,
+                mcp_descriptors: vec![mcp_descriptor("demo", "search", schema)],
+            }),
+            ..Default::default()
+        };
+        let text = compile_context(&all_exposed, "2026-09-28");
+        assert!(
+            text.contains("as callable functions. Prefer the matching function tool"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("<input_schema>") && !text.contains("Describe search"),
+            "{text}"
+        );
+
+        // 2. 未暴露且带内联 schema：保持原提示与 schema。
+        let none_exposed = pb::RequestContext {
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                enabled: true,
+                mcp_descriptors: vec![mcp_descriptor("demo", "search", schema)],
+            }),
+            ..Default::default()
+        };
+        let text = compile_context(&none_exposed, "2026-09-28");
+        assert!(
+            text.contains(
+                "Call a listed tool directly with CallMcpTool without calling GetMcpTools first"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("<input_schema>") && text.contains("Describe search"),
+            "{text}"
+        );
+
+        // 3. 未暴露且无内联 schema：不得宣称 callable functions，需提示先调 GetMcpTools。
+        let mut schemaless = mcp_descriptor("demo", "search", "");
+        schemaless.tools[0].input_schema_json = None;
+        let text = compile_context(
+            &pb::RequestContext {
+                mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                    enabled: true,
+                    mcp_descriptors: vec![schemaless],
+                }),
+                ..Default::default()
+            },
+            "2026-09-28",
+        );
+        assert!(text.contains("otherwise call GetMcpTools first"), "{text}");
+        assert!(!text.contains("callable functions"), "{text}");
+
+        // 4. 混合暴露：函数工具省略 schema，另一未暴露 server 保留 schema，引导语同时说明两者。
+        let mixed = pb::RequestContext {
+            tools: vec![wire_tool("demo-search", "")],
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                enabled: true,
+                mcp_descriptors: vec![
+                    mcp_descriptor("demo", "search", schema),
+                    mcp_descriptor("other", "fetch", schema),
+                ],
+            }),
+            ..Default::default()
+        };
+        let text = compile_context(&mixed, "2026-09-28");
+        assert!(
+            text.contains("prefer calling it directly") && text.contains("GetMcpTools"),
+            "{text}"
+        );
+        assert_eq!(text.matches("<input_schema>{").count(), 1, "{text}");
+        // 函数工具无 description 时保留描述符里的描述：
+        assert!(text.contains("Describe search"), "{text}");
+
+        // 5. 后缀碰撞（demo-file-read 不得误删未暴露的 read）与带点号名称对称归一化。
+        let collision = pb::RequestContext {
+            tools: vec![wire_tool("demo-file-read", "Read file")],
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                enabled: true,
+                mcp_descriptors: vec![pb::McpDescriptor {
+                    server_name: "demo".into(),
+                    server_identifier: "demo".into(),
+                    tools: vec![
+                        pb::McpToolDescriptor {
+                            tool_name: "file-read".into(),
+                            description: Some("file".into()),
+                            input_schema_json: Some(schema.into()),
+                            ..Default::default()
+                        },
+                        pb::McpToolDescriptor {
+                            tool_name: "read".into(),
+                            description: Some("short".into()),
+                            input_schema_json: Some(schema.into()),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+            }),
+            ..Default::default()
+        };
+        let text = compile_context(&collision, "2026-09-28");
+        assert_eq!(
+            text.matches("<input_schema>{").count(),
+            1,
+            "read schema must survive: {text}"
+        );
+        assert!(
+            text.contains("<description>short</description>")
+                && !text.contains("<description>file</description>"),
+            "{text}"
+        );
+
+        let dotted = pb::RequestContext {
+            tools: vec![pb::McpToolDefinition {
+                name: "demo_srv-read_file".into(),
+                provider_identifier: String::new(),
+                tool_name: String::new(),
+                description: "Read dotted".into(),
+                input_schema_json: Some(schema.into()),
+                ..Default::default()
+            }],
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                enabled: true,
+                mcp_descriptors: vec![mcp_descriptor("demo.srv", "read.file", schema)],
+            }),
+            ..Default::default()
+        };
+        let text = compile_context(&dotted, "2026-09-28");
+        assert!(
+            !text.contains("<input_schema>") && !text.contains("Describe read.file"),
+            "{text}"
+        );
     }
 
     #[test]
