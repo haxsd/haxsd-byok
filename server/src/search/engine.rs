@@ -1,17 +1,19 @@
 //! Coordinates search and fetch operations.
-use std::time::Duration;
+use std::{borrow::Cow, time::Duration};
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use scraper::{ElementRef, Html, Selector};
 use serde_json::Value;
 use url::Url;
 
+use crate::store::{CustomSearchMethod, CustomSearchProvider};
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SearchHit {
     pub title: String,
     pub url: String,
     pub chunk: String,
-    pub engines: Vec<&'static str>,
+    pub engines: Vec<String>,
     pub(crate) score: f64,
 }
 
@@ -20,13 +22,13 @@ impl SearchHit {
         title: impl Into<String>,
         url: impl Into<String>,
         chunk: impl Into<String>,
-        engines: Vec<&'static str>,
+        engines: impl IntoIterator<Item = impl Into<String>>,
     ) -> Self {
         Self {
             title: title.into(),
             url: url.into(),
             chunk: chunk.into(),
-            engines,
+            engines: engines.into_iter().map(Into::into).collect(),
             score: 0.0,
         }
     }
@@ -82,18 +84,11 @@ pub enum AuthKind {
 }
 
 /// Request body an API provider expects. `None` means no body (GET search).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ApiBody {
     None,
-    /// OpenCode Web Search: `{"query": q}`.
-    OpenCode,
-    /// AnySearch `/v1/search`: `{"query": q, "max_results": 10}`.
-    AnySearch,
     /// Firecrawl `/v2/search`: `{"query": q, "limit": 10}`.
     Firecrawl,
-    /// Parallel Search v1: goal sentence + keyword query + fast mode; `max_results`
-    /// lives inside `advanced_settings` on v1 (top-level is rejected with 422).
-    Parallel,
     /// DeepSeek Search `/v1/tools/search`: `{"query": q, "count": 10}`.
     DeepSeek,
     /// Tavily `/search`: `{"query": q, "max_results": 10, "search_depth": "basic"}`.
@@ -106,25 +101,27 @@ pub enum ApiBody {
     Bocha,
     /// Zhipu BigModel `/api/paas/v4/web_search`: `{"search_query": q, "search_engine": "search_std", "count": 10}`.
     Zhipu,
+    /// User-defined JSON object template parsed as JSON AST; `{{query}}` is substituted inside string leaves.
+    JsonTemplate(Value),
 }
 
 /// A hosted search API. `header`/`prefix` describe where the credential goes;
 /// `items`/`title`/`link`/`snippet` are JSON pointers into one result item.
 #[derive(Clone)]
 pub struct ApiEngine {
-    pub(crate) id: &'static str,
+    pub(crate) id: Cow<'static, str>,
     url: String,
     auth: AuthKind,
-    header: &'static str,
-    prefix: &'static str,
+    header: Cow<'static, str>,
+    prefix: Cow<'static, str>,
     body: ApiBody,
     /// Stored credential attached at build time; never serialized or logged.
     credential: Option<String>,
-    items: &'static str,
-    title: &'static str,
-    link: &'static str,
-    snippet: &'static str,
-    snippet_fallback: Option<&'static str>,
+    items: Cow<'static, str>,
+    title: Cow<'static, str>,
+    link: Cow<'static, str>,
+    snippet: Cow<'static, str>,
+    snippet_fallback: Option<Cow<'static, str>>,
 }
 
 impl std::fmt::Debug for ApiEngine {
@@ -152,7 +149,7 @@ impl std::fmt::Debug for ApiEngine {
 /// Static request shape of a hosted search API row. Data, not behaviour, so the catalog
 /// can hand it to the settings panel and tests can rebuild a row against a local stub
 /// without reaching the real provider.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ApiConfig {
     pub id: &'static str,
     pub url: &'static str,
@@ -184,17 +181,17 @@ impl ApiEngine {
         snippet: &'static str,
     ) -> Self {
         Self {
-            id,
+            id: Cow::Borrowed(id),
             url: url.into(),
             auth,
-            header,
-            prefix,
+            header: Cow::Borrowed(header),
+            prefix: Cow::Borrowed(prefix),
             body,
             credential: None,
-            items,
-            title,
-            link,
-            snippet,
+            items: Cow::Borrowed(items),
+            title: Cow::Borrowed(title),
+            link: Cow::Borrowed(link),
+            snippet: Cow::Borrowed(snippet),
             snippet_fallback: None,
         }
     }
@@ -203,28 +200,58 @@ impl ApiEngine {
     /// a row at a loopback stub; production passes `None`). When `endpoint` has no query
     /// string and the catalog URL carries a query template, preserve that template.
     pub fn from_config(config: &ApiConfig, endpoint: Option<&str>, key: Option<&str>) -> Self {
-        let url = match endpoint {
-            Some(base) => match (base.contains('?'), config.url.split_once('?')) {
-                (false, Some((_, query))) => format!("{base}?{query}"),
-                _ => base.to_owned(),
-            },
-            None => config.url.to_owned(),
-        };
+        let url = resolve_endpoint(config.url, endpoint);
         let mut engine = Self::new(
             config.id,
             url,
             config.auth,
             config.header,
             config.prefix,
-            config.body,
+            config.body.clone(),
             config.items,
             config.title,
             config.link,
             config.snippet,
         );
-        engine.snippet_fallback = config.snippet_fallback;
+        engine.snippet_fallback = config.snippet_fallback.map(Cow::Borrowed);
         engine.set_key(key.map(str::to_owned));
         engine
+    }
+
+    /// Build from a user-defined `CustomSearchProvider`. Validates configuration before use.
+    pub fn from_custom(
+        provider: &CustomSearchProvider,
+        endpoint: Option<&str>,
+        key: Option<&str>,
+    ) -> Result<Self, String> {
+        let config = provider.clone().normalized();
+        config.validate().map_err(|error| error.to_string())?;
+        let url = resolve_endpoint(&config.url, endpoint);
+        let body = match config.method {
+            CustomSearchMethod::Get => ApiBody::None,
+            CustomSearchMethod::Post => {
+                let parsed = serde_json::from_str::<Value>(&config.body_template)
+                    .map_err(|error| format!("invalid body_template: {error}"))?;
+                ApiBody::JsonTemplate(parsed)
+            }
+        };
+        let auth = config.auth_kind();
+        let mut engine = Self {
+            id: Cow::Owned(config.id.clone()),
+            url,
+            auth,
+            header: Cow::Owned(config.auth_header.clone()),
+            prefix: Cow::Owned(config.auth_prefix.clone()),
+            body,
+            credential: None,
+            items: Cow::Owned(config.items_path.clone()),
+            title: Cow::Owned(config.title_path.clone()),
+            link: Cow::Owned(config.link_path.clone()),
+            snippet: Cow::Owned(config.snippet_path.clone()),
+            snippet_fallback: None,
+        };
+        engine.set_key(key.map(str::to_owned));
+        Ok(engine)
     }
 
     /// The configured URL template. Used by tests asserting a row points where its docs say.
@@ -239,17 +266,9 @@ impl ApiEngine {
     }
 
     fn request_body(&self, query: &str) -> Value {
-        match self.body {
+        match &self.body {
             ApiBody::None => Value::Null,
-            ApiBody::OpenCode => serde_json::json!({ "query": clamp_query(query, 500) }),
-            ApiBody::AnySearch => serde_json::json!({ "query": query, "max_results": 10 }),
             ApiBody::Firecrawl => serde_json::json!({ "query": query, "limit": 10 }),
-            ApiBody::Parallel => serde_json::json!({
-                "objective": format!("Find information about: {query}"),
-                "search_queries": [query],
-                "mode": "fast",
-                "advanced_settings": { "max_results": 10 }
-            }),
             ApiBody::DeepSeek => serde_json::json!({ "query": query, "count": 10 }),
             ApiBody::Tavily => serde_json::json!({
                 "query": query,
@@ -273,6 +292,7 @@ impl ApiEngine {
                 "search_engine": "search_std",
                 "count": 10
             }),
+            ApiBody::JsonTemplate(template) => render_json_template(template, query),
         }
     }
 
@@ -301,8 +321,8 @@ impl ApiEngine {
         };
         request = request.header(reqwest::header::USER_AGENT, user_agent());
         if let Some(key) = key {
-            if self.auth != AuthKind::None {
-                request = request.header(self.header, format!("{}{}", self.prefix, key));
+            if self.auth != AuthKind::None && !self.header.is_empty() {
+                request = request.header(self.header.as_ref(), format!("{}{}", self.prefix, key));
             }
         }
         let response = request
@@ -325,11 +345,11 @@ impl ApiEngine {
         let value = serde_json::from_slice::<Value>(&body)
             .map_err(|error| format!("response failed: {error}"))?;
         self.check_envelope(&value)?;
-        let Some(items) = value.pointer(self.items).and_then(Value::as_array) else {
+        let Some(items) = value.pointer(self.items.as_ref()).and_then(Value::as_array) else {
             if self.is_valid_empty_envelope(&value) {
                 return Ok(Vec::new());
             }
-            return Err(format!("missing result array: {}", self.items));
+            return Err(missing_items_error(self.items.as_ref(), &value));
         };
         Ok(items
             .iter()
@@ -340,27 +360,7 @@ impl ApiEngine {
 
     /// Provider-level success markers that are not implied by HTTP 200.
     fn check_envelope(&self, value: &Value) -> Result<(), String> {
-        match self.id {
-            "opencode" => {
-                let provider = value.get("providerID").and_then(Value::as_str);
-                if provider != Some("opencode") {
-                    return Err(format!(
-                        "unexpected providerID: {}",
-                        provider.unwrap_or("<missing>")
-                    ));
-                }
-            }
-            "anysearch"
-                if value
-                    .get("code")
-                    .and_then(Value::as_i64)
-                    .is_some_and(|code| code != 0) =>
-            {
-                return Err(format!(
-                    "provider returned code {}",
-                    value.get("code").and_then(Value::as_i64).unwrap_or(0)
-                ));
-            }
+        match self.id.as_ref() {
             "bocha"
                 if value
                     .get("code")
@@ -377,7 +377,12 @@ impl ApiEngine {
             }
             _ => {}
         }
-        if value.get("error").is_some_and(|error| !error.is_null()) {
+        if value.get("error").is_some_and(|error| match error {
+            Value::Null => false,
+            Value::Bool(flag) => *flag,
+            Value::String(text) => !text.trim().is_empty(),
+            _ => true,
+        }) {
             return Err("provider returned an error response".into());
         }
         Ok(())
@@ -386,7 +391,7 @@ impl ApiEngine {
     /// Some providers omit the nested result array on a legitimate zero-hit response
     /// (e.g. Brave without `web`, Serper without `organic`, Bocha with `webPages: null`).
     fn is_valid_empty_envelope(&self, value: &Value) -> bool {
-        match self.id {
+        match self.id.as_ref() {
             "brave_api" => value.get("type").and_then(Value::as_str) == Some("search"),
             "serper" => value.get("searchParameters").is_some(),
             "bocha" => value.get("code").and_then(Value::as_i64) == Some(200),
@@ -397,29 +402,33 @@ impl ApiEngine {
     }
 
     fn parse_item(&self, item: &Value) -> Option<SearchHit> {
-        let url = canonical_url(&json_value_text(item.pointer(self.link)?))?;
-        let title = item
-            .pointer(self.title)
+        let url = canonical_url(&json_value_text(item.pointer(self.link.as_ref())?))?;
+        let title = (!self.title.is_empty())
+            .then(|| item.pointer(self.title.as_ref()))
+            .flatten()
             .map(json_value_text)
             .map(|value| plain_text(&value))
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| host_label(&url));
-        // Passage-like fields (Parallel excerpts, OpenCode content) are markdown/plain
+        // Passage-like fields (Exa highlights, DeepSeek summaries) are markdown/plain
         // text, not HTML fragments: collapse whitespace but keep literal characters.
-        let chunk = item
-            .pointer(self.snippet)
+        let chunk = (!self.snippet.is_empty())
+            .then(|| item.pointer(self.snippet.as_ref()))
+            .flatten()
             .map(json_value_text)
             .map(|value| collapse_whitespace(&value))
             .filter(|chunk| !chunk.is_empty())
             .or_else(|| {
                 self.snippet_fallback
+                    .as_deref()
+                    .filter(|pointer| !pointer.is_empty())
                     .and_then(|pointer| item.pointer(pointer))
                     .map(json_value_text)
                     .map(|value| collapse_whitespace(&value))
                     .filter(|chunk| !chunk.is_empty())
             })
             .unwrap_or_default();
-        Some(SearchHit::new(title, url, chunk, vec![self.id]))
+        Some(SearchHit::new(title, url, chunk, [self.id.as_ref()]))
     }
 }
 
@@ -587,11 +596,11 @@ impl JsonEngine {
 }
 
 impl SearchEngine {
-    pub(crate) fn id(&self) -> &'static str {
+    pub fn id(&self) -> &str {
         match self {
             Self::Html(engine) => engine.id,
             Self::Json(engine) => engine.id,
-            Self::Api(engine) => engine.id,
+            Self::Api(engine) => engine.id.as_ref(),
         }
     }
 
@@ -663,8 +672,55 @@ fn host_label(url: &str) -> String {
         .unwrap_or_else(|| url.to_owned())
 }
 
+fn resolve_endpoint(template_url: &str, endpoint: Option<&str>) -> String {
+    match endpoint {
+        Some(base) => match (base.contains('?'), template_url.split_once('?')) {
+            (false, Some((_, query))) => format!("{base}?{query}"),
+            _ => base.to_owned(),
+        },
+        None => template_url.to_owned(),
+    }
+}
+
+fn render_json_template(template: &Value, query: &str) -> Value {
+    match template {
+        Value::String(text) => Value::String(text.replace("{{query}}", query)),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| render_json_template(item, query))
+                .collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(key, value)| (key.clone(), render_json_template(value, query)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn missing_items_error(pointer: &str, value: &Value) -> String {
+    if let Some(object) = value.as_object() {
+        let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        const MAX_KEYS: usize = 12;
+        let truncated = keys.len() > MAX_KEYS;
+        keys.truncate(MAX_KEYS);
+        if keys.is_empty() {
+            return format!("missing result array: {pointer} (top-level keys: <empty object>)");
+        }
+        let suffix = if truncated { ", ..." } else { "" };
+        return format!(
+            "missing result array: {pointer} (top-level keys: {}{suffix})",
+            keys.join(", ")
+        );
+    }
+    format!("missing result array: {pointer}")
+}
+
 /// Text form of a JSON value: strings as-is, numbers as decimal, arrays of scalars
-/// joined by newlines (Parallel's `excerpts`), everything else empty.
+/// joined by newlines (Exa highlights / string arrays), everything else empty.
 fn json_value_text(value: &Value) -> String {
     match value {
         Value::String(value) => value.clone(),

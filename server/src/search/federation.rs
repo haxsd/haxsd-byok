@@ -11,6 +11,7 @@
 use std::{
     cmp::Ordering,
     collections::HashMap,
+    hash::{Hash, Hasher},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -18,7 +19,7 @@ use std::{
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use tokio::sync::OnceCell;
 
-use crate::store::{SearchStrategy, Store, WebSearchSettings};
+use crate::store::{CustomSearchProvider, SearchStrategy, Store, WebSearchSettings};
 
 use super::{catalog, catalog_entries, SearchEngine, SearchHit};
 
@@ -45,7 +46,7 @@ pub struct SearchPlan {
 
 impl SearchPlan {
     /// Engine ids in dispatch order (for tests and debug logs).
-    pub fn ids(&self) -> Vec<&'static str> {
+    pub fn ids(&self) -> Vec<&str> {
         self.engines.iter().map(SearchEngine::id).collect()
     }
 
@@ -74,7 +75,10 @@ impl SearchPlan {
                 .enabled
                 .iter()
                 .map(String::as_str)
-                .filter(|id| entries.iter().any(|e| e.id == *id))
+                .filter(|id| {
+                    entries.iter().any(|e| e.id == *id)
+                        || settings.custom_providers.iter().any(|c| c.id == *id)
+                })
                 .collect();
             if known.is_empty() {
                 return Err(SearchError(
@@ -89,6 +93,10 @@ impl SearchPlan {
                     entries
                         .iter()
                         .any(|e| e.id == *id && e.auth == super::AuthKind::Required)
+                        || settings
+                            .custom_providers
+                            .iter()
+                            .any(|c| c.id == *id && c.accepts_key())
                 })
                 .collect();
             if missing.is_empty() {
@@ -101,41 +109,72 @@ impl SearchPlan {
                 missing.join(", ")
             )));
         }
-        let chosen: Vec<&'static str> = match settings.strategy {
-            SearchStrategy::Multiple => eligible
-                .into_iter()
-                .filter(|id| entries.iter().any(|entry| entry.id == *id))
-                .collect(),
+        let chosen: Vec<String> = match settings.strategy {
+            SearchStrategy::Multiple => eligible,
             SearchStrategy::Single => {
                 // Preferred engine if it is enabled and eligible; otherwise the first
                 // eligible one in catalog order.
                 let preferred = settings
                     .single_provider
                     .as_deref()
-                    .and_then(|id| entries.iter().find(|entry| entry.id == id))
-                    .map(|entry| entry.id)
-                    .filter(|id| eligible.contains(id));
-                vec![preferred.unwrap_or(eligible[0])]
+                    .filter(|id| eligible.iter().any(|entry| entry == id))
+                    .map(str::to_owned);
+                vec![preferred.unwrap_or_else(|| eligible[0].clone())]
             }
         };
-        let engines = chosen
-            .iter()
-            .filter_map(|id| catalog::engine(id, settings.key(id)))
-            .collect();
-        let key_flags: Vec<String> = chosen
-            .iter()
-            .map(|id| {
-                format!(
+        let mut engines = Vec::with_capacity(chosen.len());
+        let mut built_ids = Vec::with_capacity(chosen.len());
+        let mut key_flags = Vec::with_capacity(chosen.len());
+        let mut custom_fingerprints = Vec::new();
+        for id in &chosen {
+            let built = if let Some(engine) = catalog::engine(id, settings.key(id)) {
+                Some(engine)
+            } else if let Some(custom) = settings
+                .custom_providers
+                .iter()
+                .find(|entry| entry.id == *id)
+            {
+                match super::ApiEngine::from_custom(custom, None, settings.key(id)) {
+                    Ok(engine) => {
+                        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                        serde_json::to_string(custom)
+                            .unwrap_or_default()
+                            .hash(&mut hasher);
+                        custom_fingerprints.push(format!("{id}:{:016x}", hasher.finish()));
+                        Some(SearchEngine::Api(engine))
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            provider = id.as_str(),
+                            %error,
+                            "skipping invalid custom web search provider"
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            if let Some(engine) = built {
+                built_ids.push(id.as_str());
+                key_flags.push(format!(
                     "{id}:{}",
                     settings.key(id).map(|_| "key").unwrap_or("nokey")
-                )
-            })
-            .collect();
+                ));
+                engines.push(engine);
+            }
+        }
+        if engines.is_empty() {
+            return Err(SearchError(
+                "no eligible local search engine: enabled engines are unavailable".to_owned(),
+            ));
+        }
         let fingerprint = format!(
-            "{:?}|{}|{}",
+            "{:?}|{}|{}|{}",
             settings.strategy,
-            chosen.join(","),
-            key_flags.join(",")
+            built_ids.join(","),
+            key_flags.join(","),
+            custom_fingerprints.join(",")
         );
         Ok(Self {
             engines,
@@ -206,7 +245,7 @@ impl WebSearch {
         }
     }
 
-    pub fn engine_ids(&self) -> Vec<&'static str> {
+    pub fn engine_ids(&self) -> Vec<&str> {
         self.engines.iter().map(SearchEngine::id).collect()
     }
 
@@ -421,8 +460,9 @@ pub fn resolve_plan(settings: &WebSearchSettings) -> Result<SearchPlan, SearchEr
 }
 
 /// Plan engine ids for one saved settings value (convenience for tests/CLI).
-pub fn resolve_plan_ids(settings: &WebSearchSettings) -> Result<Vec<&'static str>, SearchError> {
-    resolve_plan(settings).map(|plan| plan.ids())
+pub fn resolve_plan_ids(settings: &WebSearchSettings) -> Result<Vec<String>, SearchError> {
+    let plan = resolve_plan(settings)?;
+    Ok(plan.ids().into_iter().map(str::to_owned).collect())
 }
 
 /// Build a catalog API engine pointed at `origin` (tests: loopback stub) with `key`.
@@ -435,6 +475,17 @@ pub fn build_api_engine(id: &str, origin: &str, key: Option<&str>) -> Option<Sea
         Some(origin),
         key,
     )))
+}
+
+/// Build a user-defined API engine pointed at `origin` (tests: loopback stub) with `key`.
+pub fn build_custom_api_engine(
+    provider: &CustomSearchProvider,
+    origin: Option<&str>,
+    key: Option<&str>,
+) -> Result<SearchEngine, String> {
+    Ok(SearchEngine::Api(super::ApiEngine::from_custom(
+        provider, origin, key,
+    )?))
 }
 
 impl Default for WebSearch {
@@ -451,31 +502,92 @@ pub async fn test_provider(
     store: &Store,
     id: &str,
     override_key: Option<&str>,
+    custom_provider: Option<&CustomSearchProvider>,
 ) -> Result<(usize, Option<String>, u64), String> {
-    let entry = catalog_entries()
-        .into_iter()
-        .find(|entry| entry.id == id)
-        .ok_or_else(|| format!("unknown web search engine: {id}"))?;
-    if entry.auth == super::AuthKind::None {
-        return Err(format!("{id} needs no API key and cannot be tested here"));
-    }
-    let stored = if entry.accepts_key {
-        store
+    let engine = if let Some(draft) = custom_provider {
+        let normalized = draft.clone().normalized();
+        normalized.validate().map_err(|error| error.to_string())?;
+        let key = if normalized.accepts_key() {
+            let override_trimmed = override_key
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+                .map(str::to_owned);
+            match override_trimmed {
+                Some(key) => Some(key),
+                None => {
+                    let settings = store
+                        .web_search_settings()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    settings
+                        .custom_providers
+                        .iter()
+                        .find(|entry| entry.id == normalized.id)
+                        .filter(|saved| {
+                            let saved_origin =
+                                url::Url::parse(&saved.url).ok().map(|url| url.origin());
+                            let draft_origin = url::Url::parse(&normalized.url)
+                                .ok()
+                                .map(|url| url.origin());
+                            saved_origin.is_some()
+                                && saved_origin == draft_origin
+                                && saved
+                                    .auth_header
+                                    .eq_ignore_ascii_case(&normalized.auth_header)
+                        })
+                        .and_then(|_| settings.key(&normalized.id).map(str::to_owned))
+                }
+            }
+        } else {
+            None
+        };
+        SearchEngine::Api(super::ApiEngine::from_custom(
+            &normalized,
+            None,
+            key.as_deref(),
+        )?)
+    } else if let Some(entry) = catalog_entries().into_iter().find(|entry| entry.id == id) {
+        if entry.auth == super::AuthKind::None {
+            return Err(format!("{id} needs no API key and cannot be tested here"));
+        }
+        let stored = if entry.accepts_key {
+            store
+                .web_search_settings()
+                .await
+                .map_err(|error| error.to_string())?
+                .key(entry.id)
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        let key = override_key
+            .map(str::trim)
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .or(stored);
+        catalog::engine(entry.id, key.as_deref())
+            .ok_or_else(|| format!("unsupported engine: {id}"))?
+    } else {
+        let settings = store
             .web_search_settings()
             .await
-            .map_err(|error| error.to_string())?
-            .key(entry.id)
-            .map(str::to_owned)
-    } else {
-        None
+            .map_err(|error| error.to_string())?;
+        let custom = settings
+            .custom_providers
+            .iter()
+            .find(|entry| entry.id == id)
+            .ok_or_else(|| format!("unknown web search engine: {id}"))?;
+        let key = if custom.accepts_key() {
+            let override_trimmed = override_key
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+                .map(str::to_owned);
+            override_trimmed.or_else(|| settings.key(&custom.id).map(str::to_owned))
+        } else {
+            None
+        };
+        SearchEngine::Api(super::ApiEngine::from_custom(custom, None, key.as_deref())?)
     };
-    let key = override_key
-        .map(str::trim)
-        .filter(|key| !key.is_empty())
-        .map(str::to_owned)
-        .or(stored);
-    let engine = catalog::engine(entry.id, key.as_deref())
-        .ok_or_else(|| format!("unsupported engine: {id}"))?;
     let client = crate::network::client(store)
         .await
         .map_err(|error| error.to_string())?;
@@ -494,7 +606,7 @@ pub async fn test_provider(
     }
 }
 
-fn merge(merged: &mut HashMap<String, SearchHit>, engine: &'static str, results: Vec<SearchHit>) {
+fn merge(merged: &mut HashMap<String, SearchHit>, engine: &str, results: Vec<SearchHit>) {
     for (rank, mut result) in results.into_iter().enumerate() {
         let score = 1.0 / (RRF_K + rank as f64 + 1.0);
         match merged.get_mut(&result.url) {
@@ -503,9 +615,9 @@ fn merge(merged: &mut HashMap<String, SearchHit>, engine: &'static str, results:
                 // engine listing a URL more than once is still one list, so
                 // only its best rank counts; a later repeat contributes
                 // nothing but its snippet.
-                if !existing.engines.contains(&engine) {
+                if !existing.engines.iter().any(|id| id == engine) {
                     existing.score += score;
-                    existing.engines.push(engine);
+                    existing.engines.push(engine.to_owned());
                 }
                 if result.chunk.len() > existing.chunk.len() {
                     existing.chunk = result.chunk;

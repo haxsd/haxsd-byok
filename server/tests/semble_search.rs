@@ -323,8 +323,8 @@ async fn two_engines_agreeing_on_a_url_merge_into_one_hit() {
         .find(|hit| hit.url == "https://example.com/gamma")
         .expect("the shared URL must survive the merge");
     assert_eq!(shared.engines.len(), 2, "{:?}", shared.engines);
-    assert!(shared.engines.contains(&"html-stub"));
-    assert!(shared.engines.contains(&"json-stub"));
+    assert!(shared.engines.iter().any(|id| id == "html-stub"));
+    assert!(shared.engines.iter().any(|id| id == "json-stub"));
     // 各引擎内部出现的 URL 不会重复。
     let mut urls = results
         .iter()
@@ -541,7 +541,10 @@ fn the_built_in_catalog_exposes_its_engines() {
     let ids = search.engine_ids();
 
     assert!(ids.len() >= 3, "{ids:?}");
-    assert!(ids.contains(&"google") && ids.contains(&"bing"), "{ids:?}");
+    assert!(
+        ids.contains(&"bing") && ids.contains(&"wikipedia"),
+        "{ids:?}"
+    );
     let mut unique = ids.clone();
     unique.sort();
     unique.dedup();

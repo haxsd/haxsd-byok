@@ -665,6 +665,23 @@ export interface ExternalApiSettings {
 /** 本机内置 WebSearch 工具的搜索策略。只影响内置引擎，不影响 MCP 搜索或模型服务商自带联网。 */
 export type SearchStrategy = "multiple" | "single";
 
+export type CustomSearchMethod = "GET" | "POST";
+
+/** 用户自定义的 REST 搜索源配置（非凭据字段；Key 单独通过 keys 保存，明文永不回传）。 */
+export interface CustomSearchProvider {
+  id: string;
+  name: string;
+  method: CustomSearchMethod;
+  url: string;
+  auth_header: string;
+  auth_prefix: string;
+  body_template: string;
+  items_path: string;
+  title_path: string;
+  link_path: string;
+  snippet_path: string;
+}
+
 /** 设置面板里的一行搜索源。凭据只以 `key_configured` 布尔值表示，明文永不回传。 */
 export interface WebSearchProvider {
   id: string;
@@ -677,6 +694,7 @@ export interface WebSearchProvider {
   enabled: boolean;
   docs_url: string;
   default_enabled: boolean;
+  custom?: boolean;
 }
 
 export interface WebSearchSettingsView {
@@ -684,6 +702,7 @@ export interface WebSearchSettingsView {
   enabled: string[];
   single_provider: string | null;
   providers: WebSearchProvider[];
+  custom_providers: CustomSearchProvider[];
 }
 
 /** PUT /settings/web-search：keys 里空串表示沿用已保存的凭据；clear_keys 显式删除。 */
@@ -693,6 +712,7 @@ export interface WebSearchSettingsInput {
   single_provider: string | null;
   keys?: Record<string, string>;
   clear_keys?: string[];
+  custom_providers?: CustomSearchProvider[];
 }
 
 /** "测试"按钮的结果：一次真实最小搜索。带 Key 的提供方测试会按其计费规则收费。 */
@@ -2005,7 +2025,12 @@ export const api = {
   setExternalApiSettings: (settings: ExternalApiSettings) => request<ExternalApiSettings>("/settings/external-api", { method: "PUT", body: JSON.stringify(settings) }),
   webSearchSettings: (signal?: AbortSignal) => request<WebSearchSettingsView>("/settings/web-search", { signal }),
   setWebSearchSettings: (settings: WebSearchSettingsInput) => request<WebSearchSettingsView>("/settings/web-search", { method: "PUT", body: JSON.stringify(settings) }),
-  testWebSearchProvider: (id: string, key?: string) => request<WebSearchTestResult>("/settings/web-search/test", { method: "POST", body: JSON.stringify({ id, key }) }),
+  testWebSearchProvider: (id: string, key?: string, customProvider?: CustomSearchProvider) => {
+    const payload: { id: string; key?: string; custom_provider?: CustomSearchProvider } = { id };
+    if (key !== undefined) payload.key = key;
+    if (customProvider !== undefined) payload.custom_provider = customProvider;
+    return request<WebSearchTestResult>("/settings/web-search/test", { method: "POST", body: JSON.stringify(payload) });
+  },
   pricingSettings: (signal?: AbortSignal) => request<TokenPricingSettings>("/settings/pricing", { signal }).then(usablePricing),
   setModelPricing: (modelHash: string, pricing: ModelTokenPricing) => request<TokenPricingSettings>(`/settings/pricing/${encodeURIComponent(modelHash)}`, { method: "PUT", body: JSON.stringify(pricing) }).then(usablePricing),
   removeModelPricing: (modelHash: string) => request<TokenPricingSettings>(`/settings/pricing/${encodeURIComponent(modelHash)}`, { method: "DELETE" }).then(usablePricing),

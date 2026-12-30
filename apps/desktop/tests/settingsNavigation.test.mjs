@@ -57,7 +57,7 @@ test("advanced port and harness health controls stay hidden until developer mode
 
 test("web search setting is searchable by engine and provider names", async () => {
   const { settingsSections, visibleSettingsSections, visibleSettingsItems } = await navigation();
-  for (const query of ["搜索引擎", "websearch", "WEB 搜索", "tinyfish", "opencode", "duckduckgo", "MCP 搜索"]) {
+  for (const query of ["搜索引擎", "websearch", "WEB 搜索", "tavily", "firecrawl", "searxng", "自定义", "duckduckgo", "MCP 搜索"]) {
     const shown = visibleSettingsSections(settingsSections(false), "general", query);
     assert.deepEqual(shown.flatMap(section => section.items.map(item => item.id)), ["web-search"], query);
     assert.equal(visibleSettingsItems(settingsSections(false), "general", query).has("web-search"), true, query);

@@ -164,9 +164,10 @@ impl ControlService {
         &self,
         id: &str,
         key: Option<&str>,
+        custom_provider: Option<&crate::store::CustomSearchProvider>,
     ) -> crate::store::WebSearchTestResult {
         let started = std::time::Instant::now();
-        match crate::search::test_provider(&self.store, id, key).await {
+        match crate::search::test_provider(&self.store, id, key, custom_provider).await {
             Ok((hits, first_title, duration_ms)) => crate::store::WebSearchTestResult {
                 ok: true,
                 hits,

@@ -82,14 +82,6 @@ pub fn entries() -> Vec<CatalogEntry> {
     vec![
         // ── General web (HTML scraped) ────────────────────────────────────
         row(
-            "google",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.google.com/",
-        ),
-        row(
             "bing",
             "html",
             false,
@@ -104,22 +96,6 @@ pub fn entries() -> Vec<CatalogEntry> {
             AuthKind::None,
             false,
             "https://search.brave.com/",
-        ),
-        row(
-            "duckduckgo",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://html.duckduckgo.com/",
-        ),
-        row(
-            "startpage",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.startpage.com/",
         ),
         row(
             "yahoo",
@@ -138,30 +114,6 @@ pub fn entries() -> Vec<CatalogEntry> {
             "https://www.mojeek.com/",
         ),
         row(
-            "qwant",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.qwant.com/",
-        ),
-        row(
-            "ecosia",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.ecosia.org/",
-        ),
-        row(
-            "yandex",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://yandex.com/",
-        ),
-        row(
             "baidu",
             "html",
             false,
@@ -169,40 +121,7 @@ pub fn entries() -> Vec<CatalogEntry> {
             false,
             "https://www.baidu.com/",
         ),
-        row(
-            "sogou",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.sogou.com/",
-        ),
-        row(
-            "so360",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://www.so.com/",
-        ),
-        row(
-            "naver",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://search.naver.com/",
-        ),
-        row(
-            "seznam",
-            "html",
-            false,
-            AuthKind::None,
-            false,
-            "https://search.seznam.cz/",
-        ),
-        // DuckDuckGo's JS-free "Lite" page (the original `html.duckduckgo.com/html/`
-        // row above is kept as-is).
+        // DuckDuckGo's JS-free "Lite" page.
         row(
             "duckduckgo_lite",
             "html",
@@ -268,14 +187,6 @@ pub fn entries() -> Vec<CatalogEntry> {
             true,
             "https://arxiv.org/search/",
         ),
-        row(
-            "crossref",
-            "json",
-            false,
-            AuthKind::None,
-            true,
-            "https://api.crossref.org/",
-        ),
         // ── Commercial search APIs (bring your own key) ──────────────────
         api_row(&DEEPSEEK, true, "https://api-docs.deepseek.com/"),
         api_row(
@@ -300,22 +211,6 @@ pub fn entries() -> Vec<CatalogEntry> {
             &FIRECRAWL,
             true,
             "https://docs.firecrawl.dev/features/search",
-        ),
-        api_row(
-            &PARALLEL,
-            true,
-            "https://docs.parallel.ai/search/search-quickstart",
-        ),
-        api_row(&TINYFISH, true, "https://docs.tinyfish.ai/search-api"),
-        api_row(
-            &ANYSEARCH,
-            true,
-            "https://www.anysearch.com/docs/api-endpoints/v1-search",
-        ),
-        api_row(
-            &OPENCODE,
-            true,
-            "https://opencode.ai/docs/console/websearch/",
         ),
     ]
 }
@@ -453,38 +348,6 @@ const ZHIPU: ApiConfig = ApiConfig {
     snippet_fallback: None,
 };
 
-// TinyFish Search: GET https://api.search.tinyfish.ai/?query=… ; X-API-Key required;
-// free daily allowance on Hobby, then 429. Response: { results: [{ title, url, snippet }] }.
-const TINYFISH: ApiConfig = ApiConfig {
-    id: "tinyfish",
-    url: "https://api.search.tinyfish.ai/?query={query}",
-    auth: AuthKind::Required,
-    header: "x-api-key",
-    prefix: "",
-    body: ApiBody::None,
-    items: "/results",
-    title: "/title",
-    link: "/url",
-    snippet: "/snippet",
-    snippet_fallback: None,
-};
-
-// AnySearch /v1/search: POST JSON {query, max_results}; Authorization: Bearer only when a
-// key is saved (anonymous per-IP daily quota otherwise). Response: { data: { results: [{ title, url, snippet }] } }.
-const ANYSEARCH: ApiConfig = ApiConfig {
-    id: "anysearch",
-    url: "https://api.anysearch.com/v1/search",
-    auth: AuthKind::Optional,
-    header: "authorization",
-    prefix: "Bearer ",
-    body: ApiBody::AnySearch,
-    items: "/data/results",
-    title: "/title",
-    link: "/url",
-    snippet: "/snippet",
-    snippet_fallback: None,
-};
-
 // Firecrawl /v2/search: POST JSON {query, limit}; Authorization: Bearer required.
 // Response: { success, data: { web: [{ title, url, description }] } }.
 const FIRECRAWL: ApiConfig = ApiConfig {
@@ -501,38 +364,6 @@ const FIRECRAWL: ApiConfig = ApiConfig {
     snippet_fallback: None,
 };
 
-// Parallel Search v1: POST JSON {objective, search_queries, mode, advanced_settings.max_results};
-// x-api-key required. Response: { results: [{ title, url, excerpts: [...] }] }.
-const PARALLEL: ApiConfig = ApiConfig {
-    id: "parallel",
-    url: "https://api.parallel.ai/v1/search",
-    auth: AuthKind::Required,
-    header: "x-api-key",
-    prefix: "",
-    body: ApiBody::Parallel,
-    items: "/results",
-    title: "/title",
-    link: "/url",
-    snippet: "/excerpts",
-    snippet_fallback: None,
-};
-
-// OpenCode Console Web Search HTTP API: POST JSON {query}; Authorization: Bearer oc_sk_… required.
-// Response: { providerID: "opencode", results: [{ title, url, content }] } (title may be missing).
-const OPENCODE: ApiConfig = ApiConfig {
-    id: "opencode",
-    url: "https://opencode.ai/console/api/websearch",
-    auth: AuthKind::Required,
-    header: "authorization",
-    prefix: "Bearer ",
-    body: ApiBody::OpenCode,
-    items: "/results",
-    title: "/title",
-    link: "/url",
-    snippet: "/content",
-    snippet_fallback: None,
-};
-
 fn api_row(config: &'static ApiConfig, accepts_key: bool, docs_url: &'static str) -> CatalogEntry {
     CatalogEntry {
         id: config.id,
@@ -541,7 +372,7 @@ fn api_row(config: &'static ApiConfig, accepts_key: bool, docs_url: &'static str
         auth: config.auth,
         docs_url,
         default_enabled: false,
-        api: Some(*config),
+        api: Some(config.clone()),
     }
 }
 
@@ -555,16 +386,8 @@ pub fn api_config(id: &str) -> Option<ApiConfig> {
 
 /// Build one engine by id. `key` is the stored credential for this provider
 /// (ignored for rows that accept none). `None` when the id is unknown.
-pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine> {
+pub(crate) fn engine(id: &str, key: Option<&str>) -> Option<SearchEngine> {
     let engine = match id {
-        "google" => html!(
-            "google",
-            "https://www.google.com/search?q={query}&num=10",
-            "div.MjjYud",
-            "h3",
-            "a",
-            "div.VwiC3b"
-        ),
         "bing" => html!(
             "bing",
             "https://www.bing.com/search?q={query}&count=10",
@@ -581,14 +404,6 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
             "a",
             ".snippet-description"
         ),
-        "duckduckgo" => html!(
-            "duckduckgo",
-            "https://html.duckduckgo.com/html/?q={query}",
-            ".result",
-            ".result__a",
-            ".result__a",
-            ".result__snippet"
-        ),
         // DuckDuckGo's JS-free "Lite" page. Rows are `tr` blocks; organic results carry
         // `a.result-link` and `.result-snippet`, the surrounding ad rows do not.
         "duckduckgo_lite" => html!(
@@ -598,14 +413,6 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
             "a.result-link",
             "a.result-link",
             ".result-snippet"
-        ),
-        "startpage" => html!(
-            "startpage",
-            "https://www.startpage.com/sp/search?query={query}",
-            ".w-gl__result",
-            ".w-gl__result-title",
-            "a.w-gl__result-title",
-            ".w-gl__description"
         ),
         "yahoo" => html!(
             "yahoo",
@@ -623,30 +430,6 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
             "h2 a",
             ".s"
         ),
-        "qwant" => html!(
-            "qwant",
-            "https://www.qwant.com/?q={query}&t=web",
-            "article",
-            "h2",
-            "a",
-            "p"
-        ),
-        "ecosia" => html!(
-            "ecosia",
-            "https://www.ecosia.org/search?q={query}",
-            "article",
-            "h2",
-            "a",
-            "p"
-        ),
-        "yandex" => html!(
-            "yandex",
-            "https://yandex.com/search/?text={query}",
-            ".serp-item",
-            "h2",
-            "h2 a",
-            ".OrganicTextContentSpan"
-        ),
         "baidu" => html!(
             "baidu",
             "https://www.baidu.com/s?wd={query}",
@@ -654,38 +437,6 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
             "h3",
             "h3 a",
             ".c-abstract"
-        ),
-        "sogou" => html!(
-            "sogou",
-            "https://www.sogou.com/web?query={query}",
-            ".vrwrap",
-            "h3",
-            "h3 a",
-            ".str_info"
-        ),
-        "so360" => html!(
-            "so360",
-            "https://www.so.com/s?q={query}",
-            ".res-list",
-            "h3",
-            "h3 a",
-            ".res-desc"
-        ),
-        "naver" => html!(
-            "naver",
-            "https://search.naver.com/search.naver?query={query}",
-            ".total_wrap",
-            ".total_tit",
-            "a.total_tit",
-            ".dsc_txt"
-        ),
-        "seznam" => html!(
-            "seznam",
-            "https://search.seznam.cz/?q={query}",
-            ".Result",
-            ".Result-title",
-            "a.Result-title",
-            ".Result-description"
         ),
         "wikipedia" => json!(
             "wikipedia",
@@ -744,14 +495,6 @@ pub(crate) fn engine(id: &'static str, key: Option<&str>) -> Option<SearchEngine
             "p.title",
             "p.list-title a",
             "span.abstract-full"
-        ),
-        "crossref" => json!(
-            "crossref",
-            "https://api.crossref.org/works?query={query}&rows=10",
-            "/message/items",
-            "/title/0",
-            "/URL",
-            "/abstract"
         ),
         // ── Commercial search APIs ───────────────────────────────────────
         // A keyed row without a credential still builds: eligibility is decided by the

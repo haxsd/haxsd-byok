@@ -101,6 +101,18 @@
         }
       ]
     },
+    "015eaaf3fc0c04c6": {
+      "source": "对接任意 JSON REST 搜索接口或自建 SearXNG，支持 GET/POST、自定义认证 Header 与 JSON Pointer 映射。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 59,
+          "column": 27
+        }
+      ]
+    },
     "0164f80178a2f12a": {
       "source": "全部模型",
       "kind": "text",
@@ -343,6 +355,18 @@
         }
       ]
     },
+    "03b11112dc970014": {
+      "source": "接口地址",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 221,
+          "column": 16
+        }
+      ]
+    },
     "0468ee76ee3da30e": {
       "source": "刷新数据",
       "kind": "text",
@@ -445,6 +469,11 @@
           "file": "features/settings/VisionSettingsCard.tsx",
           "line": 94,
           "column": 67
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 502,
+          "column": 31
         }
       ]
     },
@@ -679,6 +708,18 @@
         }
       ]
     },
+    "06b3021753f7aab7": {
+      "source": "自定义搜索源 ID 后缀只能包含 48 位以内的小写字母、数字、下划线或连字符。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 30,
+          "column": 30
+        }
+      ]
+    },
     "06d293f9144d9511": {
       "source": "压缩摘要",
       "kind": "text",
@@ -868,6 +909,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 331,
           "column": 19
+        }
+      ]
+    },
+    "088aa2cdfc0be1f4": {
+      "source": "API Key（密钥）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 267,
+          "column": 16
         }
       ]
     },
@@ -1249,6 +1302,18 @@
         }
       ]
     },
+    "0c83385835606e58": {
+      "source": "摘要字段路径必须留空或以 / 开头。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 46,
+          "column": 33
+        }
+      ]
+    },
     "0cb6d5895e280aef": {
       "source": "无法读取系统管理员策略；本地路由状态暂时无法确认；撤销接管仍可用。",
       "kind": "text",
@@ -1258,6 +1323,18 @@
           "file": "features/codex/CodexConflictCard.tsx",
           "line": 63,
           "column": 45
+        }
+      ]
+    },
+    "0d1131cb4c9df47a": {
+      "source": "指向响应 JSON 中的结果数组（以 / 开头）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 304,
+          "column": 17
         }
       ]
     },
@@ -1439,8 +1516,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 338,
-          "column": 62
+          "line": 476,
+          "column": 70
         }
       ]
     },
@@ -1501,9 +1578,14 @@
           "column": 95
         },
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 156,
+          "column": 20
+        },
+        {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 357,
-          "column": 49
+          "line": 496,
+          "column": 55
         }
       ]
     },
@@ -1769,8 +1851,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 260,
-          "column": 17
+          "line": 364,
+          "column": 19
         }
       ]
     },
@@ -1806,9 +1888,14 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 363,
+          "column": 60
+        },
+        {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 362,
-          "column": 86
+          "line": 513,
+          "column": 92
         }
       ]
     },
@@ -1939,7 +2026,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 206,
+          "line": 213,
           "column": 15
         }
       ]
@@ -2045,6 +2132,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 196,
           "column": 92
+        }
+      ]
+    },
+    "15fe8a74472690a2": {
+      "source": "POST 请求必须填写 JSON 请求体模板。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 38,
+          "column": 36
         }
       ]
     },
@@ -2478,13 +2577,13 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 279,
-          "column": 22
+          "line": 383,
+          "column": 24
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 285,
-          "column": 24
+          "line": 389,
+          "column": 26
         }
       ]
     },
@@ -2773,6 +2872,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 300,
           "column": 15
+        }
+      ]
+    },
+    "1c96df209341a01b": {
+      "source": "认证前缀不能超过 32 个可见 ASCII 字符，也不能包含换行。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 37,
+          "column": 35
         }
       ]
     },
@@ -3582,8 +3693,8 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 243,
-          "column": 12
+          "line": 347,
+          "column": 14
         }
       ]
     },
@@ -4058,18 +4169,6 @@
         }
       ]
     },
-    "29a728cf4ac18dc0": {
-      "source": "需要自备 API Key 的服务（AnySearch 可匿名使用但额度很低）。测试按钮会发起一次真实搜索，按其计费规则可能收费。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 54,
-          "column": 31
-        }
-      ]
-    },
     "29f9d8a4e5b48397": {
       "source": "Claude Desktop 会话、Agent 和工具",
       "kind": "text",
@@ -4140,6 +4239,18 @@
         }
       ]
     },
+    "2b07d1ce830c6320": {
+      "source": "预览测试",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 156,
+          "column": 32
+        }
+      ]
+    },
     "2b2edbb5e2c4047e": {
       "source": "可清理",
       "kind": "text",
@@ -4149,6 +4260,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 227,
           "column": 16
+        }
+      ]
+    },
+    "2b54af7fad6836c3": {
+      "source": "结果数组路径",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 302,
+          "column": 18
         }
       ]
     },
@@ -4183,6 +4306,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 54,
           "column": 7
+        }
+      ]
+    },
+    "2c94c429ca9977c9": {
+      "source": "标题字段路径",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 330,
+          "column": 18
         }
       ]
     },
@@ -4377,6 +4512,11 @@
           "column": 79
         },
         {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 543,
+          "column": 20
+        },
+        {
           "file": "shared/ui/ConfirmDialog.tsx",
           "line": 4,
           "column": 123
@@ -4409,6 +4549,23 @@
           "file": "features/settings/PricingSettingsCard.tsx",
           "line": 171,
           "column": 11
+        }
+      ]
+    },
+    "2d1b9f46b0e8c5e9": {
+      "source": "请求方式",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 207,
+          "column": 44
+        },
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 210,
+          "column": 22
         }
       ]
     },
@@ -4663,6 +4820,16 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 474,
           "column": 68
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 507,
+          "column": 31
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 544,
+          "column": 21
         }
       ]
     },
@@ -4773,6 +4940,18 @@
           "file": "features/plugins/PluginResourcePanels.tsx",
           "line": 426,
           "column": 56
+        }
+      ]
+    },
+    "303c54ec2d1cdd9e": {
+      "source": "自定义搜索源已保存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 288,
+          "column": 15
         }
       ]
     },
@@ -4974,6 +5153,18 @@
           "file": "features/settings/ExternalApiSettingsCard.tsx",
           "line": 120,
           "column": 21
+        }
+      ]
+    },
+    "3230507828e313ca": {
+      "source": "请求体模板不是合法的 JSON。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 40,
+          "column": 35
         }
       ]
     },
@@ -5498,8 +5689,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 302,
-          "column": 86
+          "line": 406,
+          "column": 88
         }
       ]
     },
@@ -5577,8 +5768,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 282,
-          "column": 17
+          "line": 386,
+          "column": 19
         }
       ]
     },
@@ -5703,6 +5894,18 @@
           "file": "features/tutorial/TutorialPage.tsx",
           "line": 239,
           "column": 47
+        }
+      ]
+    },
+    "36e756d8168979c3": {
+      "source": "已存在相同 ID 的自定义搜索源。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 31,
+          "column": 33
         }
       ]
     },
@@ -6001,7 +6204,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 172,
+          "line": 179,
           "column": 15
         }
       ]
@@ -6218,7 +6421,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 53,
+          "line": 57,
           "column": 31
         }
       ]
@@ -7417,6 +7620,18 @@
         }
       ]
     },
+    "46564edac966760b": {
+      "source": "例如：自建 SearXNG",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 182,
+          "column": 26
+        }
+      ]
+    },
     "46e0c0c8939fd081": {
       "source": "需要 API Key",
       "kind": "text",
@@ -7424,7 +7639,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 62,
+          "line": 67,
           "column": 31
         }
       ]
@@ -7450,8 +7665,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 281,
-          "column": 17
+          "line": 385,
+          "column": 19
         }
       ]
     },
@@ -7558,6 +7773,18 @@
           "file": "features/claude/ClaudeSettingsPage.tsx",
           "line": 324,
           "column": 11
+        }
+      ]
+    },
+    "478e2b9120ae008a": {
+      "source": "可留空；指向每条结果的摘要文本。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 344,
+          "column": 17
         }
       ]
     },
@@ -7761,6 +7988,18 @@
         }
       ]
     },
+    "4947f3a5fa20beb5": {
+      "source": "结果数组路径必须以 / 开头（JSON Pointer）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 43,
+          "column": 31
+        }
+      ]
+    },
     "496a4193859c7ec0": {
       "source": "端口、上游地址与文件路径",
       "kind": "text",
@@ -7939,6 +8178,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 278,
           "column": 58
+        }
+      ]
+    },
+    "4a65f57790f4a323": {
+      "source": "留空表示无需认证（如自建 SearXNG）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 241,
+          "column": 17
         }
       ]
     },
@@ -8524,9 +8775,14 @@
       ],
       "refs": [
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 358,
+          "column": 13
+        },
+        {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 361,
-          "column": 25
+          "line": 512,
+          "column": 31
         }
       ]
     },
@@ -8633,8 +8889,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 373,
-          "column": 42
+          "line": 526,
+          "column": 44
         }
       ]
     },
@@ -8813,6 +9069,18 @@
         }
       ]
     },
+    "52032cf9f90025ac": {
+      "source": "编辑自定义搜索 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 149,
+          "column": 36
+        }
+      ]
+    },
     "52038c73816557b0": {
       "source": "先处理上方提示的配置占用",
       "kind": "text",
@@ -8967,6 +9235,18 @@
           "file": "features/settings/CompactionSettingsCard.tsx",
           "line": 131,
           "column": 48
+        }
+      ]
+    },
+    "534ea69045ff24ca": {
+      "source": "请求体模板必须是 JSON 对象。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 41,
+          "column": 37
         }
       ]
     },
@@ -9262,8 +9542,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 307,
-          "column": 12
+          "line": 411,
+          "column": 14
         }
       ]
     },
@@ -9324,6 +9604,18 @@
           "file": "features/settings/HarnessClientsSettingsCard.tsx",
           "line": 79,
           "column": 33
+        }
+      ]
+    },
+    "58123335067564a8": {
+      "source": "仅保存在本机服务端，不回传到界面。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 268,
+          "column": 67
         }
       ]
     },
@@ -9696,6 +9988,18 @@
         }
       ]
     },
+    "5e31c45b073a96a5": {
+      "source": "自定义搜索 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 50,
+          "column": 27
+        }
+      ]
+    },
     "5e3b293a69a25d2b": {
       "source": "网关配置",
       "kind": "text",
@@ -9964,13 +10268,13 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 257,
-          "column": 22
+          "line": 361,
+          "column": 24
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 264,
-          "column": 24
+          "line": 368,
+          "column": 26
         }
       ]
     },
@@ -10258,27 +10562,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1236,
+          "line": 1256,
           "column": 21
         },
         {
           "file": "shared/api.ts",
-          "line": 1404,
+          "line": 1424,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1429,
+          "line": 1449,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1465,
+          "line": 1485,
           "column": 29
         },
         {
           "file": "shared/api.ts",
-          "line": 1608,
+          "line": 1628,
           "column": 29
         }
       ]
@@ -10300,6 +10604,18 @@
         }
       ]
     },
+    "6330ea22a45b0592": {
+      "source": "标题字段路径必须留空或以 / 开头。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 45,
+          "column": 31
+        }
+      ]
+    },
     "6338af63bb9eb560": {
       "source": "模型映射不能为空；留空时请选择「使用默认模型」。",
       "kind": "text",
@@ -10309,6 +10625,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 102,
           "column": 51
+        }
+      ]
+    },
+    "63912a0137ac8147": {
+      "source": "认证 Header",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 240,
+          "column": 18
         }
       ]
     },
@@ -10322,8 +10650,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 300,
-          "column": 43
+          "line": 404,
+          "column": 45
         }
       ]
     },
@@ -10689,6 +11017,20 @@
           "file": "features/settings/HarnessHealthCard.tsx",
           "line": 340,
           "column": 22
+        }
+      ]
+    },
+    "65f4e6126eb09bf5": {
+      "source": "认证 Header 不能使用保留请求头：{header}",
+      "kind": "template",
+      "placeholders": [
+        "header"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 36,
+          "column": 36
         }
       ]
     },
@@ -11205,27 +11547,27 @@
         },
         {
           "file": "shared/api.ts",
-          "line": 1244,
+          "line": 1264,
           "column": 20
         },
         {
           "file": "shared/api.ts",
-          "line": 1404,
+          "line": 1424,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1429,
+          "line": 1449,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1465,
+          "line": 1485,
           "column": 41
         },
         {
           "file": "shared/api.ts",
-          "line": 1608,
+          "line": 1628,
           "column": 41
         }
       ]
@@ -11264,8 +11606,8 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 357,
-          "column": 61
+          "line": 496,
+          "column": 67
         }
       ]
     },
@@ -11487,8 +11829,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 374,
-          "column": 21
+          "line": 527,
+          "column": 23
         }
       ]
     },
@@ -11569,7 +11911,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1908,
+          "line": 1928,
           "column": 23
         }
       ]
@@ -11581,8 +11923,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 268,
-          "column": 59
+          "line": 372,
+          "column": 61
         }
       ]
     },
@@ -11641,8 +11983,20 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 259,
-          "column": 17
+          "line": 363,
+          "column": 19
+        }
+      ]
+    },
+    "6e522d4e2cf1390c": {
+      "source": "标识 ID",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 188,
+          "column": 18
         }
       ]
     },
@@ -11720,8 +12074,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 324,
-          "column": 26
+          "line": 456,
+          "column": 32
         }
       ]
     },
@@ -12128,8 +12482,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 329,
-          "column": 103
+          "line": 464,
+          "column": 110
         }
       ]
     },
@@ -12140,7 +12494,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 45,
+          "line": 48,
           "column": 31
         }
       ]
@@ -12432,8 +12786,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 244,
-          "column": 18
+          "line": 348,
+          "column": 20
         }
       ]
     },
@@ -12533,7 +12887,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1895,
+          "line": 1915,
           "column": 43
         }
       ]
@@ -13264,7 +13618,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1157,
+          "line": 1177,
           "column": 11
         },
         {
@@ -13380,7 +13734,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 155,
+          "line": 162,
           "column": 13
         }
       ]
@@ -13800,6 +14154,18 @@
         }
       ]
     },
+    "85e894200570c8e7": {
+      "source": "一键预设模板",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 162,
+          "column": 47
+        }
+      ]
+    },
     "864597982c308d72": {
       "source": "已开启静默启动",
       "kind": "text",
@@ -13821,6 +14187,20 @@
           "file": "features/devin/devinConnectionView.ts",
           "line": 205,
           "column": 13
+        }
+      ]
+    },
+    "8649a5506165a68f": {
+      "source": "确认删除「{name}」？其已保存的 API Key 也会一并清除。",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 548,
+          "column": 33
         }
       ]
     },
@@ -13932,6 +14312,18 @@
         }
       ]
     },
+    "86de88533029dc51": {
+      "source": "添加自定义搜索 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 149,
+          "column": 55
+        }
+      ]
+    },
     "873145b412103f29": {
       "source": "左右滑动查看",
       "kind": "text",
@@ -13975,8 +14367,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 329,
-          "column": 88
+          "line": 464,
+          "column": 95
         }
       ]
     },
@@ -14013,7 +14405,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 61,
+          "line": 66,
           "column": 28
         }
       ]
@@ -14123,8 +14515,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 372,
-          "column": 41
+          "line": 525,
+          "column": 43
         }
       ]
     },
@@ -14260,8 +14652,20 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 267,
-          "column": 61
+          "line": 371,
+          "column": 63
+        }
+      ]
+    },
+    "8aec83a5599d477e": {
+      "source": "每条结果中指向结果链接的 JSON Pointer。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 318,
+          "column": 17
         }
       ]
     },
@@ -14332,7 +14736,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1841,
+          "line": 1861,
           "column": 23
         }
       ]
@@ -14452,7 +14856,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 44,
+          "line": 47,
           "column": 28
         }
       ]
@@ -15030,6 +15434,18 @@
         }
       ]
     },
+    "93ae315fbb5c0bea": {
+      "source": "认证 Header 名称格式无效。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 35,
+          "column": 35
+        }
+      ]
+    },
     "940a168911ade998": {
       "source": "每页条数",
       "kind": "text",
@@ -15174,8 +15590,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 303,
-          "column": 85
+          "line": 407,
+          "column": 87
         }
       ]
     },
@@ -15576,6 +15992,18 @@
         }
       ]
     },
+    "9a5a5483192eee44": {
+      "source": "认证前缀",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 253,
+          "column": 18
+        }
+      ]
+    },
     "9a84733cc9ab1706": {
       "source": "资源详情",
       "kind": "text",
@@ -15607,7 +16035,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1170,
+          "line": 1190,
           "column": 11
         }
       ]
@@ -15691,7 +16119,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 235,
+          "line": 338,
           "column": 76
         }
       ]
@@ -15842,6 +16270,25 @@
           "file": "features/calls/CallFacts.tsx",
           "line": 190,
           "column": 17
+        }
+      ]
+    },
+    "9c857cb227b4e683": {
+      "source": "GET 请求地址必须包含 {token} 占位符",
+      "kind": "template",
+      "placeholders": [
+        "token"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 34,
+          "column": 38
+        },
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 224,
+          "column": 13
         }
       ]
     },
@@ -16097,8 +16544,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 252,
-          "column": 17
+          "line": 356,
+          "column": 19
         }
       ]
     },
@@ -16278,7 +16725,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 52,
+          "line": 56,
           "column": 28
         }
       ]
@@ -16417,6 +16864,18 @@
         }
       ]
     },
+    "a17f964708aea32f": {
+      "source": "链接字段路径",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 316,
+          "column": 18
+        }
+      ]
+    },
     "a1a42cd9b16e2162": {
       "source": "应用设置",
       "kind": "text",
@@ -16455,6 +16914,18 @@
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
           "line": 139,
           "column": 16
+        }
+      ]
+    },
+    "a1c04d1a5b7007f2": {
+      "source": "GET（查询参数）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 214,
+          "column": 58
         }
       ]
     },
@@ -16592,6 +17063,11 @@
           "column": 124
         },
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 153,
+          "column": 18
+        },
+        {
           "file": "features/settings/ExternalApiSettingsCard.tsx",
           "line": 106,
           "column": 112
@@ -16618,7 +17094,7 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 237,
+          "line": 340,
           "column": 31
         },
         {
@@ -16699,6 +17175,18 @@
           "file": "features/harness/HarnessCapabilities.tsx",
           "line": 56,
           "column": 7
+        }
+      ]
+    },
+    "a402b97b71a86a06": {
+      "source": "已保存密钥；留空保持不变，填写新值可替换。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 268,
+          "column": 38
         }
       ]
     },
@@ -17324,6 +17812,20 @@
         }
       ]
     },
+    "a92e08b35a9d6dc6": {
+      "source": "已删除自定义搜索源 {name}",
+      "kind": "template",
+      "placeholders": [
+        "name"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 327,
+          "column": 15
+        }
+      ]
+    },
     "a93632bb21f21ad9": {
       "source": "压缩前的完整历史",
       "kind": "text",
@@ -17355,8 +17857,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 310,
-          "column": 12
+          "line": 414,
+          "column": 14
         }
       ]
     },
@@ -17381,6 +17883,11 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 204,
           "column": 25
+        },
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 175,
+          "column": 18
         }
       ]
     },
@@ -17454,8 +17961,25 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 364,
-          "column": 112
+          "line": 515,
+          "column": 142
+        }
+      ]
+    },
+    "aa11d3ad7c0b6e29": {
+      "source": "标准 POST 模板",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 165,
+          "column": 14
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 438,
+          "column": 21
         }
       ]
     },
@@ -17547,6 +18071,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 52,
           "column": 56
+        }
+      ]
+    },
+    "aacfd7643cda9460": {
+      "source": "尚未添加自定义搜索 API。可从预设模板快速开始或手动配置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 432,
+          "column": 25
         }
       ]
     },
@@ -17815,6 +18351,18 @@
         }
       ]
     },
+    "ad5f1527d679865a": {
+      "source": "POST（JSON 请求体）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 213,
+          "column": 59
+        }
+      ]
+    },
     "ad6a60ee93d3ba3e": {
       "source": "正在加载调用详情…",
       "kind": "text",
@@ -17916,6 +18464,18 @@
         }
       ]
     },
+    "ae3676ce6bbb8a0e": {
+      "source": "添加自定义 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 429,
+          "column": 19
+        }
+      ]
+    },
     "ae5882f620923720": {
       "source": "Codex 配置已恢复，但最终收据无法清理；请重试撤销。",
       "kind": "text",
@@ -17949,6 +18509,18 @@
           "file": "features/settings/StorageSettingsCard.tsx",
           "line": 171,
           "column": 14
+        }
+      ]
+    },
+    "ae8189929c07785b": {
+      "source": "链接字段路径必须以 / 开头（JSON Pointer）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 44,
+          "column": 30
         }
       ]
     },
@@ -18135,6 +18707,18 @@
         }
       ]
     },
+    "afd2f2e0c0c87c12": {
+      "source": "摘要字段路径",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 343,
+          "column": 18
+        }
+      ]
+    },
     "afd4b783536b8297": {
       "source": "收起",
       "kind": "text",
@@ -18259,6 +18843,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 94,
           "column": 79
+        }
+      ]
+    },
+    "b0fcfc9765cfc23c": {
+      "source": "可留空；留空时使用链接域名作为标题。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 331,
+          "column": 17
         }
       ]
     },
@@ -18777,6 +19373,18 @@
         }
       ]
     },
+    "b74013816be9f1d4": {
+      "source": "显示名称长度必须为 1–64 个字符。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 32,
+          "column": 25
+        }
+      ]
+    },
     "b75a46aad3e7c132": {
       "source": "非缓存输入：{tokens}",
       "kind": "template",
@@ -18979,8 +19587,8 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 253,
-          "column": 76
+          "line": 357,
+          "column": 78
         },
         {
           "file": "shell/AppErrorBoundary.tsx",
@@ -19368,7 +19976,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1919,
+          "line": 1939,
           "column": 43
         }
       ]
@@ -19397,8 +20005,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 352,
-          "column": 23
+          "line": 490,
+          "column": 31
         }
       ]
     },
@@ -20049,6 +20657,18 @@
         }
       ]
     },
+    "c1d00857b42944b7": {
+      "source": "自定义搜索源 ID 必须以 custom: 开头。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 29,
+          "column": 30
+        }
+      ]
+    },
     "c1e98892a77f7a19": {
       "source": "{count} 条/页",
       "kind": "template",
@@ -20394,7 +21014,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 63,
+          "line": 68,
           "column": 26
         }
       ]
@@ -20454,8 +21074,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 347,
-          "column": 66
+          "line": 485,
+          "column": 74
         }
       ]
     },
@@ -20504,6 +21124,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 405,
           "column": 23
+        }
+      ]
+    },
+    "c6e02742fb0836cf": {
+      "source": "JSON 请求体模板不能超过 16 KiB。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 39,
+          "column": 40
         }
       ]
     },
@@ -20859,9 +21491,14 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 274,
+          "column": 67
+        },
+        {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 338,
-          "column": 87
+          "line": 476,
+          "column": 95
         }
       ]
     },
@@ -21058,6 +21695,18 @@
         }
       ]
     },
+    "cbd91939bc41750b": {
+      "source": "接口地址必须是有效的 http 或 https URL。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 33,
+          "column": 24
+        }
+      ]
+    },
     "cbf2d66fcdd53def": {
       "source": "配置无法解析",
       "kind": "text",
@@ -21199,6 +21848,18 @@
           "file": "features/codex/codexConnectionView.ts",
           "line": 57,
           "column": 61
+        }
+      ]
+    },
+    "cd8273baeafe1f29": {
+      "source": "已保存 · 留空保持不变",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 274,
+          "column": 47
         }
       ]
     },
@@ -21356,6 +22017,18 @@
         }
       ]
     },
+    "ced03fb2da516f57": {
+      "source": "需要自备 API Key 的主流商业搜索服务。测试按钮会发起一次真实搜索，按其计费规则可能收费。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 58,
+          "column": 31
+        }
+      ]
+    },
     "cedd63c2df1ace97": {
       "source": "Devin 的设置里已经有一组外部端点。强制接管会覆盖它们并保留备份；撤销接管时恢复。请先完全退出 Devin。",
       "kind": "text",
@@ -21399,8 +22072,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 337,
-          "column": 35
+          "line": 475,
+          "column": 43
         }
       ]
     },
@@ -21463,6 +22136,18 @@
           "file": "features/harness/harnessErrorText.ts",
           "line": 66,
           "column": 88
+        }
+      ]
+    },
+    "cf91b2474fe39763": {
+      "source": "删除自定义搜索 API",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 541,
+          "column": 14
         }
       ]
     },
@@ -21574,8 +22259,20 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 144,
+          "line": 151,
           "column": 15
+        }
+      ]
+    },
+    "d120f2b5e78b34d1": {
+      "source": "拼接在 API Key 前面；保留尾部空格（如 Bearer ）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 254,
+          "column": 17
         }
       ]
     },
@@ -22129,6 +22826,20 @@
         }
       ]
     },
+    "d74af2bf450443ba": {
+      "source": "JSON 模板必须在字符串值中包含 {token}",
+      "kind": "template",
+      "placeholders": [
+        "token"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 42,
+          "column": 44
+        }
+      ]
+    },
     "d75abe6507a8afd2": {
       "source": "前缀缓存骤降",
       "kind": "text",
@@ -22288,9 +22999,14 @@
       ],
       "refs": [
         {
-          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "file": "features/settings/CustomSearchProviderModal.tsx",
           "line": 361,
-          "column": 191
+          "column": 47
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 512,
+          "column": 197
         }
       ]
     },
@@ -22327,6 +23043,20 @@
           "file": "features/plugins/integrationPill.ts",
           "line": 71,
           "column": 80
+        }
+      ]
+    },
+    "d970b789c43e1ef8": {
+      "source": "合法 JSON 对象，在字符串值中使用 {token} 替换为搜索词。",
+      "kind": "template",
+      "placeholders": [
+        "token"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 285,
+          "column": 15
         }
       ]
     },
@@ -22405,6 +23135,23 @@
         }
       ]
     },
+    "daa5d1dec486e071": {
+      "source": "自建 SearXNG 模板",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 168,
+          "column": 14
+        },
+        {
+          "file": "features/settings/WebSearchSettingsCard.tsx",
+          "line": 443,
+          "column": 21
+        }
+      ]
+    },
     "daab5efec37b97fa": {
       "source": "有效数据占数据库文件 {percent}%",
       "kind": "template",
@@ -22440,6 +23187,25 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 398,
           "column": 23
+        }
+      ]
+    },
+    "dac21debaf96b460": {
+      "source": "例如：{example}",
+      "kind": "template",
+      "placeholders": [
+        "example"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 232,
+          "column": 15
+        },
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 233,
+          "column": 15
         }
       ]
     },
@@ -22842,6 +23608,18 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 305,
           "column": 37
+        }
+      ]
+    },
+    "deb80f9bdb12da67": {
+      "source": "POST 请求将向此地址发送 JSON 请求体。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 225,
+          "column": 13
         }
       ]
     },
@@ -23267,9 +24045,14 @@
           "column": 7
         },
         {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 363,
+          "column": 13
+        },
+        {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 362,
-          "column": 25
+          "line": 513,
+          "column": 31
         }
       ]
     },
@@ -24012,8 +24795,8 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 289,
-          "column": 35
+          "line": 393,
+          "column": 37
         }
       ]
     },
@@ -24202,7 +24985,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 60,
+          "line": 65,
           "column": 27
         }
       ]
@@ -24393,7 +25176,7 @@
       "refs": [
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 46,
+          "line": 49,
           "column": 31
         }
       ]
@@ -24662,6 +25445,23 @@
           "file": "features/settings/UpdateCard.tsx",
           "line": 224,
           "column": 44
+        }
+      ]
+    },
+    "f12ca6322b662029": {
+      "source": "请求体 JSON 模板",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 283,
+          "column": 16
+        },
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 293,
+          "column": 23
         }
       ]
     },
@@ -24999,6 +25799,18 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 158,
           "column": 23
+        }
+      ]
+    },
+    "f51e0ded3249e850": {
+      "source": "以 custom: 开头，仅含小写字母、数字、下划线或连字符；编辑时不可修改。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CustomSearchProviderModal.tsx",
+          "line": 190,
+          "column": 17
         }
       ]
     },
@@ -26085,13 +26897,13 @@
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 237,
+          "line": 340,
           "column": 19
         },
         {
           "file": "features/settings/WebSearchSettingsCard.tsx",
-          "line": 347,
-          "column": 54
+          "line": 485,
+          "column": 62
         }
       ]
     }

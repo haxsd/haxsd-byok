@@ -1,0 +1,86 @@
+@use "../../styles/typography" as type;
+
+.form {
+  display: grid;
+  gap: var(--oa-space-3);
+}
+
+.presetBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--oa-space-2);
+  padding: 8px 10px;
+  border-radius: var(--oa-radius-sm, 6px);
+  border: 1px solid var(--oa-border);
+  background: var(--vscode-sideBar-background, transparent);
+}
+
+.presetLabel {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
+
+.presetActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oa-space-2);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oa-space-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oa-space-3);
+  flex-wrap: wrap;
+}
+
+.rowLabel {
+  font-size: type.$font-size-base;
+  font-weight: 500;
+}
+
+.codeTextarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px;
+  font-family: var(--oa-code-font, monospace);
+  font-size: type.$font-size-xs;
+  line-height: 1.45;
+  color: var(--vscode-input-foreground, inherit);
+  background: var(--vscode-input-background, transparent);
+  border: 1px solid var(--vscode-input-border, rgba(127, 127, 127, 0.35));
+  border-radius: var(--oa-radius-sm, 6px);
+  outline: none;
+
+  &:focus-visible {
+    border-color: var(--vscode-focusBorder, #4d9fff);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.testOk,
+.testFail {
+  font-size: type.$font-size-xs;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.testOk {
+  color: var(--oa-ok);
+}
+
+.testFail {
+  color: var(--oa-bad);
+}

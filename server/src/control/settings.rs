@@ -8,10 +8,10 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::store::{
-    CommitPromptLocale, CommitSettings, CompactionSettings, DesktopSettings, DesktopSettingsPatch,
-    ModelTokenPricing, PortSettings, ProxySettings, ProxySettingsInput, StatisticsStorage,
-    StatisticsStorageScope, TabSettings, TokenPricingSettings, WebSearchSettingsInput,
-    WebSearchSettingsView, WebSearchTestResult,
+    CommitPromptLocale, CommitSettings, CompactionSettings, CustomSearchProvider, DesktopSettings,
+    DesktopSettingsPatch, ModelTokenPricing, PortSettings, ProxySettings, ProxySettingsInput,
+    StatisticsStorage, StatisticsStorageScope, TabSettings, TokenPricingSettings,
+    WebSearchSettingsInput, WebSearchSettingsView, WebSearchTestResult,
 };
 
 use super::{ControlService, ObservabilitySettings};
@@ -240,13 +240,18 @@ pub async fn update_web_search(
     Ok(Json(service.set_web_search_settings(input).await?))
 }
 
-/// JSON body for the "test this provider" button: `{ id, key? }`.
+/// JSON body for the "test this provider" button: `{ id, key?, custom_provider? }`.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WebSearchTestInput {
+    #[serde(default)]
     pub id: String,
     /// Optional unsaved key typed in the panel; when absent the stored key is used.
     #[serde(default)]
     pub key: Option<String>,
+    /// Optional unsaved custom provider draft for preview testing.
+    #[serde(default)]
+    pub custom_provider: Option<CustomSearchProvider>,
 }
 
 /// One real search with the named provider. The UI copy states keyed tests are
@@ -257,7 +262,11 @@ pub async fn test_web_search(
 ) -> Result<Json<WebSearchTestResult>> {
     Ok(Json(
         service
-            .test_web_search_provider(&input.id, input.key.as_deref())
+            .test_web_search_provider(
+                &input.id,
+                input.key.as_deref(),
+                input.custom_provider.as_ref(),
+            )
             .await,
     ))
 }

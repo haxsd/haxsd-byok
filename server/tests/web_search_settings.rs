@@ -2,15 +2,19 @@
 //! production uses (`WebSearch::managed(store)`).
 //!
 //! What this pins:
-//! - The catalog exposes the new providers; keyed providers are off by default and are
-//!   not eligible without a stored key.
+//! - The catalog exposes the 8 mainstream commercial providers; keyed providers are off
+//!   by default and are not eligible without a stored key.
 //! - "Disable all" is silent: `search()` returns a typed disabled error with zero
 //!   outbound requests and no cache entry for the disabled state.
 //! - Single-engine mode picks the preferred eligible engine (or falls back to the first);
 //!   multiple mode keeps catalog order and skips ineligible ids.
-//! - A settings change changes the plan fingerprint, so the same query is re-searched.
-//! - Each API provider sends the documented method/header/body and parses the
-//!   documented response shape (TinyFish / AnySearch / Firecrawl / Parallel / OpenCode).
+//! - A settings change (built-in or custom provider config) changes the plan fingerprint,
+//!   so the same query is re-searched.
+//! - Each built-in commercial provider sends the documented method/header/body and
+//!   parses the documented response shape.
+//! - User-defined custom search APIs support GET/POST, custom auth headers/prefix,
+//!   AST-level `{{query}}` template substitution, JSON Pointer extraction, top-level
+//!   key diagnostics, validation, and unsaved preview testing without leaking keys.
 //! - Missing keys and provider HTTP errors never reach the network / echo the body.
 //!
 //! The stub servers listen on loopback; the managed client follows the store's proxy
@@ -27,9 +31,13 @@ use axum::{
     response::{IntoResponse, Response},
     Router,
 };
-use cursor_server::search::{build_api_engine, catalog_entries, resolve_plan_ids, WebSearch};
+use cursor_server::search::{
+    build_api_engine, build_custom_api_engine, catalog_entries, resolve_plan, resolve_plan_ids,
+    test_provider, WebSearch,
+};
 use cursor_server::store::{
-    ProxyMode, ProxySettingsInput, SearchStrategy, Store, WebSearchSettingsInput,
+    CustomSearchMethod, CustomSearchProvider, ProxyMode, ProxySettingsInput, SearchStrategy, Store,
+    WebSearchSettingsInput,
 };
 
 async fn test_store() -> (tempfile::TempDir, Store) {
@@ -59,6 +67,7 @@ struct Seen {
     authorization: String,
     x_api_key: String,
     x_subscription_token: String,
+    x_custom_auth: String,
     body: String,
 }
 
@@ -107,6 +116,7 @@ async fn echo(
         authorization: header_text("authorization"),
         x_api_key: header_text("x-api-key"),
         x_subscription_token: header_text("x-subscription-token"),
+        x_custom_auth: header_text("x-custom-auth"),
         body: String::from_utf8_lossy(&body).into_owned(),
     });
     let json = stub.respond.lock().unwrap().clone();
@@ -125,21 +135,71 @@ fn input(strategy: SearchStrategy, enabled: &[&str]) -> WebSearchSettingsInput {
         single_provider: None,
         keys: Default::default(),
         clear_keys: vec![],
+        custom_providers: None,
+    }
+}
+
+fn strs(ids: &[String]) -> Vec<&str> {
+    ids.iter().map(String::as_str).collect()
+}
+
+fn sample_custom_post() -> CustomSearchProvider {
+    CustomSearchProvider {
+        id: "custom:acme".into(),
+        name: "Acme Search".into(),
+        method: CustomSearchMethod::Post,
+        url: "https://api.acme.test/v1/search".into(),
+        auth_header: "x-custom-auth".into(),
+        auth_prefix: "Token ".into(),
+        body_template: r#"{"query": "{{query}}", "nested": {"q": "{{query}}", "limit": 5}}"#.into(),
+        items_path: "/data/items".into(),
+        title_path: "/headline".into(),
+        link_path: "/href".into(),
+        snippet_path: "/body".into(),
+    }
+}
+
+fn sample_custom_searxng(url: &str) -> CustomSearchProvider {
+    CustomSearchProvider {
+        id: "custom:searxng".into(),
+        name: "Self-hosted SearXNG".into(),
+        method: CustomSearchMethod::Get,
+        url: url.into(),
+        auth_header: String::new(),
+        auth_prefix: String::new(),
+        body_template: String::new(),
+        items_path: "/results".into(),
+        title_path: "/title".into(),
+        link_path: "/url".into(),
+        snippet_path: "/content".into(),
     }
 }
 
 // ── catalog & eligibility ───────────────────────────────────────────────────────
 
 #[test]
-fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
+fn catalog_exposes_21_curated_rows_with_eight_mainstream_commercial_apis_without_duplicates() {
     let entries = catalog_entries();
     let ids: Vec<&str> = entries.iter().map(|entry| entry.id).collect();
-    assert_eq!(ids.len(), 36, "{ids:?}");
+    assert_eq!(ids.len(), 21, "{ids:?}");
     let mut unique = ids.clone();
     unique.sort();
     unique.dedup();
     assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
     for id in [
+        "bing",
+        "brave",
+        "yahoo",
+        "mojeek",
+        "baidu",
+        "duckduckgo_lite",
+        "wikipedia",
+        "github",
+        "stackoverflow",
+        "crates_io",
+        "npm",
+        "pypi",
+        "arxiv",
         "deepseek",
         "tavily",
         "brave_api",
@@ -147,14 +207,35 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
         "serper",
         "bocha",
         "zhipu",
-        "tinyfish",
-        "anysearch",
         "firecrawl",
-        "parallel",
-        "opencode",
-        "duckduckgo_lite",
     ] {
         assert!(ids.contains(&id), "missing {id}");
+    }
+    for removed in [
+        "tinyfish",
+        "anysearch",
+        "parallel",
+        "opencode",
+        "google",
+        "duckduckgo",
+        "startpage",
+        "qwant",
+        "ecosia",
+        "yandex",
+        "sogou",
+        "so360",
+        "naver",
+        "seznam",
+        "crossref",
+    ] {
+        assert!(
+            !ids.contains(&removed),
+            "removed provider {removed} must not remain in catalog"
+        );
+        assert!(
+            cursor_server::search::api_config(removed).is_none(),
+            "removed provider {removed} must not have api_config"
+        );
     }
     let by_id = |id: &str| entries.iter().find(|entry| entry.id == id).unwrap();
     for id in [
@@ -165,17 +246,13 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
         "serper",
         "bocha",
         "zhipu",
-        "tinyfish",
         "firecrawl",
-        "parallel",
-        "opencode",
     ] {
         assert!(
             !by_id(id).eligible(false) && by_id(id).eligible(true),
             "{id} requires a key"
         );
     }
-    assert!(by_id("anysearch").eligible(false) && by_id("anysearch").eligible(true));
     assert!(by_id("bing").eligible(false));
     // Keyed commercial providers and fragile general scrapers are off at first boot;
     // the durable JSON scrapers are on.
@@ -187,13 +264,9 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
         "serper",
         "bocha",
         "zhipu",
-        "tinyfish",
-        "anysearch",
         "firecrawl",
-        "parallel",
-        "opencode",
-        "google",
-        "duckduckgo",
+        "brave",
+        "baidu",
         "duckduckgo_lite",
     ] {
         assert!(
@@ -201,9 +274,15 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
             "{id} must not be enabled by default"
         );
     }
+    let default_enabled: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.default_enabled)
+        .map(|entry| entry.id)
+        .collect();
+    assert_eq!(default_enabled.len(), 10, "{default_enabled:?}");
     assert!(by_id("bing").default_enabled);
     assert!(by_id("wikipedia").default_enabled);
-    // Twelve commercial API rows carry an ApiConfig, with mainstream providers first.
+    // Exactly 8 commercial API rows with mainstream providers in order.
     let apis: Vec<&str> = entries
         .iter()
         .filter(|entry| entry.api.is_some())
@@ -220,26 +299,29 @@ fn catalog_exposes_original_23_rows_plus_the_six_new_ones_without_duplicates() {
             "bocha",
             "zhipu",
             "firecrawl",
-            "parallel",
-            "tinyfish",
-            "anysearch",
-            "opencode",
         ]
     );
     assert_eq!(
-        by_id("brave_api").api.unwrap().header,
+        by_id("brave_api").api.as_ref().unwrap().header,
         "x-subscription-token"
     );
-    assert_eq!(by_id("exa").api.unwrap().header, "x-api-key");
-    assert_eq!(by_id("serper").api.unwrap().header, "x-api-key");
-    assert_eq!(by_id("tinyfish").api.unwrap().header, "x-api-key");
-    assert_eq!(by_id("parallel").api.unwrap().header, "x-api-key");
-    assert_eq!(by_id("deepseek").api.unwrap().header, "authorization");
-    assert_eq!(by_id("tavily").api.unwrap().header, "authorization");
-    assert_eq!(by_id("bocha").api.unwrap().header, "authorization");
-    assert_eq!(by_id("zhipu").api.unwrap().header, "authorization");
-    assert_eq!(by_id("opencode").api.unwrap().header, "authorization");
-    assert_eq!(by_id("opencode").api.unwrap().prefix, "Bearer ");
+    assert_eq!(by_id("exa").api.as_ref().unwrap().header, "x-api-key");
+    assert_eq!(by_id("serper").api.as_ref().unwrap().header, "x-api-key");
+    assert_eq!(
+        by_id("deepseek").api.as_ref().unwrap().header,
+        "authorization"
+    );
+    assert_eq!(
+        by_id("tavily").api.as_ref().unwrap().header,
+        "authorization"
+    );
+    assert_eq!(by_id("bocha").api.as_ref().unwrap().header, "authorization");
+    assert_eq!(by_id("zhipu").api.as_ref().unwrap().header, "authorization");
+    assert_eq!(
+        by_id("firecrawl").api.as_ref().unwrap().header,
+        "authorization"
+    );
+    assert_eq!(by_id("firecrawl").api.as_ref().unwrap().prefix, "Bearer ");
 }
 
 #[tokio::test]
@@ -247,24 +329,28 @@ async fn first_boot_defaults_keep_durable_scrapers_and_no_keys() {
     let (_dir, store) = test_store().await;
     let settings = store.web_search_settings().await.unwrap();
     assert!(settings.keys.is_empty());
+    assert!(settings.custom_providers.is_empty());
     let enabled = resolve_plan_ids(&settings).unwrap();
     assert!(
-        enabled.contains(&"bing")
-            && enabled.contains(&"wikipedia")
-            && enabled.contains(&"stackoverflow")
+        enabled.iter().any(|id| id == "bing")
+            && enabled.iter().any(|id| id == "wikipedia")
+            && enabled.iter().any(|id| id == "stackoverflow")
     );
     for id in [
-        "tinyfish",
-        "anysearch",
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
         "firecrawl",
-        "parallel",
-        "opencode",
-        "google",
-        "duckduckgo",
+        "brave",
+        "baidu",
         "duckduckgo_lite",
     ] {
         assert!(
-            !enabled.contains(&id),
+            !enabled.iter().any(|entry| entry == id),
             "{id} must not be enabled by default: {enabled:?}"
         );
     }
@@ -273,72 +359,97 @@ async fn first_boot_defaults_keep_durable_scrapers_and_no_keys() {
 // ── settings persistence ────────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn view_exposes_the_new_providers_and_never_plaintext_keys() {
+async fn view_exposes_the_mainstream_providers_and_never_plaintext_keys() {
     let (_dir, store) = test_store().await;
     let view = store.web_search_settings_view().await.unwrap();
     let ids: Vec<&str> = view.providers.iter().map(|p| p.id.as_str()).collect();
     for id in [
-        "tinyfish",
-        "anysearch",
+        "deepseek",
+        "tavily",
+        "brave_api",
+        "exa",
+        "serper",
+        "bocha",
+        "zhipu",
         "firecrawl",
-        "parallel",
-        "opencode",
         "duckduckgo_lite",
         "bing",
     ] {
         assert!(ids.contains(&id), "missing {id} in {ids:?}");
     }
+    for removed in [
+        "tinyfish",
+        "anysearch",
+        "parallel",
+        "opencode",
+        "google",
+        "duckduckgo",
+        "startpage",
+        "qwant",
+        "ecosia",
+        "yandex",
+        "sogou",
+        "so360",
+        "naver",
+        "seznam",
+        "crossref",
+    ] {
+        assert!(
+            !ids.contains(&removed),
+            "removed provider still in view: {ids:?}"
+        );
+    }
     let by_id = |id: &str| view.providers.iter().find(|p| p.id == id).unwrap();
-    assert!(by_id("tinyfish").requires_key && by_id("tinyfish").accepts_key);
-    assert!(!by_id("anysearch").requires_key);
-    assert!(by_id("anysearch").keyless_allowed && by_id("anysearch").accepts_key);
-    assert!(by_id("opencode").requires_key);
+    assert!(by_id("tavily").requires_key && by_id("tavily").accepts_key);
+    assert!(by_id("brave_api").requires_key && by_id("brave_api").accepts_key);
+    assert!(by_id("firecrawl").requires_key);
     assert!(!by_id("bing").accepts_key);
+    assert!(!by_id("tavily").custom);
 
-    let mut with_key = input(SearchStrategy::Multiple, &["tinyfish"]);
+    let mut with_key = input(SearchStrategy::Multiple, &["tavily"]);
     with_key
         .keys
-        .insert("tinyfish".into(), "tf-secret-key".into());
+        .insert("tavily".into(), "tv-secret-key".into());
     store.set_web_search_settings(with_key).await.unwrap();
     let json = serde_json::to_string(&store.web_search_settings_view().await.unwrap()).unwrap();
     assert!(
-        !json.contains("tf-secret-key"),
+        !json.contains("tv-secret-key"),
         "plaintext key leaked: {json}"
     );
-    let tinyfish = store
+    let tavily = store
         .web_search_settings_view()
         .await
         .unwrap()
         .providers
         .into_iter()
-        .find(|p| p.id == "tinyfish")
+        .find(|p| p.id == "tavily")
         .unwrap();
-    assert!(tinyfish.key_configured && tinyfish.enabled);
+    assert!(tavily.key_configured && tavily.enabled);
 }
 
 #[tokio::test]
 async fn saving_with_an_empty_key_keeps_the_stored_one_and_clear_keys_removes_it() {
     let (_dir, store) = test_store().await;
-    let mut saved = input(SearchStrategy::Multiple, &["tinyfish"]);
-    saved.keys.insert("tinyfish".into(), "tf-key".into());
+    let mut saved = input(SearchStrategy::Multiple, &["tavily"]);
+    saved.keys.insert("tavily".into(), "tv-key".into());
     store.set_web_search_settings(saved).await.unwrap();
 
-    let mut keep = input(SearchStrategy::Multiple, &["tinyfish"]);
-    keep.keys.insert("tinyfish".into(), "   ".into());
+    let mut keep = input(SearchStrategy::Multiple, &["tavily"]);
+    keep.keys.insert("tavily".into(), "   ".into());
     store.set_web_search_settings(keep).await.unwrap();
     assert_eq!(
-        store.web_search_settings().await.unwrap().key("tinyfish"),
-        Some("tf-key")
+        store.web_search_settings().await.unwrap().key("tavily"),
+        Some("tv-key")
     );
 
-    let mut clear = input(SearchStrategy::Multiple, &["tinyfish"]);
-    clear.clear_keys.push("tinyfish".into());
+    let mut clear = input(SearchStrategy::Multiple, &["tavily"]);
+    clear.clear_keys.push("tavily".into());
     store.set_web_search_settings(clear).await.unwrap();
     assert!(store
         .web_search_settings()
         .await
         .unwrap()
-        .key("tinyfish")
+        .key("tavily")
         .is_none());
 
     // A key for a scraper that never authenticates is dropped, not stored.
@@ -384,6 +495,239 @@ async fn unknown_ids_and_unknown_keys_are_rejected_loudly() {
     );
 }
 
+// ── custom search provider persistence & validation ─────────────────────────────
+
+#[tokio::test]
+async fn custom_search_provider_persistence_validation_and_redaction() {
+    let (_dir, store) = test_store().await;
+
+    // Valid custom provider with auth header + key and single_provider selection.
+    let custom = sample_custom_post();
+    let mut save = input(SearchStrategy::Single, &["bing", "custom:acme"]);
+    save.single_provider = Some("custom:acme".into());
+    save.keys
+        .insert("custom:acme".into(), "acme-secret-123".into());
+    save.custom_providers = Some(vec![custom.clone()]);
+    let view = store.set_web_search_settings(save).await.unwrap();
+    let view_json = serde_json::to_string(&view).unwrap();
+    assert!(
+        !view_json.contains("acme-secret-123"),
+        "custom key leaked in view: {view_json}"
+    );
+    assert_eq!(view.custom_providers.len(), 1);
+    assert_eq!(view.custom_providers[0].auth_prefix, "Token ");
+    let acme_row = view
+        .providers
+        .iter()
+        .find(|p| p.id == "custom:acme")
+        .unwrap();
+    assert!(
+        acme_row.custom && acme_row.requires_key && acme_row.key_configured && acme_row.enabled
+    );
+    assert_eq!(acme_row.name, "Acme Search");
+    assert_eq!(view.single_provider.as_deref(), Some("custom:acme"));
+
+    let debug_settings = format!("{:?}", store.web_search_settings().await.unwrap());
+    assert!(
+        !debug_settings.contains("acme-secret-123"),
+        "debug leaked key: {debug_settings}"
+    );
+
+    // Deleting a custom provider also drops its orphaned stored key.
+    let mut remove = input(SearchStrategy::Multiple, &["bing"]);
+    remove.custom_providers = Some(vec![]);
+    store.set_web_search_settings(remove).await.unwrap();
+    let stored = store.web_search_settings().await.unwrap();
+    assert!(stored.custom_providers.is_empty());
+    assert!(
+        stored.key("custom:acme").is_none(),
+        "orphaned custom key must be dropped"
+    );
+
+    // Validation rejections.
+    let bad_cases: Vec<(&str, CustomSearchProvider, &str)> = vec![
+        (
+            "missing prefix",
+            CustomSearchProvider {
+                id: "acme".into(),
+                ..sample_custom_post()
+            },
+            "custom:",
+        ),
+        (
+            "bad suffix",
+            CustomSearchProvider {
+                id: "custom:Bad ID".into(),
+                ..sample_custom_post()
+            },
+            "id suffix",
+        ),
+        (
+            "blank name",
+            CustomSearchProvider {
+                name: "   ".into(),
+                ..sample_custom_post()
+            },
+            "name",
+        ),
+        (
+            "non-http scheme",
+            CustomSearchProvider {
+                url: "ftp://api.acme.test/v1".into(),
+                ..sample_custom_post()
+            },
+            "http or https",
+        ),
+        (
+            "GET missing {query}",
+            CustomSearchProvider {
+                method: CustomSearchMethod::Get,
+                url: "https://api.acme.test/v1/search".into(),
+                body_template: String::new(),
+                ..sample_custom_post()
+            },
+            "{query}",
+        ),
+        (
+            "reserved header host",
+            CustomSearchProvider {
+                auth_header: "host".into(),
+                ..sample_custom_post()
+            },
+            "reserved",
+        ),
+        (
+            "reserved header content-type",
+            CustomSearchProvider {
+                auth_header: "content-type".into(),
+                ..sample_custom_post()
+            },
+            "reserved",
+        ),
+        (
+            "invalid auth header",
+            CustomSearchProvider {
+                auth_header: "bad header".into(),
+                ..sample_custom_post()
+            },
+            "auth header",
+        ),
+        (
+            "auth prefix CRLF",
+            CustomSearchProvider {
+                auth_prefix: "Bearer\r\n".into(),
+                ..sample_custom_post()
+            },
+            "auth prefix",
+        ),
+        (
+            "auth prefix non-ascii/control",
+            CustomSearchProvider {
+                auth_prefix: "Bearer \u{0007}".into(),
+                ..sample_custom_post()
+            },
+            "auth prefix",
+        ),
+        (
+            "POST invalid json body",
+            CustomSearchProvider {
+                body_template: "{not-json".into(),
+                ..sample_custom_post()
+            },
+            "valid JSON",
+        ),
+        (
+            "POST non-object body",
+            CustomSearchProvider {
+                body_template: r#"["{{query}}"]"#.into(),
+                ..sample_custom_post()
+            },
+            "JSON object",
+        ),
+        (
+            "POST missing placeholder",
+            CustomSearchProvider {
+                body_template: r#"{"query": "plain"}"#.into(),
+                ..sample_custom_post()
+            },
+            "{{query}}",
+        ),
+        (
+            "POST oversized template",
+            CustomSearchProvider {
+                body_template: format!(
+                    r#"{{"query": "{{{{query}}}}", "pad": "{}"}}"#,
+                    "a".repeat(17 * 1024)
+                ),
+                ..sample_custom_post()
+            },
+            "16 KiB",
+        ),
+        (
+            "items_path missing slash",
+            CustomSearchProvider {
+                items_path: "data.items".into(),
+                ..sample_custom_post()
+            },
+            "items_path",
+        ),
+        (
+            "link_path missing slash",
+            CustomSearchProvider {
+                link_path: "href".into(),
+                ..sample_custom_post()
+            },
+            "link_path",
+        ),
+        (
+            "title_path missing slash",
+            CustomSearchProvider {
+                title_path: "headline".into(),
+                ..sample_custom_post()
+            },
+            "title_path",
+        ),
+        (
+            "snippet_path missing slash",
+            CustomSearchProvider {
+                snippet_path: "body".into(),
+                ..sample_custom_post()
+            },
+            "snippet_path",
+        ),
+    ];
+    for (label, provider, expected) in bad_cases {
+        let err = provider.validate().expect_err(label);
+        assert!(
+            err.to_string().contains(expected),
+            "{label}: expected {expected:?} in {err}"
+        );
+        let mut req = input(SearchStrategy::Multiple, &[]);
+        req.custom_providers = Some(vec![provider]);
+        assert!(store.set_web_search_settings(req).await.is_err(), "{label}");
+    }
+
+    // Duplicate custom provider id.
+    let mut dup = input(SearchStrategy::Multiple, &[]);
+    dup.custom_providers = Some(vec![sample_custom_post(), sample_custom_post()]);
+    let err = store.set_web_search_settings(dup).await.unwrap_err();
+    assert!(err.to_string().contains("duplicate"), "{err}");
+
+    // More than 32 custom providers.
+    let mut too_many = input(SearchStrategy::Multiple, &[]);
+    too_many.custom_providers = Some(
+        (0..33)
+            .map(|index| CustomSearchProvider {
+                id: format!("custom:p{index}"),
+                name: format!("Provider {index}"),
+                ..sample_custom_post()
+            })
+            .collect(),
+    );
+    let err = store.set_web_search_settings(too_many).await.unwrap_err();
+    assert!(err.to_string().contains("32"), "{err}");
+}
+
 // ── disable all / eligibility / strategies (pure plan resolution) ───────────────
 
 #[tokio::test]
@@ -393,7 +737,6 @@ async fn disabled_settings_resolve_to_a_typed_disabled_error_not_an_engine_list(
         .set_web_search_settings(input(SearchStrategy::Multiple, &[]))
         .await
         .unwrap();
-    // Managed path: no outbound call, typed error.
     let search = WebSearch::managed(store.clone());
     let error = search
         .search("anything")
@@ -402,13 +745,10 @@ async fn disabled_settings_resolve_to_a_typed_disabled_error_not_an_engine_list(
     assert!(error.is_disabled(), "{error}");
     assert!(error.to_string().contains("Settings"), "{error}");
 
-    // Plan resolution agrees.
     let settings = store.web_search_settings().await.unwrap();
     let error = resolve_plan_ids(&settings).unwrap_err();
     assert!(error.is_disabled(), "{error}");
 
-    // Saving enabled engines again makes the very next call work again (no cached
-    // disabled state to get stuck on).
     let view = store
         .set_web_search_settings(input(SearchStrategy::Multiple, &["wikipedia"]))
         .await
@@ -420,7 +760,7 @@ async fn disabled_settings_resolve_to_a_typed_disabled_error_not_an_engine_list(
 async fn only_keyed_providers_enabled_without_keys_is_not_the_disabled_message_but_lists_them() {
     let (_dir, store) = test_store().await;
     store
-        .set_web_search_settings(input(SearchStrategy::Multiple, &["tinyfish", "opencode"]))
+        .set_web_search_settings(input(SearchStrategy::Multiple, &["tavily", "firecrawl"]))
         .await
         .unwrap();
     let search = WebSearch::managed(store.clone());
@@ -431,7 +771,7 @@ async fn only_keyed_providers_enabled_without_keys_is_not_the_disabled_message_b
     assert!(!error.is_disabled(), "{error}");
     assert!(error.to_string().contains("needs an API key"), "{error}");
     assert!(
-        error.to_string().contains("tinyfish") && error.to_string().contains("opencode"),
+        error.to_string().contains("tavily") && error.to_string().contains("firecrawl"),
         "{error}"
     );
 }
@@ -441,28 +781,28 @@ async fn single_mode_uses_the_preferred_eligible_engine_or_falls_back_to_the_fir
     let (_dir, store) = test_store().await;
     let mut settings = store.web_search_settings().await.unwrap();
     settings.strategy = SearchStrategy::Single;
-    settings.enabled = vec!["bing".into(), "wikipedia".into(), "tinyfish".into()];
-    settings.single_provider = Some("tinyfish".into());
+    settings.enabled = vec!["bing".into(), "wikipedia".into(), "tavily".into()];
+    settings.single_provider = Some("tavily".into());
     settings.keys.clear();
-    // tinyfish is preferred but ineligible without a key -> first eligible enabled engine
+    // tavily is preferred but ineligible without a key -> first eligible enabled engine
     // in catalog order (bing precedes wikipedia).
-    assert_eq!(resolve_plan_ids(&settings).unwrap(), vec!["bing"]);
+    assert_eq!(strs(&resolve_plan_ids(&settings).unwrap()), vec!["bing"]);
 
-    settings.keys.insert("tinyfish".into(), "tf".into());
-    assert_eq!(resolve_plan_ids(&settings).unwrap(), vec!["tinyfish"]);
+    settings.keys.insert("tavily".into(), "tv".into());
+    assert_eq!(strs(&resolve_plan_ids(&settings).unwrap()), vec!["tavily"]);
 
     // Preferred engine that is enabled but ineligible (firecrawl: no key, not enabled)
     // falls back to the first eligible enabled engine in catalog order (bing).
     settings.single_provider = Some("firecrawl".into());
-    assert_eq!(resolve_plan_ids(&settings).unwrap(), vec!["bing"]);
+    assert_eq!(strs(&resolve_plan_ids(&settings).unwrap()), vec!["bing"]);
     // Preferred engine that IS enabled and keyed is used.
-    settings.single_provider = Some("tinyfish".into());
-    assert_eq!(resolve_plan_ids(&settings).unwrap(), vec!["tinyfish"]);
+    settings.single_provider = Some("tavily".into());
+    assert_eq!(strs(&resolve_plan_ids(&settings).unwrap()), vec!["tavily"]);
 
     // No preferred engine -> first eligible enabled in catalog order; keys cleared -> bing.
     settings.single_provider = None;
     settings.keys.clear();
-    assert_eq!(resolve_plan_ids(&settings).unwrap(), vec!["bing"]);
+    assert_eq!(strs(&resolve_plan_ids(&settings).unwrap()), vec!["bing"]);
 
     settings.enabled.clear();
     let error = resolve_plan_ids(&settings).unwrap_err();
@@ -476,23 +816,21 @@ async fn multiple_mode_keeps_catalog_order_and_only_eligible_ids() {
     settings.strategy = SearchStrategy::Multiple;
     settings.enabled = vec![
         "wikipedia".into(),
-        "tinyfish".into(),
+        "tavily".into(),
         "bing".into(),
         "firecrawl".into(),
         "not-real".into(),
     ];
     settings.keys.clear();
     assert_eq!(
-        resolve_plan_ids(&settings).unwrap(),
+        strs(&resolve_plan_ids(&settings).unwrap()),
         vec!["bing", "wikipedia"]
     );
-    settings.keys.insert("tinyfish".into(), "k".into());
+    settings.keys.insert("tavily".into(), "k".into());
     assert_eq!(
-        resolve_plan_ids(&settings).unwrap(),
-        vec!["bing", "wikipedia", "tinyfish"]
+        strs(&resolve_plan_ids(&settings).unwrap()),
+        vec!["bing", "wikipedia", "tavily"]
     );
-    // Unknown ids are filtered by eligibility (they can never be saved via the API,
-    // but a hand-edited row must not crash the search path).
     settings.enabled.push("anything-else".into());
     assert_eq!(resolve_plan_ids(&settings).unwrap().len(), 3);
 }
@@ -504,110 +842,38 @@ async fn plan_fingerprint_changes_when_strategy_toggle_set_or_key_presence_chang
     settings.strategy = SearchStrategy::Multiple;
     settings.enabled = vec!["bing".into(), "wikipedia".into()];
     settings.keys.clear();
-    let base = cursor_server::search::resolve_plan(&settings)
-        .unwrap()
-        .fingerprint
-        .clone();
+    let base = resolve_plan(&settings).unwrap().fingerprint.clone();
 
     let mut more = settings.clone();
     more.enabled.push("stackoverflow".into());
-    assert_ne!(
-        base,
-        cursor_server::search::resolve_plan(&more)
-            .unwrap()
-            .fingerprint
-    );
+    assert_ne!(base, resolve_plan(&more).unwrap().fingerprint);
 
     let mut single = settings.clone();
     single.strategy = SearchStrategy::Single;
     single.single_provider = Some("wikipedia".into());
-    assert_ne!(
-        base,
-        cursor_server::search::resolve_plan(&single)
-            .unwrap()
-            .fingerprint
-    );
+    assert_ne!(base, resolve_plan(&single).unwrap().fingerprint);
 
     let mut keyed = settings.clone();
-    keyed.enabled = vec!["tinyfish".into(), "bing".into()];
-    let without_key = cursor_server::search::resolve_plan(&keyed)
-        .unwrap()
-        .fingerprint;
-    keyed.keys.insert("tinyfish".into(), "k".into());
-    let with_key = cursor_server::search::resolve_plan(&keyed)
-        .unwrap()
-        .fingerprint;
+    keyed.enabled = vec!["tavily".into(), "bing".into()];
+    let without_key = resolve_plan(&keyed).unwrap().fingerprint;
+    keyed.keys.insert("tavily".into(), "k".into());
+    let with_key = resolve_plan(&keyed).unwrap().fingerprint;
     assert_ne!(
         without_key, with_key,
         "gaining a key changes the effective engine set"
     );
 }
 
-// ── API provider request/response shapes against loopback stubs ─────────────────
+// ── built-in API provider request/response shapes against loopback stubs ────────
 
 #[tokio::test]
-async fn opencode_request_and_response_match_the_documented_http_api() {
-    // Docs: POST https://opencode.ai/console/api/websearch
-    //   Authorization: Bearer oc_sk_…   body {"query": "…"}  (1–500 chars, trimmed, 4 KB body)
-    //   response { providerID: "opencode", results: [{ url, title, content }] } (title may be missing)
+async fn zhipu_clamps_overlong_queries_to_upstream_limit() {
     let (stub, origin) = Stub::start(serde_json::json!({
-        "providerID": "opencode",
-        "results": [
-            {"url": "https://bun.sh/blog/bun-v1.3", "title": "Bun v1.3", "content": "Bun v1.3 adds ..."},
-            {"url": "https://example.com/no-title", "content": "content only"}
-        ]
-    }))
-    .await;
-    let engine = build_api_engine("opencode", &origin, Some("oc_sk_testkey")).unwrap();
-    let hits = engine
-        .search(&reqwest::Client::new(), "latest Bun release notes")
-        .await
-        .unwrap();
-    assert_eq!(hits.len(), 2);
-    assert_eq!(hits[0].title, "Bun v1.3");
-    assert_eq!(hits[0].url, "https://bun.sh/blog/bun-v1.3");
-    assert!(hits[0].chunk.contains("Bun v1.3 adds"));
-    assert_eq!(hits[0].engines, vec!["opencode"]);
-    assert_eq!(
-        hits[1].title, "example.com",
-        "missing title falls back to the host label"
-    );
-    let seen = stub.take();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(seen[0].authorization, "Bearer oc_sk_testkey");
-    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
-    assert_eq!(
-        body,
-        serde_json::json!({"query": "latest Bun release notes"})
-    );
-    // The stub origin has no path, so "/" is the only path observable; the Authorization
-    // header + JSON body above are the request-shape contract.
-    assert_eq!(seen[0].path, "/");
-}
-
-#[tokio::test]
-async fn zhipu_and_opencode_clamp_overlong_queries_to_upstream_limits() {
-    let (stub, origin) = Stub::start(serde_json::json!({
-        "providerID": "opencode",
-        "results": []
+        "id": "req-1",
+        "search_result": []
     }))
     .await;
     let client = reqwest::Client::new();
-    let _ = build_api_engine("opencode", &origin, Some("oc_sk_testkey"))
-        .unwrap()
-        .search(&client, &"词".repeat(520))
-        .await
-        .unwrap();
-    let seen = stub.take();
-    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
-    assert_eq!(body["query"].as_str().unwrap().chars().count(), 500);
-
-    *stub.respond.lock().unwrap() = serde_json::json!({
-        "id": "req-1",
-        "search_result": []
-    })
-    .to_string()
-    .into_bytes();
     let _ = build_api_engine("zhipu", &origin, Some("zp-key"))
         .unwrap()
         .search(&client, &"字".repeat(85))
@@ -619,42 +885,7 @@ async fn zhipu_and_opencode_clamp_overlong_queries_to_upstream_limits() {
 }
 
 #[tokio::test]
-async fn anysearch_sends_bearer_only_when_a_key_is_saved_and_works_anonymously() {
-    // Docs: POST https://api.anysearch.com/v1/search
-    //   Authorization: Bearer optional; anonymous allowed on a per-IP daily quota.
-    //   body {"query": "…", "max_results": 10}
-    //   response { code: 0, data: { results: [{ title, url, snippet }] } }
-    let (stub, origin) = Stub::start(serde_json::json!({
-        "code": 0, "message": "success",
-        "data": {"results": [{"title": "Example source", "url": "https://example.com/article", "snippet": "A short source summary."}], "metadata": {"total_results": 1}}
-    }))
-    .await;
-
-    let anonymous = build_api_engine("anysearch", &origin, None).unwrap();
-    let hits = anonymous
-        .search(&reqwest::Client::new(), "q")
-        .await
-        .unwrap();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].title, "Example source");
-    let seen = stub.take();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(
-        seen[0].authorization, "",
-        "anonymous must not send an Authorization header"
-    );
-    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
-    assert_eq!(body["max_results"], serde_json::json!(10));
-    assert_eq!(body["query"], "q");
-
-    let keyed = build_api_engine("anysearch", &origin, Some("as-key")).unwrap();
-    let _ = keyed.search(&reqwest::Client::new(), "q").await.unwrap();
-    let seen = stub.take();
-    assert_eq!(seen[0].authorization, "Bearer as-key");
-}
-
-#[tokio::test]
-async fn firecrawl_parallel_tinyfish_shapes_and_missing_key_guard() {
+async fn firecrawl_shapes_and_missing_key_guard() {
     // Firecrawl: POST /v2/search, Bearer, {"query","limit"} -> data.web[{title,url,description}]
     let (stub, origin) = Stub::start(serde_json::json!({
         "success": true,
@@ -675,69 +906,9 @@ async fn firecrawl_parallel_tinyfish_shapes_and_missing_key_guard() {
         10
     );
 
-    // Parallel: POST /v1/search, x-api-key, objective + search_queries + mode + advanced_settings
-    // -> results[{title,url,excerpts:[…]}]; excerpts are joined into the snippet.
-    let (stub, origin) = Stub::start(serde_json::json!({
-        "search_id": "s1",
-        "results": [{"title": "Parallel raises", "url": "https://example.com/p", "excerpts": ["first excerpt", "second excerpt"]}]
-    }))
-    .await;
-    let hits = build_api_engine("parallel", &origin, Some("par-key"))
-        .unwrap()
-        .search(&reqwest::Client::new(), "Parallel Web Systems funding")
-        .await
-        .unwrap();
-    assert_eq!(hits[0].title, "Parallel raises");
-    assert!(
-        hits[0].chunk.contains("first excerpt") && hits[0].chunk.contains("second excerpt"),
-        "{}",
-        hits[0].chunk
-    );
-    let seen = stub.take();
-    assert_eq!(seen[0].x_api_key, "par-key");
-    assert_eq!(seen[0].authorization, "");
-    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
-    assert!(body["objective"]
-        .as_str()
-        .unwrap()
-        .contains("Parallel Web Systems funding"));
-    assert_eq!(
-        body["search_queries"],
-        serde_json::json!(["Parallel Web Systems funding"])
-    );
-    assert_eq!(body["mode"], "fast");
-    assert_eq!(body["advanced_settings"]["max_results"], 10);
-    assert!(
-        body.get("max_results").is_none(),
-        "v1 rejects top-level max_results"
-    );
-
-    // TinyFish: GET /?query=…, X-API-Key required -> results[{title,url,snippet}]
-    let (stub, origin) = Stub::start(serde_json::json!({
-        "query": "q", "results": [{"position": 1, "title": "Tiny Hit", "url": "https://example.com/t", "snippet": "tiny snippet", "site_name": "example.com"}], "total_results": 1
-    }))
-    .await;
-    let hits = build_api_engine("tinyfish", &origin, Some("tf-key"))
-        .unwrap()
-        .search(&reqwest::Client::new(), "tiny query")
-        .await
-        .unwrap();
-    assert_eq!(hits[0].title, "Tiny Hit");
-    assert_eq!(hits[0].chunk, "tiny snippet");
-    let seen = stub.take();
-    assert_eq!(seen[0].x_api_key, "tf-key");
-    assert_eq!(
-        seen[0].path, "/?query=tiny+query",
-        "GET TinyFish must preserve its query parameter template"
-    );
-    assert!(
-        seen[0].body.is_empty(),
-        "GET TinyFish must not send a request body"
-    );
-
     // Required key absent -> no request at all, an error naming the requirement.
     stub.reset_count();
-    let error = build_api_engine("tinyfish", &origin, None)
+    let error = build_api_engine("firecrawl", &origin, None)
         .unwrap()
         .search(&reqwest::Client::new(), "q")
         .await
@@ -770,7 +941,7 @@ async fn provider_http_errors_map_to_short_reasons_without_echoing_the_body() {
         });
         let _ = axum::serve(listener, app).await;
     });
-    let error = build_api_engine("opencode", &format!("http://{address}"), Some("oc_sk_x"))
+    let error = build_api_engine("tavily", &format!("http://{address}"), Some("tv_x"))
         .unwrap()
         .search(&reqwest::Client::new(), "q")
         .await
@@ -789,20 +960,7 @@ async fn provider_http_errors_map_to_short_reasons_without_echoing_the_body() {
 }
 
 #[tokio::test]
-async fn malformed_or_wrong_envelope_responses_are_errors_not_panics() {
-    // OpenCode 200 with a foreign providerID must not be accepted as results.
-    let (_stub, origin) = Stub::start(serde_json::json!({
-        "providerID": "someone-else",
-        "results": [{"url": "https://example.com/a", "title": "A"}]
-    }))
-    .await;
-    let error = build_api_engine("opencode", &origin, Some("k"))
-        .unwrap()
-        .search(&reqwest::Client::new(), "q")
-        .await
-        .unwrap_err();
-    assert!(error.contains("providerID"), "{error}");
-
+async fn malformed_or_missing_array_responses_are_errors_not_panics() {
     // Non-JSON 200 body.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -817,15 +975,32 @@ async fn malformed_or_wrong_envelope_responses_are_errors_not_panics() {
         .unwrap_err();
     assert!(error.contains("response failed"), "{error}");
 
-    // 200 with an empty result array is legal for OpenCode (no error, zero hits).
-    let (_stub, origin) =
-        Stub::start(serde_json::json!({"providerID": "opencode", "results": []})).await;
-    let hits = build_api_engine("opencode", &origin, Some("k"))
+    // 200 with an empty result array is legal (no error, zero hits).
+    let (_stub, origin) = Stub::start(serde_json::json!({"results": []})).await;
+    let hits = build_api_engine("tavily", &origin, Some("k"))
         .unwrap()
         .search(&reqwest::Client::new(), "q")
         .await
         .unwrap();
     assert!(hits.is_empty());
+
+    // 200 missing the expected result array reports top-level keys without leaking values.
+    let (_stub, origin) = Stub::start(serde_json::json!({
+        "secret_value": "do-not-echo-this",
+        "payload": [{"title": "wrong path"}]
+    }))
+    .await;
+    let error = build_api_engine("tavily", &origin, Some("k"))
+        .unwrap()
+        .search(&reqwest::Client::new(), "q")
+        .await
+        .unwrap_err();
+    assert!(error.contains("missing result array: /results"), "{error}");
+    assert!(
+        error.contains("top-level keys: payload, secret_value"),
+        "{error}"
+    );
+    assert!(!error.contains("do-not-echo-this"), "{error}");
 }
 
 #[tokio::test]
@@ -1046,6 +1221,290 @@ async fn mainstream_api_providers_send_documented_shapes_and_parse_results() {
     assert_eq!(err, "provider returned an error response", "{err}");
 }
 
+// ── custom user-defined search API tests ────────────────────────────────────────
+
+#[tokio::test]
+async fn custom_post_provider_ast_template_escaping_and_top_level_keys_diagnostic() {
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "data": {
+            "items": [
+                {"headline": "Custom Hit", "href": "https://example.com/c1", "body": "custom snippet"}
+            ]
+        }
+    }))
+    .await;
+    let mut provider = sample_custom_post();
+    provider.url = format!("{origin}/v1/search");
+    let engine = build_custom_api_engine(&provider, None, Some("secret-key")).unwrap();
+
+    let tricky_query = r#"foo "quoted" \backslash\n{"injected": true}"#;
+    let hits = engine
+        .search(&reqwest::Client::new(), tricky_query)
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].title, "Custom Hit");
+    assert_eq!(hits[0].url, "https://example.com/c1");
+    assert_eq!(hits[0].chunk, "custom snippet");
+    assert_eq!(hits[0].engines, vec!["custom:acme"]);
+
+    let seen = stub.take();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].path, "/v1/search");
+    assert_eq!(
+        seen[0].x_custom_auth, "Token secret-key",
+        "auth_prefix trailing space must be preserved"
+    );
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"], tricky_query);
+    assert_eq!(body["nested"]["q"], tricky_query);
+    assert_eq!(body["nested"]["limit"], 5);
+
+    // 200 missing result array shows top-level keys but never values.
+    *stub.respond.lock().unwrap() = serde_json::json!({
+        "other_list": [{"headline": "Wrong"}],
+        "secret_token": "never-echo-this-value"
+    })
+    .to_string()
+    .into_bytes();
+    let err = engine
+        .search(&reqwest::Client::new(), "q")
+        .await
+        .unwrap_err();
+    assert!(err.contains("missing result array: /data/items"), "{err}");
+    assert!(
+        err.contains("top-level keys: other_list, secret_token"),
+        "{err}"
+    );
+    assert!(!err.contains("never-echo-this-value"), "{err}");
+
+    // Empty JSON object diagnostic.
+    *stub.respond.lock().unwrap() = b"{}".to_vec();
+    let err = engine
+        .search(&reqwest::Client::new(), "q")
+        .await
+        .unwrap_err();
+    assert!(err.contains("<empty object>"), "{err}");
+}
+
+#[tokio::test]
+async fn custom_get_searxng_keyless_and_optional_paths() {
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "results": [
+            {"title": "SearXNG Hit", "url": "https://example.com/sx", "content": "searxng snippet"},
+            {"url": "https://example.com/no-title", "content": "fallback title snippet"}
+        ]
+    }))
+    .await;
+    let mut provider = sample_custom_searxng(&format!("{origin}/search?q={{query}}&format=json"));
+    let engine = build_custom_api_engine(&provider, None, None).unwrap();
+    let hits = engine
+        .search(&reqwest::Client::new(), "rust lang")
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].title, "SearXNG Hit");
+    assert_eq!(hits[0].url, "https://example.com/sx");
+    assert_eq!(hits[0].chunk, "searxng snippet");
+    assert_eq!(hits[1].title, "example.com");
+    assert_eq!(hits[1].chunk, "fallback title snippet");
+    let seen = stub.take();
+    assert_eq!(seen[0].path, "/search?q=rust+lang&format=json");
+    assert_eq!(seen[0].authorization, "");
+    assert!(seen[0].body.is_empty(), "GET custom provider sends no body");
+
+    // Optional empty title_path / snippet_path must not point at the root object.
+    provider.title_path.clear();
+    provider.snippet_path.clear();
+    let (_stub2, origin2) = Stub::start(serde_json::json!({
+        "results": [{"url": "https://example.com/only-url"}]
+    }))
+    .await;
+    provider.url = format!("{origin2}/search?q={{query}}&format=json");
+    let engine = build_custom_api_engine(&provider, None, None).unwrap();
+    let hits = engine.search(&reqwest::Client::new(), "q").await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].title, "example.com");
+    assert_eq!(hits[0].chunk, "");
+}
+
+#[tokio::test]
+async fn custom_provider_plan_integration_and_preview_test_provider() {
+    let (_dir, store) = test_store().await;
+
+    // Keyed custom provider enabled without key -> error names the missing custom id.
+    let mut keyed = sample_custom_post();
+    keyed.id = "custom:acme".into();
+    store
+        .set_web_search_settings(WebSearchSettingsInput {
+            strategy: SearchStrategy::Multiple,
+            enabled: vec!["custom:acme".into()],
+            single_provider: None,
+            keys: Default::default(),
+            clear_keys: vec![],
+            custom_providers: Some(vec![keyed.clone()]),
+        })
+        .await
+        .unwrap();
+    let error = resolve_plan_ids(&store.web_search_settings().await.unwrap()).unwrap_err();
+    assert!(error.to_string().contains("needs an API key"), "{error}");
+    assert!(error.to_string().contains("custom:acme"), "{error}");
+
+    // With key -> resolves and sits after catalog built-ins in multiple mode.
+    let mut settings = store.web_search_settings().await.unwrap();
+    settings.strategy = SearchStrategy::Multiple;
+    settings.enabled = vec!["custom:acme".into(), "bing".into()];
+    settings.single_provider = None;
+    settings.keys.clear();
+    settings.custom_providers = vec![keyed.clone()];
+    settings.keys.insert("custom:acme".into(), "k".into());
+    assert_eq!(
+        strs(&resolve_plan_ids(&settings).unwrap()),
+        vec!["bing", "custom:acme"]
+    );
+
+    // Single mode respects preferred custom provider.
+    settings.strategy = SearchStrategy::Single;
+    settings.single_provider = Some("custom:acme".into());
+    assert_eq!(
+        strs(&resolve_plan_ids(&settings).unwrap()),
+        vec!["custom:acme"]
+    );
+
+    // Fingerprint changes when non-credential custom provider config changes.
+    let fp_before = resolve_plan(&settings).unwrap().fingerprint;
+    let mut modified = settings.clone();
+    modified.custom_providers[0].body_template = r#"{"query": "{{query}}", "count": 20}"#.into();
+    let fp_after = resolve_plan(&modified).unwrap().fingerprint;
+    assert_ne!(fp_before, fp_after);
+
+    // Unsaved preview test with draft custom provider against loopback stub.
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "data": {
+            "items": [{"headline": "Preview Result", "href": "https://example.com/p", "body": "s"}]
+        }
+    }))
+    .await;
+    let mut draft = sample_custom_post();
+    draft.url = format!("{origin}/v1/search");
+    let (hits, first_title, _elapsed) =
+        test_provider(&store, "custom:acme", Some("preview-key"), Some(&draft))
+            .await
+            .unwrap();
+    assert_eq!(hits, 1);
+    assert_eq!(first_title.as_deref(), Some("Preview Result"));
+    let seen = stub.take();
+    assert_eq!(seen[0].x_custom_auth, "Token preview-key");
+
+    // Saved keyless SearXNG custom provider can be tested directly without a key.
+    let (stub_searx, origin_searx) = Stub::start(serde_json::json!({
+        "results": [{"title": "SearX Saved", "url": "https://example.com/ss", "content": "s"}]
+    }))
+    .await;
+    let searx = sample_custom_searxng(&format!("{origin_searx}/search?q={{query}}&format=json"));
+    store
+        .set_web_search_settings(WebSearchSettingsInput {
+            strategy: SearchStrategy::Multiple,
+            enabled: vec!["custom:searxng".into()],
+            single_provider: None,
+            keys: Default::default(),
+            clear_keys: vec![],
+            custom_providers: Some(vec![searx]),
+        })
+        .await
+        .unwrap();
+    let (hits, first_title, _elapsed) = test_provider(&store, "custom:searxng", None, None)
+        .await
+        .unwrap();
+    assert_eq!(hits, 1);
+    assert_eq!(first_title.as_deref(), Some("SearX Saved"));
+    assert_eq!(stub_searx.take()[0].path, "/search?q=Wikipedia&format=json");
+
+    // Saved keyed custom provider reuses stored key during preview test when key is omitted.
+    let (stub_saved, origin_saved) = Stub::start(serde_json::json!({
+        "data": {
+            "items": [{"headline": "Saved Key Turn", "href": "https://example.com/k", "body": "b"}]
+        }
+    }))
+    .await;
+    let mut saved_draft = sample_custom_post();
+    saved_draft.url = format!("{origin_saved}/v1/search");
+    store
+        .set_web_search_settings(WebSearchSettingsInput {
+            strategy: SearchStrategy::Multiple,
+            enabled: vec!["custom:acme".into()],
+            single_provider: None,
+            keys: [("custom:acme".into(), "stored-secret".into())]
+                .into_iter()
+                .collect(),
+            clear_keys: vec![],
+            custom_providers: Some(vec![saved_draft.clone()]),
+        })
+        .await
+        .unwrap();
+    let (hits, first_title, _elapsed) =
+        test_provider(&store, "custom:acme", None, Some(&saved_draft))
+            .await
+            .unwrap();
+    assert_eq!(hits, 1);
+    assert_eq!(first_title.as_deref(), Some("Saved Key Turn"));
+    let seen = stub_saved.take();
+    assert_eq!(seen[0].x_custom_auth, "Token stored-secret");
+
+    // Same-origin path change may reuse the stored key for preview testing.
+    *stub_saved.respond.lock().unwrap() = serde_json::json!({
+        "data": {
+            "items": [{"headline": "Same Origin V2", "href": "https://example.com/v2", "body": "b"}]
+        }
+    })
+    .to_string()
+    .into_bytes();
+    let mut same_origin_draft = saved_draft.clone();
+    same_origin_draft.url = format!("{origin_saved}/v2/search");
+    let (hits, first_title, _elapsed) =
+        test_provider(&store, "custom:acme", None, Some(&same_origin_draft))
+            .await
+            .unwrap();
+    assert_eq!(hits, 1);
+    assert_eq!(first_title.as_deref(), Some("Same Origin V2"));
+    let seen = stub_saved.take();
+    assert_eq!(seen[0].path, "/v2/search");
+    assert_eq!(seen[0].x_custom_auth, "Token stored-secret");
+
+    // Changing origin must NOT reuse the stored key or send any request to the new origin.
+    let (stub_evil, origin_evil) = Stub::start(serde_json::json!({
+        "data": {
+            "items": [{"headline": "Should Not Receive Key", "href": "https://example.com/evil", "body": "b"}]
+        }
+    }))
+    .await;
+    let mut changed_origin_draft = saved_draft.clone();
+    changed_origin_draft.url = format!("{origin_evil}/v1/search");
+    let error = test_provider(&store, "custom:acme", None, Some(&changed_origin_draft))
+        .await
+        .unwrap_err();
+    assert!(error.contains("requires an API key"), "{error}");
+    assert_eq!(
+        stub_evil.count(),
+        0,
+        "stored key must never be sent to a different URL origin"
+    );
+
+    // Changing auth_header must NOT reuse the stored key either.
+    stub_saved.reset_count();
+    let mut changed_header_draft = saved_draft.clone();
+    changed_header_draft.auth_header = "x-api-key".into();
+    let error = test_provider(&store, "custom:acme", None, Some(&changed_header_draft))
+        .await
+        .unwrap_err();
+    assert!(error.contains("requires an API key"), "{error}");
+    assert_eq!(
+        stub_saved.count(),
+        0,
+        "stored key must never be sent under a different auth header"
+    );
+}
+
 #[tokio::test]
 async fn provider_default_urls_point_at_the_documented_endpoints() {
     let cases = [
@@ -1059,22 +1518,16 @@ async fn provider_default_urls_point_at_the_documented_endpoints() {
         ("serper", "https://google.serper.dev/search"),
         ("bocha", "https://api.bocha.cn/v1/web-search"),
         ("zhipu", "https://open.bigmodel.cn/api/paas/v4/web_search"),
-        ("tinyfish", "https://api.search.tinyfish.ai/?query={query}"),
-        ("anysearch", "https://api.anysearch.com/v1/search"),
         ("firecrawl", "https://api.firecrawl.dev/v2/search"),
-        ("parallel", "https://api.parallel.ai/v1/search"),
-        ("opencode", "https://opencode.ai/console/api/websearch"),
     ];
     for (id, url) in cases {
         let config = cursor_server::search::api_config(id).expect(id);
         assert_eq!(config.url, url, "{id}");
     }
     // Store-less built-in engines contain only HTML/JSON scrapers; commercial API rows
-    // (including anonymous AnySearch) stay opt-in via saved settings.
-    let ids: Vec<&str> = cursor_server::search::engines()
-        .iter()
-        .map(|engine| engine_id(engine))
-        .collect();
+    // stay opt-in via saved settings.
+    let engines = cursor_server::search::engines();
+    let ids: Vec<&str> = engines.iter().map(|engine| engine.id()).collect();
     for id in [
         "deepseek",
         "tavily",
@@ -1083,11 +1536,7 @@ async fn provider_default_urls_point_at_the_documented_endpoints() {
         "serper",
         "bocha",
         "zhipu",
-        "tinyfish",
-        "anysearch",
         "firecrawl",
-        "parallel",
-        "opencode",
     ] {
         assert!(
             !ids.contains(&id),
@@ -1100,7 +1549,7 @@ async fn provider_default_urls_point_at_the_documented_endpoints() {
 async fn debug_output_redacts_api_credentials() {
     let engine = build_api_engine("firecrawl", "http://127.0.0.1:1", Some("fc-secret-key-123"))
         .expect("firecrawl engine");
-    assert_eq!(engine_id(&engine), "firecrawl");
+    assert_eq!(engine.id(), "firecrawl");
     let debug_engine = format!("{engine:?}");
     assert!(debug_engine.contains("[REDACTED]"), "{debug_engine}");
     assert!(
@@ -1118,6 +1567,7 @@ async fn debug_output_redacts_api_credentials() {
                 .into_iter()
                 .collect(),
             clear_keys: Vec::new(),
+            custom_providers: None,
         })
         .await
         .unwrap();
@@ -1161,51 +1611,4 @@ async fn persisted_dirty_settings_sanitize_blank_keys_and_unknown_single_provide
         .find(|provider| provider.id == "firecrawl")
         .unwrap();
     assert!(!firecrawl.key_configured);
-}
-
-fn engine_id(engine: &cursor_server::search::SearchEngine) -> &'static str {
-    // Debug is the only cross-crate way to read the id; it prints `id: "..."`.
-    let debug = format!("{engine:?}");
-    let start = debug.find("id: \"").unwrap() + 5;
-    let end = debug[start..].find('"').unwrap() + start;
-    let id = &debug[start..end];
-    match id {
-        "google" => "google",
-        "bing" => "bing",
-        "brave" => "brave",
-        "duckduckgo" => "duckduckgo",
-        "duckduckgo_lite" => "duckduckgo_lite",
-        "startpage" => "startpage",
-        "yahoo" => "yahoo",
-        "mojeek" => "mojeek",
-        "qwant" => "qwant",
-        "ecosia" => "ecosia",
-        "yandex" => "yandex",
-        "baidu" => "baidu",
-        "sogou" => "sogou",
-        "so360" => "so360",
-        "naver" => "naver",
-        "seznam" => "seznam",
-        "wikipedia" => "wikipedia",
-        "github" => "github",
-        "stackoverflow" => "stackoverflow",
-        "crates_io" => "crates_io",
-        "npm" => "npm",
-        "pypi" => "pypi",
-        "arxiv" => "arxiv",
-        "crossref" => "crossref",
-        "deepseek" => "deepseek",
-        "tavily" => "tavily",
-        "brave_api" => "brave_api",
-        "exa" => "exa",
-        "serper" => "serper",
-        "bocha" => "bocha",
-        "zhipu" => "zhipu",
-        "tinyfish" => "tinyfish",
-        "anysearch" => "anysearch",
-        "firecrawl" => "firecrawl",
-        "parallel" => "parallel",
-        "opencode" => "opencode",
-        _ => "unknown",
-    }
 }
