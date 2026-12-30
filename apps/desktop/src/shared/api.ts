@@ -1921,8 +1921,6 @@ export const api = {
     await invoke("open_log_directory");
   },
   setCursorMode: (mode: CursorMode, force = false) => request<CursorHarnessStatus>("/harness/cursor/mode", { method: "PUT", body: JSON.stringify({ mode, force }) }),
-  /** 带本机代理环境变量启动 Cursor；`restart` 为真时先结束正在运行的那个。 */
-  launchCursor: (restart = true) => request<CursorHarnessStatus>("/harness/cursor/launch", { method: "POST", body: JSON.stringify({ restart }) }),
   calls: (signal?: AbortSignal) => request<unknown>("/llm-calls?limit=200", { signal }).then(rows => usableRows<LlmCall>(rows, "call_id", "调用记录").map(normalizeLlmCall)),
   /** 服务端筛选 + 分页：返回当页行、全匹配集统计与模型下拉项。 */
   callsPage: (query: CallPageQuery, signal?: AbortSignal) => {

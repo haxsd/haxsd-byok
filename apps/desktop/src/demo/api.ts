@@ -482,7 +482,6 @@ export function installDemoApi() {
     if (path === "/llm-calls/page") return json(createCallPage(url.searchParams));
     if (path.startsWith("/llm-calls/")) return json(createCallDetail(path.slice("/llm-calls/".length)));
     if (path === "/harness/cursor/status") return json(harnessStatus);
-    if (path === "/harness/cursor/launch") return json(harnessStatus);
     if (path === "/harness/cursor/ca/initialize") return json(harnessStatus);
     if (path === "/harness/cursor/mode") {
       const mode = ((body as { mode?: unknown } | null)?.mode ?? "official") as CursorMode;
