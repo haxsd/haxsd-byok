@@ -1326,8 +1326,8 @@ impl RunEngine {
                     }
                 }
             };
-            auto_continues = 0;
             if !cycle.text.trim().is_empty() || !cycle.calls.is_empty() {
+                auto_continues = 0;
                 stop_auto_continues = 0;
             }
             if let Some(cycle_usage) = cycle.usage {
@@ -1735,6 +1735,13 @@ impl RunEngine {
         failure.partial_calls.is_empty()
     }
 
+    fn supports_pure_reasoning_replay(provider_kind: &str) -> bool {
+        matches!(
+            provider_kind,
+            "openai_responses" | "anthropic" | "claude-code"
+        )
+    }
+
     fn can_auto_continue_pure_reasoning(
         action: &RunAction,
         auto_continues: u32,
@@ -1755,7 +1762,7 @@ impl RunEngine {
         let Some(replay_state) = cycle_failure.replay_state.as_ref() else {
             return false;
         };
-        if replay_state.provider_kind == "openai_chat" {
+        if !Self::supports_pure_reasoning_replay(&replay_state.provider_kind) {
             return false;
         }
         if let Some(window) = context_window_tokens.filter(|window| *window > 0) {
@@ -1799,7 +1806,7 @@ impl RunEngine {
         let Some(replay_state) = cycle.replay_state.as_ref() else {
             return false;
         };
-        if replay_state.provider_kind == "openai_chat" {
+        if !Self::supports_pure_reasoning_replay(&replay_state.provider_kind) {
             return false;
         }
         if let Some(window) = context_window_tokens.filter(|window| *window > 0) {
@@ -3405,11 +3412,19 @@ mod tests {
             Some(100_000),
             0,
         ));
-        // openai_chat / 缺失 replay_state / 有正文 / Compact / overflow 均拒绝
+        // openai_chat / antigravity / 缺失 replay_state / 有正文 / Compact / overflow 均拒绝
         assert!(!RunEngine::can_auto_continue_pure_reasoning(
             &RunAction::Start,
             0,
             &make_failure(Some("openai_chat"), "", Some(10_000)),
+            false,
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning(
+            &RunAction::Start,
+            0,
+            &make_failure(Some("antigravity"), "", Some(10_000)),
             false,
             Some(100_000),
             0,
@@ -3624,12 +3639,25 @@ mod tests {
             Some(100_000),
             0,
         ));
-        // openai_chat / 缺失 replay_state / Compact / >= 80% 上下文均拒绝
+        // openai_chat / antigravity / 缺失 replay_state / Compact / >= 80% 上下文均拒绝
         assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
             &RunAction::Start,
             0,
             &make_cycle(
                 Some("openai_chat"),
+                "thinking...",
+                "",
+                FinishReason::Stop,
+                Some(10_000),
+            ),
+            Some(100_000),
+            0,
+        ));
+        assert!(!RunEngine::can_auto_continue_pure_reasoning_stop(
+            &RunAction::Start,
+            0,
+            &make_cycle(
+                Some("antigravity"),
                 "thinking...",
                 "",
                 FinishReason::Stop,

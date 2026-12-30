@@ -262,11 +262,15 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
           <Segmented
             value={draft.strategy}
             ariaLabel={t("搜索策略")}
+            disabled={writeBusy}
             options={[
               { value: "multiple" as SearchStrategy, label: t("多引擎") },
               { value: "single" as SearchStrategy, label: t("单引擎") },
             ]}
-            onChange={value => setDraft(current => current ? { ...current, strategy: value } : current)}
+            onChange={value => {
+              if (writeBusy) return;
+              setDraft(current => current ? { ...current, strategy: value } : current);
+            }}
           />
         </div>
 
@@ -280,11 +284,15 @@ export function WebSearchSettingsCard({ visible }: { visible: boolean }) {
           {candidates.length > 0 && <Select
             ariaLabel={t("优先引擎")}
             value={draft.single_provider ?? ""}
+            disabled={writeBusy}
             options={[
               { value: "", label: t("自动（列表第一个可用）") },
               ...candidates.map(candidate => ({ value: candidate.id, label: providerDisplayName(candidate) })),
             ]}
-            onChange={value => setDraft(current => current ? { ...current, single_provider: value || null } : current)}
+            onChange={value => {
+              if (writeBusy) return;
+              setDraft(current => current ? { ...current, single_provider: value || null } : current);
+            }}
           />}
         </div>}
 

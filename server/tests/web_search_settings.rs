@@ -586,6 +586,39 @@ async fn opencode_request_and_response_match_the_documented_http_api() {
 }
 
 #[tokio::test]
+async fn zhipu_and_opencode_clamp_overlong_queries_to_upstream_limits() {
+    let (stub, origin) = Stub::start(serde_json::json!({
+        "providerID": "opencode",
+        "results": []
+    }))
+    .await;
+    let client = reqwest::Client::new();
+    let _ = build_api_engine("opencode", &origin, Some("oc_sk_testkey"))
+        .unwrap()
+        .search(&client, &"词".repeat(520))
+        .await
+        .unwrap();
+    let seen = stub.take();
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["query"].as_str().unwrap().chars().count(), 500);
+
+    *stub.respond.lock().unwrap() = serde_json::json!({
+        "id": "req-1",
+        "search_result": []
+    })
+    .to_string()
+    .into_bytes();
+    let _ = build_api_engine("zhipu", &origin, Some("zp-key"))
+        .unwrap()
+        .search(&client, &"字".repeat(85))
+        .await
+        .unwrap();
+    let seen = stub.take();
+    let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+    assert_eq!(body["search_query"].as_str().unwrap().chars().count(), 70);
+}
+
+#[tokio::test]
 async fn anysearch_sends_bearer_only_when_a_key_is_saved_and_works_anonymously() {
     // Docs: POST https://api.anysearch.com/v1/search
     //   Authorization: Bearer optional; anonymous allowed on a per-IP daily quota.

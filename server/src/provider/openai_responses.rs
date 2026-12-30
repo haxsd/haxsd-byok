@@ -124,7 +124,8 @@ impl Provider for OpenAiResponsesProvider {
             let mut reasoning_items = Vec::new();
             let mut saw_tool = false;
             let mut saw_completed_item = false;
-            let mut saw_message_done = false;
+            let mut completed_message_ids = std::collections::HashSet::<String>::new();
+            let mut completed_message_indices = std::collections::HashSet::<usize>::new();
             let mut terminal = false;
             loop {
                 let event = tokio::select! {
@@ -179,8 +180,13 @@ impl Provider for OpenAiResponsesProvider {
                                 saw_completed_item = true;
                                 if let Some(final_text) = response_item_text(item) {
                                     for event in reconcile_response_text(&mut text_open, &mut text, &final_text) { yield event; }
-                                    if !final_text.trim().is_empty() {
-                                        saw_message_done = true;
+                                }
+                                if !text.trim().is_empty() {
+                                    if let Some(id) = item.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) {
+                                        completed_message_ids.insert(id.to_string());
+                                    }
+                                    if let Some(output_index) = value.get("output_index").and_then(Value::as_u64) {
+                                        completed_message_indices.insert(output_index as usize);
                                     }
                                 }
                                 if text_open { text_open = false; yield ModelEvent::TextEnd; }
@@ -237,17 +243,26 @@ impl Provider for OpenAiResponsesProvider {
                         if let Some(usage) = value.pointer("/response/usage") { yield ModelEvent::Usage(responses_usage(usage)); }
                         if thinking_open { thinking_open = false; yield ModelEvent::ThinkingEnd; }
                         if let Some(items) = value.pointer("/response/output").and_then(Value::as_array) {
-                            if !saw_message_done {
-                                for item in items.iter().filter(|item| item.get("type").and_then(Value::as_str) == Some("message")) {
-                                    if let Some(final_text) = response_item_text(item).filter(|text| !text.trim().is_empty()) {
-                                        for event in reconcile_response_text(&mut text_open, &mut text, &final_text) { yield event; }
-                                        if text_open { text_open = false; yield ModelEvent::TextEnd; }
-                                        text.clear();
-                                        saw_message_done = true;
+                            for (output_index, item) in items.iter().enumerate() {
+                                if item.get("type").and_then(Value::as_str) != Some("message") { continue; }
+                                let item_id = item.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
+                                if item_id.is_some_and(|id| completed_message_ids.contains(id))
+                                    || (completed_message_ids.is_empty() && completed_message_indices.contains(&output_index))
+                                {
+                                    continue;
+                                }
+                                let Some(final_text) = response_item_text(item).filter(|text| !text.trim().is_empty()) else { continue; };
+                                if !text.is_empty() && !final_text.starts_with(text.as_str()) {
+                                    if let Some(rest) = text.strip_prefix(final_text.as_str()) {
+                                        text = rest.to_string();
                                         saw_completed_item = true;
-                                        break;
+                                        continue;
                                     }
                                 }
+                                for event in reconcile_response_text(&mut text_open, &mut text, &final_text) { yield event; }
+                                if text_open { text_open = false; yield ModelEvent::TextEnd; }
+                                text.clear();
+                                saw_completed_item = true;
                             }
                             for (output_index, item) in items.iter().enumerate() {
                                 if item.get("type").and_then(Value::as_str) != Some("function_call") { continue; }
@@ -255,6 +270,7 @@ impl Provider for OpenAiResponsesProvider {
                                 saw_tool = true;
                                 saw_completed_item = true;
                                 let call_id = item.get("call_id").and_then(Value::as_str);
+                                let snapshot_args = item.get("arguments").and_then(Value::as_str);
                                 let target_index = call_id
                                     .and_then(|cid| {
                                         tools
@@ -264,9 +280,31 @@ impl Provider for OpenAiResponsesProvider {
                                     })
                                     .unwrap_or_else(|| match tools.get(&output_index) {
                                         Some(tool) if tool.call_id.is_some() => {
-                                            tools.keys().next_back().map_or(output_index, |max| max + 1)
+                                            let orphan = tools
+                                                .iter()
+                                                .find(|(_, tool)| {
+                                                    !tool.started
+                                                        && tool.call_id.is_none()
+                                                        && !tool.arguments.is_empty()
+                                                        && snapshot_args.is_some_and(|snapshot| snapshot.starts_with(&tool.arguments))
+                                                })
+                                                .map(|(index, _)| *index);
+                                            orphan.unwrap_or_else(|| {
+                                                tools.keys().next_back().map_or(output_index, |max| max + 1)
+                                            })
                                         }
-                                        _ => output_index,
+                                        _ => {
+                                            let orphan = tools
+                                                .iter()
+                                                .find(|(_, tool)| {
+                                                    !tool.started
+                                                        && tool.call_id.is_none()
+                                                        && !tool.arguments.is_empty()
+                                                        && snapshot_args.is_some_and(|snapshot| snapshot.starts_with(&tool.arguments))
+                                                })
+                                                .map(|(index, _)| *index);
+                                            orphan.unwrap_or(output_index)
+                                        }
                                     });
                                 let arguments = item
                                     .get("arguments")
@@ -416,6 +454,9 @@ fn update_response_tool(
     tools: &mut std::collections::BTreeMap<usize, ResponseToolState>,
 ) -> Result<Vec<ModelEvent>> {
     let tool = tools.entry(index).or_default();
+    if tool.ended {
+        return Ok(Vec::new());
+    }
     if let Some(call_id) = item.get("call_id").and_then(Value::as_str) {
         tool.call_id.get_or_insert_with(|| call_id.into());
     }
@@ -1885,5 +1926,102 @@ mod tests {
             error.to_string().contains("missing call_id or name"),
             "{error}"
         );
+    }
+
+    #[tokio::test]
+    async fn response_completed_does_not_reemit_ended_tool_arguments() {
+        let url = testing::sse_upstream(
+            "/v1/responses",
+            vec![
+                json!({
+                    "type": "response.output_item.added",
+                    "output_index": 0,
+                    "item": {"type": "function_call", "call_id": "call_1", "name": "Shell"}
+                }),
+                json!({
+                    "type": "response.function_call_arguments.done",
+                    "output_index": 0,
+                    "arguments": "{\"cmd\": \"ls\"}"
+                }),
+                json!({
+                    "type": "response.output_item.added",
+                    "output_index": 1,
+                    "item": {"type": "function_call", "call_id": "call_2", "name": "Read"}
+                }),
+                json!({
+                    "type": "response.function_call_arguments.done",
+                    "output_index": 1
+                }),
+                json!({
+                    "type": "response.completed",
+                    "response": {
+                        "output": [
+                            {"type": "function_call", "call_id": "call_1", "name": "Shell", "arguments": "{\"cmd\":\"ls\"}"},
+                            {"type": "function_call", "call_id": "call_2", "name": "Read", "arguments": "{}"}
+                        ]
+                    }
+                }),
+            ],
+        )
+        .await;
+        let provider = OpenAiResponsesProvider::new(
+            crate::network::OutboundClient::fixed(reqwest::Client::new()),
+            testing::provider_config(crate::config::ProviderKind::OpenAiResponses, url),
+        );
+        let events = testing::drain(provider.stream(
+            testing::invocation("deepseek-flash"),
+            tokio_util::sync::CancellationToken::new(),
+        ))
+        .await
+        .expect("ended tool calls must ignore later response.completed snapshots");
+        assert_eq!(testing::finish_of(&events), Some(FinishReason::ToolUse));
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| matches!(event, ModelEvent::ToolCallEnd { .. }))
+                .count(),
+            2
+        );
+        assert!(!events.iter().any(|event| matches!(
+            event,
+            ModelEvent::ToolCallArgumentsDelta { delta, .. } if delta == "{}"
+        )));
+    }
+
+    #[tokio::test]
+    async fn response_completed_does_not_duplicate_streamed_text_and_backfills_remaining_messages()
+    {
+        let url = testing::sse_upstream(
+            "/v1/responses",
+            vec![
+                json!({"type": "response.output_text.delta", "delta": "hello"}),
+                json!({
+                    "type": "response.output_item.done",
+                    "output_index": 0,
+                    "item": {"type": "message", "role": "assistant", "content": []}
+                }),
+                json!({
+                    "type": "response.completed",
+                    "response": {
+                        "output": [
+                            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "hello"}]},
+                            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "world"}]}
+                        ]
+                    }
+                }),
+            ],
+        )
+        .await;
+        let provider = OpenAiResponsesProvider::new(
+            crate::network::OutboundClient::fixed(reqwest::Client::new()),
+            testing::provider_config(crate::config::ProviderKind::OpenAiResponses, url),
+        );
+        let events = testing::drain(provider.stream(
+            testing::invocation("deepseek-flash"),
+            tokio_util::sync::CancellationToken::new(),
+        ))
+        .await
+        .expect("empty item.done must not erase streamed text or drop second message");
+        assert_eq!(testing::text_of(&events), "helloworld");
     }
 }

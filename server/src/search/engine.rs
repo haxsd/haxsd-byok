@@ -61,6 +61,15 @@ pub enum SearchEngine {
     Api(ApiEngine),
 }
 
+fn clamp_query(query: &str, max_chars: usize) -> &str {
+    let trimmed = query.trim();
+    let end = trimmed
+        .char_indices()
+        .nth(max_chars)
+        .map_or(trimmed.len(), |(idx, _)| idx);
+    trimmed[..end].trim_end()
+}
+
 /// How an API provider authenticates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthKind {
@@ -232,7 +241,7 @@ impl ApiEngine {
     fn request_body(&self, query: &str) -> Value {
         match self.body {
             ApiBody::None => Value::Null,
-            ApiBody::OpenCode => serde_json::json!({ "query": query }),
+            ApiBody::OpenCode => serde_json::json!({ "query": clamp_query(query, 500) }),
             ApiBody::AnySearch => serde_json::json!({ "query": query, "max_results": 10 }),
             ApiBody::Firecrawl => serde_json::json!({ "query": query, "limit": 10 }),
             ApiBody::Parallel => serde_json::json!({
@@ -260,7 +269,7 @@ impl ApiEngine {
                 "count": 10
             }),
             ApiBody::Zhipu => serde_json::json!({
-                "search_query": query,
+                "search_query": clamp_query(query, 70),
                 "search_engine": "search_std",
                 "count": 10
             }),

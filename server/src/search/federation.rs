@@ -301,9 +301,12 @@ impl WebSearch {
         query: &str,
         plan: &SearchPlan,
     ) -> Result<Vec<SearchHit>, SearchError> {
-        let mut pending = plan
-            .engines
-            .iter()
+        // 商业 API 引擎排在默认免费源之前派发，避免默认开启的多个免费源占满出网名额
+        // 并在达到目标结果数时提前取消，导致用户配置 Key 的付费引擎永远轮不到。
+        let mut ordered = plan.engines.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|engine| !matches!(engine, SearchEngine::Api(_)));
+        let mut pending = ordered
+            .into_iter()
             .map(|engine| {
                 let id = engine.id();
                 let client = client.clone();
