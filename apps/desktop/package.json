@@ -1,6 +1,6 @@
 {
   "name": "haxsd-byok-desktop",
-  "version": "1.9.18",
+  "version": "1.9.19",
   "description": "haxsd byok desktop management application",
   "type": "module",
   "engines": {
