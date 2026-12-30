@@ -218,7 +218,7 @@ pub fn tool_placeholder(name: &str, call_id: &str) -> Result<pb::ToolCall> {
         "todowrite" => Tool::UpdateTodosToolCall(pb::UpdateTodosToolCall::default()),
         "strreplace" | "editnotebook" | "write" => Tool::EditToolCall(pb::EditToolCall::default()),
         "readlints" => Tool::ReadLintsToolCall(pb::ReadLintsToolCall::default()),
-        "callmcptool" | "semblesearch" | "semblefindrelated" => {
+        "callmcptool" | "calldynamictool" | "semblesearch" | "semblefindrelated" => {
             Tool::McpToolCall(pb::McpToolCall::default())
         }
         "createplan" => Tool::CreatePlanToolCall(pb::CreatePlanToolCall::default()),
@@ -232,7 +232,9 @@ pub fn tool_placeholder(name: &str, call_id: &str) -> Result<pb::ToolCall> {
         "updatecurrentstep" => {
             Tool::CommunicateUpdateToolCall(pb::CommunicateUpdateToolCall::default())
         }
-        "getmcptools" => Tool::GetMcpToolsToolCall(pb::GetMcpToolsToolCall::default()),
+        "getmcptools" | "getdynamictools" => {
+            Tool::GetMcpToolsToolCall(pb::GetMcpToolsToolCall::default())
+        }
         _ => return Err(Error::Protocol(format!("unsupported tool: {name}"))),
     };
     Ok(pb::ToolCall {
@@ -245,13 +247,8 @@ pub fn tool_placeholder(name: &str, call_id: &str) -> Result<pb::ToolCall> {
 }
 
 pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall> {
-    if is_mcp_auth(call) {
-        let server_identifier = call
-            .arguments
-            .get("server")
-            .and_then(Value::as_str)
-            .filter(|server| !server.is_empty())
-            .ok_or_else(|| Error::Protocol("CallMcpTool mcp_auth is missing server".into()))?;
+    if crate::cursor::tools::mcp_meta::is_mcp_auth(call) {
+        let server_identifier = crate::cursor::tools::mcp_meta::required_server(call)?;
         let timestamp = now_ms();
         return Ok(pb::ToolCall {
             hook_additional_contexts: Vec::new(),
@@ -391,7 +388,8 @@ pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall
             })
         }
         Some(pb::tool_call::Tool::McpToolCall(tool)) => {
-            tool.description = optional("description");
+            tool.description =
+                crate::cursor::tools::mcp_meta::description(call).map(str::to_string);
             if let Some(tool_name) = semble_tool_name(&call.name) {
                 let mut arguments = call.arguments.as_object().cloned().unwrap_or_default();
                 arguments.remove("description");
@@ -405,17 +403,17 @@ pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall
                     ..Default::default()
                 });
             } else {
+                let tool_name = crate::cursor::tools::mcp_meta::tool_name(call).unwrap_or_default();
                 tool.args = Some(pb::McpArgs {
-                    name: optional("toolName").unwrap_or_default(),
-                    args: call
-                        .arguments
-                        .get("arguments")
-                        .and_then(Value::as_object)
-                        .map(codec::json_object_to_prost)
+                    name: tool_name.into(),
+                    args: crate::cursor::tools::mcp_meta::arguments_object(call)
+                        .map(|object| codec::json_object_to_prost(&object))
                         .unwrap_or_default(),
                     tool_call_id: call.call_id.clone(),
-                    tool_name: optional("toolName").unwrap_or_default(),
-                    server_identifier: string("server"),
+                    tool_name: tool_name.into(),
+                    server_identifier: crate::cursor::tools::mcp_meta::server_identifier(call)
+                        .unwrap_or_default()
+                        .into(),
                     ..Default::default()
                 });
             }
@@ -506,8 +504,8 @@ pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall
         }
         Some(pb::tool_call::Tool::GetMcpToolsToolCall(tool)) => {
             tool.args = Some(pb::GetMcpToolsArgs {
-                server: optional("server"),
-                tool_name: optional("toolName"),
+                server: crate::cursor::tools::mcp_meta::server_identifier(call).map(str::to_string),
+                tool_name: crate::cursor::tools::mcp_meta::tool_name(call).map(str::to_string),
                 pattern: optional("pattern"),
                 tool_call_id: call.call_id.clone(),
             })
@@ -515,15 +513,6 @@ pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall
         _ => {}
     }
     Ok(output)
-}
-
-fn is_mcp_auth(call: &ToolCall) -> bool {
-    normalized(&call.name) == "callmcptool"
-        && call
-            .arguments
-            .get("toolName")
-            .and_then(Value::as_str)
-            .is_some_and(|tool| normalized(tool) == "mcpauth")
 }
 
 fn subagent_type(name: &str) -> pb::SubagentType {

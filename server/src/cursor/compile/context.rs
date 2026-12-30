@@ -482,14 +482,22 @@ fn insert_descriptor_routes(
             if tool.tool_name.trim().is_empty() {
                 continue;
             }
+            let route = McpRoute {
+                name: format!("{}-{}", server.server_identifier, tool.tool_name),
+                provider_identifier: provider_identifier.clone(),
+                tool_name: tool.tool_name.clone(),
+                description: tool.description.clone().unwrap_or_default(),
+            };
             routes
                 .entry((server.server_identifier.clone(), tool.tool_name.clone()))
-                .or_insert_with(|| McpRoute {
-                    name: format!("{}-{}", server.server_identifier, tool.tool_name),
-                    provider_identifier: provider_identifier.clone(),
-                    tool_name: tool.tool_name.clone(),
-                    description: tool.description.clone().unwrap_or_default(),
-                });
+                .or_insert_with(|| route.clone());
+            if !server.server_name.trim().is_empty()
+                && server.server_name != server.server_identifier
+            {
+                routes
+                    .entry((server.server_name.clone(), tool.tool_name.clone()))
+                    .or_insert(route);
+            }
         }
     }
 }

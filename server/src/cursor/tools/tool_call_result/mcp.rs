@@ -10,21 +10,10 @@ use crate::{
 use super::{now_ms, ToolCompletion};
 
 pub(crate) fn failure(call: &ToolCall, error: String) -> Result<ToolCompletion> {
-    let server = call
-        .arguments
-        .get("server")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let tool_name = call
-        .arguments
-        .get("toolName")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let arguments = call
-        .arguments
-        .get("arguments")
-        .and_then(serde_json::Value::as_object)
-        .map(codec::json_object_to_prost)
+    let server = crate::cursor::tools::mcp_meta::server_identifier(call).unwrap_or_default();
+    let tool_name = crate::cursor::tools::mcp_meta::tool_name(call).unwrap_or_default();
+    let arguments = crate::cursor::tools::mcp_meta::arguments_object(call)
+        .map(|object| codec::json_object_to_prost(&object))
         .unwrap_or_default();
     Ok(ToolCompletion::new(
         call,
@@ -51,11 +40,7 @@ pub(crate) fn failure(call: &ToolCall, error: String) -> Result<ToolCompletion> 
                     read_tool_def_reminder: String::new(),
                 })),
             }),
-            description: call
-                .arguments
-                .get("description")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string),
+            description: crate::cursor::tools::mcp_meta::description(call).map(str::to_string),
         }),
         None,
     ))

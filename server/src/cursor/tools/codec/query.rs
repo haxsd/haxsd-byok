@@ -168,12 +168,11 @@ pub fn tool_query(id: u32, call: &ToolCall) -> Result<pb::AgentServerMessage> {
             }),
             tool_call_id: call.call_id.clone(),
         }),
-        "callmcptool"
-            if optional_string("toolName").is_some_and(|tool| normalized(&tool) == "mcpauth") =>
-        {
+        _ if crate::cursor::tools::mcp_meta::is_mcp_auth(call) => {
+            let server = crate::cursor::tools::mcp_meta::required_server(call)?;
             Query::McpAuthRequestQuery(pb::McpAuthRequestQuery {
                 args: Some(pb::McpAuthArgs {
-                    server_identifier: string("server")?,
+                    server_identifier: server.into(),
                     tool_call_id: call.call_id.clone(),
                 }),
             })

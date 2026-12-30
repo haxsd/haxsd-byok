@@ -290,22 +290,15 @@ pub(crate) fn mcp_meta_request(
             "MCP definition for {server_identifier} is incomplete"
         )));
     }
-    let requested_tool = call
-        .arguments
-        .get("toolName")
-        .and_then(Value::as_str)
-        .ok_or_else(|| Error::Protocol("CallMcpTool is missing toolName".into()))?;
+    let requested_tool = crate::cursor::tools::mcp_meta::required_tool_name(call)?;
     if requested_tool != route.tool_name {
         return Err(Error::Protocol(format!(
             "MCP definition mismatch: requested {requested_tool}, resolved {}",
             route.tool_name
         )));
     }
-    let args = call
-        .arguments
-        .get("arguments")
-        .and_then(Value::as_object)
-        .map(json_object_to_prost)
+    let args = crate::cursor::tools::mcp_meta::arguments_object(call)
+        .map(|object| json_object_to_prost(&object))
         .unwrap_or_default();
     Ok(server_message(
         id,
@@ -316,11 +309,7 @@ pub(crate) fn mcp_meta_request(
             tool_call_id: call.call_id.clone(),
             provider_identifier: route.provider_identifier.clone(),
             tool_name: route.tool_name.clone(),
-            smart_mode_approval: smart_mode_approval(
-                call,
-                "requestSmartModeApproval",
-                "smartModeBlockReason",
-            )?,
+            smart_mode_approval: crate::cursor::tools::mcp_meta::smart_mode_approval(call)?,
             smart_mode_approval_only: false,
             skip_approval: false,
             server_identifier: server_identifier.into(),
@@ -330,10 +319,7 @@ pub(crate) fn mcp_meta_request(
 }
 
 pub fn mcp_state_request(id: u32, call: &ToolCall) -> pb::AgentServerMessage {
-    let server_identifiers = call
-        .arguments
-        .get("server")
-        .and_then(Value::as_str)
+    let server_identifiers = crate::cursor::tools::mcp_meta::server_identifier(call)
         .map(|server| vec![server.into()])
         .unwrap_or_default();
     server_message(

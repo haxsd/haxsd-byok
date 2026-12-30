@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::{cursor::protocol::proto::agent::v1 as pb, model::ToolResult, Error, Result};
 
 use super::{prost_json, ToolCompletion};
-use crate::cursor::tools::runtime::PendingExec;
+use crate::cursor::tools::{mcp_meta, runtime::PendingExec};
 
 pub(super) fn complete(
     pending: PendingExec,
@@ -12,12 +12,18 @@ pub(super) fn complete(
     context_window_tokens: Option<u64>,
 ) -> Result<ToolCompletion> {
     let call = &pending.call;
-    let server_filter = call.arguments.get("server").and_then(Value::as_str);
-    let tool_filter = call.arguments.get("toolName").and_then(Value::as_str);
+    let server_filter = mcp_meta::server_identifier(call);
+    let tool_filter = mcp_meta::tool_name(call);
     if tool_filter.is_some() && server_filter.is_none() {
-        return Err(Error::Protocol(
-            "GetMcpTools toolName requires server".into(),
-        ));
+        let field = if mcp_meta::is_dynamic_name(&call.name) {
+            "namespace"
+        } else {
+            "server"
+        };
+        return Err(Error::Protocol(format!(
+            "{} toolName requires {field}",
+            call.name
+        )));
     }
     let pattern = call
         .arguments
@@ -131,6 +137,37 @@ fn failure(message: &str) -> (String, bool, pb::get_mcp_tools_agent_result::Resu
         pb::get_mcp_tools_agent_result::Result::Error(pb::GetMcpToolsError {
             error: message.into(),
         }),
+    )
+}
+
+pub(crate) fn failure_completion(call: &crate::model::ToolCall, message: String) -> ToolCompletion {
+    let args = pb::GetMcpToolsArgs {
+        server: mcp_meta::server_identifier(call).map(str::to_string),
+        tool_name: mcp_meta::tool_name(call).map(str::to_string),
+        pattern: call
+            .arguments
+            .get("pattern")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        tool_call_id: call.call_id.clone(),
+    };
+    let (content, is_error, result) = failure(&message);
+    ToolCompletion::new(
+        call,
+        super::now_ms(),
+        ToolResult {
+            call_id: call.call_id.clone(),
+            content,
+            is_error,
+            image: None,
+        },
+        pb::tool_call::Tool::GetMcpToolsToolCall(pb::GetMcpToolsToolCall {
+            args: Some(args),
+            result: Some(pb::GetMcpToolsAgentResult {
+                result: Some(result),
+            }),
+        }),
+        None,
     )
 }
 

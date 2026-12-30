@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    compat,
+    compat, mcp_meta,
     runtime::{CursorToolRuntime, ExecContext, PendingInteraction},
     tool_call_result::{ToolCompletion, ToolResultSender},
 };
@@ -57,9 +57,8 @@ pub(super) async fn start(
 
     match normalized(&call.name).as_str() {
         "shell" | "bash" | "read" | "delete" | "grep" | "glob" | "readlints" | "task"
-        | "callmcptool" | "fetchmcpresource" | "getmcptools" => {
-            exec::start(runtime, call, context).await
-        }
+        | "callmcptool" | "calldynamictool" | "fetchmcpresource" | "getmcptools"
+        | "getdynamictools" => exec::start(runtime, call, context).await,
         "write" | "strreplace" | "editnotebook" => edit::start(runtime, call, context).await,
         "askquestion" | "websearch" | "webfetch" | "switchmode" | "createplan"
         | "generateimage" => interaction::start(runtime, call).await,
@@ -128,12 +127,7 @@ fn normalize_block_until_ms(call: &ToolCall) -> Result<Option<ToolCall>> {
 }
 
 fn is_mcp_auth(call: &ToolCall) -> bool {
-    normalized(&call.name) == "callmcptool"
-        && call
-            .arguments
-            .get("toolName")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|tool| normalized(tool) == "mcpauth")
+    mcp_meta::is_mcp_auth(call)
 }
 
 pub(super) async fn resume_interaction(

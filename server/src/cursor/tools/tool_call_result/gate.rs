@@ -228,10 +228,10 @@ fn mcp_replay_name(tool_name: &str, tool: &pb::McpToolCall) -> &'static str {
     match normalized(tool_name).as_str() {
         "semblesearch" => "SembleSearch",
         "semblefindrelated" => "SembleFindRelated",
-        "callmcptool" => "CallMcpTool",
+        "callmcptool" | "calldynamictool" => "CallMcpTool",
         "fetchmcpresource" | "readmcpresource" => "FetchMcpResource",
         "listmcpresources" => "ListMcpResources",
-        "getmcptools" => "GetMcpTools",
+        "getmcptools" | "getdynamictools" => "GetMcpTools",
         _ => "CallMcpTool",
     }
 }

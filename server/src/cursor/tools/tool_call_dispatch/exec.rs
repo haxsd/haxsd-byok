@@ -1,11 +1,11 @@
 //! Dispatches command execution Tool calls.
 //! Direct Exec and dynamic MCP dispatch.
 
-use crate::{cursor::protocol::proto::agent::v1 as pb, model::ToolCall, Error, Result};
+use crate::{cursor::protocol::proto::agent::v1 as pb, model::ToolCall, Result};
 
 use super::{normalized, ToolStart};
 use crate::cursor::tools::{
-    codec,
+    codec, mcp_meta,
     runtime::{CursorToolRuntime, ExecContext},
     tool_call_result as result,
 };
@@ -16,13 +16,26 @@ pub(super) async fn start(
     context: &ExecContext,
 ) -> Result<ToolStart> {
     let message = match normalized(&call.name).as_str() {
-        "getmcptools" => {
+        "getmcptools" | "getdynamictools" => {
+            if let Some(server) = mcp_meta::server_identifier(call) {
+                if mcp_meta::is_reserved_cursor_namespace(server) {
+                    let error = mcp_meta::reserved_cursor_namespace_error(
+                        call,
+                        server,
+                        mcp_meta::tool_name(call),
+                    );
+                    return Ok(ToolStart {
+                        messages: Vec::new(),
+                        completion: Some(result::mcp_state_failure(call, error)),
+                    });
+                }
+            }
             let id = runtime.reserve_exec(call, context).await?;
             encode(runtime, id, Ok(codec::mcp_state_request(id, call))).await?
         }
-        "callmcptool" => {
-            let server = required(call, "server")?;
-            let tool = required(call, "toolName")?;
+        "callmcptool" | "calldynamictool" => {
+            let server = mcp_meta::required_server(call)?;
+            let tool = mcp_meta::required_tool_name(call)?;
             let route = match context
                 .mcp_routes
                 .get(&(server.to_string(), tool.to_string()))
@@ -32,12 +45,14 @@ pub(super) async fn start(
                 None => runtime.mcp_route(server, tool).await,
             };
             let Some(route) = route else {
+                let error = if mcp_meta::is_reserved_cursor_namespace(server) {
+                    mcp_meta::reserved_cursor_namespace_error(call, server, Some(tool))
+                } else {
+                    format!("MCP descriptor not found for {server}/{tool}")
+                };
                 return Ok(ToolStart {
                     messages: Vec::new(),
-                    completion: Some(result::mcp_failure(
-                        call,
-                        format!("MCP descriptor not found for {server}/{tool}"),
-                    )?),
+                    completion: Some(result::mcp_failure(call, error)?),
                 });
             };
             let id = runtime.reserve_exec(call, context).await?;
@@ -74,14 +89,6 @@ async fn encode(
             Err(error)
         }
     }
-}
-
-fn required<'a>(call: &'a ToolCall, name: &str) -> Result<&'a str> {
-    call.arguments
-        .get(name)
-        .and_then(serde_json::Value::as_str)
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| Error::Protocol(format!("{} is missing {name}", call.name)))
 }
 
 pub(super) async fn start_dynamic(

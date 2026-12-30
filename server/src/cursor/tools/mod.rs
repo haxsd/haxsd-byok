@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 pub mod codec;
 pub(crate) mod compat;
 pub(crate) mod edit;
+pub(crate) mod mcp_meta;
 pub(crate) mod registry;
 pub mod runtime;
 mod schedule;

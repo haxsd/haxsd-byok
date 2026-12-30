@@ -507,6 +507,144 @@ async fn get_mcp_tools_discovery_enables_subsequent_call_mcp_tool() {
 }
 
 #[tokio::test]
+async fn dynamic_tool_namespace_discovery_dispatch_and_reserved_cursor_guard() {
+    use pb::{
+        agent_server_message::Message as S, exec_server_message::Message as E,
+        interaction_update::Message as U, tool_call::Tool as T,
+    };
+    let runtime = CursorToolRuntime::default();
+    let dispatcher = ToolDispatcher::new(runtime.clone());
+    let completed = HashSet::new();
+    let state = || ToolBatchState {
+        completed: &completed,
+        response_text: "",
+        response_thinking: "",
+    };
+
+    // 1) GetDynamicTools(namespace + toolName) 下发查询、过滤并记住路由。
+    let mut discovery = call("get-dyn", "GetDynamicTools");
+    discovery.arguments = json!({ "namespace": "cursor-ide-browser", "toolName": "browser_lock" });
+    let out = dispatcher
+        .start_batch(&[discovery], state(), 0, &BTreeMap::new(), &exec_context())
+        .await
+        .unwrap();
+    let Some(S::ExecServerMessage(exec)) = out[0].messages[1].message.as_ref() else {
+        panic!("expected exec")
+    };
+    let Some(E::McpStateExecArgs(query)) = exec.message.as_ref() else {
+        panic!("expected McpStateExecArgs")
+    };
+    assert_eq!(query.server_identifiers, vec!["cursor-ide-browser"]);
+    let tool = |n: &str| pb::McpToolDefinition {
+        name: format!("cursor-ide-browser-{n}"),
+        provider_identifier: "cursor-ide-browser".into(),
+        tool_name: n.into(),
+        ..Default::default()
+    };
+    let event = codec::client_event(
+        &pb::ExecClientMessage {
+            id: exec.id,
+            message: Some(pb::exec_client_message::Message::McpStateExecResult(
+                pb::McpStateExecResult {
+                    result: Some(pb::mcp_state_exec_result::Result::Success(
+                        pb::McpStateSuccess {
+                            servers: vec![pb::McpStateServer {
+                                server_identifier: "cursor-ide-browser".into(),
+                                tools: vec![tool("browser_lock"), tool("browser_tabs")],
+                                ..Default::default()
+                            }],
+                        },
+                    )),
+                },
+            )),
+            ..Default::default()
+        },
+        &runtime,
+    )
+    .await
+    .unwrap();
+    let codec::ClientExecEvent::Completed(done) = event else {
+        panic!("expected completion")
+    };
+    assert!(done.result().content.contains("browser_lock"));
+    assert!(!done.result().content.contains("browser_tabs"));
+
+    // 2) 下一轮无预载 descriptor：CallDynamicTool 命中记忆路由，保留字符串 arguments 与 mcpDetails。
+    let next = ToolDispatcher::new(runtime.next_run());
+    let mut dyn_call = call("dyn-lock", "CallDynamicTool");
+    dyn_call.arguments = json!({
+        "namespace": "cursor-ide-browser",
+        "toolName": "browser_lock",
+        "arguments": "{\"action\":\"lock\",\"viewId\":\"browser-1\"}",
+        "mcpDetails": {
+            "description": "Lock page",
+            "requestSmartModeApproval": true,
+            "smartModeBlockReason": "needs approval"
+        }
+    });
+    let out = next
+        .start_batch(&[dyn_call], state(), 0, &BTreeMap::new(), &exec_context())
+        .await
+        .unwrap();
+    assert!(out[0].completion.is_none());
+    let Some(S::InteractionUpdate(u)) = out[0].messages[0].message.as_ref() else {
+        panic!("expected card")
+    };
+    let Some(U::ToolCallStarted(started)) = u.message.as_ref() else {
+        panic!("expected ToolCallStarted")
+    };
+    let Some(T::McpToolCall(card)) = started.tool_call.as_ref().and_then(|c| c.tool.as_ref())
+    else {
+        panic!("expected native McpToolCall")
+    };
+    assert_ne!(
+        card.args.as_ref().unwrap().provider_identifier,
+        "cursor-byok-compat"
+    );
+    let Some(S::ExecServerMessage(exec)) = out[0].messages[1].message.as_ref() else {
+        panic!("expected exec")
+    };
+    let Some(E::McpArgs(args)) = exec.message.as_ref() else {
+        panic!("expected McpArgs")
+    };
+    assert_eq!(args.server_identifier, "cursor-ide-browser");
+    assert_eq!(args.tool_name, "browser_lock");
+    assert_eq!(
+        args.args["action"].kind,
+        Some(prost_types::value::Kind::StringValue("lock".into()))
+    );
+    assert_eq!(
+        args.smart_mode_approval.as_ref().map(|a| a.reason.as_str()),
+        Some("needs approval")
+    );
+
+    // 3) 官方保留命名空间 cursor / cursor.* 本地直调引导，不发客户端请求、不落 compat。
+    let mut get = call("get-cursor", "GetDynamicTools");
+    get.arguments = json!({ "namespace": "cursor.files" });
+    let mut invoke = call("call-cursor", "CallDynamicTool");
+    invoke.arguments = json!({ "namespace": "cursor", "toolName": "Shell", "arguments": {} });
+    let out = next
+        .start_batch(
+            &[get, invoke],
+            state(),
+            0,
+            &BTreeMap::new(),
+            &exec_context(),
+        )
+        .await
+        .unwrap();
+    for item in &out {
+        assert_eq!(item.messages.len(), 1);
+        let res = item
+            .completion
+            .as_ref()
+            .expect("must fail locally")
+            .result();
+        assert!(res.is_error && res.content.contains("directly"));
+    }
+}
+
+#[tokio::test]
 async fn invalid_tool_arguments_complete_as_tool_errors() {
     let dispatcher = ToolDispatcher::new(CursorToolRuntime::default());
     let completed = HashSet::new();
